@@ -36,12 +36,12 @@ function createChat({slot,keys},provider,read,check,photoJpeg,drive,syncHistory)
   const find=s=>root.querySelector(s)
   root.setAttribute('aria-label','Chat')
   root.innerHTML=`<div class="chat-head chat-row">
-    <button class="outline new-chat" aria-label="New chat" title="New chat">${icon('Plus',18)}<span>New chat</span></button>
     <button class="ib history" aria-label="Chat history" title="Chat history" aria-haspopup="dialog">
       <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-        <rect x="2.5" y="4" width="19" height="16" rx="3"/><path d="M15 4v16"/>
+        <rect x="2.5" y="4" width="19" height="16" rx="3"/><path d="M9 4v16"/>
       </svg>
     </button>
+    <button class="outline new-chat" aria-label="New chat" title="New chat">${icon('Plus',18)}<span>New chat</span></button>
     </div>
     <div class="chat-feed" aria-label="Conversation" tabindex="0"></div>
     <div class="chat-compose card">
