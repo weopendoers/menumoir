@@ -356,6 +356,17 @@ dialog .nutrient .bar{margin-right:4px}
 .log-filters,.report-filters{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin:12px 0}
 .log-filters label{flex:1 1 125px;font-size:13px}
 .log-filters input{margin-top:4px}
+@media(max-width:460px){
+ .log-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:16px}
+ .log-filters label{min-width:0}
+ .log-filters input{padding-inline:8px;min-height:44px}
+ .log-filters .link{grid-column:1/-1;justify-self:start}
+}
+@media(max-width:350px){
+ .log-filters{column-gap:12px}
+ .log-filters input{padding-inline:4px}
+ .log-filters input::-webkit-calendar-picker-indicator{margin-inline-start:2px}
+}
 .review-details summary{cursor:pointer;padding-bottom:6px}
 .dot-density{position:absolute;left:50%;width:75%;height:5px;transform:translate(-50%,-50%);background:#be5c27;border-radius:2px}
 .column.partial{background:repeating-linear-gradient(135deg,#6a9777 0 3px,#c2d4bf 3px 6px)}
