@@ -3,6 +3,7 @@ import {readFileSync} from 'node:fs'
 export function fixtureDB(){
   const db=new DatabaseSync(':memory:')
   db.exec(readFileSync(new URL('../vip/schema.sql',import.meta.url),'utf8'))
+  db.exec(readFileSync(new URL('../vip/yummary.sql',import.meta.url),'utf8'))
   return {prepare(sql){
     const stmt=db.prepare(sql)
     let values=[]

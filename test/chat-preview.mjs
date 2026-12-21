@@ -1,0 +1,46 @@
+// Isolated, synthetic browser rehearsal. No Drive, API credentials or real requests.
+import {createServer} from 'node:http'
+import {extname} from 'node:path'
+import {bundle} from '../build.mjs'
+import {derive,seal,change} from '../src/core.mjs'
+import {today,zone} from '../src/web/ui.mjs'
+const host='127.0.0.1',port=Number(process.env.PORT||47966)
+const origin='http://'+host+':'+port
+const keys=await derive('Fictional chat')
+const journal=await seal([
+  change([],crypto.randomUUID(),{name:'Test oats',notes:'Breakfast',source:'manual',zone:zone(),local:today()+'T08:00',amounts:{kcal:185,protein:6}}),
+  change([],'00000000-0000-4000-8000-000000000001',{type:'setting',kind:'goal',data:'Try more vegetables'}),
+  change([],'00000000-0000-4000-8000-000000000002',{type:'setting',kind:'goals',data:{protein:80}})],keys)
+const files=bundle('',output=>{
+  output['index.html']=output['index.html'].replace(/connect-src [^;]+;/,"connect-src 'self';")
+  output['api.mjs']=output['api.mjs'].replace('https://api.openai.com/v1/responses',origin+'/mock')
+  output['app.mjs']=output['app.mjs'].replace('const accounts=profiles',`
+    if(!localStorage.getItem(root))localStorage.setItem(root,JSON.stringify({mode:'local',blob:${JSON.stringify(journal)},writer:crypto.randomUUID()}))
+    const accounts=profiles`).replace('const synced=new Set()', "ai.configure('sk-'+'q'.repeat(28));const synced=new Set()")
+})
+const types={'.html':'text/html','.mjs':'text/javascript','.js':'text/javascript','.css':'text/css','.webmanifest':'application/manifest+json','.svg':'image/svg+xml','.png':'image/png','.txt':'text/plain'}
+createServer(async(req,res)=>{
+  if(req.headers.host!==host+':'+port)return res.writeHead(403).end()
+  const path=req.url==='/'?'index.html':req.url==='/vip/'?'vip/index.html':req.url.slice(1)
+  if(Object.hasOwn(files,path)&&types[extname(path)])
+    return res.writeHead(200,{'Content-Type':types[extname(path)],'Cache-Control':'no-cache'}).end(files[path])
+  if(path==='mock'&&req.method==='POST'){
+    let data=''
+    for await(const chunk of req)data+=chunk
+    const {input,stream}=JSON.parse(data)
+    if(!stream)return res.writeHead(400).end()
+    const content=input.at(-1).content,text=content[0].text
+    res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-store'})
+    const event=data=>res.write('data: '+JSON.stringify(data)+'\n\n')
+    for(const delta of ['Simulated reply. ',(input.length-1)/2+' prior turns. ',content.length-1+' photos. ',
+      text.includes('Test oats')?'Oats shared. ':'No oats. ',text.includes('Try more vegetables')?'Goal shared. ':'No goal. ',
+      text.includes('dailyTargets')?'Targets shared.':'No targets.']){
+      if(res.destroyed)return
+      event({type:'response.output_text.delta',delta})
+      await new Promise(resolve=>setTimeout(resolve,text.includes('slow')?2500:100))
+    }
+    event({type:'response.completed'})
+    return res.end()
+  }
+  res.writeHead(404).end()
+}).listen(port,host,()=>console.log('Fictional chat preview at '+origin))

@@ -1,0 +1,110 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {journal,view} from '../src/journal.mjs'
+import {combine,change} from '../src/core.mjs'
+import {candidates,reserveReport} from '../src/automatic.mjs'
+import {reportContent} from '../src/web/health-summaries.mjs'
+import {fixtureDB} from './memory-db.mjs'
+import {handle} from '../vip/worker.mjs'
+import {addDays,today} from '../src/web/ui.mjs'
+
+const sunday=addDays(today(),-((new Date(today()).getUTCDay()+6)%7+1))
+const meal=change([],crypto.randomUUID(),{name:'Synthetic oats',notes:'',local:sunday+'T08:00',zone:'UTC',source:'manual',amounts:{kcal:200}})
+const env={DB:fixtureDB(),MEMBERSHIP_SECRET:'d'.repeat(64)}
+const member={state:{},async request(action,input){
+  assert.deepEqual(Object.keys(input).sort(),['period','retry'])
+  return (await handle(new Request('https://example.org/api/'+action,{method:'POST',
+    headers:{Authorization:'Bearer '+env.MEMBERSHIP_SECRET,'X-Member':'b'.repeat(64),'Content-Type':'application/json'},
+    body:JSON.stringify(input)}),env)).json()
+}}
+const reserve=report=>reserveReport(report,{account:'fixture',drive:true,member,check(){}})
+function device(seed,analyze){
+  let history=seed
+  const store=journal({history:()=>history,save:async e=>{history=combine(history,e)},status:()=>({}),model:()=>null,analyze,reserve})
+  return {...store,events:()=>history}
+}
+test('Monday at 06:00 Pacific catches both local reports, excludes completed AI, opt-out and conflicts',()=>{
+  const reports=['weekly','daily'].map(kind=>({kind,from:kind==='daily'?'2026-12-20':'2026-12-14',to:'2026-12-20',due:'2026-12-21'}))
+  const state={entries:[{local:'2026-12-20T19:00'}],reports,conflicts:new Set()}
+  const schedule={zone:'America/Los_Angeles',time:'06:00'}
+  const now=new Date('2026-12-21T14:00:00Z')
+  assert.equal(candidates(state,schedule,new Date(now-1)).length,0)
+  assert.equal(candidates(state,schedule,now).length,2)
+  assert.equal(candidates(state,{...schedule,autoAI:false},now).length,0)
+  reports.push({...reports[0],analysis:{}})
+  assert.equal(candidates(state,schedule,now).length,1)
+  state.conflicts.add('a')
+  assert.equal(candidates(state,schedule,now).length,0)
+})
+test('two devices, open and reload, no duplicated AI charges, goals inform but never appear as sections',async()=>{
+  const a=device([meal])
+  await a.api('goal',{previous:'',note:'Synthetic goal'})
+  await a.api('report-schedule',{...(await a.api('state')).reportSchedule,time:'00:00',autoAI:true,previous:(await a.api('state')).reportSchedule})
+  const state=await a.api('state?view=summaries')
+  const queue=a.automatic().reports.filter(r=>['weekly','daily'].includes(r.kind))
+  assert.equal(queue.length,2)
+  for(const {report} of state.summaries)assert.doesNotMatch(reportContent(report),/Your goal|Synthetic goal|Goal at generation/)
+  let calls=0
+  const generate=input=>{
+    assert.match(input.prompt,/Synthetic goal/)
+    assert(!input.prompt.includes('Synthetic oats'))
+    calls++
+    return {overview:'Example.',patterns:[],riskAnalysis:[],nextSteps:[]}
+  }
+  const b=device(a.events(),generate),c=device(a.events(),generate)
+  for(const report of queue){
+    const runs=(await Promise.all([b,c].map(d=>d.prepareAuto(report)))).filter(Boolean)
+    assert.equal(runs.length,1)
+    await runs[0]()
+    assert.equal(await device(a.events(),generate).prepareAuto(report),undefined)
+  }
+  const combined=combine(b.events(),c.events())
+  const results=view(combined).reports.filter(r=>r.analysis)
+  assert.equal(results.length,2)
+  for(const report of results)assert.doesNotMatch(reportContent(report),/Your goal|Synthetic goal|Goal at generation/)
+  assert.equal(calls,2)
+  assert.equal(device(combined).automatic().reports.filter(r=>['weekly','daily'].includes(r.kind)).length,0)
+})
+test('Drive failures never fall back to local and local claims survive reopening',async()=>{
+  const report={kind:'daily',from:sunday}
+  const map=new Map()
+  const context={check(){},slot:'fixture',storage:{getItem:k=>map.get(k),setItem:(k,v)=>map.set(k,v)}}
+  await assert.rejects(reserveReport(report,{...context,drive:true}),/Reconnect/)
+  assert.equal(map.size,0)
+  assert(await reserveReport(report,context))
+  assert(!await reserveReport(report,context))
+  assert(!await reserveReport(report,context,true))
+})
+
+test('reconnection resumes before reservation, but a lost provider response never auto-bills twice',async()=>{
+  const report={kind:'weekly',from:'2024-01-01'}
+  let online=false,submitted=0
+  const context={account:'interrupted',drive:true,member,check(){if(!online)throw Error('offline')}}
+  async function attempt(){
+    if(await reserveReport(report,context)){
+      submitted++
+      throw Error('provider response lost')
+    }
+  }
+  await assert.rejects(attempt(),/offline/)
+  assert.equal(submitted,0)
+  online=true
+  await assert.rejects(attempt(),/response lost/)
+  await attempt()
+  assert.equal(submitted,1)
+})
+
+test('concurrent matching choices keep automatic reporting active and a later opt-out persists',async()=>{
+  const first=device([meal]),second=device([meal])
+  const schedule=first.automatic().schedule
+  await Promise.all([first.autoChoice(true,schedule),second.autoChoice(true,schedule)])
+  const merged=device(combine(first.events(),second.events()))
+  assert.equal(merged.automatic().conflicts,0)
+  assert.equal(merged.automatic().schedule.autoAI,true)
+  const previous=merged.automatic().schedule
+  await merged.api('report-schedule',{...previous,previous,autoAI:false})
+  const reopen=device(merged.events())
+  assert.equal(reopen.automatic().schedule.autoAI,false)
+  assert.equal(reopen.automatic().conflicts,0)
+  assert.equal(reopen.automatic().reports.length,0)
+})

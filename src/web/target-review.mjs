@@ -10,7 +10,7 @@ export async function suggestTargets({api,modal,dialog,aiEnabled,preferences,ref
     return
   }
   if(!aiEnabled()){preferences();return}
-  const text=goal.value.trim()
+  const text=goal.value
   const {settings}=await api('photo-settings')
   const {goals}=await api('state?view=goal')
   modal('Suggest daily targets',`

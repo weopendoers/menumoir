@@ -6,6 +6,9 @@ import {fixtureDB} from './memory-db.mjs'
 import {handle} from '../vip/worker.mjs'
 import {bundle} from '../build.mjs'
 
+import {derive,seal,change} from '../src/core.mjs'
+import {today,addDays,zone} from '../src/web/ui.mjs'
+const rehearsal=process.env.YUMMARY_TEST==='1'
 const types={'.txt':'text/plain','.webmanifest':'application/manifest+json','.html':'text/html',
   '.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.png':'image/png'}
 const port=Number(process.env.PORT||47945)
@@ -17,12 +20,43 @@ const files=bundle('123-test.apps.googleusercontent.com',output=>{
   output['offline-auth.mjs']=output['offline-auth.mjs']
     .replace('https://menumoir-pwa-preview.pages.dev',origin)
     .replace('https://accounts.google.com/o/oauth2/v2/auth?',origin+'/fake?')
+  if(rehearsal)output['api.mjs']=output['api.mjs'].replace('https://api.openai.com/v1/responses',origin+'/synthetic')
   output['drive.mjs']=output['drive.mjs'].replaceAll('https://www.googleapis.com',origin)
 })
 const profiles=['admin','guest','second']
 const stores=new Map(profiles.map(p=>[p,new Map()]))
 const env={DB:fixtureDB(),MEMBERSHIP_SECRET:'0'.repeat(64)}
 
+if(rehearsal){
+  env.OPENAI_API_KEY='sk-'+'v'.repeat(30)
+  env.DB.prepare('INSERT INTO invitations VALUES (?,?,unixepoch())').bind('f'.repeat(64),'2'.repeat(64)).run()
+  for(const profile of ['guest','second']){
+    const keys=await derive('Test only journal')
+    const sunday=addDays(today(),-((new Date(today()).getUTCDay()+6)%7+1))
+    const events=[change([],crypto.randomUUID(),{source:'manual',local:sunday+'T12:00',zone:zone(),name:'QA oats',notes:'',amounts:{kcal:200}}),
+      change([],crypto.randomUUID(),{source:'manual',local:addDays(sunday,-7)+'T12:00',zone:zone(),name:'QA oats',notes:'',amounts:{kcal:170}}),
+      change([],'00000000-0000-4000-8000-000000000001',{type:'setting',kind:'goal',data:'Synthetic goal'}),
+      change([],'00000000-0000-4000-8000-000000000003',{type:'setting',kind:'schedule',data:{time:'00:00',zone:zone()}})]
+    const hidden=(id,name,contents)=>stores.get(profile).set(id,{id,version:'1',parents:['appDataFolder'],name,contents})
+    hidden('journal','Menumoir PWA v1.enc',await seal(events,keys))
+    if(profile==='second')hidden('keys','Menumoir PWA keys v1.enc',await seal({openai:'sk-'+'z'.repeat(30)},keys,'Menumoir:credentials:v1'))
+  }
+}
+function synthetic(route,body){
+  if(!rehearsal)throw Error('Provider disabled')
+  const input=JSON.parse(body)
+  if(input.text.format.name!=='summary'||!input.input.includes('Synthetic goal'))throw Error('Unexpected test request')
+  const {kind,childSummaries,comparisons}=JSON.parse(input.input.split('\nFacts: ')[1])
+  if(kind==='weekly'){
+    const carried=childSummaries.some(c=>c.source==='AI'&&c.brief.highlights.includes('Synthetic '+route+' daily'))
+    const compared=comparisons.some(c=>c.nutrient==='Calories'&&c.delta===30)
+    if(!carried||!compared)throw Error('Daily brief or previous week missing from '+route)
+  }
+  const brief={highlights:['Synthetic '+route+' '+kind],concerns:[],patterns:['Example pattern'],actions:[]}
+  const changes=kind==='weekly'?['Recorded energy was higher.']:[]
+  console.log('Mock AI request',route,kind)
+  return {status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({brief,changes,overview:'Test '+route+' '+kind,patterns:['Sample pattern.'],riskAnalysis:['Example concern from fictional data.'],nextSteps:['Sample action.']})}]}]}
+}
 let renewals=0
 createServer(async(req,res)=>{
   if(req.headers.host!==host)return res.writeHead(403).end()
@@ -38,13 +72,14 @@ createServer(async(req,res)=>{
   const parts=[]
   for await(const part of req)parts.push(part)
   const body=Buffer.concat(parts).toString()
+  if(rehearsal&&path==='synthetic')return json(synthetic('personal',body))
   if(path==='oauth/member'){
     const {action,input,ticket}=JSON.parse(body)
     const id=profiles.find(p=>ticket==='mock-'+p)
     if(!id)return res.writeHead(401).end()
     const result=await handle(new Request(origin+'/api/'+action,{method:'POST',headers:{
       'X-Admin':id==='admin'?'1':'0','X-Member':String(profiles.indexOf(id)+1).repeat(64),'Content-Type':'application/json',Authorization:'Bearer '+env.MEMBERSHIP_SECRET
-    },body:JSON.stringify(input)}),env)
+    },body:JSON.stringify(input)}),env,async(_,opts)=>Response.json(synthetic('VIP',opts.body)))
     res.statusCode=result.status
     return json(await result.json())
   }

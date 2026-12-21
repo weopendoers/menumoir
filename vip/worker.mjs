@@ -1,4 +1,5 @@
 import {issue,member,redeem} from './invitations.mjs'
+import {managedChat} from './chat.mjs'
 import {openAI} from '../src/openai.mjs'
 import {modelNames} from '../src/api.mjs'
 
@@ -50,14 +51,28 @@ export async function handle(req,env,provider=fetch){
   if(given.length!==expected.length||!(crypto.subtle.timingSafeEqual?
      crypto.subtle.timingSafeEqual(given,expected):given.every((x,i)=>x===expected[i])))return deny()
   const length=Number(req.headers.get('content-length')||0)
-  if(length>(pathname==='/api/estimate'?45000000:4096))return deny()
+  if(length>(['/api/estimate','/api/chat'].includes(pathname)?45000000:4096))return deny()
   if(pathname==='/api/status'){
     const active=await member(env.DB,id)
     const counts=admin?await env.DB.prepare('SELECT count(*) AS total, count(account_hash) AS used FROM invitations').first():undefined
     return reply({active,admin,counts})
   }
-  if(!['/api/redeem','/api/issue','/api/estimate','/api/models'].includes(pathname))return deny()
+  if(!['/api/redeem','/api/issue','/api/estimate','/api/models','/api/reserve','/api/chat'].includes(pathname))return deny()
   if(env.LIMIT&&!(await env.LIMIT.limit({key:id})).success)return reply({error:'Please wait a minute before another request.'},429)
+  // Available to every authenticated Drive user, with no access to the VIP key.
+  if(pathname==='/api/reserve'){
+    const {period,retry=false}=await req.json()
+    if(typeof period!=='string'||!/^[0-9a-f]{64}$/.test(period)||typeof retry!=='boolean')
+      return reply({error:'Invalid reservation.'},400)
+    const bytes=await crypto.subtle.digest('SHA-256',utf8('Yummary:1:'+id+':'+period))
+    const hash=Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('')
+    // Only a user-confirmed manual retry can replace a reservation. Never
+    // expire an automatic attempt, even if its device is still offline.
+    const result=await env.DB.prepare(`INSERT INTO yummary_claims(claim_hash,claimed_at)
+      VALUES (?,unixepoch()) ON CONFLICT(claim_hash) DO UPDATE SET claimed_at=excluded.claimed_at
+      WHERE ?=1 AND claimed_at<=unixepoch()-300`).bind(hash,Number(retry)).run()
+    return reply({granted:result.meta.changes===1})
+  }
   if(pathname==='/api/issue'){
     if(!admin)return deny()
     const {count}=await req.json()
@@ -71,6 +86,10 @@ export async function handle(req,env,provider=fetch){
   }
   if(!await member(env.DB,id)||!env.OPENAI_API_KEY)return deny()
   if(pathname==='/api/models')return checkModels(env.OPENAI_API_KEY,provider)
+  if(pathname==='/api/chat'){
+    try{return await managedChat(req,env.OPENAI_API_KEY,provider)}
+    catch{return reply({error:'VIP chat failed. Check usage before retrying.'},422)}
+  }
   let failure=''
   try{
     const input=await req.json()

@@ -6,11 +6,11 @@ import {guideContent,guideTitle,nutrientExplanation} from './nutrient-guide.mjs'
 import {goalFocus,goalProgress,goalSuggestion,reviewDay,reviewMeals} from './daily-review.mjs'
 import {openReports,summaryCards} from './health-summaries.mjs'
 
-export function mount({api,preferences,aiEnabled,lock,install,download,exportReadable,readDraft,writeDraft,clearDraft}){
+export function mount({api,chat,autoCheck,preferences,aiEnabled,lock,install,download,exportReadable,readDraft,writeDraft,clearDraft}){
 let unlocked=false
 const main=$('main'), header=$('header'), dialog=$('dialog')
 const brand=`<div class="brand">
-  <a href="#daily" aria-label="Menumoir">
+  <a href="${location.pathname}#daily" aria-label="Menumoir">
     <svg class="bowl" aria-hidden="true"><use href="/icons.svg#Menumoir"/></svg>
     <svg class="wordmark" aria-hidden="true"><use href="/icons.svg#MenumoirName"/></svg>
   </a>
@@ -25,7 +25,7 @@ let state,day=today(),range=7,metric='kcal',query='',page='daily',lastDay=day,se
 const targetChanges=new Map(), targetExpected=new Map()
 let savingTargets=false,targetError=''
 const tabs={daily:['House','Overview'],log:['NotebookText','Food log'],trends:['ChartNoAxesCombined','Trends'],
-  summaries:['Yummary','Yummary'],goal:['Target','Goal']}
+  summaries:['Yummary','Yummary'],goal:['Target','Goal'],chat:['Sparkles','Chat']}
 let guideLanguage='en'
 function toast(text){
   $('#toast').textContent=text
@@ -70,7 +70,8 @@ async function refresh(force=false){
       syncLabel()
       if(summariesChanged)$('#summary-cards').innerHTML=summaryCards(state.summaries)
       $('[data-do="summary-archive"]').hidden=!state.hasSummaryArchive
-    }else syncLabel()
+    }else if(view==='chat'){syncLabel();chat.show(main,photoJpeg)}
+    else syncLabel()
     if(view==='log')await loadLog()
     if(changed)refreshGoalNote()
     if(changed)refreshTargetFields()
@@ -88,6 +89,7 @@ async function refresh(force=false){
     }
   }finally{
     if(loading===req)loading=0
+    if(unlocked&&state)autoCheck?.()
   }
 }
 function syncLabel(info=state.sync){
@@ -161,7 +163,7 @@ function dailyReview(){
     }).join('')}</ul>`:`<p>${anyData?'No priority flags in the recorded values.':'Add nutrient estimates to get a more useful review.'}</p>`}
     ${progress?`<p class="review-goal"><strong>Your goal</strong> · ${esc(progress)} ${esc(nextStep)}</p>`:''}
     <p class="foot">${rows.length} logged ${rows.length===1?'meal':'meals'} · ${gaps?'Some nutrient values are missing · ':''}Look for patterns over several days.</p></details>
-    ${day===today()?`<a class="link review-reports" href="#summaries">${icon('Yummary',16)}Open Yummary${icon('ChevronRight',14)}</a>`:''}</section>`
+    ${day===today()?`<a class="link review-reports" href="${location.pathname}#summaries">${icon('Yummary',16)}Open Yummary${icon('ChevronRight',14)}</a>`:''}</section>`
 }
 function daily(){
   const rows=state.entries.filter(e=>e.local.startsWith(day))
@@ -209,10 +211,11 @@ async function loadLog(before=null){
 function render(){
   if(!state)return
   document.title='Menumoir · '+tabs[page][1]
-  header.innerHTML=`<div class="wrap">${brand}<nav>${Object.entries(tabs).map(([k,[i,t]])=>`<a href="#${k}"${page===k?' class="active" aria-current="page"':''}>${icon(i,18)}${t}</a>`).join('')}</nav>
+  header.innerHTML=`<div class="wrap">${brand}<nav>${Object.entries(tabs).map(([k,[i,t]])=>`<a href="${location.pathname}#${k}"${page===k?' class="active" aria-current="page"':''}>${icon(i,18)}${t}</a>`).join('')}</nav>
     <div class="tools"><button id="sync" data-do="sync"></button>
     ${state.sync.sample?ib('goals','Settings2','Daily targets and export'):btn('providers','Storage and AI','Settings2','outline providers')}</div></div>`
   syncLabel()
+  if(page==='chat')return chat.show(main,photoJpeg)
   main.innerHTML=page==='daily'?daily():page==='trends'?state.chart:page==='goal'?goalPage():page==='summaries'?summariesPage():
     `<div class="heading"><h1>Food log</h1>${btn('add','Log food','Plus','primary')}</div>
     <label class="search">${icon('Search')}<input type="search" id="query" value="${esc(query)}" placeholder="Search food, ingredients or dates" aria-label="Search entries"></label>
@@ -245,12 +248,14 @@ function summariesPage(){
     <div class="summary-tools">
       <button type="button" class="link" data-do="summary-archive"${state.hasSummaryArchive?'':' hidden'}>${icon('CalendarRange',17)}Archive</button>
       ${state.owner?btn('report-schedule','Schedule','Clock3','link'):''}</div></div>
+    <p id="autoStatus" role="status" class="foot" hidden></p>
     <div id="summary-cards" class="summary-cards">${summaryCards(state.summaries)}</div>`
 }
 function goalPage(){
   return `<div class="heading"><h1>Goal</h1></div><div class="goal-grid">
     <section class="card goal-card"><form id="goal-note"><label for="personal-goal">My nutrition goal</label>
-      <textarea id="personal-goal" name="note" rows="5" maxlength="4000" placeholder="Eat more fiber by adding beans or whole grains to one meal a day.">${esc(state.goalNote)}</textarea>
+      <textarea id="personal-goal" name="note" rows="5" placeholder="Eat more fiber by adding beans or whole grains to one meal a day.">${esc(state.goalNote)}</textarea>
+      <p class="foot">AI summaries use the full saved goal. Longer goals can increase API costs. Leave out details you do not want to send.</p>
       <p role="alert"></p><div class="actions"><button type="submit" class="primary">${icon('Check')}Save goal</button><span role="status"></span></div>
     </form></section>
     <section class="card goal-card"><h2>${icon('Target')}Daily targets</h2><p>Set the amounts, ranges and limits used in Overview and the daily review.</p>
@@ -263,8 +268,11 @@ function reportSchedule(){
   const {time,zone:scheduleZone,model=state.reportDefaults.model,effort=state.reportDefaults.effort}=state.reportSchedule
   const options=(values,selected)=>values.map(value=>
     `<option value="${esc(value)}"${value===selected?' selected':''}>${esc(value)}</option>`).join('')
-  modal('Yummary schedule',`<p>Menumoir prepares overdue summaries when the journal is open. Generate an optional paid AI summary from the archive.</p>
-    <form class="report-settings"><div class="pair">
+  modal('Yummary schedule',`<p>When your journal is open, Menumoir prepares local summaries after the start time.</p>
+    <form class="report-settings">
+      <label class="trust"><input type="checkbox" name="autoAI" ${previous.autoAI===false?'':'checked'}> Auto-generate AI summaries</label>
+      <p class="foot">Send current and previous nutrient statistics, shorter summaries, food patterns and your full goal to the scheduled provider when you open the app. Each summary can use API credits or VIP quota. Enabling starts with periods due in the past seven days.</p>
+      <div class="pair">
       <label>Start time<input type="time" name="time" value="${esc(time)}" required></label>
       <label>Time zone<input name="zone" list="schedule-zones" value="${esc(scheduleZone)}" required></label>
       <datalist id="schedule-zones">${[...new Set([scheduleZone,zone(),'UTC',...Intl.supportedValuesOf('timeZone')])].map(z=>'<option>'+esc(z)+'</option>').join('')}</datalist>
@@ -276,9 +284,9 @@ function reportSchedule(){
       <dt>Monday</dt><dd>Previous Monday through Sunday</dd>
       <dt>1st of each month</dt><dd>Previous calendar month</dd>
       <dt>July 1</dt><dd>January through June</dd>
-      <dt>January 1</dt><dd>Previous calendar year</dd>
+      <dt>January 1</dt><dd>July through December and the previous calendar year</dd>
     </dl></form>`)
-  submitForm('Save schedule',data=>api('report-schedule',{...data,previous}))
+  submitForm('Save schedule',data=>api('report-schedule',{...data,autoAI:data.autoAI==='on',previous}))
 }
 function refreshGoalNote(){
   const form=$('#goal-note')

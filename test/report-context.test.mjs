@@ -1,0 +1,100 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {previousPeriod,segments,comparisons,childSummaries} from '../src/web/report-context.mjs'
+import {buildHealthReports} from '../src/web/reports.mjs'
+import {reportContent} from '../src/web/health-summaries.mjs'
+import {change,combine} from '../src/core.mjs'
+import {journal} from '../src/journal.mjs'
+import {candidates} from '../src/automatic.mjs'
+
+const meal=(day,nutrients={fiber:10})=>({local:day+'T12:00:00',name:'Fictional oats',notes:'Example',nutrients})
+const build=entries=>buildHealthReports({entries,goals:{},goalNote:''},
+  new Date('2027-01-01T16:00Z'),'2027-01-01T08:00:00','06:00')
+const brief={highlights:['Short observation'],concerns:[],patterns:[],actions:[]}
+const analysis={brief,overview:'Long observation.',patterns:[],nextSteps:[],riskAnalysis:[],changes:['Higher <fiber>.']}
+
+test('calendar boundaries, leap years and both half-years are covered',()=>{
+  assert.deepEqual(previousPeriod('monthly','2024-03-01'),{from:'2024-02-01',to:'2024-02-29',calendarDays:29})
+  assert.equal(previousPeriod('annual','2025-01-01').calendarDays,366)
+  assert.equal(previousPeriod('half-year','2026-01-01').from,'2025-07-01')
+  assert.equal(previousPeriod('daily','2027-01-01').from,'2026-12-31')
+  const entries=[meal('2026-01-02'),meal('2026-12-31')]
+  const reports=build(entries)
+  for(const start of ['2026-01-01','2026-07-01']){
+    const half=reports['half-year/'+start]
+    assert.equal(half.loggedDays,1)
+    assert.equal(segments(half).length,6)
+  }
+  const year=reports['annual/2026-01-01']
+  assert.equal(segments(year).length,12)
+  assert(segments(year).every(r=>r.kind==='monthly'))
+  const pending=candidates({entries,reports:Object.values(reports).reverse(),conflicts:new Set()},
+    {time:'06:00',zone:'UTC',autoFrom:'2027-01-01'},new Date('2027-01-01T15:00Z'))
+  assert.deepEqual(pending.map(r=>r.kind),['daily','monthly','half-year','annual'])
+})
+
+test('averages use daily totals, including known zeros and excluding missing or partial days from differences',()=>{
+  const rows=[meal('2026-11-01',{fiber:0,sodium:10}),meal('2026-11-02',{fiber:10}),
+    meal('2026-11-02',{fiber:20}),meal('2026-11-03',{fiber:90}),meal('2026-11-03',{}),
+    meal('2026-12-01',{fiber:30}),meal('2026-12-02',{fiber:30}),meal('2026-12-20',{fiber:60}),
+    {...meal('2026-12-22',{fiber:120}),needsEstimate:true}]
+  const month=build(rows)['monthly/2026-12-01']
+  const data=comparisons(month)
+  const row=data.find(m=>m.nutrient==='Fiber')
+  assert.equal(row.previousAverage,40)
+  assert.equal(row.previousCompleteAverage,15)
+  assert.equal(row.currentCompleteAverage,40)
+  assert.equal(row.currentCompleteDays,3)
+  assert.equal(row.delta,25)
+  assert.equal(data.find(m=>m.nutrient==='Sodium').delta,null)
+})
+test('monthly context clips cross-month weeks, handles stale and legacy summaries and skips unlogged intervals',async()=>{
+  const rows=['11-30','12-01','12-07','12-14','12-31'].map(d=>meal('2026-'+d))
+  const month=build(rows)['monthly/2026-12-01']
+  const reports=segments(month).map(s=>({...s,analysis}))
+  reports[1].analysis={...analysis,brief:undefined}
+  const children=await childSummaries(month,rows,reports,r=>r.from==='2026-12-14')
+  assert.deepEqual(children.map(c=>c.source),['partial week','legacy','local','unlogged','partial week'])
+  assert.equal(children[0].loggedDays,1)
+  assert.equal(children[0].to,'2026-12-06')
+  assert.equal(children.at(-1).from,'2026-12-28')
+  assert.equal(children.at(-1).to,'2026-12-31')
+  assert.deepEqual(children[1].brief.highlights,[analysis.overview])
+  assert(!JSON.stringify(children).includes('Fictional oats'))
+})
+test('weekly context contains seven fresh daily briefs without the full analyses',async()=>{
+  const rows=Array.from({length:7},(_,i)=>meal('2026-12-'+(14+i)))
+  const week=build(rows)['weekly/2026-12-14']
+  const reports=segments(week).map(s=>({...s,analysis}))
+  const children=await childSummaries(week,rows,reports,()=>false)
+  assert.equal(children.length,7)
+  assert(children.every(c=>c.source==='AI'&&c.brief.highlights[0]===brief.highlights[0]))
+  assert(!JSON.stringify(children).includes(analysis.overview))
+})
+test('journal passes the saved short version into the next call and retains the comparison in Archive',async()=>{
+  let events=['2026-12-13','2026-12-19','2026-12-20'].map((day,i)=>change([],crypto.randomUUID(),{
+    ...meal(day),source:'manual',zone:'UTC',amounts:{fiber:10+i*10}}))
+  const inputs=[]
+  const app=journal({history:()=>events,save:async changes=>{events=combine(events,changes)},
+    model:()=>null,status:()=>({}),analyze:async input=>{
+      inputs.push(JSON.parse(input.prompt.split('\nFacts: ')[1]))
+      return analysis
+    }})
+  await app.api('state')
+  await app.api('health-reports',{kind:'daily',from:'2026-12-20'})
+  const day=await app.api('health-reports?kind=daily&from=2026-12-20')
+  assert.deepEqual(day.report.analysis.changes,[])
+  await app.api('health-reports',{kind:'weekly',from:'2026-12-14'})
+  assert.equal(inputs.length,2)
+  assert.equal(inputs[1].previousPeriod.from,'2026-12-07')
+  assert.equal(inputs[1].comparisons[0].delta,15)
+  assert.deepEqual(inputs[1].childSummaries.at(-1).brief,brief)
+  assert.equal(inputs[1].childSummaries.at(-2).source,'local')
+  const {report}=await app.api('health-reports?kind=weekly&from=2026-12-14')
+  const html=reportContent(report)
+  assert.match(html,/Compare with previous week/)
+  assert.match(html,/Short version/)
+  assert.match(html,/Higher &#60;fiber&#62;/)
+  assert.match(html,/1 shorter AI summary and 1 local summary/)
+  assert.equal(report.sources.length,7)
+})

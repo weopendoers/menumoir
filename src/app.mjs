@@ -1,3 +1,4 @@
+import {reserveReport,periodId} from './automatic.mjs'
 import {folderLink} from './drive-folder.mjs'
 import {readableJournal} from './exports.mjs'
 import {planArchive} from './yummary-transfer.mjs'
@@ -15,7 +16,9 @@ import {setupInstall} from './install.mjs'
 import {deviceKey} from './device.mjs'
 import {defaultModel,modelNames,geminiNames,providerFor,efforts} from './api.mjs'
 import {mount} from './web/app.mjs'
-import {journal} from './journal.mjs'
+import {chatView} from './chat.mjs'
+import {rotateChats} from './chat-history.mjs'
+import {journal,view} from './journal.mjs'
 import { nutrients } from './web/nutrients.mjs'
 import { derive, seal, unseal, combine, change, summary } from './core.mjs'
 const $=id=>document.getElementById(id)
@@ -283,7 +286,7 @@ function readCache(){return localStorage.getItem(slot)||''}
 function checkTab(){
   if(snapshot!==readCache()||invalidated)throw Error('Journal changed in another tab. Lock and reopen to continue.')
 }
-async function cache(next,newKeys=keys,target=mode,link=anchor){
+async function cache(next,newKeys=keys,target=mode,link=anchor,access){
   if(!sample){
     checkTab()
     const blob=await seal(next,newKeys)
@@ -298,7 +301,13 @@ async function cache(next,newKeys=keys,target=mode,link=anchor){
     if(navigator.locks)await navigator.locks.request(slot+':storage',persist)
     else persist()
   }
+  const prior=keys
   events=next;keys=newKeys;mode=target;anchor=link
+  if(!sample&&(access?.history||prior&&prior.salt!==keys.salt)){
+    chat.reset()
+    try{await rotateChats(slot,prior,keys,access)}
+    catch{alert('Journal protection changed. Local chat history could not be re-encrypted. The original encrypted history was left in place.')}
+  }
 }
 window.addEventListener('storage',e=>{if(e.key===slot||e.key===null){
   if(!$('journal').hidden&&!sample){invalidated=true;notify('Another tab changed the journal. Lock and reopen before editing.')}
@@ -392,7 +401,7 @@ async function openJournal(resuming=false,recover=false){
   if(snapshot&&!anchor&&target==='drive'&&cloud.available()&&!account)
     throw Error('Choose a Google account before syncing.')
   checkTab()
-  if(rekeyed||!snapshot||target!==JSON.parse(snapshot).mode)await cache(state.events,state.keys,target)
+  if(rekeyed||!snapshot||target!==JSON.parse(snapshot).mode)await cache(state.events,state.keys,target,anchor,rekeyed?state:undefined)
   else {events=state.events;keys=state.keys;mode=target}
   localStorage.removeItem(slot+':logout')
   try{accounts.remember(slot)}catch{notify('This browser could not remember your last account.')}
@@ -412,12 +421,11 @@ async function openJournal(resuming=false,recover=false){
     connected=false
     notify(cloud.available()?'Checking Google Drive…':'Local copy unlocked. Connect Drive under Storage and AI to sync.',cloud.available())
   }else notify('Saved in this browser.',true)
-  if(mode==='drive'&&cloud.available()&&anchor){
-    try{await readKeys()}catch{notify('Key sync unavailable. Open Storage and AI and sync again.')}
-  }
+
   const merge=continueMerge&&target==='local'&&cloud.available()
   continueMerge=false
-  if(recover)await safeSync()
+  // Merge other devices' reports before deciding which periods are missing.
+  if(recover||mode==='drive'&&cloud.available()&&navigator.onLine)await safeSync()
   enter(resuming||merge||recover)
   if(merge){
     preferences()
@@ -425,7 +433,7 @@ async function openJournal(resuming=false,recover=false){
     switchInfo()
   }
   if(trustWarning)alert(trustWarning)
-  if(!recover&&mode==='drive'&&cloud.available())void store.serial(safeSync).then(()=>{driveControls();return refresh()})
+  if(mode==='drive')driveControls()
 }
 let protectionEnabled=false
 async function recoveryProof(){
@@ -545,6 +553,12 @@ function lock(){
   startScreen(true)
 }
 function resetJournal(){
+  chat.reset()
+  autoSession++
+  if($('autoNotice').open)$('autoNotice').close('cancel')
+  attempted.clear()
+  autoMessage=''
+  nextCheck=0
   clearTransfer()
   trusted=metadata=null
   remembered=false
@@ -902,8 +916,108 @@ $('replaceMeals').onclick=()=>task($('preferences'),async()=>{
   const contents=plan.packet?' reports · '+plan.summary:' meals'
   $('receipt').textContent='Verified on Drive · '+plan.count+contents+' · SHA-256 '+plan.hash+' · Backup verified · '+backup
 })
-const store=journal({history:()=>events,save,sync:safeSync,status,model:()=>defaultModel,analyze})
-const refresh=mount({...store,preferences,lock,install,exportReadable,aiEnabled:()=>!manual&&apiFor(selectedAI()).ready(),download:()=>{
+let autoSession=0,autoRunning=false,autoMessage='',nextCheck=0
+const attempted=new Map()
+function autoStatus(message){
+  autoMessage=message
+  const label=$('autoStatus')
+  if(label){label.hidden=!message;label.textContent=message}
+}
+function readyForAI(schedule){
+  return !manual&&!sample&&navigator.onLine&&apiFor(providerFor(schedule.model)).ready()
+}
+async function reserve(report,schedule,retry){
+  if(mode==='drive'&&(!metadata?.membership||metadata.membership.state.unavailable))throw Error('Reconnect Google Drive to verify your AI settings.')
+  if(!readyForAI(schedule))throw Error('Connect your scheduled AI provider in Storage and AI.')
+  const drive=mode==='drive'
+  if(drive&&(!connected||!cloud.available()))throw Error('Sync your journal before generating an AI report.')
+  const granted=await reserveReport(report,{drive,account,member:membership(),slot,storage:localStorage,locks:navigator.locks,check:checkTab},retry)
+  checkTab()
+  return granted
+}
+const store=journal({history:()=>events,save,sync:safeSync,status,model:()=>defaultModel,analyze,reserve})
+function autoCheck(){
+  autoStatus(autoMessage)
+  if(autoRunning||!keys||sample||busy||invalidated||document.hidden||document.querySelector('dialog[open]'))return
+  const session=autoSession
+  autoRunning=true
+  void catchUp(session).catch(()=>{
+    if(session!==autoSession)return
+    nextCheck=Date.now()+60000
+    autoStatus('AI summaries paused. Check Drive and your AI settings. Review usage before retrying in Archive.')
+  }).finally(()=>{autoRunning=false})
+}
+async function catchUp(session){
+  const current=()=>session===autoSession&&keys&&!invalidated
+  const visible=()=>current()&&!document.hidden&&!document.querySelector('dialog[open]')
+  const {schedule,reports,conflicts}=store.automatic()
+  if(schedule.autoAI===false)return autoStatus('')
+  if(conflicts)return autoStatus('Resolve conflicting edits to resume automatic summaries.')
+  if(!reports.length)return autoStatus('')
+  if(mode==='drive'&&(!connected||!cloud.available()))return autoStatus('Waiting for Google Drive sync before requesting AI summaries.')
+  if(!readyForAI(schedule))return autoStatus(navigator.onLine?'Local summaries available. Connect the scheduled AI provider in Storage and AI.':'Offline. AI summaries will wait for a connection.')
+  if(Date.now()<nextCheck)return
+  if(schedule.autoAI===undefined){
+    const dialog=$('autoNotice')
+    const via=apiFor(providerFor(schedule.model)).managed?'VIP OpenAI quota':providerFor(schedule.model)==='gemini'?'your Gemini key':'your OpenAI key'
+    $('autoAccept').checked=true
+    $('autoInfo').textContent=reports.length+' due now using '+via+' ('+schedule.model+').'
+    dialog.returnValue='cancel'
+    const closed=new Promise(resolve=>dialog.onclose=resolve)
+    dialog.showModal()
+    await closed
+    if(!current())return
+    if(dialog.returnValue==='cancel'){nextCheck=Date.now()+60000;return}
+    const enabled=dialog.returnValue==='save'&&$('autoAccept').checked
+    await store.serial(()=>{if(current())return store.autoChoice(enabled,schedule)})
+    if(!enabled||!visible())return
+  }
+  for(const report of reports){
+    if(!visible())break
+    const id=periodId(report)
+    if(attempted.has(id))continue
+    autoStatus('Checking '+report.kind+' summary · '+report.from+'…')
+    const run=await store.serial(async()=>{
+      if(!visible())return
+      if(mode==='drive')await synchronize()
+      if(!visible()||!readyForAI(store.automatic().schedule))return false
+      return store.prepareAuto(report)
+    })
+    if(!current())return
+    if(run===false)break
+    if(!run){
+      if(visible())attempted.set(id,'reserved')
+      continue
+    }
+    attempted.set(id,'reserved')
+    autoStatus('Generating '+report.kind+' AI summary · '+report.from+'…')
+    try{
+      await run()
+      if(!current())return
+      attempted.delete(id)
+      void refresh()
+    }catch{
+      if(!current())return
+      attempted.set(id,'failed')
+    }
+  }
+  if(!current())return
+  const missing=store.automatic().reports.map(r=>attempted.get(periodId(r)))
+  autoStatus(missing.includes('failed')?'AI summary incomplete. Check usage before retrying in Archive. Local summaries are available.':
+    missing.includes('reserved')?'A summary was already requested. Sync for results or check usage before retrying in Archive.':'')
+}
+const chat=chatView({
+  profile:()=>({slot,keys}),
+  read:()=>view(events),
+  check:checkTab,
+  provider(){
+    const {model,effort}=store.modelSettings(),client=apiFor(selectedAI())
+    const managed=!!client.managed
+    const label=(managed?'VIP · ':'')+(modelNames[model]||geminiNames[model])
+    return {client,model,effort,label,managed,ready:!sample&&!manual&&client.ready()}
+  }
+})
+const refresh=mount({...store,chat,autoCheck,preferences,lock,install,exportReadable,aiEnabled:()=>!manual&&apiFor(selectedAI()).ready(),download:()=>{
   if(sample)throw Error('Backups are disabled in sample mode.')
   $('download').click()
 }})

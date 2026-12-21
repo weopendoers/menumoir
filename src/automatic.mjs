@@ -1,0 +1,46 @@
+import {fingerprint} from './yummary-transfer.mjs'
+import {addDays} from './web/ui.mjs'
+import {clock} from './web/time.mjs'
+
+export const periodId=r=>r.kind+'/'+r.from
+export function initialStart(schedule,now=new Date()){
+  // Do not silently bill for an entire imported history on first use.
+  return addDays(clock(schedule.zone,now).local.slice(0,10),-6)
+}
+export function candidates({reports,entries,conflicts},schedule,now=new Date()){
+  if(conflicts.size||schedule.autoAI===false)return []
+  const [day,time]=clock(schedule.zone,now).local.split('T')
+  const cutoff=time.slice(0,5)<schedule.time?addDays(day,-1):day
+  const start=schedule.autoFrom||initialStart(schedule,now)
+  const done=new Set(reports.filter(r=>r.analysis).map(periodId))
+  const due=new Map()
+  for(const r of reports){
+    const id=periodId(r)
+    if(!r.due||r.due<start||r.due>cutoff||done.has(id)||due.has(id))continue
+    if(entries.some(e=>e.local.slice(0,10)>=r.from&&e.local.slice(0,10)<=r.to))due.set(id,r)
+  }
+  // Resolve earlier dates first, and children before parents on the same day.
+  const order=['daily','weekly','monthly','half-year','annual']
+  return [...due.values()].sort((a,b)=>a.due.localeCompare(b.due)||order.indexOf(a.kind)-order.indexOf(b.kind))
+}
+
+// Send only an opaque period identifier. The Worker derives the account from
+// the authenticated grant. Never fall back to a local claim for a Drive journal.
+export async function reserveReport(report,{drive,account,member,slot,storage,locks,check},retry=false){
+  const period=await fingerprint(['Yummary',account,periodId(report)])
+  check()
+  if(drive){
+    if(!account||!member||member.state.unavailable)throw Error('Reconnect Google Drive to check for another device.')
+    const result=await member.request('reserve',{period,retry})
+    return result.granted===true
+  }
+  const key=slot+':yummary:'+period
+  function reserve(){
+    check()
+    const last=Number(storage.getItem(key))
+    if(last&&(!retry||Date.now()-last<300000))return false
+    storage.setItem(key,String(Date.now()))
+    return true
+  }
+  return locks?locks.request(key,reserve):reserve()
+}

@@ -40,3 +40,19 @@ test('only verified admin can mint, simultaneous redemption binds once across bo
   assert.equal((await loser('redeem',{code:codes[1].toLowerCase()})).status,200)
   assert.equal((await membership(post('member',{ticket:'fake',action:'issue',input:{count:1}}),env)).status,401)
 })
+
+test('simultaneous Yummary requests from both routes share one account reservation',async()=>{
+  const [a,b,c]=await Promise.all([fixture('same'),fixture('same'),fixture('different')])
+  const job={period:'b'.repeat(64)}
+  const request=async(call,input=job)=>(await call('reserve',input)).json()
+  const pair=await Promise.all([request(a),request(b)])
+  assert.equal(pair.filter(r=>r.granted).length,1)
+  assert.equal((await request(c)).granted,true)
+  assert.equal((await request(b,{...job,retry:true})).granted,false)
+  assert.equal((await request(a,{period:'c'.repeat(64)})).granted,true)
+  assert.equal((await a('reserve',{period:'raw date'})).status,400)
+  assert.equal((await a('estimate')).status,403)
+  env.DB.prepare('UPDATE yummary_claims SET claimed_at = 0').run()
+  assert.equal((await request(a)).granted,false)
+  assert.equal((await request(b,{...job,retry:true})).granted,true)
+})

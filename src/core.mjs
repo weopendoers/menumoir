@@ -73,8 +73,15 @@ export function heads(events) {
 // Keep every revision for future parent links. For display and conflict checks,
 // concurrent deletions of one record represent a single possible outcome.
 export function choices(events) {
-  const deleted=new Set()
+  const deleted=new Set(),schedules=new Set()
   return heads(events).filter(e=>{
+    // Two devices accepting the same schedule concurrently agree. Keep
+    // both parents for subsequent edits, just like concurrent deletions.
+    if(e.value?.kind==='schedule'){
+      const key=JSON.stringify([e.id,e.value.data])
+      if(schedules.has(key))return false
+      schedules.add(key)
+    }
     if(e.value!==null)return true
     if(deleted.has(e.id))return false
     deleted.add(e.id)

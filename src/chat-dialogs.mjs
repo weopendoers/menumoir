@@ -1,0 +1,124 @@
+import {esc,icon} from './web/ui.mjs'
+import {defaults,periods,sharedJournal} from './chat-context.mjs'
+import {retain} from './chat-history.mjs'
+import {maxContext} from './chat-stream.mjs'
+
+function open(dialog,title,html){
+  dialog.innerHTML=`<div class="caption"><h2>${title}</h2>
+    <button type="button" class="ib" aria-label="Close">${icon('X')}</button></div>${html}`
+  dialog.querySelector('.ib').onclick=()=>dialog.close()
+  if(!dialog.open)dialog.showModal()
+  return s=>dialog.querySelector(s)
+}
+export function contextDialog(dialog,chat,read,apply){
+  const choice=chat.choice
+  const find=open(dialog,'Context',`<form>
+    <p>Choose what goes with your next message. These selections stay with this chat.</p>
+    <label><input type="checkbox" name="goal"> Nutrition goal</label>
+    <label><input type="checkbox" name="targets"> Daily targets</label>
+    <label>Food log <select name="period">${Object.entries(periods).map(([key,title])=>`<option value="${key}">${title}</option>`).join('')}</select></label>
+    <div class="pair"><label>From<input type="date" name="from"></label><label>To<input type="date" name="to"></label></div>
+    <div class="meal-choices"></div>
+    <label class="granularity">Include <select name="detail"><option value="true">Meal details and notes</option><option value="false">Nutrient summary only</option></select></label>
+    <label><input type="checkbox" name="previous"> Recent messages in this chat</label>
+    <p>Earlier answers may repeat facts you shared. Turn off recent messages for a fresh start. Previous photos are never resent.</p>
+    <details><summary>Preview journal data</summary><pre></pre></details>
+    <p class="chat-error" role="alert"></p>
+    <div class="chat-row"><button type="button" class="link" name="none">No context</button>
+      <button class="link" type="button" name="resetChoice">Defaults</button><button class="primary">Apply</button></div>
+  </form>`)
+  const form=find('form'),fields=form.elements
+  const entries=read().entries
+  const selected=new Set(choice.ids)
+  let populated=false
+  function set(v){
+    fields.goal.checked=v.goal
+    fields.targets.checked=v.targets
+    fields.previous.checked=v.previous!==false
+    for(const k of ['period','from','to','detail'])fields[k].value=String(v[k])
+    update()
+  }
+  function get(){
+    return {goal:fields.goal.checked,targets:fields.targets.checked,period:fields.period.value,
+      from:fields.from.value,to:fields.to.value,detail:fields.detail.value==='true',
+      previous:fields.previous.checked,ids:fields.period.value==='selected'?[...selected]:[]}
+  }
+  function update(){
+    const v=get(),list=find('.meal-choices')
+    list.hidden=v.period!=='selected'
+    if(!list.hidden&&!populated){
+      populated=true
+      list.innerHTML=entries.map(e=>`<label><input type="checkbox" value="${esc(e.id)}" ${selected.has(e.id)?'checked':''}>
+        ${esc(e.local.slice(0,16).replace('T',' '))} · ${esc(e.name)}</label>`).join('')||'<p>No saved meals yet.</p>'
+      list.onchange=e=>e.target.checked?selected.add(e.target.value):selected.delete(e.target.value)
+    }
+    find('.pair').hidden=v.period!=='custom'
+    find('.granularity').hidden=v.period==='none'
+    const preview=find('pre'),error=find('.chat-error')
+    preview.textContent=error.textContent=''
+    try{
+      const {context}=sharedJournal(read(),v)
+      if(context.length>maxContext)throw Error('Choose fewer meals or switch to a nutrient summary.')
+      preview.textContent=context?JSON.stringify(JSON.parse(context),null,2):'No journal data.'
+    }catch(e){error.textContent=e.message}
+    find('.primary').disabled=!!error.textContent
+  }
+  fields.none.onclick=()=>set({...defaults(),period:'none',goal:false,targets:false,previous:false})
+  fields.resetChoice.onclick=()=>set(defaults())
+  form.onchange=e=>{
+    if(e.target===fields.period)fields.detail.value=String(!['week','month','custom'].includes(fields.period.value))
+    update()
+  }
+  form.onsubmit=e=>{e.preventDefault();apply(get());dialog.close()}
+  set(choice)
+}
+
+export function historyDialog(dialog,history,save,select){
+  const {chats,limit}=history
+  const find=open(dialog,'Chat history',`<p>Encrypted in this browser only. History excludes photos and is separate from Drive and journal backups.</p>
+    <form><div class="chat-row">
+      <label>Save conversations<select name="policy"><option value="last">Keep latest</option><option value="all">Keep all</option><option value="off">Don’t save</option></select></label>
+      <label>Count<input type="number" name="count" min="0" step="1" required></label>
+      <button class="outline">Save</button></div>
+    <p>Set the count to 0 to turn off saving. Reducing the limit removes older conversations.</p></form>
+    <p role="alert" class="chat-error"></p>
+    <div class="chat-list">${chats.map((c,i)=>`<div class="chat-row">
+      <button class="chat-title" data-index="${i}">${esc(c.title)}</button>
+      <button class="ib" data-rename="${i}" aria-label="Rename conversation">${icon('Pencil',16)}</button>
+      <button class="ib" data-remove="${i}" aria-label="Delete conversation">${icon('Trash2',16)}</button></div>`).join('')||'<p>No saved chats.</p>'}</div>
+    ${chats.length?'<button class="link clear-history">Clear all conversations</button>':''}`)
+  const form=find('form'),{policy,count}=form.elements
+  policy.value=limit==='all'?'all':limit?'last':'off'
+  count.value=Number.isInteger(limit)&&limit?limit:5
+  policy.onchange=()=>{count.disabled=count.parentElement.hidden=policy.value!=='last'}
+  policy.onchange()
+  const report=e=>find('.chat-error').textContent=e.message
+  async function commit(next){
+    dialog.querySelectorAll('button').forEach(b=>b.disabled=true)
+    try{await save(next);dialog.close()}
+    catch(e){report(e);dialog.querySelectorAll('button').forEach(b=>b.disabled=false)}
+  }
+  form.onsubmit=e=>{
+    e.preventDefault()
+    try{
+      const n=policy.value==='last'?count.valueAsNumber:policy.value==='all'?'all':0
+      const keep=retain(chats,n)
+      if(keep.length<chats.length&&!confirm('Delete '+(chats.length-keep.length)+' saved conversation(s) from this browser?'))return
+      void commit({limit:n,chats:keep})
+    }catch(e){report(e)}
+  }
+  find('.chat-list').onclick=e=>{
+    const b=e.target.closest('button')
+    if(!b||b.disabled)return
+    const {index,rename,remove}=b.dataset
+    if(index!=null){if(select(chats[index]))dialog.close()}
+    if(rename!=null){
+      const title=prompt('Conversation name',chats[rename].title)?.trim().slice(0,100)
+      if(title)void commit({limit,chats:chats.map(c=>c===chats[rename]?{...c,title}:c)})
+    }
+    if(remove!=null&&confirm('Delete this conversation?'))void commit({limit,chats:chats.filter(c=>c!==chats[remove])})
+  }
+  if(chats.length)find('.clear-history').onclick=()=>{
+    if(confirm('Delete all saved conversations in this browser for this journal?'))void commit({limit,chats:[]})
+  }
+}

@@ -133,3 +133,17 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
 #driveBackup{padding:10px 0;font-size:14px}
 #readable{margin-top:12px}
 #readable summary{font-size:14px;font-weight:600;cursor:pointer}
+
+#autoStatus:not([hidden]){padding:10px 14px;background:#edf5ef;color:#225644;border-radius:12px;margin:0 0 16px}
+#autoNotice{max-width:min(420px,92vw)}
+#autoNotice .link{display:block;margin:12px auto 0}
+#autoNotice .hint,.report-settings .foot{font-size:.9rem;line-height:1.5}
+.report-settings label.trust,#autoNotice label.trust{display:flex;align-items:center;font-weight:600}
+
+.health-report .comparison,.health-report .summary-brief{margin:12px 0;padding:10px 12px;background:#f3f7f3;border-radius:12px;overflow-wrap:anywhere}
+.health-report .comparison summary,.health-report .summary-brief summary{cursor:pointer;color:var(--ink);font-weight:600}
+.comparison table{width:100%;font-size:13px;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.comparison td,.comparison th{padding:8px 3px;text-align:right;border-bottom:1px solid var(--line)}
+.comparison th:first-child{text-align:left;width:32%}
+.comparison small{display:block;font-weight:400;color:var(--muted);font-size:12px}
+@media(max-width:480px){.health-report .comparison{padding:9px 6px}.comparison table{font-size:12px;table-layout:fixed}.comparison td,.comparison th{padding:6px 1px}}

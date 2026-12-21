@@ -12,8 +12,8 @@ export async function membership(request,env,send=fetch){
   const size=Number(request.headers.get('Content-Length')||0)
   if(size>45000000)return error('Request too large.',413)
   const {ticket,action,input}=await request.json()
-  if(!['status','issue','redeem','estimate','models'].includes(action)||typeof ticket!=='string'||
-     ticket.length>12000||action!=='estimate'&&size>16384)return error('Invalid membership request.',400)
+  if(!['status','issue','redeem','estimate','models','reserve','chat'].includes(action)||typeof ticket!=='string'||
+     ticket.length>12000||!['estimate','chat'].includes(action)&&size>16384)return error('Invalid membership request.',400)
   // Authenticate with our own sealed OAuth grant. Never trust a browser-provided
   // email, account identifier, admin flag, or token issued to another app.
   const auth=await session(new Request(site+'/oauth/session',{method:'POST',
@@ -32,7 +32,9 @@ export async function membership(request,env,send=fetch){
   const result=await send(service+'/api/'+action,{method:'POST',redirect:'manual',
     headers:{'Content-Type':'application/json','X-Member':id,'X-Admin':admin?'1':'0',
       Authorization:'Bearer '+env.MEMBERSHIP_SECRET},body:JSON.stringify(input??{}),
-    signal:AbortSignal.timeout(action==='estimate'?107000:12000)})
+    signal:action==='chat'?AbortSignal.any([request.signal,AbortSignal.timeout(107000)]):AbortSignal.timeout(action==='estimate'?107000:12000)})
+  if(action==='chat'&&result.ok&&result.headers.get('Content-Type')?.startsWith('text/event-stream'))
+    return new Response(result.body,{headers:{'Content-Type':'text/event-stream','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}})
   if(!result.headers.get('Content-Type')?.includes('application/json'))return unavailable()
   return Response.json(await result.json(),{status:result.status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}})
 }
