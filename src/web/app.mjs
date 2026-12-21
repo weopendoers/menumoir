@@ -52,7 +52,7 @@ async function refresh(force=false){
     if(!force&&state&&view!=='summaries'){
       const status=await api('status')
       if(req!==seq)return
-      if(status.revision===state.revision){
+      if(status.revision===state.revision&&status.reportModels.join()===state.reportModels.join()){
         state.sync=status.sync
         syncLabel()
         renderTargetStatus()
@@ -268,6 +268,7 @@ function reportSchedule(){
   const {time,zone:scheduleZone,model=state.reportDefaults.model,effort=state.reportDefaults.effort}=state.reportSchedule
   const options=(values,selected)=>values.map(value=>
     `<option value="${esc(value)}"${value===selected?' selected':''}>${esc(value)}</option>`).join('')
+  const connected=state.reportModels.includes(model)
   modal('Yummary schedule',`<p>When your journal is open, Menumoir prepares local summaries after the start time.</p>
     <form class="report-settings">
       <label class="trust"><input type="checkbox" name="autoAI" ${previous.autoAI===false?'':'checked'}> Auto-generate AI summaries</label>
@@ -277,16 +278,22 @@ function reportSchedule(){
       <label>Time zone<input name="zone" list="schedule-zones" value="${esc(scheduleZone)}" required></label>
       <datalist id="schedule-zones">${[...new Set([scheduleZone,zone(),'UTC',...Intl.supportedValuesOf('timeZone')])].map(z=>'<option>'+esc(z)+'</option>').join('')}</datalist>
     </div><div class="pair">
-      <label>AI model<select name="model">${options(state.reportModels,model)}</select></label>
+      <label>AI model<select name="model" ${state.reportModels.length?'':'disabled'}>${connected?'':'<option value="">Keep saved setting</option>'}${options(state.reportModels,model)}</select></label>
       <label>Reasoning effort<select name="effort">${options(state.reportEfforts,effort)}</select></label>
-    </div><dl>
+    </div>
+    ${connected?'':'<p class="foot">The scheduled provider is disconnected. Choose an available model or reconnect in Storage and AI. Local summaries still work.</p>'}
+    <dl>
       <dt>Daily</dt><dd>Yesterday’s meals</dd>
       <dt>Monday</dt><dd>Previous Monday through Sunday</dd>
       <dt>1st of each month</dt><dd>Previous calendar month</dd>
       <dt>July 1</dt><dd>January through June</dd>
       <dt>January 1</dt><dd>July through December and the previous calendar year</dd>
     </dl></form>`)
-  submitForm('Save schedule',data=>api('report-schedule',{...data,autoAI:data.autoAI==='on',previous}))
+  const fields=dialog.querySelector('.report-settings').elements
+  fields.model.onchange=()=>{fields.effort.disabled=!fields.model.value}
+  fields.model.onchange()
+  submitForm('Save schedule',data=>api('report-schedule',{...data,model:data.model||model,
+    effort:data.model?data.effort:effort,autoAI:data.autoAI==='on',previous}))
 }
 function refreshGoalNote(){
   const form=$('#goal-note')
@@ -692,7 +699,7 @@ async function photoSettings(back){
     <p>Set the model used for paid meal estimates. Add or remove a key under Storage and AI.</p>
     <form class="photo-settings">
       <div class="pair">
-        <label>AI model<select name="model">${options(models,settings.model)}</select></label>
+        <label>AI model<select name="model" required ${models.length?'':'disabled'}>${models.includes(settings.model)?'':'<option value="">Choose model</option>'}${options(models,settings.model)}</select></label>
         <label>Reasoning effort<select name="effort">${options(efforts,settings.effort,{
           low:'Low',medium:'Medium',high:'High',xhigh:'Extra high',max:'Max',ultra:'Ultra',
         })}</select></label>
@@ -706,8 +713,12 @@ async function photoSettings(back){
     </form>`)
   const form=$('dialog form')
   $('#scan-back').onclick=back
+  if(!models.length){
+    form.querySelector('[role=alert]').textContent='Connect a provider in Storage and AI first.'
+    for(const el of form.querySelectorAll('select,#restore-scan,[type=submit]'))el.disabled=true
+  }
   $('#restore-scan').onclick=()=>{
-    form.elements.model.value=defaults.model
+    form.elements.model.value=models.includes(defaults.model)?defaults.model:models[0]
     form.elements.effort.value=defaults.effort
   }
   form.onsubmit=async event=>{

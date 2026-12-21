@@ -277,8 +277,12 @@ function createChat({slot,keys},provider,read,check,photoJpeg,drive,syncHistory)
     const draft=input.value,text=draft.trim(),photos=images
     if(busy()||(!text&&!images.length))return
     status.textContent=error.textContent=''
-    const {ready,label,client,model,effort}=selection.current()
-    if(!ready){error.textContent='Choose Connect AI and enable a provider first.';return}
+    const {ready,label,client,model,effort,names}=selection.current()
+    if(!ready){
+      refresh()
+      error.textContent=Object.keys(names).length?'Choose a connected model before sending.':'Choose Connect AI and enable a provider first.'
+      return
+    }
     if(!navigator.onLine){error.textContent='Reconnect to send. Your message is still here.';return}
     // A background sync can change the active model. Require another Send
     // after updating the displayed destination if that happened.

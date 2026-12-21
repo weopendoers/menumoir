@@ -1,23 +1,27 @@
-import {efforts,geminiNames,modelNames,providerFor} from './api.mjs'
+import {efforts} from './api.mjs'
 import {icon} from './web/ui.mjs'
 
-// Keep quick choices in the unlocked Chat session. Never switch billing
-// routes or change the journal defaults used by estimates and reports.
+// A quick choice never changes the journal defaults for estimates or reports.
+// If a saved model is unavailable, wait for a selection before sending.
 export function chatSelection(provider){
   let override
-  const modelsFor=model=>providerFor(model)==='gemini'?geminiNames:modelNames
   function current(){
-    const base=provider()
-    const names=modelsFor(base.model)
-    if(override&&(!base.ready||override.defaultModel!==base.model||
-      override.defaultEffort!==base.effort||override.managed!==base.managed))override=null
+    const base=provider(),{names,clientFor}=base
+    if(override&&(override.defaultModel!==base.model||override.defaultEffort!==base.effort))override=null
+    if(override&&(!Object.hasOwn(names,override.model)||override.managed!==!!clientFor(override.model).managed)){
+      // Losing a key must not silently send the draft through a different provider.
+      override.model=''
+    }
     const model=override?.model??base.model,effort=override?.effort??base.effort
-    const label=names[model]?(base.managed?'VIP · ':'')+names[model]:base.label
-    return {...base,model,effort,label,names,custom:!!override}
+    const ready=Object.hasOwn(names,model)
+    const client=ready?clientFor(model):null,managed=!!client?.managed
+    const label=ready?(managed?'VIP · ':'')+names[model]:'Choose model'
+    return {client,ready,managed,model,effort,label,names,custom:!!override&&Object.hasOwn(names,base.model)}
   }
   function choose(model,effort){
-    const {ready,model:defaultModel,effort:defaultEffort,managed}=provider()
-    if(!ready||!Object.hasOwn(modelsFor(defaultModel),model)||!efforts.includes(effort))throw Error('Review the connected model and reasoning effort.')
+    const {model:defaultModel,effort:defaultEffort,names,clientFor}=provider()
+    if(!Object.hasOwn(names,model)||!efforts.includes(effort))throw Error('Review the connected model and reasoning effort.')
+    const managed=!!clientFor(model).managed
     override=defaultModel===model&&defaultEffort===effort?null:{model,effort,defaultModel,defaultEffort,managed}
   }
   return {current,choose,reset(){override=null}}
@@ -63,24 +67,26 @@ export function showModels(root,selection,connection,disabled,refresh){
   const head=root.querySelector('.chat-head')
   head.dataset.label=label
   head.dataset.effort=effort
-  head.querySelector('.chat-quick').hidden=!ready
-  head.querySelector('.chat-connect').hidden=ready
+  const connected=Object.keys(names).length>0
+  head.querySelector('.chat-quick').hidden=!connected
+  head.querySelector('.chat-connect').hidden=connected
   const drawer=root.querySelector('.chat-drawer[open] .chat-settings')
   if(drawer){
-    drawer.querySelector('.chat-fields').hidden=drawer.querySelector('.chat-scope').hidden=!ready
+    drawer.querySelector('.chat-fields').hidden=drawer.querySelector('.chat-scope').hidden=!connected
     const reset=drawer.querySelector('.chat-defaults')
     reset.hidden=!custom
     reset.onclick=()=>{selection.reset();refresh()}
     drawer.querySelector('.chat-provider').onclick=()=>drawer.closest('dialog').close()
   }
-  if(!ready)return
   head.querySelector('.chat-model').parentElement.querySelector('span').textContent=label
   head.querySelector('.chat-effort').parentElement.querySelector('span').textContent=levels[effort]
   for(const box of drawer?[head,drawer]:[head]){
     const models=box.querySelector('.chat-model'),reasoning=box.querySelector('.chat-effort')
-    fill(models,names,model)
+    fill(models,ready?names:{'':'Choose model',...names},ready?model:'')
+    if(!ready)models.options[0].disabled=true
     fill(reasoning,levels,effort)
-    models.disabled=reasoning.disabled=disabled
+    models.disabled=disabled||!connected
+    reasoning.disabled=disabled||!ready
     models.onchange=reasoning.onchange=()=>{
       try{selection.choose(models.value,reasoning.value)}
       catch(e){root.querySelector('.chat-error').textContent=e.message}

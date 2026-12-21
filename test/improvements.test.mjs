@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {derive,seal,unseal,combine} from '../src/core.mjs'
-import {requestBody,estimate} from '../src/api.mjs'
+import {requestBody,estimate,availableModels,geminiNames,modelNames} from '../src/api.mjs'
 import {journal} from '../src/journal.mjs'
 import {bundle} from '../build.mjs'
 
@@ -54,4 +54,27 @@ test('strict suggestion parser rejects malformed, repeated, unsafe or unrelated 
   assert.deepEqual(parse([item]).targets,[item])
   for(const list of [[item,item],[{...item,key:'constructor'}],[{...item,value:'4'}],[{...item,value:-1}],[{...item,key:'sodium',value:99999}]])assert.throws(()=>parse(list))
   assert(!JSON.stringify(bundle()).includes('Synthetic review only'))
+})
+
+test('meal and schedule pickers follow connected providers and never reroute a saved schedule',async()=>{
+  let events=[],connected={}
+  const {api}=journal({history:()=>events,model:()=>null,connectedModels:()=>connected,
+    save:changes=>{events=combine(events,changes)},status:()=>({})})
+  for(const [openai,google,expected] of [[false,false,{}],[true,false,modelNames],[true,true,{...modelNames,...geminiNames}],[false,true,geminiNames]]){
+    connected=availableModels(openai,google)
+    assert.deepEqual((await api('photo-settings')).models,Object.keys(expected))
+    assert.deepEqual((await api('state')).reportModels,Object.keys(expected))
+    assert.deepEqual((await api('status')).reportModels,Object.keys(expected))
+  }
+  const previous=(await api('state')).reportSchedule
+  await api('report-schedule',{...previous,model:'gemini-3.8-flash',previous})
+  const saved=(await api('state')).reportSchedule
+  connected=availableModels(true,false)
+  const {settings}=await api('photo-settings')
+  await assert.rejects(api('photo-settings',{previous:settings,model:saved.model,effort:'low'}),/connected/)
+  await assert.rejects(api('report-schedule',{...saved,model:'gemini-3.5-flash-lite',previous:saved}),/connected/)
+  await api('report-schedule',{...saved,time:'07:00',previous:saved})
+  const updated=(await api('state')).reportSchedule
+  assert.equal(updated.model,'gemini-3.8-flash')
+  assert.equal(updated.time,'07:00')
 })

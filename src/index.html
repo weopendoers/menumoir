@@ -109,11 +109,13 @@
     </div>
     <button type="button" class="outline" id="connectKey">Use key</button>
   </div>
-  <div class="pair">
-    <label for="aiModel">AI model<select id="aiModel"></select></label>
-    <label for="aiEffort">Reasoning effort<select id="aiEffort"></select></label>
+  <div id="modelSettings" hidden>
+    <div class="pair">
+      <label for="aiModel">AI model<select id="aiModel"></select></label>
+      <label for="aiEffort">Reasoning effort<select id="aiEffort"></select></label>
+    </div>
+    <p class="hint">Defaults for Chat, estimates and target suggestions. Yummary uses these settings unless customized in Schedule.</p>
   </div>
-  <p class="hint">For Chat, estimates and target suggestions. Yummary uses these settings unless customized in Schedule.</p>
   <div id="backgroundBox" hidden>
     <label class="trust"><input type="checkbox" id="backgroundAI" checked> Allow OpenAI background processing in this tab</label>
     <p class="hint">OpenAI stores requests and replies for recovery, including photos and automatic Yummary reports. Menumoir requests deletion after retrieval. Return to this tab to finish. Excludes temporary chats. This setting turns back on when you lock or reload.</p>

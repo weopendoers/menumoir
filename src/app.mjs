@@ -14,7 +14,7 @@ import {openAI} from './openai.mjs'
 import {connect} from './authorize.mjs'
 import {setupInstall} from './install.mjs'
 import {deviceKey} from './device.mjs'
-import {defaultModel,modelNames,geminiNames,providerFor,efforts} from './api.mjs'
+import {defaultModel,availableModels,providerFor,efforts} from './api.mjs'
 import {mount} from './web/app.mjs'
 import {chatView} from './chat.mjs'
 import {rotateChats} from './chat-history.mjs'
@@ -51,6 +51,7 @@ $('useBenefit').onchange=()=>{$('sessionKey').checked=true;$('apiKey').value='';
 let manual=false
 const editingAI=()=>$('provider').value
 const selectedAI=()=>providerFor(store.modelSettings().model)
+const connectedModels=()=>manual||sample?{}:availableModels(apiFor('openai').ready(),apiFor('gemini').ready())
 function restoreKeys(values){
   if(ai.managed)return
   for(const [id,client] of Object.entries(clients)){
@@ -90,15 +91,18 @@ let trusted,verified,metadata,previousModel
 let welcomeSetup=false,continueMerge=false
 const proofSlot=()=>slot+':verification'
 if(ai.managed)$('provider').querySelector('[value=gemini]').remove()
-function modelOptions(model){
-  const list=editingAI()==='gemini'?geminiNames:modelNames
-  $('aiModel').replaceChildren(...Object.entries(list).map(([id,label])=>new Option(label,id)))
-  if(Object.hasOwn(list,model))$('aiModel').value=model
+function modelOptions(){
+  const id=editingAI(),ready=apiFor(id,true)?.ready()
+  const list=availableModels(ready&&id==='openai',ready&&id==='gemini')
+  const select=$('aiModel'),model=select.value||previousModel.model
+  $('modelSettings').hidden=!ready
+  select.replaceChildren(...Object.entries(list).map(([key,label])=>new Option(label,key)))
+  if(Object.hasOwn(list,model))select.value=model
+  else if(Object.hasOwn(list,previousModel.model))select.value=previousModel.model
 }
 $('provider').onchange=()=>{
   $('apiKey').value=''
   $('sessionKey').checked=true
-  modelOptions(previousModel.model)
   keyInfo()
 }
 for(const effort of efforts)$('aiEffort').add(new Option(effort[0].toUpperCase()+effort.slice(1),effort))
@@ -656,7 +660,7 @@ function preferences(setup=false){
   previousModel=store.modelSettings()
   $('useBenefit').checked=!membership()?.state.personal
   $('provider').value=manual?'none':ai.managed?'openai':selectedAI()
-  modelOptions(previousModel.model)
+  $('aiModel').replaceChildren()
   $('aiEffort').value=previousModel.effort
   $('target').value=mode
   $('sessionKey').checked=true
@@ -681,6 +685,7 @@ $('testKey').onclick=()=>task($('preferences'),async()=>{
   }catch(error){result.textContent='';throw error}
 })
 function keyInfo(){
+  modelOptions()
   const id=editingAI(),api=apiFor(id,true),name=id==='gemini'?'Gemini':'OpenAI'
   $('checkResult').textContent=''
   $('memberChoice').hidden=id!=='openai'||!activePlan()
@@ -709,7 +714,7 @@ function keyInfo(){
 }
 async function saveModel(){
   const model=$('aiModel').value,effort=$('aiEffort').value
-  if(editingAI()!=='none'&&(model!==previousModel.model||effort!==previousModel.effort)){
+  if(model&&apiFor(editingAI(),true)?.ready()&&(model!==previousModel.model||effort!==previousModel.effort)){
     await store.setModel({model,effort,previous:previousModel})
     previousModel=store.modelSettings()
   }
@@ -731,6 +736,7 @@ async function applyKey(remove){
     api.configure(value)
     if(sync)synced.add(id)
     manual=false
+    modelOptions()
     await saveModel()
   }
   $('sessionKey').checked=true
@@ -941,7 +947,7 @@ async function reserve(report,schedule,retry){
   checkTab()
   return granted
 }
-const store=journal({history:()=>events,save,sync:safeSync,status,model:()=>defaultModel,analyze,reserve})
+const store=journal({history:()=>events,save,sync:safeSync,status,model:()=>defaultModel,connectedModels,analyze,reserve})
 function autoCheck(){
   autoStatus(autoMessage)
   if(autoRunning||!keys||sample||busy||invalidated||document.hidden||document.querySelector('dialog[open]'))return
@@ -1032,10 +1038,7 @@ const chat=chatView({
   read:()=>view(events),
   check:checkTab,
   provider(){
-    const {model,effort}=store.modelSettings(),client=apiFor(selectedAI())
-    const managed=!!client.managed
-    const label=(managed?'VIP · ':'')+(modelNames[model]||geminiNames[model])
-    return {client,model,effort,label,managed,ready:!sample&&!manual&&client.ready()}
+    return {...store.modelSettings(),names:connectedModels(),clientFor:model=>apiFor(providerFor(model))}
   }
 })
 const refresh=mount({...store,chat,autoCheck,preferences,lock,install,exportReadable,aiEnabled:()=>!manual&&apiFor(selectedAI()).ready(),download:()=>{

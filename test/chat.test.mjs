@@ -6,7 +6,7 @@ import {historyStore,rotateChats,updated,retain} from '../src/chat-history.mjs'
 import {chatPayload,deltas} from '../src/chat-stream.mjs'
 import {openAI} from '../src/openai.mjs'
 import {gemini} from '../src/gemini.mjs'
-import {defaultModel,geminiNames,endpoint} from '../src/api.mjs'
+import {defaultModel,geminiNames,endpoint,availableModels,providerFor} from '../src/api.mjs'
 import {membership as client} from '../src/membership.mjs'
 import {membership} from '../functions/oauth/member.js'
 import {session} from '../functions/oauth/session.js'
@@ -258,7 +258,9 @@ test('retention evictions survive stale replicas and do not duplicate legacy pai
 
 test('Chat model and effort are scoped to the active connection and leave journal defaults alone',async()=>{
   const {chatSelection}=await import('../src/chat-model.mjs')
-  let base=Object.freeze({ready:true,model:defaultModel,effort:'medium',managed:false})
+  const openai={managed:false},gemini={managed:false}
+  const clientFor=model=>providerFor(model)==='gemini'?gemini:openai
+  let base=Object.freeze({model:defaultModel,effort:'medium',names:availableModels(true,false),clientFor})
   const selection=chatSelection(()=>base)
   assert.equal(selection.current().label,'GPT 6.2 Sol')
   selection.choose('gpt-6.1-terra','low')
@@ -274,11 +276,25 @@ test('Chat model and effort are scoped to the active connection and leave journa
   selection.reset()
   assert.equal(selection.current().custom,false)
   selection.choose('gpt-6-luna','high')
-  base={...base,managed:true}
+  openai.managed=true
+  assert.equal(selection.current().ready,false)
+  selection.reset()
   assert.equal(selection.current().label,'VIP · GPT 6.2 Sol')
   selection.choose('gpt-6-luna','low')
   assert.equal(selection.current().label,'VIP · GPT 6 Luna')
-  base={...base,managed:false,model:'gemini-3.8-flash'}
+  base={...base,names:availableModels(true,true)}
+  selection.choose('gemini-3.8-flash','low')
+  assert.equal(selection.current().client,gemini)
+  assert.equal(selection.current().managed,false)
+  base={...base,names:availableModels(true,false)}
+  assert.equal(selection.current().ready,false)
+  assert.equal(selection.current().client,null)
+  selection.choose(defaultModel,'medium')
+  assert.equal(selection.current().client,openai)
+  base={...base,names:availableModels(false,true)}
+  assert.equal(selection.current().ready,false)
+  assert.equal(selection.current().client,null)
+  base={...base,model:'gemini-3.8-flash'}
   assert.equal(selection.current().label,'Gemini 3.8 Flash')
   assert.throws(()=>selection.choose(defaultModel,'low'))
   selection.choose('gemini-3.5-flash-lite','high')
@@ -286,7 +302,7 @@ test('Chat model and effort are scoped to the active connection and leave journa
   base={...base,effort:'low'}
   assert.equal(selection.current().custom,false)
   selection.choose('gemini-3.5-flash-lite','medium')
-  base={...base,ready:false}
+  base={...base,names:availableModels(false,false)}
   assert.equal(selection.current().custom,false)
   assert.throws(()=>selection.choose(base.model,'medium'))
 })

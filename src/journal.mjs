@@ -53,7 +53,7 @@ export function view(events){
   reports.sort((a,b)=>Number(!!b.analysis)-Number(!!a.analysis)||b.generatedAt.localeCompare(a.generatedAt))
   return {entries:entries.sort(first),reports,values,current,conflicts}
 }
-export function journal({history,save,sync,status,analyze,model,reserve=async()=>true}){
+export function journal({history,save,sync,status,analyze,model,connectedModels=()=>({...modelNames,...geminiNames}),reserve=async()=>true}){
   let previous,cache
   function read(){
     const events=history()
@@ -61,7 +61,7 @@ export function journal({history,save,sync,status,analyze,model,reserve=async()=
     return cache
   }
   const defaults={model:model()||defaultModel,effort:defaultEffort}
-  const models=Object.keys({...modelNames,...geminiNames})
+  const models=()=>Object.keys(connectedModels())
   const modelSettings=()=>read().values.photo||defaults
   const scheduleNow=()=>({time:'06:00',zone:zone(),...modelSettings(),...read().values.schedule})
   async function autoChoice(enabled,previous){
@@ -69,9 +69,12 @@ export function journal({history,save,sync,status,analyze,model,reserve=async()=
     const schedule=read().values.schedule||{time:previous.time,zone:previous.zone}
     await setting('schedule',{...schedule,autoAI:enabled,autoFrom:initialStart(previous)})
   }
+  function validateModel(model,effort){
+    if(!models().includes(model)||!efforts.includes(effort))throw Error('Choose a connected model and reasoning effort.')
+  }
   async function setModel({model,effort,previous}){
     check(same(modelSettings(),previous))
-    if(!models.includes(model)||!efforts.includes(effort))throw Error('Choose a supported model and reasoning effort.')
+    if(!(Object.hasOwn(modelNames,model)||Object.hasOwn(geminiNames,model))||!efforts.includes(effort))throw Error('Choose a supported model and reasoning effort.')
     await setting('photo',{model,effort})
   }
   const setting=async(kind,data)=>{
@@ -154,7 +157,7 @@ export function journal({history,save,sync,status,analyze,model,reserve=async()=
     switch(name){
       case 'status':{
         const due=!conflicts.size&&archive(entries,reports,goals,goalNote,schedule).length
-        return {revision:due?-1:revision(),sync:status()}
+        return {revision:due?-1:revision(),sync:status(),reportModels:models()}
       }
       case 'sync':return sync()
       case 'state':{
@@ -165,7 +168,7 @@ export function journal({history,save,sync,status,analyze,model,reserve=async()=
         }
         const result={revision:revision(),sync:status(),goals,goalNote,owner:true,isLocal:true,
           recent:[...new Map(entries.slice().reverse().map(e=>[e.name,e])).values()].sort(first).slice(0,5),
-          reportSchedule:schedule,reportDefaults:photo,reportModels:models,reportEfforts:efforts,
+          reportSchedule:schedule,reportDefaults:photo,reportModels:models(),reportEfforts:efforts,
           hasSummaryArchive:reports.length>0}
         switch(p.get('view')){
           case 'daily':result.entries=entries.filter(e=>[day,addDays(day,-1)].includes(date(e)));break
@@ -205,6 +208,7 @@ export function journal({history,save,sync,status,analyze,model,reserve=async()=
       case 'report-schedule':{
         check(same(schedule,data.previous))
         const {time,zone,model,effort}=data
+        if(model!==schedule.model||effort!==schedule.effort)validateModel(model,effort)
         clock(zone)
         const autoAI=data.autoAI??schedule.autoAI
         const autoFrom=schedule.autoAI&&schedule.autoFrom||initialStart({zone})
@@ -212,8 +216,8 @@ export function journal({history,save,sync,status,analyze,model,reserve=async()=
         return {reportSchedule:read().values.schedule}
       }
       case 'photo-settings':
-        if(data)await setModel(data)
-        return {settings:read().values.photo||defaults,defaults,models,efforts}
+        if(data){validateModel(data.model,data.effort);await setModel(data)}
+        return {settings:read().values.photo||defaults,defaults,models:models(),efforts}
       case 'suggest-targets':{
         check(same(photo,data.settings))
         return analyze({targets:true,goal:data.goal,model:photo.model,effort:photo.effort})
