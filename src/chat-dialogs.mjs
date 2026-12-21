@@ -1,3 +1,4 @@
+import {drawerControls} from './chat-model.mjs'
 import {esc,icon} from './web/ui.mjs'
 import {defaults,periods,sharedJournal,priorTurns} from './chat-context.mjs'
 import {retain} from './chat-history.mjs'
@@ -76,7 +77,7 @@ export function contextDialog(dialog,chat,read,apply){
 
 export function historyDialog(dialog,history,save,select,{drive,local,status}){
   const {chats,limit}=history
-  const find=open(dialog,'Chat history',`<p class="history-state" role="status">${esc(status)}</p>
+  const find=open(dialog,'Chat history',`${drawerControls}<p class="history-state" role="status">${esc(status)}</p>
     <form>
     ${drive?`<label><input type="checkbox" name="sync" ${local?'':'checked'}> Sync encrypted chats with Google Drive</label>
       <p>Sync merges saved chats and applies deletions and the limit across devices. Pausing leaves existing Drive copies in place.</p>`:''}

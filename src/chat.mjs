@@ -1,3 +1,4 @@
+import {chatSelection,quickControls,showModels} from './chat-model.mjs'
 import {icon,esc} from './web/ui.mjs'
 import {maxPhotos} from './web/photo-limits.mjs'
 import {defaults,sharedJournal,recentMessages,priorTurns} from './chat-context.mjs'
@@ -29,17 +30,20 @@ export function chatView({profile,provider,read,check,drive=()=>false,syncHistor
   }
 }
 function createChat({slot,keys},provider,read,check,photoJpeg,drive,syncHistory){
+  const selection=chatSelection(provider)
   const root=document.createElement('section')
   root.className='chat'
   const find=s=>root.querySelector(s)
   root.setAttribute('aria-label','Chat')
   root.innerHTML=`<div class="chat-head chat-row">
+    ${quickControls}
+    <button class="outline new-chat" aria-label="New chat" title="New chat">${icon('Plus',18)}<span>New chat</span></button>
     <button class="ib history" aria-label="Chat history" title="Chat history" aria-haspopup="dialog">
       <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-        <rect x="2.5" y="4" width="19" height="16" rx="3"/><path d="M9 4v16"/>
+        <rect x="2.5" y="4" width="19" height="16" rx="3"/><path d="M15 4v16"/>
       </svg>
     </button>
-    <button class="outline new-chat">${icon('Plus',17)}New chat</button></div>
+    </div>
     <div class="chat-feed" aria-label="Conversation" tabindex="0"></div>
     <div class="chat-compose card">
       <div class="chat-attachments"></div>
@@ -50,7 +54,6 @@ function createChat({slot,keys},provider,read,check,photoJpeg,drive,syncHistory)
         <input type="file" accept="image/*" multiple hidden>
         <button class="ib camera" title="Take a photo" aria-label="Take a photo">${icon('Camera',21)}</button>
         <input type="file" accept="image/*" capture="environment" hidden>
-        <button class="link chat-model" data-do="providers"></button>
         <button class="ib temporary" aria-label="Temporary chat">
           <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M2 12h20M5 12l2.6-7.5Q8 3 9.5 3.5l2.5.8 2.5-.8q1.5-.5 1.9 1L19 12M10 17.5q2-2 4 0"/>
@@ -73,22 +76,16 @@ function createChat({slot,keys},provider,read,check,photoJpeg,drive,syncHistory)
   const bottom=()=>feed.scrollTop=feed.scrollHeight
   function refresh(){
     if(disposed)return
-    const {label,ready,managed}=provider()
-    const model=find('.chat-model')
-    model.dataset.label=label
-    model.textContent=ready?label:'Connect AI'
-    model.dataset.short=ready?label.replace('VIP · ','VIP ').replace(/GPT [0-9.]+ (?!Astra)/,'').replace('GPT ','').replace(/Gemini [0-9.]+ /,''):'AI'
-    model.setAttribute('aria-label',model.textContent)
-    model.title=ready?label+' · Storage and AI':'Storage and AI'
+    const connection=selection.current()
+    showModels(root,selection,connection,busy(),refresh)
     find('.temporary').setAttribute('aria-pressed',String(!loading&&temporary()))
     find('.history').disabled=busy()||!store
-    find('.chat-model').disabled=!!request
     find('.send').hidden=!!request
     find('.stop').hidden=!request
     for(const el of root.querySelectorAll('.new-chat,.temporary,.context,.attach,.camera,.send,.chat-attachments button,textarea'))el.disabled=busy()
     find('.send').disabled=busy()||!input.value.trim()&&!images.length
     find('.temporary').title=!history?.limit?'Saving disabled in Chat history':temporary()?'Leave temporary chat':'Start temporary chat'
-    find('.send').title=managed?'Use VIP quota':'Use paid API credits'
+    find('.send').title=connection.managed?'Use VIP quota':'Use paid API credits'
     const attention=drive()&&(local||syncFailed)
     find('.history').classList.toggle('attention',attention)
     find('.history').title=attention?'Chat history · Check Drive sync':'Chat history'
@@ -106,7 +103,7 @@ function createChat({slot,keys},provider,read,check,photoJpeg,drive,syncHistory)
     if(!chat.turns.length){
       feed.innerHTML=`<div class="chat-welcome"><img src="/harvest.svg" alt="">
         <h2>${chat.temporary?'Temporary chat':'What’s on your mind?'}</h2>
-        <p>${chat.temporary?'This conversation stays out of your history.':'Ask about your food log or compare photos of two labels.'}</p>
+        ${chat.temporary?'<p>This conversation stays out of your history.</p>':''}
         <p>Review what you share in Context before sending.</p></div>`
     }
     for(const turn of chat.turns)bubble(turn)
@@ -212,7 +209,7 @@ function createChat({slot,keys},provider,read,check,photoJpeg,drive,syncHistory)
   }
   function resume(){if(pending&&!syncing&&!busy()&&!dialog.open)void sync()}
   dialog.onclose=resume
-  const showHistory=()=>historyDialog(dialog,history,async (next,deviceOnly)=>{
+  const saveHistory=async (next,deviceOnly)=>{
     const wasSaved=history.chats.some(c=>c.id===chat.id)
     await persist(next,deviceOnly)
     const current=history.chats.find(c=>c.id===chat.id)
@@ -220,7 +217,11 @@ function createChat({slot,keys},provider,read,check,photoJpeg,drive,syncHistory)
     else if(wasSaved){chat=fresh(false);render()}
     else if(chat.turns.length)chat.temporary=true
     refresh()
-  },pick,{drive:drive(),local,status:location()})
+  }
+  function showHistory(){
+    historyDialog(dialog,history,saveHistory,pick,{drive:drive(),local,status:location()})
+    refresh()
+  }
   find('.history').onclick=()=>{
     showHistory()
     if(!syncing)void sync()
@@ -276,14 +277,15 @@ function createChat({slot,keys},provider,read,check,photoJpeg,drive,syncHistory)
     const draft=input.value,text=draft.trim(),photos=images
     if(busy()||(!text&&!images.length))return
     status.textContent=error.textContent=''
-    const {ready,label,client,model,effort}=provider()
+    const {ready,label,client,model,effort}=selection.current()
     if(!ready){error.textContent='Choose Connect AI and enable a provider first.';return}
     if(!navigator.onLine){error.textContent='Reconnect to send. Your message is still here.';return}
     // A background sync can change the active model. Require another Send
     // after updating the displayed destination if that happened.
-    if(find('.chat-model').dataset.label!==label){
+    const shown=find('.chat-head').dataset
+    if(shown.label!==label||shown.effort!==effort){
       refresh()
-      error.textContent='The connected model changed. Review it before sending.'
+      error.textContent='The model or reasoning effort changed. Review it before sending.'
       return
     }
     const turn={id:crypto.randomUUID(),at:Math.max(Date.now(),(chat.turns.at(-1)?.at||0)+1),text,photos:images.length,answer:''}

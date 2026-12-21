@@ -16,10 +16,30 @@
 main:has(>.chat){padding-top:22px;padding-bottom:16px}
 .chat{width:min(796px,100%);margin:auto;display:flex;flex-direction:column;height:calc(100dvh - 128px);min-height:500px}
 .chat-row{display:flex;gap:12px;align-items:center;min-width:0}
-.chat-head{justify-content:space-between;margin-bottom:8px}
+.chat-head{gap:8px;margin-bottom:8px}
+.chat-head .new-chat{margin-left:auto;flex:none}
+.chat-head .history{flex:none}
+.chat-quick,.chat-quick label{display:flex;align-items:center;min-width:0}
+.chat-quick label{position:relative;gap:4px;padding:4px 6px;min-height:44px;color:var(--green);font-size:17px;font-weight:600;line-height:1.25;border-radius:12px}
+.chat-quick label:last-child{flex:none;font-size:14px;font-weight:500;color:#486958}
+.chat-quick label:hover{background:#eef4e9}
+.chat-quick label:focus-within{outline:2px solid #e8873c}
+.chat-quick label:has(:disabled){opacity:.65}
+.chat-quick select{position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:16px}
+.chat-quick span{text-wrap:balance}
+.chat-settings{border-bottom:1px solid var(--line);padding-bottom:10px;margin-bottom:14px}
+.chat-fields{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(126px,1fr);gap:8px}
+.chat-fields:has(option[value^="gemini"]){grid-template-columns:1fr}
+.chat-fields label{font-size:13px;font-weight:500;min-width:0}
+.chat-scope{margin-top:6px}
+.chat-settings-links{display:flex;justify-content:space-between;gap:8px}
+.chat-settings-links button{min-height:36px}
+.chat-settings-links .chat-provider{margin-left:auto}
+.chat-dialog.chat-drawer :is(select,input[type=number],form .outline){height:44px;min-height:44px;padding-block:0;line-height:normal}
+.chat-dialog.chat-drawer :is(select,input[type=number]){width:100%;margin:5px 0 0;font-size:16px;font-weight:400;border:1px solid #dce2d8;border-radius:10px;padding-inline:9px}
 .chat-head .history{position:relative;margin:0;padding:0;color:var(--green);width:42px;height:42px}
 .chat-head .attention:after{content:"";position:absolute;right:3px;top:3px;width:7px;height:7px;border-radius:50%;background:#c87823}
-.chat-dialog.chat-drawer{inset:0 auto 0 0;margin:0;height:100dvh;max-height:100dvh;width:min(420px,94vw);border-radius:0 18px 18px 0;padding-top:calc(22px + env(safe-area-inset-top));padding-bottom:calc(24px + env(safe-area-inset-bottom))}
+.chat-dialog.chat-drawer{inset:0 0 0 auto;margin:0;height:100dvh;max-height:100dvh;width:min(420px,94vw);border-radius:18px 0 0 18px;padding-top:calc(22px + env(safe-area-inset-top));padding-bottom:calc(24px + env(safe-area-inset-bottom))}
 .chat-dialog.chat-drawer .chat-list{max-height:none}
 .chat-dialog.chat-drawer form .chat-row{align-items:flex-end;gap:8px}
 .chat-drawer form .chat-row label:first-child{flex:2;min-width:138px}
@@ -41,7 +61,6 @@ main:has(>.chat){padding-top:22px;padding-bottom:16px}
 .chat-controls{gap:5px}
 .chat-controls .ib{flex:none;color:var(--green);width:40px;height:40px}
 .chat-controls .context{background:#eef4e9;padding:0 10px;border-radius:20px;min-height:38px;gap:5px}
-.chat-controls .chat-model{margin-inline:4px;min-width:0;min-height:40px;overflow-wrap:anywhere}
 .chat-controls .temporary{margin-left:auto}
 .chat-controls .temporary[aria-pressed=true]{background:var(--green);color:white}
 .chat-controls .primary,.chat-controls .outline{padding:9px 16px;min-height:40px}
@@ -81,15 +100,19 @@ main:has(>.chat){padding-top:22px;padding-bottom:16px}
 @media(max-width:540px){
   .chat-controls{gap:2px}
   .chat-controls .context{padding:0 7px;gap:3px;font-size:12px}
-  .chat-controls .chat-model{font-size:0;margin-inline:2px;flex:1}
-  .chat-controls .chat-model:after{content:attr(data-short);font-size:13px;line-height:1.15;overflow-wrap:normal}
+  .chat-head{gap:4px}
+  .chat-head .new-chat{padding:0;width:40px;height:40px;border-radius:50%}
+  .chat-head .new-chat span{display:none}
+  .chat-quick label{font-size:16px;padding-inline:4px;gap:2px}
+  .chat-quick label:last-child{font-size:14px}
   .chat-controls .ib{width:36px}
   .chat-controls .primary,.chat-controls .outline{padding:8px 12px;font-size:14px}
 }
 @media(max-width:374px){
   .chat-drawer form .chat-row .outline{width:100%}
-  .chat-controls .context span{display:none}
-  .chat-controls .context{width:36px;flex:none}
+  .chat-quick label{font-size:14px}
+  .chat-quick label:last-child{font-size:13px}
+  .chat-fields{grid-template-columns:1fr}
   .chat-compose.card{padding-inline:6px}
 }
 @media(max-height:670px){.chat-welcome img{display:none}}

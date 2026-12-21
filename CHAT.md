@@ -1,6 +1,6 @@
 # Menumoir Chat
 
-Use **Chat** to ask about a meal or compare labels. Open **Storage and AI** to choose an existing OpenAI or Gemini configuration. Eligible accounts can select VIP OpenAI. Each send can use credits. Stopping cancels the client request but cannot guarantee that billing stops immediately. There is no automatic paid retry.
+Use **Chat** to ask about a meal or compare labels. Open **Storage and AI** to choose an existing OpenAI or Gemini configuration. Eligible accounts can select VIP OpenAI. Use the model and reasoning effort menus at the top of Chat or in **Chat history**. These changes apply to Chat in this tab until you choose **Use defaults**, change the underlying model settings, lock or reload. They leave estimates, targets and Yummary unchanged. Each send can use credits. Stopping cancels the client request but cannot guarantee that billing stops immediately. There is no automatic paid retry.
 
 **Context** shows the saved goal, daily targets and today’s recorded meals by default. Preview the journal data, switch to a date range, select individual entries or choose a nutrient summary without meal names and notes. Averages use recorded days with known values for each nutrient. Partial logs can understate intake. Dates use the recorded local day. Relative periods roll forward at send time. No context excludes prior messages as well as journal data until you change the selection.
 

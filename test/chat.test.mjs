@@ -255,3 +255,38 @@ test('retention evictions survive stale replicas and do not duplicate legacy pai
   assert.equal(expanded.chats[0].turns.length,1)
   assert.deepEqual(expanded.deleted,['b','c'])
 })
+
+test('Chat model and effort are scoped to the active connection and leave journal defaults alone',async()=>{
+  const {chatSelection}=await import('../src/chat-model.mjs')
+  let base=Object.freeze({ready:true,model:defaultModel,effort:'medium',managed:false})
+  const selection=chatSelection(()=>base)
+  assert.equal(selection.current().label,'GPT 6.2 Sol')
+  selection.choose('gpt-6.1-terra','low')
+  const selected=selection.current()
+  assert.equal(selected.label,'GPT 6.1 Terra')
+  const payload=chatPayload({...input,model:selected.model,effort:selected.effort})
+  assert.equal(payload.model,'gpt-6.1-terra')
+  assert.equal(payload.reasoning.effort,'low')
+  assert.equal(base.model,defaultModel)
+  assert.equal(base.effort,'medium')
+  assert.throws(()=>selection.choose('gemini-3.8-flash','low'))
+  assert.throws(()=>selection.choose('gpt-6-luna','max'))
+  selection.reset()
+  assert.equal(selection.current().custom,false)
+  selection.choose('gpt-6-luna','high')
+  base={...base,managed:true}
+  assert.equal(selection.current().label,'VIP · GPT 6.2 Sol')
+  selection.choose('gpt-6-luna','low')
+  assert.equal(selection.current().label,'VIP · GPT 6 Luna')
+  base={...base,managed:false,model:'gemini-3.8-flash'}
+  assert.equal(selection.current().label,'Gemini 3.8 Flash')
+  assert.throws(()=>selection.choose(defaultModel,'low'))
+  selection.choose('gemini-3.5-flash-lite','high')
+  assert.equal(selection.current().label,'Gemini 3.5 Flash-Lite')
+  base={...base,effort:'low'}
+  assert.equal(selection.current().custom,false)
+  selection.choose('gemini-3.5-flash-lite','medium')
+  base={...base,ready:false}
+  assert.equal(selection.current().custom,false)
+  assert.throws(()=>selection.choose(base.model,'medium'))
+})
