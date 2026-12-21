@@ -1,0 +1,113 @@
+const $=id=>document.getElementById(id)
+export function membership(cloud,info,send=fetch){
+  const state={active:false,admin:false,unavailable:false,personal:false}
+  let usage=''
+  async function request(action,input={}){
+    const ticket=cloud.grant()?.ticket
+    if(!ticket)throw Error('Reconnect your Google account.')
+    let response
+    try{
+      response=await send('/oauth/member',{method:'POST',credentials:'omit',cache:'no-store',redirect:'error',
+        headers:{'Content-Type':'application/json'},body:JSON.stringify({ticket,action,input}),
+        signal:AbortSignal.timeout(action==='estimate'?125000:35000)})
+    }catch{throw Error('Membership service unavailable. Check your connection before retrying.')}
+    if(!cloud.available())throw Error('Account disconnected.')
+    const result=await response.json()
+    if(!response.ok)throw Error(result.error||'Unable to check VIP membership.')
+    return result
+  }
+  async function status(){
+    const result=await request('status')
+    state.active=result.active===true
+    state.admin=result.admin===true
+    state.counts=result.counts
+    state.unavailable=false
+  }
+  const managed={managed:true,ready:()=>state.active&&cloud.available(),usage:()=>usage,
+    async run({model,effort,description,images,targets,goal,summary,prompt}){
+      if(!state.active)throw Error('Reconnect your invited Google account.')
+      const result=await request('estimate',{model,effort,description,images,targets,goal,summary,prompt})
+      usage=result.usage||''
+      return result
+    }}
+  return {state,managed,status,request,label:info.label}
+}
+
+function enterInvitation(m){
+  const dialog=$('invitation'),form=$('redeem')
+  const skip=dialog.querySelector('[data-close]')
+  dialog.oncancel=e=>{if(skip.disabled)e.preventDefault()}
+  $('invitedAccount').textContent=m.label
+  form.reset()
+  const error=form.querySelector('.error')
+  error.textContent=''
+  return new Promise(resolve=>{
+    dialog.onclose=()=>{form.reset();form.onsubmit=null;dialog.onclose=null;resolve()}
+    form.onsubmit=async event=>{
+      event.preventDefault()
+      const submit=$('claimInvite')
+      submit.disabled=skip.disabled=true
+      error.textContent='Checking invitation…'
+      try{
+        const result=await m.request('redeem',{code:$('inviteCode').value.trim()})
+        if(!result.active)throw Error('This invitation could not be applied.')
+        m.state.active=true
+        if(m.state.admin)await m.status().catch(()=>{})
+        dialog.close()
+      }catch(e){error.textContent=e.message}
+      finally{submit.disabled=skip.disabled=false}
+    }
+    dialog.showModal()
+  })
+}
+export async function checkMembership(cloud,info,offer){
+  if(!cloud.grant()?.ticket||!info||location.hostname==='menumoir-pwa-preview.pages.dev')return
+  const m=membership(cloud,info)
+  info.membership=m
+  try{
+    await m.status()
+    if(offer&&!m.state.active)await enterInvitation(m)
+  }catch{m.state.unavailable=true}
+}
+
+export function manage(m){
+  if(!m?.state.admin)return
+  const dialog=$('invitations'),form=$('issue'),message=form.querySelector('.error')
+  const output=$('newInvites'),generate=$('issueButton')
+  const counts=()=>{
+    const {total,used}=m.state.counts
+    $('inventory').textContent=(total-used)+' unused · '+used+' redeemed'
+  }
+  const clear=()=>{output.value='';$('issued').hidden=true;message.textContent='';form.reset()}
+  clear()
+  generate.hidden=false
+  counts()
+  dialog.onclose=()=>{clear();form.onsubmit=null;dialog.onclose=null}
+  dialog.oncancel=e=>{if(generate.disabled)e.preventDefault()}
+  form.onsubmit=async e=>{
+    e.preventDefault()
+    if(generate.disabled||generate.hidden)return
+    const count=Number($('inviteCount').value)
+    if(!confirm('Generate '+count+' single-use invitation'+(count===1?'':'s')+'? Anyone who redeems one can use the owner’s OpenAI quota.'))return
+    generate.disabled=$('finishInvites').disabled=true
+    message.textContent=''
+    try{
+      const result=await m.request('issue',{count})
+      $('issueButton').hidden=true
+      output.value=result.codes.join('\n')
+      $('issued').hidden=false
+      m.state.counts.total+=result.codes.length
+      counts()
+      output.focus()
+      output.select()
+    }catch(e){message.textContent=e.message}
+    finally{generate.disabled=$('finishInvites').disabled=false}
+  }
+  $('copyInvites').onclick=async()=>{
+    try{await navigator.clipboard.writeText(output.value);$('copyInvites').textContent='Copied'}
+    catch{output.focus();output.select()}
+  }
+  $('copyInvites').textContent='Copy codes'
+  dialog.showModal()
+  m.status().then(counts).catch(()=>{message.textContent='Could not refresh totals.'})
+}

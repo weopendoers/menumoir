@@ -1,0 +1,5 @@
+const params=new URLSearchParams(location.search)
+history.replaceState(null,'','/oauth-return')
+sessionStorage.setItem('menumoir-oauth-v2:return',JSON.stringify({state:params.get('state'),code:params.get('code')}))
+const prior=JSON.parse(sessionStorage.getItem('menumoir-oauth-v2')||'null')
+location.replace(prior?.vip?'/vip/':'/')

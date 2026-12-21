@@ -1,0 +1,196 @@
+import {isStale} from './yummary-transfer.mjs'
+import {defaultModel,defaultEffort,modelNames,geminiNames,providerFor,efforts} from './api.mjs'
+import {heads,change} from './core.mjs'
+import {charts,periodDetail} from './web/charts.mjs'
+import {today,addDays,zone} from './web/ui.mjs'
+import {clock,resolveTime} from './web/time.mjs'
+import {buildHealthReports,analyzeHealthReport,reportKinds} from './web/reports.mjs'
+
+const date=e=>e.local.slice(0,10)
+const first=(a,b)=>b.local.localeCompare(a.local)
+const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b)
+const unique=list=>[...new Set(list)]
+const settings=['goal','goals','schedule','photo','draft']
+const idOf=key=>'00000000-0000-4000-8000-'+String(settings.indexOf(key)+1).padStart(12,'0')
+function check(valid){
+  if(!valid)throw Object.assign(Error('Journal changed. Check the latest version before saving.'),{status:409})
+}
+const jpeg=file=>new Promise((resolve,reject)=>{
+  const reader=new FileReader()
+  reader.onload=()=>resolve(reader.result)
+  reader.onerror=()=>reject(Error('Unable to read the photo.'))
+  reader.readAsDataURL(file)
+})
+export function view(events){
+  const current=new Map(),conflicts=new Set()
+  for(const item of heads(events)){
+    if(current.has(item.id))conflicts.add(item.id)
+    current.set(item.id,item)
+  }
+  const entries=[],reports=[],values={}
+  for(const {id,rev,value} of current.values()){
+    if(!value||conflicts.has(id))continue
+    if(value.type==='setting'){
+      if(value.kind==='report')reports.push(value.data)
+      else values[value.kind]=value.data
+    }else{
+      const {amounts,...meal}=value
+      if(!meal.offset){
+        try{meal.offset=resolveTime(meal).offset}catch{meal.offset=' unknown'}
+      }
+      entries.push({...meal,id,version:rev,local:meal.local.length===16?meal.local+':00':meal.local,nutrients:amounts})
+    }
+  }
+  // Catch-up summaries can be newer than the source analysis. Keep those
+  // versions accessible without hiding the original AI report for that day.
+  reports.sort((a,b)=>Number(!!b.analysis)-Number(!!a.analysis)||b.generatedAt.localeCompare(a.generatedAt))
+  return {entries:entries.sort(first),reports,values,current,conflicts}
+}
+export function journal({history,save,sync,status,analyze,model}){
+  let previous,cache
+  function read(){
+    const events=history()
+    if(events!==previous){cache=view(events);previous=events}
+    return cache
+  }
+  const defaults={model:model()||defaultModel,effort:defaultEffort}
+  const models=Object.keys({...modelNames,...geminiNames})
+  const modelSettings=()=>read().values.photo||defaults
+  async function setModel({model,effort,previous}){
+    check(same(modelSettings(),previous))
+    if(!models.includes(model)||!efforts.includes(effort))throw Error('Choose a supported model and reasoning effort.')
+    await setting('photo',{model,effort})
+  }
+  const setting=async(kind,data)=>{
+    const id=idOf(kind)
+    check(!read().conflicts.has(id))
+    await save([change(history(),id,data==null?null:{type:'setting',kind,data})])
+  }
+  const readDraft=()=>read().values.draft
+  async function writeDraft(text,time,id=crypto.randomUUID()){
+    const draft={text,time,id:id||crypto.randomUUID()}
+    await setting('draft',draft)
+    return draft
+  }
+  async function clearDraft(id){if(id===readDraft()?.id)await setting('draft',null)}
+  const revision=()=>history().length
+  const stamp=(entries,r)=>entries.filter(e=>date(e)>=r.from&&date(e)<=r.to).map(e=>e.version).sort().join(',')
+  function archive(entries,reports,goals,goalNote,schedule,replace){
+    const now=new Date()
+    const healthReports=Object.fromEntries(reports.map(r=>[r.kind+'/'+r.from,r]))
+    const result=buildHealthReports({entries,goals,goalNote,healthReports,revision:revision()},now,clock(schedule.zone,now).local,schedule.time,replace)
+    return Object.values(result).map(r=>({...r,stamp:stamp(entries,r)}))
+  }
+  const saveReports=reports=>save(reports.map(data=>change(history(),crypto.randomUUID(),{type:'setting',kind:'report',data})))
+  async function api(path,data){
+    const [name,query]=path.split('?')
+    const p=new URLSearchParams(query)
+    const from=p.get('from'),to=p.get('to'),metric=p.get('metric')||'kcal',day=p.get('day')||today()
+    const {entries,reports,values,current,conflicts}=read()
+    const {goals={},goal:goalNote=''}=values
+    const photo=modelSettings()
+    const schedule=values.schedule||{time:'06:00',zone:zone(),...photo}
+    const stale=r=>isStale(entries,r,stamp)
+    const versionsOf=kind=>reports.filter(r=>r.kind===kind).sort((a,b)=>b.from.localeCompare(a.from))
+    switch(name){
+      case 'status':{
+        const due=!conflicts.size&&archive(entries,reports,goals,goalNote,schedule).length
+        return {revision:due?-1:revision(),sync:status()}
+      }
+      case 'sync':return sync()
+      case 'state':{
+        const pending=archive(entries,reports,goals,goalNote,schedule)
+        if(pending.length&&!conflicts.size){
+          await saveReports(pending)
+          return api(path)
+        }
+        const result={revision:revision(),sync:status(),goals,goalNote,owner:true,isLocal:true,
+          recent:[...new Map(entries.slice().reverse().map(e=>[e.name,e])).values()].sort(first).slice(0,5),
+          reportSchedule:schedule,reportDefaults:photo,reportModels:models,reportEfforts:efforts,
+          hasSummaryArchive:reports.length>0}
+        switch(p.get('view')){
+          case 'daily':result.entries=entries.filter(e=>[day,addDays(day,-1)].includes(date(e)));break
+          case 'trends':result.chart=charts(entries,day,Number(p.get('range')||7),metric);break
+          case 'summaries':result.summaries=await Promise.all(reportKinds.map(k=>versionsOf(k)[0]).filter(Boolean).map(async report=>({report,stale:await stale(report)})));break
+          case null:result.entries=entries
+        }
+        return structuredClone(result)
+      }
+      case 'log':{
+        const q=(p.get('q')||'').toLowerCase().trim(),before=p.get('before')
+        const filtered=entries.filter(e=>(!from||date(e)>=from)&&(!to||date(e)<=to)&&(!before||date(e)<before)&&
+          [e.name,e.notes,e.zone,e.local].join(' ').toLowerCase().includes(q))
+        const dates=unique(filtered.map(date)),visible=new Set(dates.slice(0,30))
+        return {entries:filtered.filter(e=>visible.has(date(e))),before:dates.length>30?dates[29]:null}
+      }
+      case 'period':return {detail:periodDetail(entries,from,to,metric)}
+      case 'entry':
+      case 'remove':{
+        const {id,version}=data
+        check(!conflicts.has(id)&&(current.get(id)?.rev||0)===version)
+        if(name==='remove'){await save([change(history(),id,null)]);return {ok:true}}
+        const entry=change(history(),id,{...data,...resolveTime(data),amounts:data.nutrients})
+        await save([entry])
+        return entry.value
+      }
+      case 'goal':
+        check(goalNote===data.previous)
+        await setting('goal',data.note)
+        return {note:data.note}
+      case 'goals':{
+        for(const [k,v] of Object.entries(data.expected))check(same(goals[k]??null,v))
+        const next=Object.fromEntries(Object.entries({...goals,...data.changes}).filter(([,v])=>v!=null))
+        await setting('goals',next)
+        return {goals:next}
+      }
+      case 'report-schedule':{
+        check(same(schedule,data.previous))
+        const {time,zone,model,effort}=data
+        clock(zone)
+        await setting('schedule',{time,zone,model,effort})
+        return {reportSchedule:read().values.schedule}
+      }
+      case 'photo-settings':
+        if(data)await setModel(data)
+        return {settings:read().values.photo||defaults,defaults,models,efforts}
+      case 'suggest-targets':{
+        check(same(photo,data.settings))
+        return analyze({targets:true,goal:data.goal,model:photo.model,effort:photo.effort})
+      }
+      case 'photo':{
+        const images=await Promise.all(data.getAll('photos').map(jpeg))
+        const result=await analyze({description:data.get('description')||'',images,model:photo.model,effort:photo.effort})
+        return {name:result.name,notes:result.notes,nutrients:result.amounts,provider:providerFor(photo.model)==='gemini'?'Gemini':'OpenAI',usage:result.usage}
+      }
+      case 'health-reports':{
+        const list=versionsOf(data?.kind||p.get('kind')||'daily')
+        const months=unique(list.map(r=>r.from.slice(0,7)))
+        const selected=data?.from||from
+        const month=selected?.slice(0,7)||p.get('month')||months[0]
+        const dates=unique(list.filter(r=>r.from.startsWith(month)).map(r=>r.from))
+        const versions=list.filter(r=>r.from===(selected||dates[0]))
+        const report=versions[Number(p.get('version'))]||versions[0]
+        if(data&&report){
+          const [updated]=archive(entries,reports,goals,goalNote,schedule,report)
+          const {model,effort}=schedule
+          const output=await analyzeHealthReport(updated,{settings:{model,effort},run:({prompt})=>analyze({summary:true,prompt,model,effort})})
+          await saveReports([{...updated,...output,provider:providerFor(model)==='gemini'?'Gemini':'OpenAI'}])
+          return {ok:true}
+        }
+        const changed=await stale(report)
+        return {dates,months,month,report,from:report?.from,versions:versions.map(r=>r.generatedAt),stale:changed,
+          versionKinds:versions.map(r=>r.analysis?'AI':'Local'),canRefresh:!!report&&(!report.analysis||changed)}
+      }
+      default:throw Error('Unknown journal action.')
+    }
+  }
+  let queue=Promise.resolve(),pending=0
+  function serial(action){
+    pending++
+    const next=queue.then(action).finally(()=>pending--)
+    queue=next.catch(()=>{})
+    return next
+  }
+  return {modelSettings,setModel,release:()=>{previous=cache=null},api:(...args)=>serial(()=>api(...args)),readDraft,writeDraft:(...args)=>serial(()=>writeDraft(...args)),
+    clearDraft:id=>serial(()=>clearDraft(id)),serial,working:()=>pending>0}
+}

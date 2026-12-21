@@ -1,0 +1,15 @@
+build/
+.env*
+*.key
+*.enc
+.DS_Store
+dist/
+.wrangler/
+vip/wrangler.jsonc
+*.local.*
+google-client.txt
+.dev.vars*
+*.sqlite*
+node_modules/
+*.bundle
+*.zip

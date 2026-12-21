@@ -1,0 +1,40 @@
+import {readFileSync} from 'node:fs'
+import {createServer} from 'node:http'
+import {extname} from 'node:path'
+import {bundle} from './build.mjs'
+
+const types={'.txt':'text/plain','.webmanifest':'application/manifest+json','.html':'text/html','.js':'text/javascript',
+  '.mjs':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.png':'image/png'}
+const port=Number(process.env.PORT||47931)
+const files=bundle()
+const qa={...files}
+const preview={...files}
+if(process.env.MENUMOIR_QA==='1'){
+  preview['openai.mjs']=files['openai.mjs'].replace('request=fetch',`request=async(url,options)=>{
+    if(options.headers.Authorization!=='Bearer sk-'+'x'.repeat(32))throw Error('Use only a placeholder.')
+    const body=JSON.parse(options.body)
+    if(body.text.format.name!=='daily_targets')throw Error('This preview only mocks targets.')
+    const result={note:'Synthetic review only.',targets:[{key:'fiber',value:28,reason:'Test fiber.'},{key:'protein',value:50,reason:'Test protein.'}]}
+    return Response.json({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify(result)}]}]})
+  }`)
+  preview['index.html']=files['index.html'].replace('<body>', '<body><b>Simulated API · Test data only</b>')
+
+  const script=files['drive.mjs'].replace('Menumoir PWA v1.enc','Menumoir PWA QA v1.enc')
+  if(script===files['drive.mjs'])throw Error('QA isolation failed.')
+  preview['drive.mjs']=qa['drive.mjs']=script
+  preview['sw.js']=bundle(undefined,output=>{for(const path of ['index.html','drive.mjs','openai.mjs'])output[path]=preview[path]})['sw.js']
+  qa['recovery-drive.mjs']=script.replace('Menumoir PWA QA v1.enc','Menumoir PWA QA recovery v1.enc')
+  qa['index.html']=readFileSync(new URL('test/live.html',import.meta.url))
+  qa['live.mjs']=readFileSync(new URL('test/live.mjs',import.meta.url))
+}
+createServer((req,res)=>{
+  if(!['localhost:'+port,'127.0.0.1:'+port].includes(req.headers.host))return res.writeHead(403).end()
+  if(!['GET','HEAD'].includes(req.method))return res.writeHead(405).end()
+  const testing=process.env.MENUMOIR_QA==='1'&&req.url.startsWith('/qa/')
+  const simulate=process.env.MENUMOIR_QA==='1'&&req.url.startsWith('/sandbox/')
+  const output=testing?qa:simulate?preview:files
+  const path=req.url.split('?')[0]==='/vip/'?'vip/index.html':req.url.split('?')[0].slice(testing?4:simulate?9:1)||'index.html'
+  if(!Object.hasOwn(output,path)||!types[extname(path)])return res.writeHead(404).end()
+  res.writeHead(200,{'Content-Type':types[extname(path)],'Cache-Control':'no-cache','X-Frame-Options':'DENY','X-Content-Type-Options':'nosniff'})
+  res.end(output[path])
+}).listen(port,'127.0.0.1',()=>console.log('Static Menumoir preview at http://localhost:'+port+'/'))

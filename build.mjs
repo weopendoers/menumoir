@@ -1,0 +1,48 @@
+import {readFileSync,writeFileSync,mkdirSync,readdirSync} from 'node:fs'
+import {createHash} from 'node:crypto'
+import {resolve} from 'node:path'
+import {fileURLToPath} from 'node:url'
+
+const file=name=>readFileSync(new URL(name,import.meta.url),'utf8')
+export const policy="default-src 'none'; base-uri 'none'; form-action 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self' https://www.googleapis.com https://api.openai.com https://generativelanguage.googleapis.com; manifest-src 'self'; worker-src 'self'"
+const adjust=s=>s.replaceAll('/icons.svg#','#').replaceAll('/opendoers.svg','./opendoers.svg').replaceAll('/harvest.svg','./harvest.svg')
+export function page(){
+  const icons=file('assets/icons.svg').replace('<svg ','<svg style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true" ')
+  return adjust(file('src/index.html').replace('<!--icons-->',()=>icons).replace('SECURITY_POLICY',policy))
+}
+export function bundle(clientId=process.env.GOOGLE_CLIENT_ID||'',customize){
+  if(clientId&&!/^\d+-[a-zA-Z0-9_-]+\.apps\.googleusercontent\.com$/.test(clientId))throw Error('Expected a public Google web client ID.')
+  const files={
+    'index.html':page(),
+    'style.css':file('src/web/style.css')+'\n'+file('src/ui.css'),
+    'client.mjs':'export const clientId='+JSON.stringify(clientId)+'\n'
+  }
+  for(const key of ['privacy.html','oauth-return.html','oauth-return.js','update.html','update.js','connect.html','connect.js','manifest.webmanifest'])files[key]=file('src/'+key)
+  for(const dir of ['','web/']){
+    for(const f of readdirSync(new URL('src/'+dir,import.meta.url)).filter(f=>f.endsWith('.mjs')).sort())
+      files[dir+f]=adjust(file('src/'+dir+f))
+  }
+  for(const f of ['icon-180.png','icon-192.png','icon-512.png','opendoers.svg','brand.svg','harvest.svg'])
+    files[f]=readFileSync(new URL('assets/'+f,import.meta.url))
+  files['notices.txt']=[file('assets/lucide-license.txt'),file('assets/DM-Sans-LICENSE.txt')].join('\n')
+  if(customize)customize(files)
+  files['vip/index.html']=files['index.html'].replace('<head>','<head><base href="/">').replace("base-uri 'none'","base-uri 'self'")
+  const worker=file('src/sw.js')
+  const hash=createHash('sha256').update(worker)
+  for(const [key,data] of Object.entries(files))hash.update(key).update(data)
+  const version=hash.digest('hex').slice(0,20)
+  files['privacy.html']=files['privacy.html'].replace('BUILD_ID',version)
+  const shell=Object.keys(files).filter(name=>!['notices.txt','oauth-return.html','oauth-return.js','update.html','update.js','connect.html','connect.js'].includes(name))
+  const integrity=Object.fromEntries(shell.map(name=>[name,'sha256-'+createHash('sha256').update(files[name]).digest('base64')]))
+  files['sw.js']=worker.replace('__RELEASE__',version).replace('__FILES__',JSON.stringify(integrity))
+  if(!customize)files['_routes.json']=JSON.stringify({version:1,include:['/oauth/session','/oauth/member','/oauth-return'],exclude:[]})
+  files['_headers']='/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin\n  X-Frame-Options: DENY\n  Cache-Control: no-cache\n  Permissions-Policy: microphone=(), geolocation=()\n'
+  files['checksums.txt']=Object.keys(files).sort().filter(path=>!path.startsWith('_')).map(path=>
+    createHash('sha256').update(files[path]).digest('hex')+'  '+path+'\n').join('')
+  return files
+}
+if(resolve(process.argv[1]||'')===fileURLToPath(import.meta.url)){
+  mkdirSync('dist/vip',{recursive:true})
+  mkdirSync('dist/web',{recursive:true})
+  for(const [path,data] of Object.entries(bundle()))writeFileSync('dist/'+path,data)
+}

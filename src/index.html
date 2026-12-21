@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Menumoir</title><link rel="icon" href="./brand.svg">
+<meta http-equiv="Content-Security-Policy" content="SECURITY_POLICY">
+<meta name="description" content="Keep a food journal, set daily targets and see how your meals add up. Log meals by hand or use AI for estimates. Sync your encrypted journal with Google Drive.">
+<link rel="canonical" href="https://menumoir.weopendoers.org/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="OpenDoers">
+<meta property="og:title" content="Menumoir · A food journal by OpenDoers">
+<meta property="og:description" content="Record meals, set nutrition goals and follow your progress. Keep your journal in this browser or sync it with your Google Drive.">
+<meta property="og:url" content="https://menumoir.weopendoers.org/">
+<meta property="og:image" content="https://weopendoers.org/share/everyday-ai--meet-menumoir.png">
+<meta property="og:image:width" content="2400">
+<meta property="og:image:height" content="1260">
+<meta property="og:image:alt" content="Menumoir by OpenDoers with an example food journal">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#fafaf6">
+<meta name="referrer" content="no-referrer">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Menumoir">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" href="./icon-180.png">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<!--icons-->
+<div hidden role="status" id="updateBanner">Update ready. Save edits first.<button type="button" class="outline">Reload</button></div>
+<section class="card login" id="welcome">
+<div class="brand">
+  <a href="#daily" aria-label="Menumoir">
+    <svg class="bowl" aria-hidden="true"><use href="/icons.svg#Menumoir"/></svg>
+    <svg class="wordmark" aria-hidden="true"><use href="/icons.svg#MenumoirName"/></svg>
+  </a>
+  <a class="credit" href="https://weopendoers.org/" target="_blank" rel="noopener noreferrer" aria-label="by OpenDoers (opens in a new tab)">
+    <img src="/opendoers.svg" width="16" height="11" alt="">
+    <svg width="79" height="13" aria-hidden="true"><use href="/icons.svg#ByOpenDoers"/></svg>
+  </a>
+</div>
+<p class="tagline">A lifetime of meals, one day at a time.</p>
+<img class="dish" src="/harvest.svg" alt="">
+  <form class="panel" id="login">
+    <div class="eyebrow"><i data-icon="ShieldCheck"></i> Encrypted journal</div>
+    <h2 id="greeting">Open your journal</h2>
+    <label for="storage">Storage</label>
+    <select id="storage"><option value="local">This browser only</option><option value="drive">Google Drive</option></select>
+    <p class="hint" id="storageHint"></p>
+    <button type="button" id="linkDrive" class="outline" hidden>Connect Google Drive</button>
+    <button type="button" id="switchHome" class="link" hidden>Switch Google account</button>
+    <button type="button" id="logoutHome" class="link" hidden>Log out</button>
+    <button type="button" id="previousHome" class="link" hidden>Back to saved journal</button>
+    <p class="hint" id="linkStatus" role="status"></p>
+    <div id="secretFields"><label for="password">Journal passphrase</label>
+    <input id="password" type="password" autocomplete="current-password" required minlength="6" placeholder="At least 6 characters">
+    <div id="repeat"><label for="confirmPass">Confirm new passphrase</label><input id="confirmPass" type="password" autocomplete="new-password"></div>
+    <p class="hint" id="passHint">Use a long, unique passphrase. Keep it for new devices. You can change it after unlocking your journal.</p></div>
+    <button type="button" class="link" id="recover" hidden>Forgot passphrase?</button>
+    <p class="hint" id="recoveryHint" hidden></p>
+    <label class="trust"><input type="checkbox" id="trust"> Trust this device</label>
+    <p class="hint" id="trustNote">Reopen automatically and keep Google Drive connected on this device. Anyone using this browser can open your journal until you lock it.</p>
+    <p role="alert" class="error"></p>
+    <button id="open" disabled class="primary wide">Open journal <i data-icon="ArrowRight"></i></button>
+    <button type="button" id="adminLogin" class="link" hidden>Manage invitations</button>
+    <button type="button" id="sample" disabled class="outline wide">Explore with sample meals</button>
+  </form>
+  <button type="button" class="link" id="installLink">Install Menumoir</button>
+  <div class="welcome-links">
+    <a class="link" href="https://weopendoers.org/everyday-ai/meet-menumoir/" target="_blank" rel="noopener noreferrer">Meet Menumoir</a>
+    <a class="link" href="./privacy.html" target="_blank" rel="noopener noreferrer">Privacy and data use</a>
+  </div>
+</section>
+<header></header>
+<section id="journal" hidden><div id="message" role="status"></div><div id="conflicts"></div></section>
+<main></main><dialog></dialog><div id="toast" role="status"></div>
+<dialog id="options" aria-label="Storage and AI"><form id="preferences">
+  <div class="caption"><h2>Storage and AI</h2><button type="button" class="outline" data-close aria-label="Close"><i data-icon="X"></i></button></div>
+  <p id="setupIntro" hidden>Optional · Add a key for estimates and goal suggestions, or keep logging manually.</p>
+  <button type="button" id="adminSettings" class="outline" hidden>Manage invitations</button>
+  <label for="provider">AI provider</label>
+  <select id="provider"><option value="none">Manual only</option><option value="openai">OpenAI API</option><option value="gemini">Google Gemini API</option></select>
+  <label class="trust" id="memberChoice" hidden><input type="checkbox" id="useBenefit" checked> Use VIP OpenAI quota</label>
+  <p id="model" class="hint"></p>
+  <p class="hint" id="lastUsage"></p>
+  <div id="keyBox" hidden><label id="apiKeyLabel" for="apiKey">OpenAI API key</label>
+    <input type="password" id="apiKey" autocomplete="off" placeholder="sk-…">
+    <div class="key-privacy">
+      <strong>Your key, your control.</strong>
+      <p>Your API key is sent directly to your AI provider. OpenDoers does not store it. If you enable sync, an encrypted copy is saved in your own Google Drive.</p>
+      <a href="./privacy.html#data-flow" target="_blank" rel="noopener noreferrer">How it works</a>
+    </div>
+    <p class="hint" id="keyHint"></p>
+    <label class="trust"><input type="radio" name="keyStorage" id="sessionKey" value="session" checked> Use for this session only</label>
+    <div id="syncKeyBox" hidden>
+      <label class="trust"><input type="radio" name="keyStorage" id="syncKey" value="drive"> Encrypt and sync to my Google Drive</label>
+      <p class="hint">Anyone who can unlock this journal and access its Drive can use this key. Use a strong journal passphrase.</p>
+    </div>
+    <button type="button" class="outline" id="connectKey">Use key</button>
+  </div>
+  <div class="pair">
+    <label for="aiModel">AI model<select id="aiModel"></select></label>
+    <label for="aiEffort">Reasoning effort<select id="aiEffort"></select></label>
+  </div>
+  <p class="hint">For estimates and target suggestions. Yummary uses these settings unless customized in Schedule.</p>
+  <div id="checkBox" hidden>
+    <p class="hint">Test with a fictional banana. This makes one paid request and saves no meal.</p>
+    <button type="button" class="outline" id="testKey">Test API · paid</button>
+    <p role="status" id="checkResult"></p>
+  </div>
+  <button type="button" class="outline" id="forget"  hidden>Remove API key</button>
+  <section class="storage-area" id="yourData" aria-labelledby="dataTitle">
+  <h3 id="dataTitle">Your data</h3>
+  <label for="target">Storage</label>
+  <select id="target"><option value="local">This browser only</option><option value="drive">Google Drive</option></select>
+  <p class="hint" id="switchHint"></p>
+  <button class="outline" type="button" id="linkSettings" hidden>Connect Google Drive</button>
+  <p id="settingsStatus" role="status" class="hint"></p>
+  <button type="button" id="switchAccount" class="link">Switch Google account</button>
+  <div id="driveReport" hidden>
+    <strong id="driveState" role="status"></strong>
+    <dl>
+      <dt>Account</dt><dd id="driveAccount"></dd>
+      <dt>Location</dt><dd id="driveLocation"></dd>
+      <dt>Encryption</dt><dd>AES-256-GCM</dd>
+    </dl>
+    <p id="driveFile"></p>
+    <p id="driveProof"></p>
+    <div class="row">
+      <a id="driveFolder" target="_blank" rel="noopener noreferrer" hidden>Open in Google Drive ↗</a>
+      <button type="button" id="verifyDrive" class="outline">Sync now</button>
+    </div>
+    <p id="migrationNote" hidden>Encrypted history copied and verified. Your original hidden files are still in Drive.</p>
+  </div>
+  <div id="drivePassBox"><label for="drivePass">Drive journal passphrase</label><input id="drivePass" type="password" autocomplete="current-password" placeholder="For an existing Drive journal"></div>
+  <p class="hint">Keep a copy of your encrypted history. Import merges an .enc file using its original passphrase.</p>
+  <div class="row"><button type="button" id="download" class="outline"><i data-icon="Download"></i> Export encrypted backup</button>
+    <button type="button" id="import" class="outline"><i data-icon="CloudUpload"></i> Import</button><input type="file" id="backup" hidden></div>
+  <button type="button" class="link" id="driveBackup" hidden>Save a backup to Drive</button>
+  <p class="hint" id="backupStatus" role="status"></p>
+  <details id="readable"><summary>Export readable data</summary>
+    <p class="hint">These files are unencrypted. JSON includes meals, goals and reports. CSV includes meals and nutrients. Use an encrypted backup to restore your journal.</p>
+    <div class="row"><button type="button" class="outline" id="exportJson">Export JSON</button>
+      <button type="button" class="outline" id="exportCsv">Export CSV</button></div>
+  </details>
+  <details id="transfer" hidden><summary>Transfer meals or Yummary</summary>
+    <p class="hint">Sync and close other devices first. A meal transfer replaces active meals. A Yummary transfer adds reports only. Both keep your settings and API keys and create an encrypted backup in Drive.</p>
+    <button class="outline" type="button" id="receive">Start meal transfer</button>
+    <button class="outline" type="button" id="receiveReports">Start Yummary transfer</button>
+    <div hidden id="transferBox">
+      <p class="hint">Use this public transfer code on the sending device. Keep this dialog open.</p>
+      <code id="recipient"></code>
+      <button class="outline" type="button" id="chooseTransfer">Choose encrypted transfer</button>
+      <input hidden id="transferFile" type="file">
+      <p class="hint" id="receipt" role="status"></p>
+      <button type="button" class="primary" id="replaceMeals" hidden>Confirm meal replacement</button>
+    </div>
+  </details>
+  </section>
+  <button type="button" id="security" class="outline wide">Passphrase and recovery</button>
+  <p id="securityStatus" class="hint" role="status"></p>
+  <div class="session-actions"><button type="button" id="lockHere" class="link">Lock journal</button>
+    <button type="button" id="logout" class="outline">Log out</button></div>
+  <p class="hint">Log out removes device trust and the Drive connection for this journal in this browser. Your encrypted records stay here. Google stays signed in.</p>
+  <p role="alert" class="error"></p>
+  <a class="link privacyLink" href="./privacy.html" target="_blank" rel="noopener noreferrer">Privacy and data use</a>
+  <div class="footer"><button type="button" class="link" id="skipAI" data-close>Skip for now</button><button class="primary" type="submit">Save settings</button></div>
+</form></dialog>
+<dialog id="invitation" class="member" aria-labelledby="inviteTitle">
+  <form id="redeem">
+    <h2 id="inviteTitle">Redeem your VIP invitation</h2>
+    <p id="invitedAccount"></p>
+    <label for="inviteCode">Invitation code</label>
+    <input type="text" id="inviteCode" autocomplete="off" spellcheck="false" autocapitalize="characters" maxlength="100" required>
+    <p>This code works once and stays with the Google account above. VIP OpenAI requests go through Menumoir and use the owner’s quota.</p>
+    <p class="error" role="alert"></p>
+    <button id="claimInvite" type="submit" class="primary wide">Redeem invitation</button>
+    <button type="button" class="link" data-close>Continue without VIP</button>
+  </form>
+</dialog>
+<dialog id="invitations" class="member" aria-labelledby="invitationsTitle">
+  <form id="issue">
+    <h2 id="invitationsTitle">Manage invitations</h2>
+    <p role="status" id="inventory"></p>
+    <label for="inviteCount">Number of new invitations</label>
+    <input type="number" value="1" id="inviteCount" required min="1" max="25">
+    <p>Send each guest one code and the link to menumoir.weopendoers.org/vip/. A code binds to the first Google account that redeems it.</p>
+    <button id="issueButton" type="submit" class="primary wide">Generate invitations</button>
+    <div id="issued" hidden>
+      <p>Save the codes now. You cannot see them again after closing this window.</p>
+      <textarea id="newInvites" aria-label="New invitations" readonly rows="5" spellcheck="false"></textarea>
+      <button type="button" class="outline" id="copyInvites">Copy codes</button>
+    </div>
+    <p class="error" role="alert"></p>
+    <button type="button" id="finishInvites" class="link" data-close>Done</button>
+  </form>
+</dialog>
+<dialog id="protect" aria-labelledby="protectionTitle">
+  <form id="protection">
+    <div class="caption"><h2 id="protectionTitle">Passphrase and recovery</h2><button type="button" class="outline" data-close aria-label="Close passphrase settings">Close</button></div>
+    <p id="protectionInfo" class="hint"></p>
+    <div id="currentBox">
+      <label for="currentPass">Current passphrase</label>
+      <input type="password" id="currentPass" autocomplete="current-password">
+    </div>
+    <label for="newPass">New passphrase</label>
+    <input type="password" id="newPass" autocomplete="new-password" minlength="6" placeholder="At least 6 characters">
+    <label for="repeatPass">Confirm new passphrase</label>
+    <input type="password" id="repeatPass" autocomplete="new-password">
+    <div id="googleRecovery">
+      <label class="trust"><input type="checkbox" id="enableRecovery"> Allow recovery with this Google account</label>
+      <p class="hint">Anyone who can sign in to this Google account can unlock this journal and use its synced API keys. Only enable this on an account you control.</p>
+    </div>
+    <p class="hint">Sync other devices first. Previous backups still require the old passphrase. Save the new one somewhere safe.</p>
+    <p class="error" role="alert"></p>
+    <button type="submit" class="primary wide">Update protection</button>
+  </form>
+</dialog>
+<dialog id="install" aria-labelledby="installTitle">
+  <div class="caption"><h2 id="installTitle">Install Menumoir</h2><button type="button" class="ib" data-close aria-label="Close"><i data-icon="X"></i></button></div>
+  <div id="instructions">
+    <p>On iPhone or iPad, open this site in Safari, tap Share, then Add to Home Screen. Choose Open as Web App if shown.</p>
+    <p>On Android or desktop, choose Install app or Add to Home Screen in the browser menu.</p>
+    <p>Install before starting your journal. An installed app may have separate storage. Sync or export before moving between browsers.</p>
+    <button type="button" class="primary" id="installAction" hidden>Install app</button>
+  </div>
+  <p role="status" id="installStatus">Preparing offline access…</p>
+</dialog>
+<script type="module" src="./app.mjs"></script>
+</body></html>

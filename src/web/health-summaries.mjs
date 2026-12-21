@@ -1,0 +1,168 @@
+import {esc,icon,monthDay,num} from './ui.mjs'
+import {nutrients} from './nutrients.mjs'
+
+export const reportLabels={daily:'Daily',weekly:'Weekly',monthly:'Monthly','half-year':'Half-year',annual:'Annual'}
+const timestampLabel=value=>new Date(value).toLocaleString('en-US',{dateStyle:'medium',timeStyle:'short'})
+export const quotaTiming=(value,unknown=false)=>[
+  unknown?'OpenAI did not provide a reset time for every limit.':'',
+  value?'Next check after '+timestampLabel(value)+'.':'',
+].filter(Boolean).join(' ')
+const jobLabels={queued:'Queued in this tab.',running:'Menumoir is preparing this summary.',blocked:'Waiting for OpenAI.',
+  retrying:'Summary generation will retry.',paused:'Summary generation needs a manual retry.'}
+const dateLabel=date=>monthDay(date)+', '+date.slice(0,4)
+const summaryTitles={daily:'Yesterday',weekly:'Latest weekly summary',monthly:'Latest monthly summary',
+  'half-year':'Latest half-year summary',annual:'Latest annual summary'}
+const staleNotice='<p class="report-stale">Meal records in this period changed after this version.</p>'
+
+export function summaryCards(summaries){
+  if(!summaries.length)return `<section class="card">
+    <h2>${icon('Yummary')}No recent summaries</h2>
+    <p>Each daily summary covers the previous day’s logged meals. Check back after the scheduled run.</p>
+    <a class="link review-reports" href="#daily">Go to Overview${icon('ChevronRight',16)}</a>
+  </section>`
+  return summaries.map(({report,stale})=>`<section class="card">
+    <h2>${icon('CalendarRange')}${summaryTitles[report.kind]}</h2>
+    ${stale?staleNotice:''}${reportContent(report)}
+  </section>`).join('')
+}
+
+export function reportContent(report){
+  if(!report)return '<p>No summary for this period yet. Summaries appear after the scheduled time when the period has logged meals.</p>'
+  const {kind,from,to,loggedDays,calendarDays,meals,first,last,loggedFoods,findings,coverageGap,goal,progress,goalTip,generatedAt,targetSnapshot,analysis,model,effort,coverage,pendingMeals}=report
+  const daily=kind==='daily'
+  const period=from===to?dateLabel(from):monthDay(from)+' – '+dateLabel(to)
+  const foodPattern=loggedFoods.map(([food,count])=>daily?food.toLowerCase():food.toLowerCase()+' on '+count+' '+(count===1?'day':'days')).join(', ')
+  const perDay=num(loggedDays?meals/loggedDays:0)
+  const timing=first===last?`Average logged meal time: ${first} local time.`:
+    `Average first and last meals: ${first} and ${last} local time.`
+  const priorityTip=findings[0]?.tip
+  const tips=[...new Set([priorityTip,goalTip,...findings.map(flag=>flag.tip)].filter(Boolean))].slice(0,2)
+  if(!tips.length)tips.push(coverageGap?'Add portions or label values for meals with missing nutrient estimates.':'Keep logging consistently to see whether this pattern continues.')
+  const targets=Object.entries(targetSnapshot??{}).map(([key,value])=>
+    nutrients[key]?`<li>${nutrients[key].name} · ${Array.isArray(value)?value.map(num).join('–'):num(value)} ${nutrients[key].unit}</li>`:'').join('')
+  if(analysis){
+    const list=items=>'<ul>'+items.map(text=>'<li>'+esc(text)+'</li>').join('')+'</ul>'
+    return `<article class="health-report">
+      <p class="report-period">${period} · ${loggedDays} of ${calendarDays} days logged · ${num(meals)} ${meals===1?'meal':'meals'}</p>
+      <p class="foot">Generated ${esc(timestampLabel(generatedAt))} by ${esc(report.provider??'OpenAI')} · ${esc(model)} · ${esc(effort)} reasoning</p>
+      ${goal?`<details><summary>Goal at generation</summary><p class="report-goal">${esc(goal)}</p></details>`:''}
+      ${targets?`<details><summary>Daily targets at generation</summary><ul>${targets}</ul></details>`:''}
+      <h3>Overview</h3><p>${esc(analysis.overview)}</p>
+      ${analysis.patterns.length?'<h3>Patterns</h3>'+list(analysis.patterns):''}
+      ${analysis.nextSteps.length?'<h3>Suggestions</h3>'+list(analysis.nextSteps):''}
+      ${first?`<p class="foot">${esc(timing)}</p>`:''}
+      ${pendingMeals?`<p class="foot">${pendingMeals} ${pendingMeals===1?'meal still needs':'meals still need'} an estimate.</p>`:''}
+      ${coverageGap?'<p class="foot">Some nutrient values are missing from the logged meals.</p>':''}
+      ${coverage?.length?`<details><summary>Logged nutrient averages</summary>
+        <ul>${coverage.map(({key,average,known,complete})=>`<li>${nutrients[key].name} · ${num(average)} ${nutrients[key].unit}
+          over ${known} ${known===1?'day':'days'} with values · ${complete} complete</li>`).join('')}</ul></details>`:''}
+      </article>`
+  }
+  return `<article class="health-report">
+    <p class="report-period">${period} · ${daily?`${meals} logged ${meals===1?'meal':'meals'}`:`${loggedDays} of ${calendarDays} days logged`}</p>
+    <p class="foot">Generated ${esc(timestampLabel(generatedAt))} · Archived rules-based version</p>
+    ${targets?`<details><summary>Daily targets at generation</summary><ul>${targets}</ul></details>`:''}
+    ${loggedDays?`<h3>Eating pattern</h3>
+    <p>${daily?`Logged ${first===last?'at '+first:'between '+first+' and '+last}.`:
+      `${perDay} ${perDay==='1'?'meal':'meals'} per logged day. ${timing}`}
+      ${foodPattern?`Food descriptions mentioned ${esc(foodPattern)}.`:''}</p>
+    ${goal?`<h3>Your goal</h3><p class="report-goal">${esc(goal)}</p><p>${esc(progress)}</p>`:''}
+    <h3>Potential risks</h3>
+    ${findings.length?`<ul>${findings.map(({key,value,bound,partial,comparison,days,meal})=>{
+      const {name,unit}=nutrients[key]
+      return daily?`<li><strong>${name}</strong> ${partial?'at least ':''}${num(value)} ${unit}, ${esc(comparison)} (${num(bound)} ${unit}).${meal?' Top logged source: '+esc(meal)+'.':''}</li>`:
+        `<li><strong>${name}</strong> ${esc(comparison)} on ${loggedDays===1?'the only logged day':days+' of '+loggedDays+' logged days'}.</li>`
+    }).join('')}</ul>`:'<p>No priority flags in the recorded values.</p>'}
+    <h3>Suggestions</h3><ul>${tips.map(tip=>`<li>${esc(tip)}</li>`).join('')}</ul>
+    ${coverageGap?'<p class="foot">Some nutrient values are missing. Treat shortfalls as prompts to check the log and look for repeated patterns.</p>':''}`:
+      '<p>All logged meals in this period have been removed.</p>'}
+  </article>`
+}
+
+export function openReports({api,modal,owner}) {
+  modal('Yummary archive',`<section id="health-summaries">
+    <div class="report-filters">
+      <label>Frequency<select name="kind">${Object.entries(reportLabels).map(([id,label])=>`<option value="${id}">${label}</option>`).join('')}</select></label>
+      <label id="report-month" hidden>Archive month<select name="month"></select></label>
+      <label id="report-date" hidden>Period starting<select name="from"></select></label>
+      <label id="report-version" hidden>Version<select name="version"></select></label>
+    </div>
+    <p class="foot report-run-status"></p>
+    <div class="report-body" aria-live="polite" aria-busy="true"></div>
+    ${owner?'<button type="button" class="link report-schedule" data-do="report-schedule">Yummary schedule</button>':''}
+    </section>`)
+  const panel=document.querySelector('#health-summaries')
+  const kind=panel.querySelector('[name=kind]')
+  const from=panel.querySelector('[name=from]')
+  const month=panel.querySelector('[name=month]')
+  const version=panel.querySelector('[name=version]')
+  const result=panel.querySelector('.report-body')
+  const runStatus=panel.querySelector('.report-run-status')
+  let revision=0,poll,lastMarkup
+  function options(select,items,selected){
+    select.replaceChildren(...items.map(([value,label])=>new Option(label,value,false,String(value)===String(selected))))
+  }
+  async function load(filters={},silent=false){
+    clearTimeout(poll)
+    const request=++revision
+    if(!silent){
+      result.setAttribute('aria-busy','true')
+      result.innerHTML='<p>Loading summary…</p>'
+      lastMarkup=null
+    }
+    try{
+      const data=await api('health-reports?'+new URLSearchParams({kind:kind.value,...filters}))
+      if(!panel.isConnected||request!==revision)return
+      const {dates,months,month:selectedMonth,report,versions,stale,canRefresh,job,pendingCount=0,lastHealthReportAt}=data
+      const selected=data.from??report?.from
+      const last=lastHealthReportAt?'Last AI summary '+timestampLabel(lastHealthReportAt)+'.':''
+      runStatus.textContent=[last,pendingCount?pendingCount+' '+(pendingCount===1?'summary':'summaries')+' pending.':''].filter(Boolean).join(' ')
+      const queue=job?`<div class="report-queue-status"><strong>${esc(jobLabels[job.state])}</strong>
+        <p>${esc([job.message,quotaTiming(job.nextAt,job.resetUnknown)].filter(Boolean).join(' '))}</p>
+        ${owner&&job.canRetry?'<button type="button" class="outline" id="retry-report">Retry summary</button>':''}</div>`:''
+      const refresh=owner&&!job&&canRefresh
+      const button=refresh?`<button type="button" class="outline" id="revise-report">${report.analysis?'Update with AI · paid':'Generate with AI · paid'}</button>`:''
+      const body=queue+(stale?staleNotice:'')+
+        button+(!report&&job?'':reportContent(report))+'<p class="report-error" role="alert"></p>'
+      const markup=JSON.stringify([dates,months,selectedMonth,selected,versions,filters.version,body])
+      if(markup!==lastMarkup){
+        lastMarkup=markup
+        month.closest('label').hidden=months.length<2
+        from.closest('label').hidden=!dates.length
+        version.closest('label').hidden=versions.length<2
+        options(month,months.map(value=>[value,new Date(value+'-01T12:00:00Z').toLocaleString('en-US',{month:'long',year:'numeric',timeZone:'UTC'})]),selectedMonth)
+        options(from,dates.map(day=>[day,dateLabel(day)]),selected)
+        options(version,versions.map((value,index)=>[index,(data.versionKinds?.[index]??(index===0?'Latest':'Archive'))+' · '+timestampLabel(value)]),filters.version??0)
+        result.innerHTML=body
+        const action=result.querySelector('#revise-report,#retry-report')
+        if(action)action.onclick=async()=>{
+          if(!confirm('Send this period’s aggregate nutrition facts, food patterns and goal to the AI provider selected in Schedule for a paid summary?'))return
+          clearTimeout(poll)
+          action.disabled=true
+          try{
+            await api('health-reports',{kind:kind.value,from:selected,retry:action.id==='retry-report'})
+            if(panel.isConnected&&request===revision)await load({from:selected})
+          }catch(e){
+            if(panel.isConnected&&request===revision){
+              action.disabled=false
+              result.querySelector('.report-error').textContent=e.message
+            }
+          }
+        }
+      }
+      const selectedFilters=selected?{from:selected,version:filters.version??0}:filters
+      if(job||pendingCount)poll=setTimeout(()=>{if(panel.isConnected)void load(selectedFilters,true)},10000)
+    }catch(err){
+      if(!panel.isConnected||request!==revision)return
+      if(silent)poll=setTimeout(()=>{if(panel.isConnected)void load(filters,true)},15000)
+      else result.textContent=err.message
+    }finally{
+      if(request===revision)result.setAttribute('aria-busy','false')
+    }
+  }
+  kind.onchange=()=>void load()
+  month.onchange=()=>void load({month:month.value})
+  from.onchange=()=>void load({from:from.value})
+  version.onchange=()=>void load({from:from.value,version:version.value})
+  void load()
+}

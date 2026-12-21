@@ -1,0 +1,42 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {membership} from '../functions/oauth/member.js'
+import {session} from '../functions/oauth/session.js'
+import {handle} from '../vip/worker.mjs'
+import {fixtureDB} from './memory-db.mjs'
+const site='https://menumoir.weopendoers.org'
+const service='https://vip.example.org'
+const env={ADMIN_EMAIL:'admin@example.org',MEMBERSHIP_SERVICE:service,GOOGLE_CLIENT_ID:'123-test.apps.googleusercontent.com',DB:fixtureDB(),MEMBERSHIP_SECRET:'a'.repeat(64),GOOGLE_CLIENT_SECRET:'only-a-fixture',OPENAI_API_KEY:'sk-'+'k'.repeat(30)}
+const post=(path,data)=>new Request(site+'/oauth/'+path,{method:'POST',headers:{Origin:site,'Content-Type':'application/json'},body:JSON.stringify(data)})
+async function fixture(id,admin=false){
+  const send=async(url,options)=>{
+    if(url==='https://oauth2.googleapis.com/token')return Response.json({access_token:'fake-google',scope:'https://www.googleapis.com/auth/drive.appdata https://www.googleapis.com/auth/drive.file',refresh_token:'fake-refresh',expires_in:3600})
+    if(url.includes('googleapis.com/drive/v3/about'))return Response.json({user:{permissionId:id,emailAddress:admin?'admin@example.org':'other@example.org'}})
+    assert.equal(new URL(url).origin,service)
+    assert(!options.body.includes('fake-google'))
+    assert(!options.body.includes('fake-refresh'))
+    return handle(new Request(url,options),env,()=>{throw Error('No live calls')})
+  }
+  const {ticket}=await (await session(post('session',{code:'mock',verifier:'a'.repeat(64)}),env,send)).json()
+  return (action,input)=>membership(post('member',{action,input,ticket,admin:true}),env,send)
+}
+test('only verified admin can mint, simultaneous redemption binds once across both entry points',async()=>{
+  const admin=await fixture('admin',true),a=await fixture('one'),b=await fixture('two')
+  assert.equal((await a('issue',{count:1})).status,403)
+  assert.equal((await admin('issue',{count:0})).status,400)
+  assert.equal((await admin('issue',{count:26})).status,400)
+  const {codes}=await (await admin('issue',{count:2})).json()
+  assert.equal(new Set(codes).size,2)
+  assert.equal((await admin('estimate')).status,403)
+  const results=await Promise.all([a,b].map(call=>call('redeem',{code:codes[0]})))
+  assert.deepEqual(results.map(x=>x.status).sort(),[200,409])
+  const winner=results[0].ok?a:b,loser=results[0].ok?b:a
+  await winner('redeem',{code:codes[1]})
+  assert.equal((await (await winner('status')).json()).active,true)
+  assert.equal((await (await loser('status')).json()).active,false)
+  assert.equal((await loser('estimate')).status,403)
+  assert.equal((await loser('redeem',{code:codes[0]})).status,409)
+  assert.deepEqual((await (await admin('status')).json()).counts,{total:2,used:1})
+  assert.equal((await loser('redeem',{code:codes[1].toLowerCase()})).status,200)
+  assert.equal((await membership(post('member',{ticket:'fake',action:'issue',input:{count:1}}),env)).status,401)
+})

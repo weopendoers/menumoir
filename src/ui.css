@@ -1,0 +1,135 @@
+[hidden],main:empty{display:none!important}
+#welcome{width:min(94%,450px)}
+#welcome .dish{width:62%;max-height:128px}
+#welcome .icon,#options .icon{width:18px;height:18px}
+#welcome .eyebrow{display:flex;align-items:center;justify-content:center;gap:6px;color:var(--green)}
+#welcome h2{justify-content:center;margin:6px 0 14px}
+#welcome input{letter-spacing:normal}
+#welcome label,#options label{text-align:left;display:block;font-weight:600;margin-top:12px}
+#welcome .hint,#options .hint{font-size:13px;color:var(--muted);line-height:1.45;margin:8px 0}
+#options .row{display:flex;gap:12px;flex-wrap:wrap}
+#options .wide{width:100%;margin-top:15px}
+#message:not(:empty),#conflicts .alert{padding:12px;background:#fff3df;color:#80492c;text-align:center}
+#conflicts button{padding:8px;margin:auto;overflow-wrap:anywhere;max-width:100%}
+#options .error,#welcome .error{color:#9e3d20}
+#welcome select,#options select{width:100%;margin-top:5px}
+#welcome .hint:empty,#options .hint:empty{display:none}
+#installLink{margin:14px auto 0}
+#install p,#connect p{margin:14px 0;color:var(--muted)}
+#install .icon,#connect .icon{width:20px;height:20px}
+#installStatus,#checkResult{color:var(--green);font-weight:600}
+#toast:not(:empty){max-width:90vw;white-space:normal;text-align:center}
+body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+@media(max-width:780px){
+  input,textarea,select{font-size:16px}
+  main{padding-bottom:calc(95px + env(safe-area-inset-bottom))}
+  #welcome{margin:12px auto;padding:20px}
+  #welcome .dish{max-height:100px;margin:12px auto}
+  #welcome .tagline{margin-top:12px}
+}
+
+.privacyLink{justify-content:center;margin:10px auto;width:fit-content}
+.privacy{max-width:720px}
+.privacy h1,.privacy h2{margin:22px 0 12px}
+.privacy p{margin-bottom:14px}
+.privacy p a{display:inline;text-decoration:underline}
+
+.sync-actions{flex-wrap:wrap;gap:14px 20px}
+#options .caption button{padding:8px}
+#options .row{margin-top:8px}
+#options #checkBox:not([hidden]){margin-bottom:12px}
+#options .hint:empty,#welcome .hint:empty{display:none}
+#options .error:not(:empty){margin:12px 0}
+#sync.local{color:var(--green)}
+
+.trust,#welcome label.trust{display:flex;align-items:center;gap:9px;cursor:pointer}
+.trust input[type=checkbox]{margin:0;width:18px;height:18px;accent-color:var(--green);flex:none}
+#trustNote{text-align:left}
+#setupIntro,#driveReport,.goal-preview{background:#eef5ea;padding:13px 15px;border-radius:14px;margin:12px 0;color:var(--green);line-height:1.55}
+.goal-preview{max-height:25vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+#driveReport button{margin-top:9px}
+#driveProof{font-weight:600}
+.storage-area{margin-top:16px;padding-top:3px;border-top:1px solid var(--line)}
+#options .footer{z-index:2}
+#options .pair{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}
+#options select{min-width:0}
+#options #apiKey{font-size:16px}
+#options .error:not(:empty){position:sticky;bottom:52px;background:#fff4e8;border-radius:12px;padding:10px;z-index:3}
+#options .hint{line-height:1.5}
+#options .caption{margin-bottom:6px}
+#options form>label,.storage-area>label{font-size:15px}
+#model{margin-bottom:10px}
+#skipAI{font-size:14px}
+.tools{gap:12px}
+.tools .providers{white-space:nowrap;font-size:13px;padding:9px 12px}
+.goal-card [data-do=suggest]{margin:0 10px 10px 0;font-size:14px;padding:11px 16px}
+.suggested-row{display:grid;grid-template-columns:1fr 130px;gap:5px 12px;border-top:1px solid var(--line);margin:12px 0;padding-top:10px}
+.suggested-row p{grid-column:1/-1;overflow-wrap:anywhere}
+.suggested-row label{font-size:15px}
+.suggested-row input{margin:0}
+@media(max-width:1060px){#sync span{display:none}.tools{gap:8px}}
+@media(min-width:781px) and (max-width:925px){nav a svg,.providers svg{display:none}.wrap{column-gap:6px}nav a{padding-inline:5px}}
+@media(max-width:480px){.tools .providers{font-size:12px;padding:9px}.tools .providers svg{display:none}.suggested-row{grid-template-columns:1fr 105px}}
+@media(max-width:380px){.tools{gap:5px}.tools .providers{padding:8px 6px}.wrap .brand{--name:93px}.suggested-row label{font-size:13px}#options .pair{display:block}}
+
+#switchHome,#previousHome,#switchAccount,#lockHere{margin:10px auto 0;padding:9px 12px;font-weight:600}
+#settingsStatus,#linkStatus,#accountLabel{overflow-wrap:anywhere}
+#updateBanner{background:#e5f2e9;color:#16563c;text-align:center;padding:10px;font-weight:600}
+#updateBanner button{margin-left:12px}
+
+#recover{margin:4px auto 10px}
+#protect{width:min(94%,480px)}
+#protect label{display:block;font-weight:600;margin-top:14px}
+#protect .hint{font-size:14px;line-height:1.5;color:var(--muted);margin:10px 0}
+#protect input[type=password]{width:100%;font-size:16px;margin-top:6px}
+#protect .wide{margin-top:14px;width:100%}
+#protect .error{color:#9e3d20}
+#protect .caption{align-items:center;gap:10px}
+#protect .caption h2{font-size:20px}
+#protect #googleRecovery{background:#eef6ef;border-radius:14px;padding:1px 14px 4px;margin-top:16px}
+#securityStatus:not(:empty){color:var(--green);text-align:center;font-weight:600}
+.member{width:min(94%,460px)}
+.member p{font-size:14px;line-height:1.5;color:var(--muted);margin:14px 0;overflow-wrap:anywhere}
+.member .error:not(:empty){color:#9e3d20}
+.member label{display:block;font-weight:600;margin-top:14px}
+.member input,.member textarea{width:100%;font-size:16px;margin:6px 0}
+.member textarea{font-family:monospace}
+.member .wide{width:100%}
+.member button.link,#adminLogin{margin:10px auto 0}
+#inventory,#invitedAccount{color:var(--green);font-weight:600}
+
+.trust input[type=radio]{margin:0;width:18px;height:18px;accent-color:var(--green);flex:none}
+.key-privacy{background:#f1f7f3;color:#244432;border-radius:14px;padding:14px 16px;margin:12px 0;font-size:14px;line-height:1.5}
+.key-privacy strong{font-size:16px}
+.key-privacy p{margin:4px 0 8px}
+.key-privacy a,.privacy a{color:#176642;text-decoration:underline;text-underline-offset:3px}
+.key-privacy a{display:inline-block;margin-right:14px;padding:4px 0}
+.session-actions{display:flex;justify-content:space-between;align-items:center;gap:12px}
+#transfer{margin-top:16px}
+#transfer summary{cursor:pointer;color:#176642;font-weight:600}
+#recipient,#receipt,.privacy code{overflow-wrap:anywhere}
+#recipient{display:block;padding:10px;margin:10px 0;background:#f1f7f3;user-select:all}
+
+.privacy dt{font-weight:700;margin-top:16px}
+.privacy dd{margin:4px 0 16px;line-height:1.55;overflow-wrap:anywhere}
+.privacy h3{margin:20px 0 8px}
+#options label.trust{display:flex}
+
+.welcome-links{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:0 20px;margin-top:6px}
+.welcome-links a{min-height:36px;font-size:14px;color:#176642}
+.welcome-links a:hover{text-decoration:underline;text-underline-offset:3px}
+
+#yourData{border:0;margin:12px 0 18px;padding:0 0 14px;border-bottom:1px solid var(--line)}
+#dataTitle{font-size:18px;margin:0}
+#driveReport,#backupStatus{overflow-wrap:anywhere}
+#driveReport dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:5px 16px;margin:10px 0;font-size:14px}
+#driveReport dt{color:var(--muted)}
+#driveReport dd{margin:0;font-weight:600}
+#driveReport p{font-size:13px;margin:4px 0}
+#driveReport #driveProof{font-weight:400}
+#driveReport .row{align-items:center;justify-content:space-between;gap:6px 12px}
+#driveReport button{margin-top:0;font-size:14px;padding:9px 12px}
+#driveFolder,.drive-link{display:inline-flex;align-items:center;min-height:42px;font-size:14px;font-weight:700;color:var(--green);text-decoration:underline;text-underline-offset:3px}
+#driveBackup{padding:10px 0;font-size:14px}
+#readable{margin-top:12px}
+#readable summary{font-size:14px;font-weight:600;cursor:pointer}

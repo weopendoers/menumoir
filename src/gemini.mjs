@@ -1,0 +1,43 @@
+import {requestBody,defaultModel,geminiNames,estimate} from './api.mjs'
+
+export function geminiBody(input){
+  if(!Object.hasOwn(geminiNames,input.model))throw Error('Choose a Gemini model.')
+  const request=requestBody({...input,model:defaultModel})
+  const parts=typeof request.input==='string'?[{text:request.input}]:
+    request.input[0].content.map(item=>item.type==='input_text'?{text:item.text}:
+      {inlineData:{mimeType:'image/jpeg',data:item.image_url.split(',')[1]}})
+  return {
+    ...(request.instructions?{systemInstruction:{parts:[{text:request.instructions}]}}:{}),
+    contents:[{role:'user',parts}],
+    generationConfig:{responseMimeType:'application/json',responseJsonSchema:request.text.format.schema,
+      maxOutputTokens:request.max_output_tokens,thinkingConfig:{thinkingLevel:request.reasoning.effort.toUpperCase()}}
+  }
+}
+export function gemini(request=fetch){
+  let key='',usage=''
+  function configure(value){
+    if(typeof value!=='string'||!/^([A-Za-z0-9_-]{20,450})$/.test(value)||value.startsWith('sk-'))throw Error('Enter a Google Gemini API key.')
+    key=value;usage=''
+  }
+  async function run(input){
+    if(!key)throw Error('Add a Gemini API key under Storage and AI.')
+    const body=geminiBody(input)
+    const url='https://generativelanguage.googleapis.com/v1beta/models/'+input.model+':generateContent'
+    let response
+    try{
+      response=await request(url,{method:'POST',credentials:'omit',cache:'no-store',redirect:'error',
+        headers:{'x-goog-api-key':key,'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(100000)})
+    }catch{throw Error('Could not reach Gemini. Check usage before retrying.')}
+    if(response.status===429)throw Error('Gemini quota or rate limit reached.')
+    if(!response.ok)throw Error('Gemini returned HTTP '+response.status+'. Check your key and model access.')
+    const result=await response.json(),candidate=result.candidates?.[0]
+    if(!candidate||candidate.finishReason!=='STOP')throw Error('Gemini did not complete the response.')
+    const text=candidate.content?.parts?.filter(p=>!p.thought).map(p=>p.text).join('')
+    const u=result.usageMetadata
+    usage=u?input.model+' · '+(u.promptTokenCount||0)+' input tokens · '+(u.candidatesTokenCount||0)+' output tokens':''
+    try{
+      return {...estimate(200,{status:'completed',output:[{type:'message',content:[{type:'output_text',text}]}]},input.summary===true,input.targets===true),usage}
+    }catch(e){throw Error(e.message.replaceAll('OpenAI','Gemini'))}
+  }
+  return {ready:()=>!!key,configure,run,usage:()=>usage,clear:()=>{key=usage=''}}
+}

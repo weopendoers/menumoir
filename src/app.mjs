@@ -1,0 +1,925 @@
+import {folderLink} from './drive-folder.mjs'
+import {readableJournal} from './exports.mjs'
+import {planArchive} from './yummary-transfer.mjs'
+import {activeMeals,digest,receiver,replacement} from './transfer.mjs'
+import {checkMembership,manage} from './membership.mjs'
+import {openReplica} from './protection.mjs'
+import {gemini} from './gemini.mjs'
+import {sameTab,begin,returning,exchange} from './offline-auth.mjs'
+import {profiles,keepGrant,takeGrant} from './accounts.mjs'
+import {clientId} from './client.mjs'
+import {drive} from './drive.mjs'
+import {openAI} from './openai.mjs'
+import {connect} from './authorize.mjs'
+import {setupInstall} from './install.mjs'
+import {deviceKey} from './device.mjs'
+import {defaultModel,modelNames,geminiNames,providerFor,efforts} from './api.mjs'
+import {mount} from './web/app.mjs'
+import {journal} from './journal.mjs'
+import { nutrients } from './web/nutrients.mjs'
+import { derive, seal, unseal, combine, change, summary } from './core.mjs'
+const $=id=>document.getElementById(id)
+const icon=id=>'<svg class="icon" aria-hidden="true"><use href="#'+id+'"/></svg>'
+document.querySelectorAll('[data-icon]').forEach(el=>el.outerHTML=icon(el.dataset.icon))
+const pad=n=>String(n).padStart(2,'0')
+const dateKey=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())
+const nowDay=()=>dateKey(new Date())
+const zone=()=>Intl.DateTimeFormat().resolvedOptions().timeZone
+const amount=(k,v)=>v==null?'—':v+' '+nutrients[k].unit
+const node=(tag,text,cls='')=>{const el=document.createElement(tag);el.textContent=text;el.className=cls;return el}
+const root='menumoir-pwa-v1:'+new URL('./',document.baseURI).pathname
+const accounts=profiles(root,localStorage)
+let slot=accounts.previous(),account='',remembered=false
+const newDrive=()=>drive(fetch,ticket=>exchange({ticket}))
+let cloud=newDrive()
+const ai=openAI(),install=setupInstall()
+const clients={openai:ai,gemini:gemini()}
+const synced=new Set()
+const viaInvite=location.pathname==='/vip/'
+const membership=()=>cloud.available()&&metadata&&metadata.id===account?metadata.membership:null
+const activePlan=()=>mode==='drive'&&membership()?.state.active
+const apiFor=(id,preview=false)=>{
+  if(id==='openai'&&activePlan()&&(preview?$('useBenefit').checked:!membership().state.personal))return membership().managed
+  return clients[id]
+}
+$('adminLogin').onclick=$('adminSettings').onclick=()=>manage(membership())
+$('useBenefit').onchange=()=>{$('sessionKey').checked=true;$('apiKey').value='';keyInfo()}
+let manual=false
+const editingAI=()=>$('provider').value
+const selectedAI=()=>providerFor(store.modelSettings().model)
+function restoreKeys(values){
+  if(ai.managed)return
+  for(const [id,client] of Object.entries(clients)){
+    if(values[id]){
+      if(!client.ready()||synced.has(id)){client.configure(values[id]);synced.add(id)}
+    }else if(synced.delete(id))client.clear()
+  }
+  if(!manual)provider=apiFor(selectedAI()).ready()?selectedAI():'none'
+  if($('options').open&&!$('apiKey').value)keyInfo()
+}
+async function readKeys(){
+  if(!ai.managed&&mode==='drive'&&anchor&&cloud.available())restoreKeys(await cloud.credentials(keys))
+}
+async function rememberDrive(){
+  try{
+    const grant=remembered&&mode==='drive'?cloud.grant():null
+    if(grant)grant.visibleDrive=true
+    if(grant&&metadata?.label)grant.label=metadata.label
+    if(grant?.ticket){
+      await keepGrant(localStorage,slot,keys,grant)
+      sessionStorage.removeItem(slot+':grant')
+    }else{
+      if(grant||!remembered)localStorage.removeItem(slot+':grant')
+      await keepGrant(sessionStorage,slot,keys,grant)
+    }
+  }catch{notify('Could not keep Drive connected on this device. Reconnect after reopening.')}
+}
+function forgetDrive(){
+  try{sessionStorage.removeItem(slot+':grant');localStorage.removeItem(slot+':grant')}catch{}
+  continueMerge=false
+  cloud.disconnect()
+}
+let anchor='',writer=crypto.randomUUID()
+let connected=false,invalidated=false,message=''
+let events=[],keys,mode='local',snapshot='',provider='none',sample=false,busy=false
+let trusted,verified,metadata,previousModel
+let welcomeSetup=false,continueMerge=false
+const proofSlot=()=>slot+':verification'
+if(ai.managed)$('provider').querySelector('[value=gemini]').remove()
+function modelOptions(model){
+  const list=editingAI()==='gemini'?geminiNames:modelNames
+  $('aiModel').replaceChildren(...Object.entries(list).map(([id,label])=>new Option(label,id)))
+  if(Object.hasOwn(list,model))$('aiModel').value=model
+}
+$('provider').onchange=()=>{
+  $('apiKey').value=''
+  $('sessionKey').checked=true
+  modelOptions(previousModel.model)
+  keyInfo()
+}
+for(const effort of efforts)$('aiEffort').add(new Option(effort[0].toUpperCase()+effort.slice(1),effort))
+function locationLink(){
+  return mode==='drive'&&anchor&&verified?.anchor===anchor?folderLink(verified.folder):''
+}
+function displayProof(){
+  const drive=mode==='drive'&&$('target').value==='drive'
+  const link=locationLink()
+  $('driveReport').hidden=!drive
+  $('driveBackup').hidden=!drive||!link||!cloud.available()
+  $('driveFolder').hidden=!drive||!link
+  if(link&&drive)$('driveFolder').href=link
+  else $('driveFolder').removeAttribute('href')
+  $('driveAccount').textContent=drive&&account===metadata?.id&&metadata?.label||'Reconnect to confirm'
+  $('migrationNote').hidden=!drive||!verified?.migrated
+  if(!drive)return
+  const current=status()
+  $('driveState').textContent=current.state==='synced'?'Synced with Google Drive':current.message
+  $('driveLocation').textContent=link?'My Drive / '+verified.folderName:'Awaiting folder verification'
+  $('driveFile').textContent=link?(verified.count===1?verified.name:verified.count+' encrypted journal files'):'Sync to verify a visible copy. Existing hidden files are kept.'
+  $('driveProof').textContent=link?'Last verified on this device · '+new Date(verified.at).toLocaleString():''
+  $('verifyDrive').hidden=!cloud.available()
+}
+function driveControls(){
+  const ready=cloud.available()
+  const home=$('storage').value==='drive',editing=$('target').value==='drive'
+  $('logoutHome').hidden=!ready
+  $('transfer').hidden=mode!=='drive'||!anchor||!ready
+  $('adminLogin').hidden=!home||!membership()?.state.admin
+  $('adminSettings').hidden=!membership()?.state.admin
+  $('recover').hidden=!home||!snapshot&&!metadata?.count||ready&&metadata?.count===0
+  $('recover').textContent=ready&&metadata?.protection?.enabled?'Unlock with Google instead':'Forgot passphrase?'
+  $('linkDrive').hidden=!home||ready||!clientId
+  $('switchHome').hidden=!clientId||(!snapshot&&!ready)
+  const fallback=slot===accounts.previous()?root:accounts.previous()
+  $('previousHome').hidden=slot===fallback||!localStorage.getItem(fallback)
+  $('previousHome').textContent=fallback===root?'Open original saved journal':'Back to saved journal'
+  $('switchAccount').hidden=!clientId
+  $('linkSettings').hidden=!editing||ready||!clientId
+  const note=!clientId?'Google Drive is awaiting a web client ID from the site operator. You can keep a local journal.':
+    ready?'Connected to Google Drive · '+(metadata?.label||'Current account')+'.'+(cloud.grant()?.ticket?' Automatic renewal enabled.':''):'Connect your Google account to sync this encrypted journal.'
+  $('linkStatus').textContent=home&&(ready||!clientId)?note:''
+  $('settingsStatus').textContent=editing&&(!ready||mode!=='drive')?note:''
+  const signedOut=localStorage.getItem(slot+':logout')&&!ready&&home
+  if(signedOut){
+    $('switchHome').hidden=$('recover').hidden=true
+    $('greeting').textContent='You’re logged out'
+  }
+  const needsLink=home&&(!snapshot||signedOut)&&!ready
+  $('open').disabled=needsLink
+  $('open').hidden=needsLink
+  $('linkDrive').className=snapshot?'outline':'primary'
+  if(home&&ready&&metadata?.count!=null){
+    const visible=metadata.visibleCount
+    $('linkStatus').textContent+=visible?' Found '+visible+' encrypted journal '+(visible===1?'file':'files')+' in My Drive.':
+      metadata.count?' Found a private journal. Unlock to copy it to My Drive and keep the originals.':
+      ' No journal found. Your first sync will create My Drive / Menumoir.'
+  }
+  if(home&&ready&&membership()?.state.active)$('linkStatus').textContent+=' VIP active.'
+  if(home&&ready&&membership()?.state.unavailable&&viaInvite)$('linkStatus').textContent+=' VIP unavailable. Reconnect to try again.'
+  $('secretFields').hidden=needsLink||!!(trusted&&$('trust').checked)
+  $('password').required=!$('secretFields').hidden
+  $('trust').closest('label').hidden=$('trustNote').hidden=needsLink
+  if(trusted&&$('trust').checked)$('open').firstChild.textContent='Open journal '
+  else if(snapshot)$('open').firstChild.textContent='Unlock '
+  displayProof()
+  $('linkDrive').textContent=snapshot&&!signedOut?'Reconnect Google Drive':'Connect Google Drive'
+}
+function linkDrive(form,switching=false,callback=null){
+  if(busy)return
+  const output=form.querySelector('.error')
+  output.textContent=''
+  if(sameTab()&&!callback){
+    begin(clientId,{switching,merge:!!keys&&mode==='local'&&!switching,source:slot}).catch(e=>output.textContent=e.message)
+    return
+  }
+  let popup
+  try{popup=callback?exchange({code:callback.code,verifier:callback.verifier,relay:callback.relay}):connect(clientId)}catch(error){output.textContent=error.message;return}
+  const hint=form===$('login')?$('linkStatus'):$('settingsStatus')
+  hint.textContent=callback?'Connecting to Google Drive…':'Finish Google sign-in in the new window. Allow pop-ups if needed.'
+  let selected=false
+  task(form,async()=>{
+    const {token,seconds,ticket}=await popup
+    const next=newDrive()
+    next.authorize(token,seconds,ticket)
+    if(ticket)await next.ensure(true)
+    const info=await next.account()
+    const destination=accounts.choose(info.id,info.files)
+    if(info.count)info.protection=await next.protection(info.id)
+    await checkMembership(next,info,viaInvite||callback?.vip)
+    // A deliberate local-to-Drive import uses the current local journal.
+    // It must never overwrite another account's existing browser replica.
+    if(callback?.merge&&callback.source===slot&&JSON.parse(snapshot||'{}').mode==='local'){
+      if(account&&account!==info.id||destination!==slot&&localStorage.getItem(destination))throw Error('Use Switch Google account to open the other saved journal.')
+      cloud=next;metadata=info
+      startScreen(true)
+      const device=await deviceKey(slot,'get').catch(()=>null)
+      if(!device){
+        continueMerge=true
+        $('storageHint').textContent='Drive connected. Unlock the local journal to review the merge.'
+        return
+      }
+      trusted=device
+      $('trust').checked=true
+      await openJournal(true)
+      preferences()
+      $('target').value='drive'
+      switchInfo()
+      return
+    }
+    if(keys&&mode==='local'&&!switching){
+      if(account&&account!==info.id||destination!==slot&&localStorage.getItem(destination))
+        throw Error('This is a different saved journal. Use Switch Google account instead.')
+      cloud=next;metadata=info
+      return
+    }
+    if(keys&&mode==='drive'&&destination===slot){
+      cloud=next;metadata=info;account=info.id
+      await synchronize()
+      return
+    }
+    if(keys){
+      if(!switching&&!confirm('Switch to '+info.label+'? This closes the current journal. Its encrypted copy will stay on this device.'))return
+      $('options').close()
+      resetJournal()
+      refresh.reset()
+    }else if(!callback||callback.source===slot)forgetDrive()
+    slot=destination
+    cloud=next
+    metadata=info
+    account=info.id
+    selected=true
+  }).finally(()=>{
+    if(selected){
+      $('login').reset()
+      startScreen(false,true)
+    }else driveControls()
+  })
+}
+$('switchHome').onclick=()=>linkDrive($('login'),true)
+$('switchAccount').onclick=()=>linkDrive($('preferences'),true)
+$('previousHome').onclick=()=>{
+  forgetDrive()
+  metadata=null
+  slot=slot===accounts.previous()?root:accounts.previous()
+  $('login').reset()
+  startScreen(false)
+}
+$('lockHere').onclick=()=>{
+  if(busy||store.working())return
+  $('options').close()
+  lock()
+  refresh.reset()
+}
+$('trust').onchange=()=>{if(trusted)$('password').value='';driveControls()}
+$('verifyDrive').onclick=()=>task($('preferences'),async()=>{
+  $('driveState').textContent='Checking Drive…'
+  await synchronize()
+}).finally(()=>{driveControls();void refresh()})
+$('linkDrive').onclick=()=>linkDrive($('login'))
+$('linkSettings').onclick=()=>linkDrive($('preferences'))
+async function analyze(input){
+  const id=providerFor(input.model)
+  if(sample||manual||!apiFor(id).ready())throw Error('Enable '+(id==='gemini'?'Gemini':'OpenAI')+' in Storage and AI for this model.')
+  if(!navigator.onLine)throw Error('Offline. Save as pending and estimate when you reconnect.')
+  return apiFor(id).run(input)
+}
+
+function notify(text='',ok=false){
+  message=text
+  $('message').textContent=ok?'':text
+}
+async function task(form,fn){
+  if(busy)return
+  busy=true
+  const out=form?.querySelector('.error')
+  if(out)out.textContent=''
+  const controls=[...document.querySelectorAll('button:not(:disabled),input:not(:disabled),textarea:not(:disabled),select:not(:disabled)')]
+  controls.forEach(el=>{if(!el.closest('.member'))el.disabled=true})
+  document.body.setAttribute('aria-busy','true')
+  try{await store.serial(fn)}catch(e){if(out)out.textContent=e.message;else notify(e.message)}
+  finally{busy=false;controls.forEach(el=>el.disabled=false);document.body.removeAttribute('aria-busy')}
+}
+function readCache(){return localStorage.getItem(slot)||''}
+function checkTab(){
+  if(snapshot!==readCache()||invalidated)throw Error('Journal changed in another tab. Lock and reopen to continue.')
+}
+async function cache(next,newKeys=keys,target=mode,link=anchor){
+  if(!sample){
+    checkTab()
+    const blob=await seal(next,newKeys)
+    checkTab()
+    if(blob.length>3500000)throw Error('Journal is full. Export an encrypted backup.')
+    const nextSnapshot=JSON.stringify({mode:target,blob,anchor:link,writer,account})
+    const persist=()=>{
+      checkTab()
+      localStorage.setItem(slot,nextSnapshot)
+      snapshot=nextSnapshot
+    }
+    if(navigator.locks)await navigator.locks.request(slot+':storage',persist)
+    else persist()
+  }
+  events=next;keys=newKeys;mode=target;anchor=link
+}
+window.addEventListener('storage',e=>{if(e.key===slot||e.key===null){
+  if(!$('journal').hidden&&!sample){invalidated=true;notify('Another tab changed the journal. Lock and reopen before editing.')}
+  else if(!$('welcome').hidden)startScreen()
+}})
+function startScreen(skipTrust=false,selected=false){
+  $('recoveryHint').hidden=true
+  snapshot=readCache()
+  const saved=snapshot?JSON.parse(snapshot):{}
+  const preferred=selected?'drive':saved.mode
+  account=saved.account||metadata?.id||''
+  remembered=false
+  anchor=saved.anchor||''
+  verified=trusted=null
+  $('backupStatus').textContent=''
+  $('trust').checked=false
+  try{
+    const last=JSON.parse(localStorage.getItem(proofSlot()))
+    if(anchor&&last?.anchor===anchor)verified=last
+  }catch{}
+  writer=saved.writer||crypto.randomUUID()
+  $('storage').value=preferred||(clientId?'drive':'local')
+  $('greeting').textContent=snapshot?'Unlock your journal':'Open your journal'
+  $('storage').disabled=!!snapshot||!!metadata
+  $('open').disabled=false
+  storageInfo()
+  $('sample').disabled=false
+  if(snapshot&&!skipTrust&&!localStorage.getItem(slot+':logout')){
+    if(selected&&metadata?.protection?.salt&&metadata.protection.salt!==JSON.parse(saved.blob).salt)return
+    const current=snapshot,source=slot
+    deviceKey(slot,'get').then(async record=>{
+      if(source!==slot)return
+      if(!record||current!==snapshot||keys||busy||sample||$('password').value||record.salt!==JSON.parse(saved.blob).salt)return
+      let grant
+      if(!selected&&preferred==='drive'&&!cloud.available()){
+        try{grant=await takeGrant(localStorage,source,record)||await takeGrant(sessionStorage,source,record)}catch{}
+      }
+      if(source!==slot||current!==snapshot||keys||busy||sample||$('password').value)return
+      if(grant?.visibleDrive){
+        cloud.resume(grant)
+        metadata={id:account,label:grant.label,count:verified?.count,visibleCount:verified?.folder?verified.count:0}
+      }
+      trusted=record
+      $('trust').checked=true
+      driveControls()
+      task($('login'),()=>openJournal(true))
+    }).catch(()=>{})
+  }
+}
+function storageInfo(){
+  const use=$('storage').value==='drive'
+  $('storageHint').textContent=use?
+    'Sync your encrypted journal in My Drive / Menumoir. Allow both file and private app data access. Existing hidden journals are copied after unlock.':
+    'No Google account needed. Export a backup before clearing browser data or switching devices.'
+  if(!snapshot&&!metadata)$('storageHint').textContent+=' You can log meals without an AI key.'
+  $('repeat').hidden=!!snapshot||(use&&metadata?.count!==0)
+  $('confirmPass').required=!$('repeat').hidden
+  $('open').firstChild.textContent=snapshot?'Unlock ':!use?'Create journal ':!metadata?'Check Drive ':metadata.count?'Unlock ':'Create on Drive '
+  $('password').autocomplete=$('repeat').hidden?'current-password':'new-password'
+  driveControls()
+}
+$('storage').onchange=storageInfo
+async function openJournal(resuming=false,recover=false){
+  const pass=$('password').value
+  const target=$('storage').value
+  let state,rekeyed=false
+  if(target==='drive'&&!resuming&&cloud.available()&&(recover||metadata?.protection?.salt)){
+    const result=await cloud.unlock({account,anchor,pass,proof:recover?await recoveryProof():null,check:checkTab})
+    if(snapshot){
+      const saved=await openReplica(JSON.parse(snapshot).blob,result)
+      result.events=combine(result.events,saved.events)
+    }
+    state=result
+    anchor||=result.files[0].id
+    rekeyed=true
+  }else if(snapshot)state=await unseal(JSON.parse(snapshot).blob,trusted&&$('trust').checked?trusted:pass)
+  else if(target==='drive'){
+    const result=await cloud.inspect(pass)
+    if(result.keys){state=result;anchor=result.files[0].id}
+    else if($('repeat').hidden){
+      $('repeat').hidden=false;$('confirmPass').required=true
+      $('storageHint').textContent='No journal found. Confirm the passphrase to create an encrypted journal on Drive.'
+      $('open').firstChild.textContent='Create on Drive '
+      return
+    }
+  }
+  if(!state){
+    if(pass!==$('confirmPass').value)throw Error('Passphrases do not match.')
+    state={keys:await derive(pass),events:[]}
+  }
+  if(snapshot&&!anchor&&target==='drive'&&cloud.available()&&!account)
+    throw Error('Choose a Google account before syncing.')
+  checkTab()
+  if(rekeyed||!snapshot||target!==JSON.parse(snapshot).mode)await cache(state.events,state.keys,target)
+  else {events=state.events;keys=state.keys;mode=target}
+  localStorage.removeItem(slot+':logout')
+  try{accounts.remember(slot)}catch{notify('This browser could not remember your last account.')}
+  const remember=$('trust').checked
+  const wasTrusted=!!trusted
+  trusted=null
+  let trustWarning=''
+  if(remember||wasTrusted||rekeyed){
+    try{await deviceKey(slot,remember?'put':'delete',keys)}
+    catch{trustWarning='Could not change device trust. Keep your passphrase and check site storage.'}
+  }
+  remembered=remember&&!trustWarning
+  if(mode==='drive'&&resuming&&cloud.available()&&!metadata?.membership&&navigator.onLine)
+    await checkMembership(cloud,metadata,viaInvite)
+  if(mode==='drive')await rememberDrive()
+  if(mode==='drive'){
+    connected=false
+    notify(cloud.available()?'Checking Google Drive…':'Local copy unlocked. Connect Drive under Storage and AI to sync.',cloud.available())
+  }else notify('Saved in this browser.',true)
+  if(mode==='drive'&&cloud.available()&&anchor){
+    try{await readKeys()}catch{notify('Key sync unavailable. Open Storage and AI and sync again.')}
+  }
+  const merge=continueMerge&&target==='local'&&cloud.available()
+  continueMerge=false
+  if(recover)await safeSync()
+  enter(resuming||merge||recover)
+  if(merge){
+    preferences()
+    $('target').value='drive'
+    switchInfo()
+  }
+  if(trustWarning)alert(trustWarning)
+  if(!recover&&mode==='drive'&&cloud.available())void store.serial(safeSync).then(()=>{driveControls();return refresh()})
+}
+let protectionEnabled=false
+async function recoveryProof(){
+  const ticket=cloud.grant()?.ticket
+  if(!ticket)throw Error('Reconnect Google Drive at menumoir.weopendoers.org to use Google recovery.')
+  const result=await exchange({ticket,recovery:true})
+  if(!result.recovery||cloud.grant()?.ticket!==ticket)throw Error('Could not verify the Google account. Reconnect and try again.')
+  return result.recovery
+}
+$('recover').onclick=()=>{
+  if(!cloud.available()){linkDrive($('login'));return}
+  if(!metadata?.protection?.enabled){
+    $('recoveryHint').hidden=false
+    $('recoveryHint').textContent='Recovery was not enabled for this journal. Check your password manager or an unlocked device. OpenDoers cannot retrieve the passphrase.'
+    return
+  }
+  task($('login'),async()=>{
+    await openJournal(false,true)
+    if(!$('options').open)preferences()
+    if(connected)await securityDialog(true)
+  })
+}
+async function securityDialog(recovered=false){
+  const drive=mode==='drive'
+  if(drive&&(!connected||!anchor||!cloud.available()))throw Error('Sync this journal with Google Drive before changing protection.')
+  const settings=drive?await cloud.protection(account,anchor):{}
+  if(settings.salt&&settings.salt!==keys.salt)throw Error('Reconnect and enter the latest passphrase.')
+  protectionEnabled=!!settings.enabled
+  $('protection').reset()
+  $('protection').querySelector('.error').textContent=''
+  $('googleRecovery').hidden=!drive
+  $('enableRecovery').checked=protectionEnabled
+  $('currentBox').hidden=recovered||!drive&&remembered
+  $('currentPass').required=!$('currentBox').hidden
+  $('newPass').required=!drive||recovered
+  $('protectionInfo').textContent=!drive?'This journal is stored in this browser. Google recovery requires Drive sync.':
+    recovered?'Google account verified. Choose a new passphrase or close to continue using your journal.':
+    'Google recovery is '+(protectionEnabled?'on':'off')+' for '+metadata.label+'. '+(protectionEnabled?
+      'To turn recovery off, uncheck it and set a new passphrase.':'To enable recovery without a change, enter only your current passphrase and check the box.')
+  $('protect').showModal()
+}
+$('security').onclick=()=>task($('preferences'),()=>securityDialog())
+$('protect').oncancel=e=>{if(busy)e.preventDefault()}
+$('protect').onclose=()=>$('protection').reset()
+$('protection').onsubmit=e=>{
+  e.preventDefault()
+  task($('protection'),async()=>{
+    checkTab()
+    const currentPass=$('currentPass').value,newPass=$('newPass').value
+    if(newPass!==$('repeatPass').value)throw Error('New passphrases do not match.')
+    const enabled=mode==='drive'&&$('enableRecovery').checked
+    if(!newPass&&enabled===protectionEnabled)throw Error('Enter a new passphrase or change the recovery option.')
+    if(!enabled&&protectionEnabled&&!newPass)throw Error('Set a new passphrase to turn recovery off.')
+    if(newPass&&currentPass===newPass)throw Error('Choose a different passphrase.')
+    let next
+    if(mode==='drive'){
+      if(!cloud.available()||!anchor)throw Error('Reconnect Google Drive first.')
+      const viaGoogle=$('currentBox').hidden
+      const proof=enabled||viaGoogle?await recoveryProof():null
+      await synchronize()
+      next=await cloud.protect({account,anchor,currentPass,oldProof:viaGoogle?proof:null,newPass,
+        proof:enabled?proof:null,keys,check:checkTab})
+      metadata.protection={enabled,salt:next.salt}
+    }else{
+      if(!$('currentBox').hidden)await unseal(JSON.parse(snapshot).blob,currentPass)
+      next=await derive(newPass)
+    }
+    await cache(events,next)
+    if(remembered)await deviceKey(slot,'put',keys)
+    await rememberDrive()
+    $('protect').close()
+    $('securityStatus').textContent=(newPass?'Passphrase updated. ':'')+(mode==='drive'?'Google recovery is '+(enabled?'on.':'off.'):'')
+    $('securityStatus').scrollIntoView({block:'nearest'})
+  })
+}
+
+$('login').onsubmit=e=>{e.preventDefault();task($('login'),openJournal)}
+function enter(resuming=false){
+  $('password').value=$('confirmPass').value=''
+  $('welcome').hidden=true
+  $('journal').hidden=false
+  provider=!sample&&apiFor(selectedAI()).ready()?selectedAI():'none'
+  showConflicts()
+  void refresh().then(()=>{
+    if(!ai.managed&&!resuming&&!sample&&keys&&provider==='none'&&!document.querySelector('dialog[open]'))preferences(true)
+  })
+}
+$('sample').onclick=()=>location.assign('https://weopendoers.org/demos/menumoir/demo')
+function endSession(){
+  sessionStorage.removeItem(slot+':grant')
+  sessionStorage.removeItem('menumoir-oauth-v2')
+  sessionStorage.removeItem('menumoir-oauth-v2:return')
+  resetJournal()
+  location.replace(location.pathname)
+}
+$('logoutHome').onclick=$('logout').onclick=()=>task(keys?$('preferences'):$('login'),async()=>{
+  localStorage.setItem(slot+':logout',crypto.randomUUID())
+  localStorage.removeItem(slot+':grant')
+  try{await deviceKey(slot,'delete')}
+  catch{
+    alert('Device storage is unavailable. Automatic opening is disabled. Clear site data after backing up your journal to remove any remaining device keys.')
+  }
+  endSession()
+})
+window.addEventListener('storage',event=>{
+  if(event.key===slot+':logout'&&event.newValue)endSession()
+})
+window.addEventListener('pageshow',event=>{
+  if(event.persisted&&localStorage.getItem(slot+':logout'))endSession()
+})
+function lock(){
+  if(busy||store.working())throw Error('Please wait for the current action to finish.')
+  if(!sample){
+    void deviceKey(slot,'delete').catch(()=>alert('Could not clear device trust. Export a backup before clearing site data.'))
+  }
+  resetJournal()
+  startScreen(true)
+}
+function resetJournal(){
+  clearTransfer()
+  trusted=metadata=null
+  remembered=false
+  forgetDrive();ai.clear();clients.gemini.clear();synced.clear();manual=false;store.release();provider='none'
+  $('lastUsage').textContent=$('checkResult').textContent=''
+  keys=null;events=[];sample=connected=invalidated=false
+  notify();mode='local';$('preferences').reset()
+  $('conflicts').replaceChildren()
+  $('journal').hidden=true
+  $('welcome').hidden=false
+  document.title='Menumoir'
+  $('login').reset();$('login').querySelector('.error').textContent=''
+}
+async function synchronize(pass){
+  connected=false
+  if(mode==='drive')notify('Drive sync pending.',true)
+  if(!navigator.onLine)throw Error('Offline. Reconnect to sync.')
+  const run=async()=>{
+    checkTab()
+    const merged=await cloud.sync({events,keys,pass,writer,anchor,check:checkTab})
+    checkTab()
+    if(merged.events.length!==events.length||mode!=='drive'||merged.keys!==keys||anchor!==merged.anchor)
+      await cache(merged.events,merged.keys,'drive',merged.anchor)
+    verified={...merged.verified,anchor:merged.anchor}
+    try{localStorage.setItem(proofSlot(),JSON.stringify(verified))}catch{}
+  }
+  if(navigator.locks)await navigator.locks.request(slot,run)
+  else await run()
+  connected=true
+  if(mode==='drive'&&cloud.available()&&metadata&&(!metadata.membership||metadata.membership.state.unavailable)){
+    await checkMembership(cloud,metadata,false)
+  }
+  await rememberDrive()
+  showConflicts()
+  notify('Drive verified.',true)
+  try{await readKeys()}catch{notify('Journal synced. API keys could not sync. Try Sync now.')}
+  displayProof()
+}
+async function safeSync(){
+  try{await synchronize()}catch(e){if(!cloud.available())forgetDrive();connected=false;notify('Saved in this browser. Sync pending. '+e.message)}
+}
+
+function status(){
+  const drive=mode==='drive'
+  const folder=locationLink()
+  if(drive&&!navigator.onLine)return {drive,folder,sample,state:'offline',message:'Offline. Changes stay encrypted on this device.'}
+  if(drive&&!cloud.available())return {drive,folder,sample,state:'pending',message:'Connect Drive under Storage and AI to sync.'}
+  const state=invalidated?'blocked':drive?(connected?'synced':'pending'):'local'
+  return {drive,folder,sample,state,message:message||(drive?'Drive sync pending.':'This browser only.')}
+}
+async function save(changes){
+  if(!sample&&!keys)throw Error('Unlock the journal first.')
+  await cache([...events,...changes])
+  connected=false
+  showConflicts()
+  if(mode==='drive'&&cloud.available())await safeSync()
+  else if(mode==='drive')notify('Saved on this device. Connect Google Drive under Storage and AI to sync.')
+  else if(!sample)notify('Saved in this browser.',true)
+}
+function showConflicts(){
+  const {conflicts}=summary(events,nowDay())
+  $('conflicts').replaceChildren()
+  for(const list of conflicts){
+    const box=node('div','Choose one version to keep. Conflicting records are excluded until resolved.','alert')
+    for(const item of list){
+      const b=node('button',item.value?.kind?item.value.kind+' · '+JSON.stringify(item.value.data):item.value?item.value.name+' · '+item.value.local+' · '+amount('kcal',item.value.amounts.kcal)+' · '+item.value.notes:'Keep deletion')
+      b.onclick=()=>{if(!busy&&confirm('Use this version across devices?'))task(null,()=>save([change(events,item.id,item.value)])).then(refresh)}
+      box.append(b)
+    }
+    $('conflicts').append(box)
+  }
+}
+for(const el of document.querySelectorAll('[data-close]'))el.onclick=()=>el.closest('dialog').close()
+$('options').oncancel=e=>{if(busy)e.preventDefault()}
+function switchInfo(){
+  const drive=$('target').value==='drive'
+  driveControls()
+  $('drivePassBox').hidden=!drive||mode==='drive'
+  $('switchHint').textContent=drive?mode==='drive'?'Changes sync on save, unlock and Sync.':
+    'Merge this history with Drive. For an existing file, enter its passphrase below. That passphrase will also unlock the merged journal. For a new file leave it blank.':
+    'Keep an encrypted copy in this browser. Any previous Drive file stays intact.'
+}
+$('target').onchange=switchInfo
+function preferences(setup=false){
+  if(sample)return
+  $('securityStatus').textContent=''
+  welcomeSetup=setup===true
+  $('backupStatus').textContent=''
+  $('readable').open=false
+  const form=$('preferences')
+  form.insertBefore($('yourData'),welcomeSetup?$('security'):$('adminSettings'))
+  $('setupIntro').hidden=$('skipAI').hidden=!welcomeSetup
+  previousModel=store.modelSettings()
+  $('useBenefit').checked=!membership()?.state.personal
+  $('provider').value=manual?'none':ai.managed?'openai':selectedAI()
+  modelOptions(previousModel.model)
+  $('aiEffort').value=previousModel.effort
+  $('target').value=mode
+  $('sessionKey').checked=true
+  keyInfo()
+  $('drivePass').value=''
+  $('preferences').querySelector('.error').textContent=''
+  switchInfo()
+  $('options').showModal()
+  $('options').scrollTop=0
+}
+$('testKey').onclick=()=>task($('preferences'),async()=>{
+  const result=$('checkResult')
+  const api=apiFor(editingAI(),true)
+  result.textContent='Checking the selected API…'
+  try{
+    const reply=await api.run({description:'One medium raw banana, 118 g edible portion.',images:[],model:$('aiModel').value,effort:$('aiEffort').value})
+    if(!Number.isFinite(reply.amounts.kcal))throw Error('The response did not contain calories.')
+    result.textContent='API verified · '+reply.name+' · '+reply.amounts.kcal+' kcal'
+    $('lastUsage').textContent=api.usage()
+  }catch(error){result.textContent='';throw error}
+})
+function keyInfo(){
+  const id=editingAI(),api=apiFor(id,true),name=id==='gemini'?'Gemini':'OpenAI'
+  $('checkResult').textContent=''
+  $('memberChoice').hidden=id!=='openai'||!activePlan()
+  $('checkBox').hidden=!api?.ready()
+  $('keyBox').hidden=!api||!!api.managed||api.ready()
+  $('forget').hidden=!api?.ready()
+  $('syncKeyBox').hidden=mode!=='drive'
+  $('lastUsage').textContent=api?.usage()?'Last request · '+api.usage():''
+  if(!api){$('model').textContent='Manual logging only.';return}
+  if(api===membership()?.managed){
+    $('forget').hidden=true
+    $('model').textContent='VIP active · OpenAI requests go through Menumoir and use the owner’s quota. Personal keys stay separate.'
+    return
+  }
+  if(api.managed){
+    $('forget').textContent='Disconnect VIP on this device'
+    $('model').textContent=api.ready()?'VIP · Requests use the owner’s quota through the private Worker.':'Open your original VIP link to enable OpenAI.'
+    return
+  }
+  $('apiKeyLabel').textContent=name+' API key'
+  $('apiKey').placeholder=id==='gemini'?'Gemini API key':'sk-…'
+  $('keyHint').textContent='Lock, log out or reload to forget a session key. Browser extensions and scripts can read keys in use. Use a restricted key on a trusted device.'
+  $('forget').textContent=synced.has(id)?'Remove synced '+name+' key':'Forget '+name+' key'
+  $('model').textContent=api.ready()?(synced.has(id)?'Encrypted key synced via Google Drive.':'Key in this tab only.'):'Add a key for estimates, targets and reports.'
+}
+async function saveModel(){
+  const model=$('aiModel').value,effort=$('aiEffort').value
+  if(editingAI()!=='none'&&(model!==previousModel.model||effort!==previousModel.effort)){
+    await store.setModel({model,effort,previous:previousModel})
+    previousModel=store.modelSettings()
+  }
+}
+async function applyKey(remove){
+  const id=editingAI(),api=clients[id],value=$('apiKey').value.trim()
+  $('apiKey').value=''
+  if(!api)return
+  if(!remove)(id==='gemini'?gemini():openAI()).configure(value)
+  const sync=remove?synced.has(id):mode==='drive'&&$('syncKey').checked
+  if(sync){
+    if(mode!=='drive'||!cloud.available()||!anchor)throw Error('Connect and sync Drive before changing a synced key.')
+    checkTab()
+    const values=await cloud.credentials(keys,{provider:id,key:remove?'':value})
+    restoreKeys(values)
+  }
+  if(remove){api.clear();synced.delete(id)}
+  else{
+    api.configure(value)
+    if(sync)synced.add(id)
+    manual=false
+    await saveModel()
+  }
+  $('sessionKey').checked=true
+  provider=api.ready()?id:'none'
+  $('skipAI').hidden=api.ready()||!welcomeSetup
+  keyInfo()
+}
+function changeKey(remove){
+  if(ai.managed){
+    if(remove&&confirm('Disconnect VIP? You will need your original private link.'))task($('preferences'),async()=>{
+      await ai.signOut()
+      provider=$('provider').value='none'
+      keyInfo()
+    })
+    return
+  }
+  if(remove&&!confirm(synced.has(editingAI())?'Remove this encrypted key from Drive? Other devices forget it on their next sync. Revoke it with the provider to invalidate all copies.':'Forget this key in this tab?'))return
+  task($('preferences'),async()=>applyKey(remove))
+}
+$('connectKey').onclick=()=>changeKey(false)
+$('forget').onclick=()=>changeKey(true)
+$('preferences').onsubmit=e=>{
+  e.preventDefault()
+  task($('preferences'),async()=>{
+    if(!ai.managed&&$('apiKey').value)await applyKey(false)
+    await saveModel()
+    const next=$('target').value
+    if(next!==mode){
+      if(next==='drive'){
+        if(!metadata||!cloud.available())throw Error('Connect Google Drive first.')
+        const old=account
+        account=metadata.id
+        try{await synchronize($('drivePass').value)}
+        catch(error){if(mode==='local')account=old;throw error}
+        if(remembered)await deviceKey(slot,'put',keys)
+      }
+      else {await cache(events,keys,'local');connected=false;notify('Drive sync paused. Changes stay in this browser.',true)}
+    }
+    if(activePlan())membership().state.personal=!$('useBenefit').checked
+    provider=editingAI()
+    manual=provider==='none'
+    if(next==='local'){
+      forgetDrive();metadata=null
+      for(const id of synced)clients[id].clear()
+      synced.clear()
+    }
+    $('options').close()
+  })
+}
+$('options').onclose=()=>{clearTransfer();$('drivePass').value=$('apiKey').value='';if(keys)refresh()}
+function downloadFile(data,type,extension){
+  const link=document.createElement('a')
+  link.href=URL.createObjectURL(new Blob([data],{type}))
+  link.download='Menumoir-'+nowDay()+'.'+extension
+  link.click();setTimeout(()=>URL.revokeObjectURL(link.href),20000)
+}
+$('download').onclick=()=>downloadFile(JSON.parse(snapshot).blob,'application/octet-stream','enc')
+function exportReadable(format){
+  if(!confirm('Download unencrypted '+format.toUpperCase()+'? Anyone with this file can read your data.'))return
+  try{
+    checkTab()
+    downloadFile(readableJournal(events,format),format==='csv'?'text/csv;charset=utf-8':'application/json',format)
+  }catch(error){
+    if($('options').open)$('preferences').querySelector('.error').textContent=error.message
+    else alert(error.message)
+  }
+}
+$('exportCsv').onclick=()=>exportReadable('csv')
+$('exportJson').onclick=()=>exportReadable('json')
+$('driveBackup').onclick=()=>task($('preferences'),async()=>{
+  $('backupStatus').textContent='Syncing and verifying backup…'
+  try{
+    await synchronize()
+    const file=await cloud.backup(events,keys,anchor,checkTab)
+    $('backupStatus').textContent='Verified in Backups / '+file
+  }catch(error){$('backupStatus').textContent='Backup could not be verified.';throw error}
+}).finally(driveControls)
+$('import').onclick=()=>$('backup').click()
+$('backup').onchange=()=>task($('preferences'),async()=>{
+  const file=$('backup').files[0]
+  $('backup').value=''
+  if(!file)return
+  if(file.size>3500000)throw Error('File too large.')
+  const pass=prompt('Enter the backup passphrase.')
+  if(!pass)return
+  const restored=await unseal(await file.text(),pass)
+  const next=combine(events,restored.events)
+  if(!confirm('Merge '+(next.length-events.length)+' new revisions, including edits and deletions?'))return
+  await cache(next)
+  showConflicts()
+  $('options').close()
+  if(mode==='drive')await safeSync()
+  else notify('Backup merged.',true)
+})
+
+let recipient,proposal,archiveTransfer=false
+function clearTransfer(){
+  proposal=recipient=null
+  $('transfer').open=false
+  $('receipt').textContent=$('recipient').textContent=$('transferFile').value=''
+  $('transferBox').hidden=$('replaceMeals').hidden=true
+}
+async function destination(){
+  checkTab()
+  if(mode!=='drive'||!anchor||!account||!cloud.available())throw Error('Connect to the destination Drive journal first.')
+  const info=await cloud.account()
+  if(info.id!==account||!info.files.some(f=>f.id===anchor)||!info.label.includes('@'))throw Error('Reconnect the original Drive account.')
+  return info.label
+}
+$('receive').onclick=()=>startTransfer(false)
+$('receiveReports').onclick=()=>startTransfer(true)
+function startTransfer(archive){
+  return task($('preferences'),async()=>{
+  clearTransfer()
+  $('transfer').open=true
+  await destination()
+  archiveTransfer=archive
+  recipient=await receiver(archive)
+  $('recipient').textContent=recipient.code
+  $('chooseTransfer').textContent=archive?'Choose encrypted Yummary':'Choose encrypted transfer'
+  $('replaceMeals').textContent=archive?'Confirm Yummary import':'Confirm meal replacement'
+  $('transferBox').hidden=false
+  })
+}
+$('chooseTransfer').onclick=()=>$('transferFile').click()
+$('transferFile').onchange=()=>task($('preferences'),async()=>{
+  proposal=null
+  $('replaceMeals').hidden=true
+  $('receipt').textContent=''
+  const file=$('transferFile').files[0]
+  $('transferFile').value=''
+  if(!file||!recipient)return
+  if(file.size>3500000)throw Error('File too large.')
+  const label=await destination()
+  const incoming=await recipient.read(await file.text(),label)
+  await synchronize()
+  if(archiveTransfer){
+    const plan=await planArchive(events,incoming)
+    if(!plan.added){
+      const remote=await planArchive(await cloud.reread(keys,anchor),incoming)
+      if(remote.added)throw Error('Sync and retry the archive check.')
+      $('receipt').textContent='Already verified on Drive · '+remote.count+' reports · '+remote.summary+' · SHA-256 '+remote.hash
+      return
+    }
+    if((await seal(plan.next,keys)).length>3500000)throw Error('Journal capacity exceeded.')
+    proposal={...plan,label,before:snapshot,packet:incoming}
+    $('receipt').textContent=label+' · Add '+plan.added+' of '+plan.count+' reports · '+plan.summary+'. Existing versions stay available. Compare SHA-256 '+plan.hash
+    $('replaceMeals').hidden=false
+    return
+  }
+  const old=activeMeals(events)
+  const hash=await digest(incoming)
+  const days=incoming.map(e=>e.value.local.slice(0,10)).sort()
+  if(hash===await digest(old)){
+    $('receipt').textContent='Already synced · '+old.length+' meals · SHA-256 '+hash
+    return
+  }
+  const next=replacement(events,incoming)
+  if((await seal(next,keys)).length>3500000)throw Error('Journal capacity exceeded.')
+  proposal={next,label,hash,before:snapshot,count:incoming.length}
+  $('receipt').textContent=label+' · Replace '+old.length+' meals with '+incoming.length+' from '+days[0]+' through '+days.at(-1)+'. Compare the sender’s SHA-256 before confirming. '+hash
+  $('replaceMeals').hidden=false
+})
+$('replaceMeals').onclick=()=>task($('preferences'),async()=>{
+  const plan=proposal
+  if(!plan||plan.before!==snapshot||plan.label!==await destination())throw Error('Review the transfer again.')
+  proposal=null
+  $('replaceMeals').hidden=true
+  $('receipt').textContent='Verifying encrypted backup…'
+  const backup=await cloud.backupBeforeTransfer(events,keys,anchor,checkTab,!!plan.packet)
+  $('receipt').textContent='Backup verified. Checking the transfer on Drive…'
+  // Write a single new replica. Older offline copies still merge safely.
+  const result=await cloud.sync({events:plan.next,expected:events,keys,anchor,writer:crypto.randomUUID(),check:checkTab})
+  if(result.events.length!==plan.next.length)throw Error('Drive changed during transfer. Review the synced journal.')
+  const remote=await cloud.reread(keys,anchor)
+  checkTab()
+  if(plan.packet){
+    const result=await planArchive(remote,plan.packet)
+    if(result.added||result.hash!==plan.hash||remote.length!==plan.next.length||combine(plan.next,remote).length!==remote.length)
+      throw Error('Yummary verification failed. Sync and review before retrying.')
+  }else if(await digest(activeMeals(remote))!==plan.hash)throw Error('Drive verification failed. Sync and review before continuing.')
+  await cache(remote)
+  verified={...result.verified,anchor}
+  try{localStorage.setItem(proofSlot(),JSON.stringify(verified))}catch{}
+  displayProof()
+  recipient=null
+  $('recipient').textContent=''
+  const contents=plan.packet?' reports · '+plan.summary:' meals'
+  $('receipt').textContent='Verified on Drive · '+plan.count+contents+' · SHA-256 '+plan.hash+' · Backup verified · '+backup
+})
+const store=journal({history:()=>events,save,sync:safeSync,status,model:()=>defaultModel,analyze})
+const refresh=mount({...store,preferences,lock,install,exportReadable,aiEnabled:()=>!manual&&apiFor(selectedAI()).ready(),download:()=>{
+  if(sample)throw Error('Backups are disabled in sample mode.')
+  $('download').click()
+}})
+async function pull(){
+  if(keys&&mode==='drive'&&cloud.available()&&!busy&&!invalidated&&!store.working()&&!document.querySelector('dialog[open]')){
+    await store.serial(safeSync)
+  }
+}
+window.addEventListener('online',pull)
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)void pull()})
+setInterval(()=>{if(!document.hidden)void pull()},120000)
+try{
+  const pending=returning()
+  startScreen(!!pending)
+  if(pending)linkDrive($('login'),pending.switching,pending)
+}catch(e){
+  startScreen(true)
+  $('login').querySelector('.error').textContent=e.message
+}

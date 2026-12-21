@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src https://www.googleapis.com https://api.openai.com; base-uri 'none'; form-action 'none'">
+<title>Menumoir · Isolated checks</title><link rel="stylesheet" href="./style.css"></head>
+<body><main><section class="card">
+<h1>Menumoir · Isolated checks</h1>
+<p>Test with synthetic data only. The Drive check uses separate encrypted test replicas. The OpenAI check sends a deliberately invalid placeholder.</p>
+<div class="actions">
+<button id="drive" class="primary">Check Drive replicas</button>
+<button id="access" class="outline">Check passphrase change</button>
+<button id="keys" class="outline">Check encrypted keys</button>
+<button id="ai" class="outline">Check API transport</button>
+<button id="transport" class="outline">Check endpoint responses</button>
+</div>
+<ol id="results" aria-live="polite"></ol>
+</section></main><script type="module" src="./live.mjs"></script></body></html>

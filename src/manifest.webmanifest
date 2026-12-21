@@ -1,0 +1,21 @@
+{
+  "name": "Menumoir",
+  "short_name": "Menumoir",
+  "description": "A lifetime of meals, one day at a time.",
+  "lang": "en",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#fafaf6",
+  "theme_color": "#fafaf6",
+  "icons": [
+    {"src":"./icon-192.png","sizes":"192x192","type":"image/png","purpose":"any"},
+    {"src":"./icon-512.png","sizes":"512x512","type":"image/png","purpose":"any"}
+  ],
+  "shortcuts": [
+    {"name":"Food log","url":"./#log"},
+    {"name":"Trends","url":"./#trends"},
+    {"name":"Yummary","url":"./#summaries"}
+  ]
+}

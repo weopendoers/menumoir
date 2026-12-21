@@ -1,0 +1,98 @@
+import {issue,member,redeem} from './invitations.mjs'
+import {openAI} from '../src/openai.mjs'
+import {modelNames} from '../src/api.mjs'
+
+const utf8=value=>new TextEncoder().encode(value)
+const reply=(data,status=200,extra={})=>Response.json(data,{status,headers:{
+  'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',...extra
+}})
+const deny=()=>reply({error:'Sign in with an invited Google account.'},403)
+const target='https://menumoir.weopendoers.org/vip/'
+const retired="self.addEventListener('install',()=>self.skipWaiting());self.addEventListener('activate',e=>e.waitUntil((async()=>{await self.registration.unregister();for(const c of await self.clients.matchAll({type:'window',includeUncontrolled:true}))await c.navigate('"+target+"')})()))"
+function providerError(code,upstream){
+  const reasons=new Map([
+    ['model_not_found','This API project cannot use the selected model.'],
+    ['unsupported_value','OpenAI does not support a selected option for this model.'],
+    ['invalid_api_key','OpenAI rejected the configured project key.'],
+    ['insufficient_quota','This API project has insufficient quota.'],
+    ['rate_limit_exceeded','The OpenAI rate limit was reached.']
+  ])
+  return reasons.get(code)||'OpenAI returned HTTP '+upstream.status+'. Check model access and billing.'
+}
+
+async function checkModels(key,provider){
+  try{
+    const response=await provider('https://api.openai.com/v1/models',{
+      method:'GET',redirect:'manual',cache:'no-store',signal:AbortSignal.timeout(10000),
+      headers:{Authorization:'Bearer '+key}
+    })
+    const body=await response.json().catch(()=>null)
+    if(response.status===403)return reply({error:'This project does not allow listing models. Estimate permissions may differ.'},403)
+    if(!response.ok)return reply({error:providerError(body?.error?.code,response)},422)
+    if(!Array.isArray(body?.data))throw Error()
+    const available=new Set(body.data.map(item=>item.id))
+    return reply({models:Object.keys(modelNames).filter(name=>available.has(name))})
+  }catch{return reply({error:'Could not check OpenAI access. No estimate was requested.'},502)}
+}
+
+export async function handle(req,env,provider=fetch){
+  const {pathname}=new URL(req.url)
+  if(req.method==='GET'&&pathname==='/sw.js')return new Response(retired,{headers:{'Content-Type':'text/javascript','Cache-Control':'no-store'}})
+  if(['GET','HEAD'].includes(req.method)&&!pathname.startsWith('/api/')){
+    // Explicit empty fragment prevents propagation of legacy invitation fragments.
+    return Response.redirect(target+'#',302)
+  }
+  if(req.method!=='POST'||req.headers.get('content-type')!=='application/json')return deny()
+  const id=req.headers.get('X-Member')||'',admin=req.headers.get('X-Admin')==='1'
+  const secret=env.MEMBERSHIP_SECRET
+  if(!/^[a-f0-9]{64}$/.test(secret)||!/^[a-f0-9]{64}$/.test(id))return deny()
+  const given=utf8(req.headers.get('Authorization')||''),expected=utf8('Bearer '+secret)
+  if(given.length!==expected.length||!(crypto.subtle.timingSafeEqual?
+     crypto.subtle.timingSafeEqual(given,expected):given.every((x,i)=>x===expected[i])))return deny()
+  const length=Number(req.headers.get('content-length')||0)
+  if(length>(pathname==='/api/estimate'?45000000:4096))return deny()
+  if(pathname==='/api/status'){
+    const active=await member(env.DB,id)
+    const counts=admin?await env.DB.prepare('SELECT count(*) AS total, count(account_hash) AS used FROM invitations').first():undefined
+    return reply({active,admin,counts})
+  }
+  if(!['/api/redeem','/api/issue','/api/estimate','/api/models'].includes(pathname))return deny()
+  if(env.LIMIT&&!(await env.LIMIT.limit({key:id})).success)return reply({error:'Please wait a minute before another request.'},429)
+  if(pathname==='/api/issue'){
+    if(!admin)return deny()
+    const {count}=await req.json()
+    if(!Number.isInteger(count)||count<1||count>25)return reply({error:'Choose 1 to 25 invitations.'},400)
+    return reply({codes:await issue(env.DB,count)})
+  }
+  if(pathname==='/api/redeem'){
+    const {code}=await req.json()
+    if(await redeem(env.DB,id,code)||await member(env.DB,id))return reply({active:true})
+    return reply({error:'Invalid or already used invitation.'},409)
+  }
+  if(!await member(env.DB,id)||!env.OPENAI_API_KEY)return deny()
+  if(pathname==='/api/models')return checkModels(env.OPENAI_API_KEY,provider)
+  let failure=''
+  try{
+    const input=await req.json()
+    if(!input||typeof input!=='object'||Array.isArray(input)||input.targets&&input.summary)throw Error()
+    // Only the fixed Menumoir schemas, models and destination are allowed.
+    const ai=openAI(async(url,options)=>{
+      // Workerd rejects the browser's redirect mode. Never follow redirects with the key.
+      const upstream=await provider(url,{...options,redirect:'manual'})
+      if(!upstream.ok){
+        const body=await upstream.clone().json().catch(()=>null)
+        failure=providerError(body?.error?.code,upstream)
+      }
+      return upstream
+    })
+    ai.configure(env.OPENAI_API_KEY)
+    const answer=await ai.run(input)
+    const result=reply(answer)
+    return (await result.clone().text()).includes(env.OPENAI_API_KEY)?deny():result
+  }catch(error){
+    const safe=['Check the OpenAI key and model access.','OpenAI quota or rate limit reached. You can still save manually.',
+      'No food identified. Add portions or try another photo.','OpenAI returned invalid daily targets. No changes were made.']
+    return reply({error:failure||(safe.includes(error.message)?error.message:'VIP estimate failed. Check usage before retrying.')},422)
+  }
+}
+export default {fetch:(request,env)=>handle(request,env).catch(()=>reply({error:'Request unavailable.'},503))}

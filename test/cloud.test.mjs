@@ -1,0 +1,336 @@
+import {insert,listing} from './drive-fixture.mjs'
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {drive} from '../src/drive.mjs'
+import {openAI} from '../src/openai.mjs'
+import {derive,change,summary} from '../src/core.mjs'
+
+const local='2026-12-19T09:15'
+const meal={name:'Synthetic oats',local,zone:'UTC',amounts:{kcal:185},notes:'Fictional',source:'manual'}
+const pass='Synthetic example only'
+const keys=await derive(pass)
+const check=()=>{}
+const initial=()=>({events:[],keys,writer:crypto.randomUUID(),check})
+const food=crypto.randomUUID()
+function mock(){
+  const files=new Map()
+  let fail=0
+  const request=async(url,opts)=>{
+    assert.equal(opts.headers.Authorization,'Bearer testing')
+    assert.equal(opts.cache,'no-store')
+    assert.equal(opts.redirect,'error')
+    assert.equal(opts.credentials,'omit')
+    if(fail)return new Response('',{status:fail})
+    if(url.includes('/about?'))return Response.json({user:{permissionId:'synthetic-owner'}})
+    const u=new URL(url),id=u.pathname.split('/').pop()
+    assert.equal(u.origin,'https://www.googleapis.com')
+    if(opts.method){
+      assert(!opts.body.includes(meal.name)&&!opts.body.includes(pass))
+      if(opts.method==='POST')return Response.json(insert(files,opts.body,u.searchParams.has('uploadType')))
+      assert.equal(opts.method,'PATCH')
+      const file=files.get(id)
+      if(file.rejectWrite)return new Response('',{status:503})
+      file.version=String(Number(file.version)+1)
+      file.contents=opts.body
+      return Response.json({id})
+    }
+    if(u.searchParams.has('alt'))return new Response(files.get(id).contents)
+    return Response.json({files:listing(files,u)})
+  }
+  const client=()=>{const api=drive(request);api.authorize('testing',3600);return api}
+  return {files,client,fail:n=>{fail=n}}
+}
+
+test('two writers merge independent snapshots, edits, offline writes and deletions',async()=>{
+  const m=mock(),a=m.client(),b=m.client()
+  const A=initial(),B=initial()
+  A.events.push(change([],food,meal))
+  Object.assign(A,await a.sync(A))
+  assert.deepEqual(await b.describe(),{name:'Journal.enc',count:1})
+  assert.equal(A.verified.count,1)
+  assert.equal(A.verified.name,'Journal.enc')
+  assert(Number.isFinite(Date.parse(A.verified.at)))
+  const remote=await b.inspect(pass)
+  B.keys=remote.keys
+  B.events=remote.events
+  B.events.push(change(B.events,food,{...meal,amounts:{kcal:210}}))
+  Object.assign(B,await b.sync(B))
+  assert.equal([...m.files.values()].filter(f=>f.appProperties.role==='journal'||f.name.includes('keys')).length,2)
+  Object.assign(A,await a.sync(A))
+  assert.equal(A.verified.count,2)
+  assert.equal(summary(A.events,'2026-12-19').total.kcal.value,210)
+  A.events.push(change(A.events,food,null))
+  m.fail(429)
+  await assert.rejects(a.sync(A),/rate limit/)
+  m.fail(0)
+  await a.sync(A)
+  Object.assign(B,await b.sync(B))
+  assert.equal(summary(B.events,'2026-12-19').meals.length,0)
+  assert.equal([...m.files.values()].filter(f=>f.appProperties.role==='journal'||f.name.includes('keys')).length,2)
+})
+test('account changes, wrong passwords, expired authorization and corrupt data fail closed',async()=>{
+  const m=mock(),a=m.client(),A=initial()
+  Object.assign(A,await a.sync(A))
+  await assert.rejects(m.client().inspect(pass+' wrong'),/Cannot unlock/)
+  const other=mock()
+  await assert.rejects(other.client().sync(A),/original account/)
+  assert.equal(other.files.size,0)
+  m.fail(401)
+  await assert.rejects(a.sync(A),/Connect Google/)
+  assert(!a.active())
+  m.fail(0)
+  const f=m.files.get(A.anchor)
+  f.contents='{}'
+  await assert.rejects(m.client().sync(A),/Invalid encrypted/)
+  assert.equal(f.contents,'{}')
+})
+test('concurrent edits remain visible for explicit resolution',async()=>{
+  const m=mock(),a=m.client(),b=m.client(),A=initial(),B=initial()
+  A.events=[change([],food,meal)]
+  Object.assign(A,await a.sync(A))
+  B.events=[...A.events]
+  A.events.push(change(A.events,food,null))
+  B.events.push(change(B.events,food,{...meal,notes:'Changed'}))
+  await Promise.all([a.sync(A),b.sync(B)])
+  const merged=await m.client().inspect(pass)
+  assert.equal(summary(merged.events,'2026-12-19').conflicts.length,1)
+})
+test('dedicated API key stays out of payload, usage is visible and key removal blocks calls',async()=>{
+  const key='sk-'+'q'.repeat(28)
+  const ai=openAI(async(url,opts)=>{
+    assert.equal(url,'https://api.openai.com/v1/responses')
+    assert.equal(opts.headers.Authorization,'Bearer '+key)
+    assert(!opts.body.includes(key))
+    assert(!opts.body.includes('journal history'))
+    assert.equal(JSON.parse(opts.body).store,false)
+    return Response.json({status:'completed',usage:{input_tokens:410,output_tokens:222,output_tokens_details:{reasoning_tokens:120}},
+      output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({...meal,food:true})}]}]})
+  })
+  ai.configure(key)
+  const answer=await ai.run({description:'Test oats',secret:'journal history'})
+  assert.match(answer.usage,/410 input tokens · 222 output tokens/)
+  assert.equal(answer.amounts.kcal,185)
+  ai.clear()
+  assert(!ai.ready())
+  assert(!ai.usage())
+  await assert.rejects(ai.run({description:'Test oats'}),/dedicated project key/)
+})
+
+test('two devices share encrypted keys separately from backups and propagate removal',async()=>{
+  const m=mock(),a=m.client(),b=m.client()
+  await a.sync(initial())
+  const remote=await b.inspect(pass)
+  const openai='sk-'+'a'.repeat(32),gemini='demo'.repeat(10)
+  await a.credentials(keys,{provider:'openai',key:openai})
+  assert.deepEqual(await b.credentials(remote.keys),{openai})
+  await b.credentials(remote.keys,{provider:'gemini',key:gemini})
+  assert.deepEqual(await a.credentials(keys),{openai,gemini})
+  assert.equal((await a.inspect(pass)).files.length,1)
+  assert.equal([...m.files.values()].filter(f=>f.appProperties.role==='journal'||f.name.includes('keys')).length,2)
+  for(const f of m.files.values())assert(!f.contents.includes(openai)&&!f.contents.includes(gemini))
+  await assert.rejects(b.credentials(await derive('Different journal')))
+  await a.credentials(keys,{provider:'openai',key:''})
+  assert.deepEqual(await b.credentials(remote.keys),{gemini})
+})
+
+test('optional account unlock, interrupted rotation, old device repair and recovery revocation',async()=>{
+  const m=mock(),a=m.client(),b=m.client(),A=initial()
+  A.events.push(change([],food,meal))
+  Object.assign(A,await a.sync(A))
+  const account=(await a.account()).id
+  const common={account,anchor:A.anchor,check}
+  const proof=btoa('r'.repeat(32)),secret='fake-provider-value'
+  await a.credentials(keys,{provider:'openai',key:secret})
+  assert.equal((await a.protection(account)).enabled,false)
+  await assert.rejects(a.unlock({...common,proof}))
+  await assert.rejects(a.protect({...common,keys,currentPass:'wrong-old',proof}))
+  await a.protect({...common,keys,currentPass:pass,proof})
+  assert.equal((await b.protection(account)).enabled,true)
+  await assert.rejects(b.unlock({...common,account:'wrong',proof}))
+  await assert.rejects(b.unlock({...common,proof:btoa('z'.repeat(32))}))
+  const recovered=await b.unlock({...common,proof})
+  assert.equal((await b.credentials(recovered.keys)).openai,secret)
+  const before=m.files.get(A.anchor).contents
+  const provider=[...m.files.values()].find(f=>f.name.includes('keys'))
+  provider.rejectWrite=true
+  const next='replacement phrase'
+  await assert.rejects(a.protect({...common,keys,oldProof:proof,newPass:next,proof}),/interrupted/)
+  provider.rejectWrite=false
+  await assert.rejects(b.unlock({...common,pass}))
+  const after=await b.unlock({...common,pass:next})
+  assert.equal((await b.credentials(after.keys)).openai,secret)
+  assert.equal(after.events[0].value.name,meal.name)
+  const {openReplica}=await import('../src/protection.mjs')
+  assert.deepEqual((await openReplica(before,after)).events,after.events)
+  await assert.rejects(a.sync(A),/Passphrase changed/)
+  await b.protect({...common,keys:after.keys,currentPass:next,newPass:'second replacement'})
+  await assert.rejects(a.unlock({...common,proof}),/not enabled/)
+  const final=await a.unlock({...common,pass:'second replacement'})
+  assert.equal((await a.credentials(final.keys)).openai,secret)
+  for(const f of m.files.values())for(const value of [secret,pass,next,proof])assert(!f.contents.includes(value))
+})
+
+test('verified replacement preserves settings, history, encrypted backup and separate keys',async()=>{
+  const {digest,activeMeals,replacement}=await import('../src/transfer.mjs')
+  const {client,files}=mock(),api=client()
+  const setting=change([],crypto.randomUUID(),{type:'setting',kind:'goal',data:'Keep'})
+  const before=[setting,change([],food,meal)]
+  const {anchor}=await api.sync({...initial(),events:before})
+  await api.credentials(keys,{provider:'gemini',key:'g'.repeat(24)})
+  const list=[{id:crypto.randomUUID(),value:{...meal,name:'Synthetic pear'}}]
+  const after=replacement(before,list)
+  const filename=await api.backupBeforeTransfer(before,keys,anchor,check)
+  const backup=[...files.values()].find(f=>f.name===filename)
+  assert.ok(backup&&!backup.contents.includes(meal.name))
+  const {unseal,combine}=await import('../src/core.mjs')
+  assert.deepEqual((await unseal(backup.contents,keys)).events,before)
+  await api.sync({...initial(),events:after,expected:before,anchor})
+  const latest=await client().reread(keys,anchor)
+  assert.equal(await digest(activeMeals(combine(latest,before))),await digest(list))
+  assert.deepEqual(latest.find(e=>e.id===setting.id),setting)
+  assert.equal((await api.credentials(keys)).gemini,'g'.repeat(24))
+  await assert.rejects(api.backupBeforeTransfer(before,keys,anchor,check),/Drive changed/)
+  await assert.rejects(api.sync({...initial(),events:after,expected:before,anchor}),/Drive changed/)
+})
+
+test('encrypted Yummary transfers are report-only, match prior settings and survive a fresh Drive read',async()=>{
+  const {receiver,prepareArchive}=await import('../src/transfer.mjs')
+  const {archivePacket,planArchive}=await import('../src/yummary-transfer.mjs')
+  const {reportEvents}=await import('../scripts/archive-events.mjs')
+  const {client}=mock(),api=client()
+  const address='example@example.org'
+  const goals={kcal:2000,fiber:21},goal='Example'
+  const before=[change([],food,meal),...Object.entries({goals,goal}).map(([kind,data])=>change([],crypto.randomUUID(),{type:'setting',kind,data}))]
+  const {anchor}=await api.sync({...initial(),events:before})
+  const report={kind:'daily',from:local.slice(0,10),to:local.slice(0,10),loggedDays:1,calendarDays:1,meals:1,
+    generatedAt:'2026-12-20T06:00:00Z',loggedFoods:[],findings:[],analysis:{overview:'Example',patterns:[],nextSteps:[]}}
+  const reports=await reportEvents([{...meal,id:food,nutrients:meal.amounts}],[{report,stale:false}])
+  const packet=await archivePacket(reports,before.slice(0,1),goal,goals)
+  const tab=await receiver(true),file=await prepareArchive(tab.code,address,packet)
+  assert(!file.includes('Example'))
+  await assert.rejects(tab.read(file,'other@example.org'))
+  const received=await tab.read(file,address)
+  const plan=await planArchive(before,received)
+  assert.equal(plan.added,1)
+  await assert.rejects(planArchive(before,{...received,reports:[before[1]]}))
+  await assert.rejects(planArchive(before.slice(0,2),received))
+  await assert.rejects(planArchive(before.slice(1),received))
+  assert.match(await api.backupBeforeTransfer(before,keys,anchor,check,true),/Yummary/)
+  await api.sync({...initial(),events:plan.next,expected:before,anchor})
+  const fresh=await client().reread(keys,anchor)
+  const verified=await planArchive(fresh,received)
+  assert.equal(verified.hash,plan.hash)
+  assert.equal(verified.added,0)
+  assert.deepEqual(fresh.slice(0,before.length),before)
+})
+
+test('migration verifies one visible merged copy, keeps hidden history, and separates secrets and backups',async()=>{
+  const {seal,unseal}=await import('../src/core.mjs')
+  const {files,client}=mock(),a=client(),A=initial()
+  const first=change([],food,meal),second=change([],crypto.randomUUID(),{...meal,name:'Synthetic apple'})
+  const legacy=async(id,events)=>{
+    files.set(id,{id,name:'Menumoir PWA v1.enc',parents:['appDataFolder'],version:'1',
+      appProperties:{writer:A.writer},contents:await seal(events,keys)})
+  }
+  await legacy('legacy',[first])
+  await legacy('another',[second])
+  const original=files.get('legacy').contents
+  files.set('unrelated',{id:'unrelated',name:'Menumoir',contents:'User file',parents:['root']})
+  A.anchor='legacy'
+  await assert.rejects(a.sync({...A,pass:'incorrect passphrase'}),/Cannot unlock/)
+  assert.equal(files.size,3)
+  const result=await a.sync(A)
+  assert(result.verified.migrated)
+  assert.equal(result.anchor,'legacy')
+  const byRole=role=>[...files.values()].filter(f=>f.appProperties?.role===role)
+  const [root]=byRole('root'),[bin]=byRole('backups'),[guide]=byRole('guide'),[journal]=byRole('journal')
+  assert.equal(result.verified.folder,root.id)
+  assert.equal(root.name,'Menumoir')
+  assert.deepEqual(root.parents,['root'])
+  assert.equal(bin.name,'Backups')
+  assert.equal(guide.name,'README.txt')
+  assert.match(guide.contents,/Import/)
+  assert.equal(journal.name,'Journal.enc')
+  for(const f of [bin,guide,journal])assert.deepEqual(f.parents,[root.id])
+  assert.deepEqual((await unseal(journal.contents,pass)).events,[first,second])
+  assert.deepEqual(byRole('backup')[0].parents,[bin.id])
+  assert.deepEqual((await unseal(byRole('backup')[0].contents,keys)).events,[first,second])
+  assert.equal(files.get('legacy').contents,original)
+  assert.equal(files.get('unrelated').contents,'User file')
+  Object.assign(A,result)
+  await a.sync(A)
+  assert.equal(byRole('backup').length,1)
+  assert.equal(byRole('journal').length,1)
+  const prior=journal.contents
+  const update=change(A.events,food,{...meal,notes:'New revision'})
+  A.events.push(update)
+  await a.sync(A)
+  assert.notEqual(journal.contents,prior)
+  assert.equal(files.get('legacy').contents,original)
+  assert.deepEqual((await client().inspect(pass)).events,A.events)
+  const filename=await a.backup(A.events,keys,A.anchor,check)
+  assert(byRole('backup').some(f=>f.name===filename))
+  await a.credentials(keys,{provider:'gemini',key:'fake-provider-key'})
+  const info=await a.account()
+  await a.protect({account:info.id,anchor:A.anchor,keys,currentPass:pass,newPass:'replacement phrase',check})
+  for(const f of files.values()){
+    if(/keys v1|access v1/.test(f.name))assert.deepEqual(f.parents,['appDataFolder'])
+    if(f.appProperties?.role)assert(!f.contents.includes('fake-provider-key'))
+  }
+  const unlocked=await client().unlock({account:info.id,anchor:'legacy',pass:'replacement phrase',check})
+  assert.deepEqual(unlocked.events,A.events)
+  assert.equal((await client().credentials(unlocked.keys)).gemini,'fake-provider-key')
+})
+
+test('missing, moved or shared visible data blocks writes even on a fresh device',async()=>{
+  const {files,client}=mock(),a=client(),A=initial()
+  Object.assign(A,await a.sync(A))
+  const f=files.get(A.anchor),root=files.get(A.verified.folder)
+  const count=files.size
+  f.trashed=true
+  await assert.rejects(client().account(),/missing or moved/)
+  await assert.rejects(a.sync(A),/missing or moved/)
+  f.trashed=false
+  f.parents=['another']
+  await assert.rejects(a.sync(A),/missing or moved/)
+  f.parents=[root.id]
+  root.shared=true
+  await assert.rejects(a.sync(A),/private/)
+  root.shared=false
+  files.set('duplicate',{...root,id:'duplicate'})
+  await assert.rejects(client().account(),/Multiple/)
+  assert.equal(files.size,count+1)
+})
+
+test('failed migration readback cannot report success or overwrite a legacy snapshot',async()=>{
+  const {seal}=await import('../src/core.mjs')
+  const {files,client}=mock(),a=client()
+  const data=await seal([change([],food,meal)],keys)
+  files.set('old',{id:'old',name:'Menumoir PWA v1.enc',parents:['appDataFolder'],contents:data})
+  const insert=files.set.bind(files)
+  files.set=(id,file)=>insert(id,file.appProperties?.role==='journal'?{...file,contents:'{}'}:file)
+  await assert.rejects(a.sync({...initial(),anchor:'old'}),/Invalid encrypted/)
+  assert.equal(files.get('old').contents,data)
+  assert(![...files.values()].some(f=>f.appProperties?.journal))
+})
+
+test('late legacy writes are copied to the visible journal without touching the hidden file',async()=>{
+  const {seal,unseal}=await import('../src/core.mjs')
+  const {files,client}=mock(),a=client(),A=initial()
+  const old={id:'old',name:'Menumoir PWA v1.enc',parents:['appDataFolder'],version:'1',contents:await seal([],keys)}
+  files.set(old.id,old)
+  A.anchor=old.id
+  Object.assign(A,await a.sync(A))
+  const visible=[...files.values()].find(f=>f.appProperties?.role==='journal')
+  const changed=[change([],food,meal)]
+  const update=await seal(changed,keys)
+  old.contents=update
+  old.version='2'
+  Object.assign(A,await a.sync(A))
+  assert.deepEqual(A.events,changed)
+  assert.deepEqual((await unseal(visible.contents,keys)).events,changed)
+  assert.equal(old.contents,update)
+  const version=visible.version
+  await a.sync(A)
+  assert.equal(visible.version,version)
+})

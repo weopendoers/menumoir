@@ -1,0 +1,338 @@
+import {visibleDrive} from './drive-folder.mjs'
+import {parseAccess,openAccess,openReplica,prepareAccess} from './protection.mjs'
+import {material,importMaterial} from './core.mjs'
+import {combine,seal,unseal} from './core.mjs'
+import {checkEnvelope} from './api.mjs'
+
+const base='https://www.googleapis.com/drive/v3/files'
+const upload='https://www.googleapis.com/upload/drive/v3/files'
+const name='Menumoir PWA v1.enc'
+const invalid=()=>Error('Connect Google Drive to sync. Local changes are safe on this device.')
+const idPath=id=>{
+  if(typeof id!=='string'||!/^[A-Za-z0-9_-]+$/.test(id))throw Error('Invalid Drive file ID.')
+  return '/'+id
+}
+
+// One encrypted replica per writing installation. Devices never overwrite each other.
+// A previously seen file anchors a journal to a particular Google account.
+export function drive(request=fetch,renew){
+  let ticket,renewing,generation=0
+  let token='',expires=0,replicas=new Map()
+  const active=()=>!!token&&Date.now()<expires
+  const available=()=>active()||!!(ticket&&renew)
+  function disconnect(){generation++;token='';ticket=renewing=null;expires=0;replicas.clear()}
+  function authorize(value,seconds,session){
+    disconnect()
+    if(!value||!Number.isFinite(Number(seconds))||seconds<60)throw invalid()
+    token=value;ticket=session
+    expires=Date.now()+(Number(seconds)-30)*1000
+  }
+  async function ensure(force=false){
+    if(!(ticket&&renew)){if(active()&&!force)return;throw invalid()}
+    if(!force&&active()&&expires>Date.now()+60000)return
+    if(!renewing){
+      const before=generation
+      renewing=Promise.resolve().then(()=>renew(ticket)).then(grant=>{
+        if(before!==generation||!grant.token||!(grant.seconds>=60))throw invalid()
+        token=grant.token
+        ticket=grant.ticket||ticket
+        expires=Date.now()+(grant.seconds-30)*1000
+      }).catch(error=>{
+        if(before===generation&&error.revoked)disconnect()
+        throw error
+      }).finally(()=>{if(before===generation)renewing=null})
+    }
+    return renewing
+  }
+  async function call(url,options={},retry=true){
+    await ensure()
+    const bearer=token
+    let response
+    try{
+      response=await request(url,{...options,redirect:'error',credentials:'omit',cache:'no-store',
+        signal:AbortSignal.timeout(20000),headers:{...options.headers,Authorization:'Bearer '+bearer}})
+    }catch{throw Error('Drive could not be reached. Retry when online.')}
+    if(token!==bearer)throw invalid()
+    if(response.status===401){
+      if(ticket&&renew&&retry){await ensure(true);return call(url,options,false)}
+      disconnect();throw invalid()
+    }
+    if(response.status===403)throw Error('Drive access denied. Check the app permission and quota.')
+    if(response.status===429)throw Error('Drive rate limit reached. Try again later.')
+    if(!response.ok)throw Error('Google Drive returned '+response.status+'. Retry sync.')
+    return response
+  }
+  async function query(spaces,filter){
+    const files=[]
+    let pageToken
+    do{
+      const q=new URLSearchParams({spaces,q:filter,
+        fields:'nextPageToken,incompleteSearch,files(id,name,version,size,mimeType,parents,shared,ownedByMe,appProperties)',pageSize:'100'})
+      if(pageToken)q.set('pageToken',pageToken)
+      const page=await (await call(base+'?'+q)).json()
+      if(!Array.isArray(page.files)||page.incompleteSearch)throw Error('Drive returned an incomplete journal list.')
+      files.push(...page.files)
+      pageToken=page.nextPageToken
+    }while(pageToken)
+    return files
+  }
+  const list=filename=>query('appDataFolder',"trashed = false and name = '"+filename+"'")
+  const readText=async id=>(await call(base+idPath(id)+'?alt=media')).text()
+  async function create(fields){
+    const result=await call(base+'?fields=id',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(fields)})
+    const {id}=await result.json()
+    idPath(id)
+    return id
+  }
+  async function uploadFile(fields,data){
+    const boundary='menumoir_'+crypto.randomUUID()
+    const body=['--'+boundary,'Content-Type: application/json; charset=UTF-8','',JSON.stringify(fields),
+      '--'+boundary,'Content-Type: '+fields.mimeType,'',data,'--'+boundary+'--',''].join('\r\n')
+    const result=await call(upload+'?uploadType=multipart&fields=id',{
+      method:'POST',headers:{'Content-Type':'multipart/related; boundary='+boundary},body})
+    const {id}=await result.json()
+    idPath(id)
+    return id
+  }
+  const visible=visibleDrive({namespace:name,query,create,upload:uploadFile,readText})
+  async function inventory(){
+    const [layout,legacy]=await Promise.all([visible.scan(),list(name)])
+    return {layout,files:[...layout.journals,...legacy]}
+  }
+  async function account(){
+    const {user}=await (await call('https://www.googleapis.com/drive/v3/about?fields=user(permissionId,emailAddress)')).json()
+    if(!user?.permissionId)throw Error('Google did not identify this account. Reconnect to continue.')
+    const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('Menumoir Drive '+user.permissionId))
+    const id=Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('')
+    const {files,layout}=await inventory()
+    return {id,visibleCount:layout.journals.length,label:user.emailAddress||'Account '+id.slice(0,6),files,name,count:files.length}
+  }
+  function grant(){return available()?{token,until:expires,...(ticket?{ticket}:{})}:null}
+  function resume(saved){
+    disconnect()
+    if(saved?.ticket||saved?.token&&saved.until>Date.now()){token=saved.token;expires=saved.until;ticket=saved.ticket}
+  }
+  async function describe(){
+    const {layout}=await inventory()
+    return {name:layout.journals[0]?.name||'Journal.enc',count:layout.journals.length}
+  }
+  async function read(id,filename=name){
+    const data=await readText(id)
+    if(filename===accessName)parseAccess(data)
+    else checkEnvelope(data)
+    return data
+  }
+  async function write(id,writer,data,filename=name,etag,fields){
+    if(filename===accessName)parseAccess(data)
+    else checkEnvelope(data)
+    let saved
+    if(id){
+      const result=await call(upload+idPath(id)+'?uploadType=media&fields=id',{
+        method:'PATCH',headers:{'Content-Type':'application/json',...(etag?{'If-Match':etag}:{})},body:data})
+      saved=await result.json()
+    }else{
+      if(!fields&&filename!==keyFile&&filename!==accessName)throw Error('Missing journal folder.')
+      saved={id:await uploadFile(fields||{name:filename,parents:['appDataFolder'],appProperties:{writer},mimeType:'application/json'},data)}
+    }
+    if(!saved.id||(id&&saved.id!==id)||await read(saved.id,filename)!==data)throw Error('Drive write could not be verified. Sync again.')
+    replicas.delete(saved.id)
+    return saved.id
+  }
+  // One separately encrypted file for API keys. No secrets enter journal events,
+  // conflict text, journal exports, OAuth requests or nutrition prompts.
+  const keyFile=name.replace(' v1.enc',' keys v1.enc')
+  const purpose='Menumoir:credentials:v1'
+  async function credentials(keys,update){
+    const files=await list(keyFile)
+    if(files.length>1)throw Error('Multiple encrypted key files found. No keys were changed.')
+    const file=files[0]
+    let values={},etag
+    if(file){
+      if(Number(file.size)>16000)throw Error('Invalid encrypted key file.')
+      const response=await call(base+idPath(file.id)+'?alt=media')
+      etag=response.headers.get('etag')
+      const data=await response.text()
+      checkEnvelope(data)
+      const saved=await unseal(data,keys,purpose)
+      for(const id of ['openai','gemini']){
+        if(saved[id]&&typeof saved[id]==='string')values[id]=saved[id]
+      }
+    }
+    if(update){
+      if(!['openai','gemini'].includes(update.provider))throw Error('Unknown provider.')
+      if(update.key)values[update.provider]=update.key
+      else delete values[update.provider]
+      if(file||update.key)await write(file?.id,'keys',await seal(values,keys,purpose),keyFile,etag)
+    }
+    return values
+  }
+  const accessName=name.replace(' v1.enc',' access v1.json')
+  async function accessFile(){
+    const files=await list(accessName)
+    if(files.length>1)throw Error('Conflicting protection settings. No changes made.')
+    if(!files.length)return {}
+    const file=files[0]
+    if(Number(file.size)>64000)throw Error('Invalid protection file size.')
+    const response=await call(base+idPath(file.id)+'?alt=media')
+    return {file,record:parseAccess(await response.text()),etag:response.headers.get('etag')}
+  }
+  async function identify(expected,anchor){
+    const info=await account()
+    const {file,record,etag}=await accessFile()
+    const has=id=>info.files.some(f=>f.id===id)
+    if(!expected||info.id!==expected||!info.count||anchor&&!has(anchor)||
+      record&&(record.account!==info.id||!has(record.anchor)))throw Error('Reconnect the original Google account for this journal.')
+    return {info,file,record,etag}
+  }
+  async function protection(expected,anchor){
+    const {record}=await identify(expected,anchor)
+    return {enabled:!!record?.recovery,salt:record?.salt}
+  }
+  async function plan(info,access){
+    const keyFiles=await list(keyFile)
+    if(keyFiles.length>1)throw Error('Conflicting key files. No changes made.')
+    const changes=[]
+    const inspectFile=async(file,filename,tag)=>{
+      const response=await call(base+idPath(file.id)+'?alt=media')
+      const data=await response.text()
+      checkEnvelope(data)
+      const opened=await openReplica(data,access,tag)
+      if(JSON.parse(data).salt===access.keys.salt)return
+      const updated=await seal(tag?opened:opened.events,access.keys,tag)
+      checkEnvelope(updated)
+      changes.push({id:file.id,filename,updated,original:data,etag:response.headers.get('etag')})
+    }
+    for(const file of info.files)await inspectFile(file,name)
+    if(keyFiles.length)await inspectFile(keyFiles[0],keyFile,purpose)
+    return changes
+  }
+  async function finish(changes,access,check){
+    for(const row of changes){
+      check()
+      if((await accessFile()).record?.history!==access.record.history||await read(row.id)!==row.original)
+        throw Error('Drive changed during update. Reconnect with your new passphrase to finish.')
+      check()
+      await write(row.id,null,row.updated,row.filename,row.etag)
+    }
+  }
+  async function unlock({account,anchor,pass,proof,check}){
+    const {info,record}=await identify(account,anchor)
+    if(!record)throw Error('Google recovery was not enabled for this journal.')
+    const access=await openAccess(record,pass,proof)
+    const changes=await plan(info,access)
+    await finish(changes,{...access,record},check)
+    const remote=await inspect(access.keys,anchor)
+    return {...remote,history:access.history,enabled:!!record.recovery}
+  }
+  async function protect({account,anchor,currentPass,oldProof,newPass,proof,keys,check}){
+    const {info,file,record,etag}=await identify(account,anchor)
+    if(!anchor||record&&record.salt!==keys.salt)throw Error('Reconnect and unlock with the latest passphrase.')
+    const prior=record?await openAccess(record,currentPass,oldProof):
+      {current:await material(currentPass,keys.salt),history:[]}
+    // Prove the old key against the actual journal before committing any change.
+    await unseal(await read(anchor),await importMaterial(prior.current))
+    if(record?.recovery&&!proof&&!newPass)throw Error('Choose a new passphrase to turn off Google recovery.')
+    const access=await prepareAccess(account,record?.anchor||anchor,prior,newPass,proof)
+    const changes=await plan(info,access)
+    const latest=await accessFile()
+    if(latest.file?.id!==file?.id||latest.record?.history!==record?.history)throw Error('Protection settings changed. Reopen before saving.')
+    check()
+    // Commit the encrypted transition first. A fresh login can finish after any interruption.
+    await write(file?.id,'access',JSON.stringify(access.record),accessName,etag)
+    try{
+      const saved=await accessFile()
+      if(saved.record?.history!==access.record.history)throw Error()
+      await finish(changes,access,check)
+      await inspect(access.keys,anchor)
+    }catch{throw Error('Update interrupted. Reconnect Google Drive and use the new passphrase to finish.')}
+    return access.keys
+  }
+  async function inspect(secret,anchor){
+    const {record}=await accessFile()
+    if(record&&(!secret||typeof secret!=='string'&&secret.salt!==record.salt))
+      throw Error('Passphrase changed. Lock, reconnect and enter the new passphrase.')
+    const {layout,files}=await inventory()
+    if(anchor&&!files.some(f=>f.id===anchor)){
+      disconnect()
+      throw Error('This Drive account does not contain the linked journal. Reconnect the original account.')
+    }
+    let events=[],keys
+    for(const file of files){
+      if(Number(file.size)>3500000)throw Error('Drive snapshot exceeds the size limit.')
+      let cached=replicas.get(file.id)
+      if(!cached||!file.version||file.version!==cached.version){
+        cached={version:file.version,data:await read(file.id)}
+        replicas.set(file.id,cached)
+      }
+      // Always authenticate the first snapshot with the supplied passphrase.
+      const opened=await unseal(cached.data,keys||secret)
+      keys=opened.keys
+      if(record&&keys.salt!==record.salt)throw Error('Use the new passphrase to finish the update.')
+      file.revisions=opened.events.length
+      events=combine(events,opened.events)
+    }
+    return {events,keys,files,layout}
+  }
+  async function sync({events,keys,pass,anchor,writer,check,expected}){
+    const remote=await inspect(pass||keys,anchor)
+    if(expected&&(remote.events.length!==expected.length||combine(remote.events,expected).length!==expected.length))
+      throw Error('Drive changed. Review your transfer again.')
+    const merged=combine(remote.events,events)
+    const key=remote.keys||keys
+    check()
+    const {layout}=remote
+    const {journals}=layout
+    const migrating=!journals.length&&remote.files.length>0
+    // Every validated snapshot is a subset of the merged revision set.
+    // Include late edits from older clients even if this writer made no edits.
+    const needsUpload=!journals.some(f=>f.revisions===merged.length)
+    const data=needsUpload?await seal(merged,key):null
+    if(data)checkEnvelope(data)
+    await visible.prepare(layout,check)
+    if(migrating)await saveBackup(layout,remote.events,key,'before migration',check)
+    if(needsUpload){
+      check()
+      const own=journals.find(f=>f.appProperties?.writer===writer)
+      const fields=visible.snapshot(layout,writer)
+      const id=await write(own?.id,writer,data,name,undefined,fields)
+      if(!own)journals.push({id,name:fields.name})
+    }
+    if(journals.some(f=>!layout.linked.has(f.id))){
+      // Do not confirm migration until a fresh discovery can find the copies.
+      const verified=await visible.scan()
+      if(verified.root?.id!==layout.root.id||verified.bin?.id!==layout.bin.id||!verified.hasGuide||
+        journals.some(f=>!verified.journals.some(v=>v.id===f.id)))
+        throw Error('Drive has not confirmed the new folder yet. Try Sync now.')
+      for(const file of journals)await visible.remember(verified,file.id,check)
+    }
+    check()
+    return {events:merged,keys:key,anchor:anchor||journals[0].id,
+      verified:{name:journals[0].name,count:journals.length,folder:layout.root.id,folderName:layout.root.name,
+        migrated:migrating,at:new Date().toISOString()}}
+  }
+  async function saveBackup(layout,events,keys,label,check){
+    const data=await seal(events,keys)
+    const filename='Menumoir '+label+' '+new Date().toISOString().replaceAll(':','-')+'.enc'
+    check()
+    await write(null,null,data,filename,undefined,visible.backup(layout,filename))
+    check()
+    return filename
+  }
+  async function backup(events,keys,anchor,check,label='backup'){
+    replicas.clear()
+    const remote=await inspect(keys,anchor)
+    check()
+    if(!anchor||combine(events,remote.events).length!==events.length||remote.events.length!==events.length)
+      throw Error('Drive changed. Sync again before creating a backup.')
+    if(!remote.layout.journals.length)throw Error('Finish syncing the visible journal first.')
+    await visible.prepare(remote.layout,check)
+    return saveBackup(remote.layout,events,keys,label,check)
+  }
+  const backupBeforeTransfer=(events,keys,anchor,check,archive=false)=>
+    backup(events,keys,anchor,check,archive?'before Yummary transfer':'before meal replacement')
+  async function reread(keys,anchor){
+    replicas.clear()
+    return (await inspect(keys,anchor)).events
+  }
+  return {backup,backupBeforeTransfer,reread,protection,protect,unlock,active,available,ensure,credentials,authorize,disconnect,inspect,sync,describe,account,grant,resume}
+}
