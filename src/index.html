@@ -73,6 +73,17 @@
 <header></header>
 <section id="journal" hidden><div id="message" role="status"></div><div id="conflicts"></div></section>
 <main></main><dialog></dialog><div id="toast" role="status"></div>
+<dialog id="autoNotice" aria-labelledby="autoTitle">
+  <form method="dialog">
+    <h2 id="autoTitle">Automatic Yummary</h2>
+    <p id="autoInfo"></p>
+    <label class="trust"><input id="autoAccept" type="checkbox" checked> Auto-generate AI summaries</label>
+    <p class="hint">When you open Menumoir, overdue summaries send current and previous nutrient statistics, shorter summaries, food patterns and your full goal to the selected AI provider. Each request can use paid API credits or VIP quota.</p>
+    <p class="hint">Start with periods due in the last seven days. Change this anytime in Yummary → Schedule.</p>
+    <button type="submit" value="save" class="primary wide">Save and continue</button>
+    <button type="submit" value="local" class="link">Keep local summaries only</button>
+  </form>
+</dialog>
 <dialog id="options" aria-label="Storage and AI"><form id="preferences">
   <div class="caption"><h2>Storage and AI</h2><button type="button" class="outline" data-close aria-label="Close"><i data-icon="X"></i></button></div>
   <p id="setupIntro" hidden>Optional · Add a key for estimates and goal suggestions, or keep logging manually.</p>
@@ -80,6 +91,7 @@
   <label for="provider">AI provider</label>
   <select id="provider"><option value="none">Manual only</option><option value="openai">OpenAI API</option><option value="gemini">Google Gemini API</option></select>
   <label class="trust" id="memberChoice" hidden><input type="checkbox" id="useBenefit" checked> Use VIP OpenAI quota</label>
+  <p class="hint">Automatic AI reports can use API credits or VIP quota. Manage them in Yummary → Schedule.</p>
   <p id="model" class="hint"></p>
   <p class="hint" id="lastUsage"></p>
   <div id="keyBox" hidden><label id="apiKeyLabel" for="apiKey">OpenAI API key</label>

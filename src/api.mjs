@@ -23,7 +23,7 @@ export function requestBody(input,model=defaultModel) {
   const options={model,store:false,max_output_tokens:4000,reasoning:{effort}}
   if(input.targets===true){
     const goal=input.goal
-    if(typeof goal!=='string'||!goal.trim()||goal.length>4000)throw Error('Write your nutrition goal first.')
+    if(typeof goal!=='string'||!goal.trim())throw Error('Write your nutrition goal first.')
     const references=targetKeys.map(key=>{
       const {name,unit,limit,reference}=nutrients[key]
       return {key,name,unit,reference,limit:!!limit}
@@ -36,9 +36,10 @@ export function requestBody(input,model=defaultModel) {
       })}}}
   }
   if(input.summary===true){
-    if(typeof input.prompt!=='string'||input.prompt.length>50000)throw Error('Invalid summary.')
+    if(typeof input.prompt!=='string'||!input.prompt.trim())throw Error('Invalid summary.')
     const list={type:'array',items:{type:'string'}}
-    const report=obj({overview:{type:'string'},patterns:list,nextSteps:list})
+    const brief=obj({highlights:list,concerns:list,patterns:list,actions:list})
+    const report=obj({overview:{type:'string'},patterns:list,riskAnalysis:list,nextSteps:list,changes:list,brief})
     return {...options,input:input.prompt,text:{format:{type:'json_schema',name:'summary',strict:true,schema:report}}}
   }
   if(typeof description!=='string'||description.length>2000||!Array.isArray(images)||images.length>8||
@@ -70,7 +71,7 @@ export function estimate(status,body,summary=false,targets=false) {
     }
     return {note:out.note,targets:out.targets.map(({key,value,reason})=>({key,value,reason}))}
   }
-  if(summary)return {overview:out.overview,patterns:out.patterns,nextSteps:out.nextSteps}
+  if(summary)return {overview:out.overview,patterns:out.patterns,riskAnalysis:out.riskAnalysis,nextSteps:out.nextSteps,changes:out.changes,brief:out.brief}
   if(out?.food!==true)throw Error('No food identified. Add portions or try another photo.')
   if(typeof out.name!=='string'||!out.name.trim()||out.name.length>200||typeof out.notes!=='string'||out.notes.length>4000||
     !out.amounts||typeof out.amounts!=='object')throw Error('Incomplete estimate.')

@@ -1,3 +1,4 @@
+import {streamChat} from './chat-stream.mjs'
 const $=id=>document.getElementById(id)
 export function membership(cloud,info,send=fetch){
   const state={active:false,admin:false,unavailable:false,personal:false}
@@ -23,7 +24,11 @@ export function membership(cloud,info,send=fetch){
     state.counts=result.counts
     state.unavailable=false
   }
-  const managed={managed:true,ready:()=>state.active&&cloud.available(),usage:()=>usage,
+  const managed={managed:true,
+    chat(input,options){
+      if(!managed.ready())throw Error('Reconnect your invited Google account.')
+      return streamChat(send,cloud.grant()?.ticket,input,options,'vip')
+    },ready:()=>state.active&&cloud.available(),usage:()=>usage,
     async run({model,effort,description,images,targets,goal,summary,prompt}){
       if(!state.active)throw Error('Reconnect your invited Google account.')
       const result=await request('estimate',{model,effort,description,images,targets,goal,summary,prompt})

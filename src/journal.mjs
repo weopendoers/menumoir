@@ -1,3 +1,5 @@
+import {childSummaries} from './web/report-context.mjs'
+import {initialStart,candidates,periodId} from './automatic.mjs'
 import {isStale} from './yummary-transfer.mjs'
 import {defaultModel,defaultEffort,modelNames,geminiNames,providerFor,efforts} from './api.mjs'
 import {choices,change} from './core.mjs'
@@ -28,10 +30,15 @@ export function view(events){
     current.set(item.id,item)
   }
   const entries=[],reports=[],values={}
+  const goalHistory=new Map(events.filter(e=>e.value?.kind==='goal').map(e=>[e.rev,e.value.data]))
   for(const {id,rev,value} of current.values()){
     if(!value||conflicts.has(id))continue
     if(value.type==='setting'){
-      if(value.kind==='report')reports.push(value.data)
+      if(value.kind==='report'){
+        const {goalRevision,...report}=value.data
+        if(goalRevision)report.goal=goalHistory.get(goalRevision)??''
+        reports.push(report)
+      }
       else values[value.kind]=value.data
     }else{
       const {amounts,...meal}=value
@@ -46,7 +53,7 @@ export function view(events){
   reports.sort((a,b)=>Number(!!b.analysis)-Number(!!a.analysis)||b.generatedAt.localeCompare(a.generatedAt))
   return {entries:entries.sort(first),reports,values,current,conflicts}
 }
-export function journal({history,save,sync,status,analyze,model}){
+export function journal({history,save,sync,status,analyze,model,reserve=async()=>true}){
   let previous,cache
   function read(){
     const events=history()
@@ -56,6 +63,12 @@ export function journal({history,save,sync,status,analyze,model}){
   const defaults={model:model()||defaultModel,effort:defaultEffort}
   const models=Object.keys({...modelNames,...geminiNames})
   const modelSettings=()=>read().values.photo||defaults
+  const scheduleNow=()=>({time:'06:00',zone:zone(),...modelSettings(),...read().values.schedule})
+  async function autoChoice(enabled,previous){
+    check(same(previous,scheduleNow()))
+    const schedule=read().values.schedule||{time:previous.time,zone:previous.zone}
+    await setting('schedule',{...schedule,autoAI:enabled,autoFrom:initialStart(previous)})
+  }
   async function setModel({model,effort,previous}){
     check(same(modelSettings(),previous))
     if(!models.includes(model)||!efforts.includes(effort))throw Error('Choose a supported model and reasoning effort.')
@@ -74,14 +87,60 @@ export function journal({history,save,sync,status,analyze,model}){
   }
   async function clearDraft(id){if(id===readDraft()?.id)await setting('draft',null)}
   const revision=()=>history().length
-  const stamp=(entries,r)=>entries.filter(e=>date(e)>=r.from&&date(e)<=r.to).map(e=>e.version).sort().join(',')
+  const stamp=(entries,r)=>entries.filter(e=>date(e)>=(r.previous?.from??r.from)&&date(e)<=r.to).map(e=>e.version).sort().join(',')
   function archive(entries,reports,goals,goalNote,schedule,replace){
     const now=new Date()
     const healthReports=Object.fromEntries(reports.map(r=>[r.kind+'/'+r.from,r]))
     const result=buildHealthReports({entries,goals,goalNote,healthReports,revision:revision()},now,clock(schedule.zone,now).local,schedule.time,replace)
     return Object.values(result).map(r=>({...r,stamp:stamp(entries,r)}))
   }
-  const saveReports=reports=>save(reports.map(data=>change(history(),crypto.randomUUID(),{type:'setting',kind:'report',data})))
+  // An immutable revision preserves the original goal without writing the
+  // full text again for every local and AI version of every period.
+  const saveReports=reports=>save(reports.map(report=>{
+    const {goal,...rest}=report
+    const source=goal&&history().findLast(e=>e.value?.kind==='goal'&&e.value.data===goal)
+    const data=source?{...rest,goalRevision:source.rev}:report
+    return change(history(),crypto.randomUUID(),{type:'setting',kind:'report',data})
+  }))
+  function automatic(){
+    const schedule=scheduleNow()
+    return {schedule,reports:candidates(read(),schedule),conflicts:read().conflicts.size}
+  }
+  const inFlight=new Set()
+  let session=0
+  async function prepare(report,automaticRun){
+    const id=periodId(report),schedule=scheduleNow()
+    if(inFlight.has(id))throw Error('This report is already in progress.')
+    const {entries,reports,values,conflicts}=read()
+    if(conflicts.size)throw Error('Resolve journal conflicts before generating Yummary.')
+    if(automaticRun&&(!schedule.autoAI||!automatic().reports.some(r=>periodId(r)===id)))return
+    const [updated]=archive(entries,reports,values.goals||{},values.goal||'',schedule,report)
+    if(!updated.meals)throw Error('No meals remain in this period.')
+    const {model,effort}=schedule
+    const token=session
+    const children=await childSummaries(updated,entries,reports,child=>isStale(entries,child,stamp))
+    check(token===session)
+    if(!await reserve(report,schedule,!automaticRun)){
+      if(automaticRun)return
+      throw Error('A request was already started. Sync first. If it failed, check usage and retry after five minutes.')
+    }
+    check(token===session)
+    inFlight.add(id)
+    return async()=>{
+      try{
+        const output=await analyzeHealthReport(updated,{children,settings:{model,effort},run:({prompt})=>analyze({summary:true,prompt,model,effort})})
+        const commit=async()=>{
+          check(token===session)
+          const current=read()
+          if(automaticRun&&current.reports.some(r=>periodId(r)===id&&r.analysis))return
+          await saveReports([{...updated,...output,provider:providerFor(model)==='gemini'?'Gemini':'OpenAI'}])
+        }
+        // Never hold the edit queue open while an automatic AI call is running.
+        if(automaticRun)await serial(commit)
+        else await commit()
+      }finally{if(token===session)inFlight.delete(id)}
+    }
+  }
   async function api(path,data){
     const [name,query]=path.split('?')
     const p=new URLSearchParams(query)
@@ -89,7 +148,7 @@ export function journal({history,save,sync,status,analyze,model}){
     const {entries,reports,values,current,conflicts}=read()
     const {goals={},goal:goalNote=''}=values
     const photo=modelSettings()
-    const schedule=values.schedule||{time:'06:00',zone:zone(),...photo}
+    const schedule=scheduleNow()
     const stale=r=>isStale(entries,r,stamp)
     const versionsOf=kind=>reports.filter(r=>r.kind===kind).sort((a,b)=>b.from.localeCompare(a.from))
     switch(name){
@@ -147,7 +206,9 @@ export function journal({history,save,sync,status,analyze,model}){
         check(same(schedule,data.previous))
         const {time,zone,model,effort}=data
         clock(zone)
-        await setting('schedule',{time,zone,model,effort})
+        const autoAI=data.autoAI??schedule.autoAI
+        const autoFrom=schedule.autoAI&&schedule.autoFrom||initialStart({zone})
+        await setting('schedule',{time,zone,model,effort,autoAI,autoFrom})
         return {reportSchedule:read().values.schedule}
       }
       case 'photo-settings':
@@ -171,15 +232,13 @@ export function journal({history,save,sync,status,analyze,model}){
         const versions=list.filter(r=>r.from===(selected||dates[0]))
         const report=versions[Number(p.get('version'))]||versions[0]
         if(data&&report){
-          const [updated]=archive(entries,reports,goals,goalNote,schedule,report)
-          const {model,effort}=schedule
-          const output=await analyzeHealthReport(updated,{settings:{model,effort},run:({prompt})=>analyze({summary:true,prompt,model,effort})})
-          await saveReports([{...updated,...output,provider:providerFor(model)==='gemini'?'Gemini':'OpenAI'}])
+          const run=await prepare(report,false)
+          await run()
           return {ok:true}
         }
         const changed=await stale(report)
         return {dates,months,month,report,from:report?.from,versions:versions.map(r=>r.generatedAt),stale:changed,
-          versionKinds:versions.map(r=>r.analysis?'AI':'Local'),canRefresh:!!report&&(!report.analysis||changed)}
+          versionKinds:versions.map(r=>r.analysis?'AI':'Local'),canRefresh:!!report&&(!report.analysis?.brief||changed)}
       }
       default:throw Error('Unknown journal action.')
     }
@@ -191,6 +250,7 @@ export function journal({history,save,sync,status,analyze,model}){
     queue=next.catch(()=>{})
     return next
   }
-  return {modelSettings,setModel,release:()=>{previous=cache=null},api:(...args)=>serial(()=>api(...args)),readDraft,writeDraft:(...args)=>serial(()=>writeDraft(...args)),
+  return {modelSettings,setModel,automatic,autoChoice,prepareAuto:report=>prepare(report,true),
+    release:()=>{session++;inFlight.clear();previous=cache=null},api:(...args)=>serial(()=>api(...args)),readDraft,writeDraft:(...args)=>serial(()=>writeDraft(...args)),
     clearDraft:id=>serial(()=>clearDraft(id)),serial,working:()=>pending>0}
 }

@@ -1,3 +1,4 @@
+import {streamChat} from './chat-stream.mjs'
 import {requestBody,defaultModel,geminiNames,estimate} from './api.mjs'
 
 export function geminiBody(input){
@@ -19,6 +20,7 @@ export function gemini(request=fetch){
     if(typeof value!=='string'||!/^([A-Za-z0-9_-]{20,450})$/.test(value)||value.startsWith('sk-'))throw Error('Enter a Google Gemini API key.')
     key=value;usage=''
   }
+  const chat=(input,options)=>streamChat(request,key,input,options,'gemini')
   async function run(input){
     if(!key)throw Error('Add a Gemini API key under Storage and AI.')
     const body=geminiBody(input)
@@ -39,5 +41,5 @@ export function gemini(request=fetch){
       return {...estimate(200,{status:'completed',output:[{type:'message',content:[{type:'output_text',text}]}]},input.summary===true,input.targets===true),usage}
     }catch(e){throw Error(e.message.replaceAll('OpenAI','Gemini'))}
   }
-  return {ready:()=>!!key,configure,run,usage:()=>usage,clear:()=>{key=usage=''}}
+  return {chat,ready:()=>!!key,configure,run,usage:()=>usage,clear:()=>{key=usage=''}}
 }
