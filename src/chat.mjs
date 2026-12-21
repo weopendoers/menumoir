@@ -1,7 +1,8 @@
 import {icon,esc} from './web/ui.mjs'
 import {maxPhotos} from './web/photo-limits.mjs'
-import {defaults,sharedJournal,recentMessages} from './chat-context.mjs'
+import {defaults,sharedJournal,recentMessages,priorTurns} from './chat-context.mjs'
 import {maxContext,maxMessage} from './chat-stream.mjs'
+import {mergeChats,revise} from './chat-merge.mjs'
 import {historyStore,updated} from './chat-history.mjs'
 import {contextDialog,historyDialog} from './chat-dialogs.mjs'
 
@@ -13,47 +14,58 @@ const dataURL=blob=>new Promise((resolve,reject)=>{
   reader.readAsDataURL(blob)
 })
 
-export function chatView({profile,provider,read,check}){
-  let session
+export function chatView({profile,provider,read,check,drive=()=>false,syncHistory}){
+  let session,encode
+  const current=()=>session??=createChat(profile(),provider,read,check,file=>encode(file),drive,syncHistory)
   return {
     show(main,photoJpeg){
-      session??=createChat(profile(),provider,read,check,photoJpeg)
-      if(!main.contains(session.root))main.replaceChildren(session.root)
-      session.refresh()
+      encode=photoJpeg
+      const view=current()
+      if(!main.contains(view.root))main.replaceChildren(view.root)
+      view.refresh()
     },
-    reset(){session?.dispose();session=null}
+    sync(){if(drive())current().sync()},
+    reset(){session?.dispose();session=encode=null}
   }
 }
-function createChat({slot,keys},provider,read,check,photoJpeg){
+function createChat({slot,keys},provider,read,check,photoJpeg,drive,syncHistory){
   const root=document.createElement('section')
   root.className='chat'
   const find=s=>root.querySelector(s)
-  root.innerHTML=`<div class="chat-head chat-row"><h1>Chat</h1>
-    <button class="link temporary">${icon('Timer',17)}Temporary<span> chat</span></button>
-    <button class="link history">${icon('Clock3',17)}History</button>
+  root.setAttribute('aria-label','Chat')
+  root.innerHTML=`<div class="chat-head chat-row">
+    <button class="ib history" aria-label="Chat history" title="Chat history" aria-haspopup="dialog">
+      <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+        <rect x="2.5" y="4" width="19" height="16" rx="3"/><path d="M9 4v16"/>
+      </svg>
+    </button>
     <button class="outline new-chat">${icon('Plus',17)}New chat</button></div>
     <div class="chat-feed" aria-label="Conversation" tabindex="0"></div>
     <div class="chat-compose card">
-      <div class="chat-row chat-scope"><button class="link context">${icon('ListFilter',17)}Context</button>
-        <span></span></div>
       <div class="chat-attachments"></div>
       <textarea maxlength="${maxMessage}" rows="2" placeholder="Ask about a meal, a label or your day…" aria-label="Message" autocomplete="off"></textarea>
       <div class="chat-row chat-controls">
+        <button class="link context" aria-label="Context" title="Context" aria-haspopup="dialog">${icon('ListFilter',18)}<span>Context</span></button>
         <button class="ib attach" title="Add photos" aria-label="Add photos">${icon('ImagePlus',22)}</button>
         <input type="file" accept="image/*" multiple hidden>
         <button class="ib camera" title="Take a photo" aria-label="Take a photo">${icon('Camera',21)}</button>
         <input type="file" accept="image/*" capture="environment" hidden>
         <button class="link chat-model" data-do="providers"></button>
-        <button class="primary send">Send ${icon('ArrowRight',17)}</button>
+        <button class="ib temporary" aria-label="Temporary chat">
+          <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M2 12h20M5 12l2.6-7.5Q8 3 9.5 3.5l2.5.8 2.5-.8q1.5-.5 1.9 1L19 12M10 17.5q2-2 4 0"/>
+            <circle cx="6.5" cy="17.5" r="3.3"/><circle cx="17.5" cy="17.5" r="3.3"/>
+          </svg>
+        </button>
+        <button class="primary send">Send</button>
         <button class="outline stop" hidden>Stop</button>
       </div>
     </div>
     <p class="chat-status" role="status"></p>
     <p class="chat-error" role="alert"></p>
-    <p class="chat-note"></p>
     <dialog class="chat-dialog" aria-label="Chat options"></dialog>`
   const feed=find('.chat-feed'),input=find('textarea'),files=find('[multiple]'),camera=find('[capture]')
-  const note=find('.chat-note'),status=find('.chat-status'),error=find('.chat-error'),dialog=find('dialog')
+  const status=find('.chat-status'),error=find('.chat-error'),dialog=find('dialog')
   let chat=fresh(false),images=[],history,store,request,disposed=false,loading=true,saving=false,converting=false
   const busy=()=>loading||saving||converting||!!request
   const temporary=()=>chat.temporary||!history?.limit
@@ -62,27 +74,24 @@ function createChat({slot,keys},provider,read,check,photoJpeg){
   function refresh(){
     if(disposed)return
     const {label,ready,managed}=provider()
-    find('.chat-model').textContent=ready?label:'Connect AI'
-    find('.chat-model').title='Storage and AI'
-    find('.temporary').setAttribute('aria-pressed',String(!!chat.temporary))
+    const model=find('.chat-model')
+    model.dataset.label=label
+    model.textContent=ready?label:'Connect AI'
+    model.dataset.short=ready?label.replace('VIP · ','VIP ').replace(/GPT [0-9.]+ (?!Astra)/,'').replace('GPT ','').replace(/Gemini [0-9.]+ /,''):'AI'
+    model.setAttribute('aria-label',model.textContent)
+    model.title=ready?label+' · Storage and AI':'Storage and AI'
+    find('.temporary').setAttribute('aria-pressed',String(!loading&&temporary()))
     find('.history').disabled=busy()||!store
     find('.chat-model').disabled=!!request
     find('.send').hidden=!!request
     find('.stop').hidden=!request
     for(const el of root.querySelectorAll('.new-chat,.temporary,.context,.attach,.camera,.send,.chat-attachments button,textarea'))el.disabled=busy()
     find('.send').disabled=busy()||!input.value.trim()&&!images.length
-    const retention=loading?'Opening history…':temporary()?'Temporary · Not saved':
-      history.limit==='all'?'All chats saved in this browser':'Last '+history.limit+' chats saved in this browser'
-    const cost=ready?(managed?'Send uses VIP quota.':'Send uses paid API credits.'):'Connect a provider in Storage and AI to send.'
-    note.textContent=retention+' · '+cost+' Photos are sent once and never saved here.'
-    let scope
-    try{
-      const {labels}=sharedJournal(read(),chat.choice)
-      const previous=chat.choice.previous!==false?recentMessages(chat.turns).length/2:0
-      if(previous)labels.push(previous+' prior '+(previous===1?'turn':'turns'))
-      scope=labels.join('  ·  ')||'No context'
-    }catch{scope='Review selection'}
-    find('.chat-scope span').textContent=scope
+    find('.temporary').title=!history?.limit?'Saving disabled in Chat history':temporary()?'Leave temporary chat':'Start temporary chat'
+    find('.send').title=managed?'Use VIP quota':'Use paid API credits'
+    const attention=drive()&&(local||syncFailed)
+    find('.history').classList.toggle('attention',attention)
+    find('.history').title=attention?'Chat history · Check Drive sync':'Chat history'
   }
   function bubble(turn){
     const row=document.createElement('div')
@@ -115,25 +124,107 @@ function createChat({slot,keys},provider,read,check,photoJpeg){
     return true
   }
   find('.new-chat').onclick=()=>pick(fresh(false))
-  find('.temporary').onclick=()=>pick(fresh(true))
-  find('.context').onclick=()=>contextDialog(dialog,chat,read,choice=>{chat.choice=choice;refresh()})
-  async function persist(next){
+  find('.temporary').onclick=()=>{
+    if(!history?.limit){find('.history').click();return}
+    if(!chat.turns.length){chat.temporary=!chat.temporary;render()}
+    else pick(fresh(!chat.temporary))
+  }
+  find('.context').onclick=()=>contextDialog(dialog,chat,read,choice=>{
+    chat.choice=choice
+    if(!temporary()&&history.chats.some(c=>c.id===chat.id)){
+      void persist({...history,chats:history.chats.map(c=>c.id===chat.id?{...c,choice}:c)})
+        .catch(e=>error.textContent=e.message)
+    }
+    refresh()
+  })
+  let local=false,syncing=false,pending=false,syncFailed=false,syncState=''
+  const location=()=>!drive()?'Encrypted in this browser.':local?'Encrypted in this browser. Enable sync to merge these chats with Drive.':
+    syncState||'Waiting for Google Drive.'
+  function state(message){
+    syncState=message
+    const label=find('.history-state')
+    if(label)label.textContent=location()
+  }
+  async function persist(next,deviceOnly=local){
     saving=true
+    refresh()
     try{
       check()
-      await store.save(next)
-      history=next
+      const value=revise(history,next)
+      await store.save({...value,deviceOnly})
+      history=value
+      local=deviceOnly
+      state('')
     }finally{saving=false;refresh()}
+    void sync()
   }
-  find('.history').onclick=()=>historyDialog(dialog,history,async next=>{
+  // Never replace a thread during a send or while its settings are being edited.
+  function editing(){
+    return dialog.open&&(!dialog.classList.contains('chat-drawer')||dialog.querySelector('form')?.dataset.edited)
+  }
+  async function sync(){
+    if(disposed||!store||local||!drive())return
+    if(syncing||busy()||editing()){pending=true;return}
+    pending=false
+    syncing=true
+    const before=history
+    const guard=()=>{
+      check()
+      if(disposed||before!==history||local||!drive())throw Error('Chat changed. Sync again.')
+    }
+    state('Syncing encrypted chats…')
+    try{
+      const merged=await syncHistory(before,guard)
+      guard()
+      if(JSON.stringify(merged)!==JSON.stringify(before)){
+        if(busy()||editing()){pending=true;state('New chats available. Close to refresh.');return}
+        if(dialog.open)for(const el of dialog.querySelectorAll('button,input,select'))el.disabled=true
+        saving=true
+        refresh()
+        try{
+          await store.save({...merged,deviceOnly:false})
+          guard()
+          history=merged
+          const current=merged.chats.find(c=>c.id===chat.id)
+          if(current||before.chats.some(c=>c.id===chat.id)){
+            const changed=!current||JSON.stringify(current.choice)!==JSON.stringify(chat.choice)
+            if(changed)status.textContent='This chat changed on another device. Review Context before sending.'
+            chat=current?structuredClone(current):fresh(false)
+            render()
+          }
+        }finally{
+          saving=false
+          if(!disposed&&dialog.open)showHistory()
+        }
+      }
+      syncFailed=false
+      state('Encrypted and synced with Google Drive.')
+    }catch(e){
+      if(!disposed&&before===history){
+        syncFailed=true
+        state('Chat sync pending. '+e.message)
+      }
+    }finally{
+      syncing=false
+      refresh()
+      resume()
+    }
+  }
+  function resume(){if(pending&&!syncing&&!busy()&&!dialog.open)void sync()}
+  dialog.onclose=resume
+  const showHistory=()=>historyDialog(dialog,history,async (next,deviceOnly)=>{
     const wasSaved=history.chats.some(c=>c.id===chat.id)
-    await persist(next)
-    const current=next.chats.find(c=>c.id===chat.id)
+    await persist(next,deviceOnly)
+    const current=history.chats.find(c=>c.id===chat.id)
     if(current)chat.title=current.title
     else if(wasSaved){chat=fresh(false);render()}
     else if(chat.turns.length)chat.temporary=true
     refresh()
-  },pick)
+  },pick,{drive:drive(),local,status:location()})
+  find('.history').onclick=()=>{
+    showHistory()
+    if(!syncing)void sync()
+  }
   function thumbnails(){
     const box=find('.chat-attachments')
     box.replaceChildren()
@@ -163,7 +254,7 @@ function createChat({slot,keys},provider,read,check,photoJpeg){
         thumbnails()
       }
     }catch{error.textContent='Unable to prepare a photo. Try a smaller JPEG.'}
-    finally{converting=false;refresh()}
+    finally{converting=false;refresh();resume()}
   }
   find('.attach').onclick=()=>files.click()
   find('.camera').onclick=()=>camera.click()
@@ -190,18 +281,21 @@ function createChat({slot,keys},provider,read,check,photoJpeg){
     if(!navigator.onLine){error.textContent='Reconnect to send. Your message is still here.';return}
     // A background sync can change the active model. Require another Send
     // after updating the displayed destination if that happened.
-    if(find('.chat-model').textContent!==label){
+    if(find('.chat-model').dataset.label!==label){
       refresh()
       error.textContent='The connected model changed. Review it before sending.'
       return
     }
-    const turn={text,photos:images.length,answer:''}
+    const turn={id:crypto.randomUUID(),at:Math.max(Date.now(),(chat.turns.at(-1)?.at||0)+1),text,photos:images.length,answer:''}
     let out
     try{
       check()
       const {context}=sharedJournal(read(),chat.choice)
       if(context.length>maxContext)throw Error('Choose fewer meals or switch to a nutrient summary.')
-      const prior=chat.choice.previous===false?[]:recentMessages(chat.turns)
+      const prior=recentMessages(chat.turns,priorTurns(chat.choice))
+      // A later change to the shared retention policy must never save an
+      // exchange started while saving was disabled.
+      if(temporary())chat.temporary=true
       request=new AbortController()
       const {signal}=request
       refresh()
@@ -209,7 +303,7 @@ function createChat({slot,keys},provider,read,check,photoJpeg){
       out=bubble(turn)
       bottom()
       status.textContent='Waiting for '+label+'…'
-      await client.chat({model,effort,text,images,context,history:prior},{signal,append:delta=>{
+      await client.chat({model,effort,text,images,context,history:prior},{signal,temporary:temporary(),append:delta=>{
         if(disposed||signal.aborted)return
         const follow=atEnd()
         status.textContent='Replying…'
@@ -218,13 +312,13 @@ function createChat({slot,keys},provider,read,check,photoJpeg){
         if(follow)bottom()
       }})
       signal.throwIfAborted()
-      status.textContent='Reply complete.'
+      status.textContent=''
     }catch(e){
       if(disposed)return
       status.textContent=''
       if(request?.signal.aborted)status.textContent='Stopped. Usage may still be billed.'
       else error.textContent=e.message
-      if(!turn.answer){request=null;render();return}
+      if(!turn.answer){request=null;render();resume();return}
       turn.stopped=true
     }
     if(disposed)return
@@ -240,13 +334,19 @@ function createChat({slot,keys},provider,read,check,photoJpeg){
       catch(e){error.textContent='This reply was not saved. '+e.message}
     }
     refresh()
+    resume()
   }
   render()
   historyStore(slot,keys).then(value=>{
-    if(!disposed){store=value;history=value.initial}
+    if(disposed)return
+    store=value
+    const old=value.initial
+    // Honor the browser-only promise made to users of the previous release.
+    local=old.deviceOnly??(old.changed==null&&(old.chats.length>0||old.limit!==5))
+    history=mergeChats(old)
   }).catch(()=>{error.textContent='History unavailable. Chats are temporary until you reopen the journal.'})
-    .finally(()=>{loading=false;refresh()})
-  return {root,refresh,dispose(){
+    .finally(()=>{loading=false;refresh();void sync()})
+  return {root,refresh,sync,dispose(){
     disposed=true
     request?.abort()
     dialog.close()

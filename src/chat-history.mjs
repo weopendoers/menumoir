@@ -1,16 +1,13 @@
 import {seal,unseal} from './core.mjs'
 import {openReplica} from './protection.mjs'
+import {retain} from './chat-merge.mjs'
 
-export function retain(chats,limit){
-  if(limit==='all')return chats
-  if(!Number.isSafeInteger(limit)||limit<0)throw Error('Choose zero, a positive whole number or All.')
-  return chats.slice(0,limit)
-}
+export {retain}
 export function updated(history,chat){
   if(chat.temporary||!history.limit)return history
   const {id,title,turns,choice}=chat
   const item={id,title,choice:structuredClone(choice),
-    turns:turns.map(({text,answer,photos,stopped})=>({text,answer,photos,stopped}))}
+    turns:turns.map(({id,at,text,answer,photos,stopped})=>({id,at,text,answer,photos,stopped}))}
   return {...history,chats:retain([item,...history.chats.filter(c=>c.id!==id)],history.limit)}
 }
 

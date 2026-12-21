@@ -7,6 +7,9 @@ Journal.enc and other Journal-*.enc files are encrypted snapshots from
 different devices. Menumoir merges them on sync. Leave all of them in
 this private folder. Do not share this folder or edit the files.
 
+Chats.enc and Chats-*.enc hold encrypted conversations across devices.
+They are separate from journal backups. Use Chat history to delete chats.
+
 Backups holds dated snapshots created on migration, on request and before
 a transfer. Each backup uses the passphrase in effect when it was saved.
 To restore, download an .enc file. Open Storage and AI > Your data > Import
@@ -45,7 +48,7 @@ export function visibleDrive({namespace,query,create,upload,readText}){
     if(roots.concat(bins).some(f=>f.mimeType!==folderType)||journals.some(f=>f.mimeType!=='application/json'))throw missing()
     const linked=new Set(links.map(f=>f.appProperties?.journal))
     for(const id of linked)if(!journals.some(f=>f.id===id))throw missing()
-    return {root,bin,journals,linked,hasGuide:notes.length>0}
+    return {root,bin,journals,chats:byRole('chat'),linked,hasGuide:notes.length>0}
   }
   async function prepare(state,check){
     const folder=async(name,role,parent)=>{
@@ -76,6 +79,11 @@ export function visibleDrive({namespace,query,create,upload,readText}){
     file.appProperties.writer=writer
     return file
   }
+  function chatSnapshot(state,writer){
+    const file=metadata(state.chats.length?'Chats-'+writer+'.enc':'Chats.enc','chat',state.root.id,'application/json')
+    file.appProperties.writer=writer
+    return file
+  }
   const backup=(state,name)=>metadata(name,'backup',state.bin.id,'application/json')
-  return {scan,prepare,remember,snapshot,backup}
+  return {scan,prepare,remember,snapshot,chatSnapshot,backup}
 }

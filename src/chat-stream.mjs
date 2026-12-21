@@ -1,3 +1,4 @@
+import {retrieve,release} from './background.mjs'
 import {endpoint,modelNames,geminiNames,efforts} from './api.mjs'
 import {maxPhotos} from './web/photo-limits.mjs'
 
@@ -29,7 +30,7 @@ export function chatPayload({model,effort,text,images,context,history},gemini=fa
       {role:'user',content:[{type:'input_text',text:prompt},...images.map(image_url=>({type:'input_image',image_url}))]}]}
 }
 
-export async function* deltas(response,gemini=false){
+export async function* deltas(response,gemini=false,created){
   if(!response.ok||!response.body){
     if(response.status===429)throw Error('Rate limit or quota reached. Check usage before retrying.')
     if([401,403].includes(response.status))throw Error('Check your account and model access in Storage and AI.')
@@ -57,6 +58,8 @@ export async function* deltas(response,gemini=false){
             if(candidate.finishReason!=='STOP')throw Error()
             finished=true
           }
+        }else if(event.type==='response.created'){
+          created?.(event.response?.id)
         }else if(event.type==='response.output_text.delta'||event.type==='response.refusal.delta'){
           if(typeof event.delta==='string'&&event.delta){sent=true;yield event.delta}
         }else if(event.type==='response.completed')finished=true
@@ -70,10 +73,12 @@ export async function* deltas(response,gemini=false){
   finally{await reader.cancel().catch(()=>{})}
 }
 
-export async function streamChat(request,key,input,{signal,append},provider){
+export async function streamChat(request,key,input,{signal,append,background},provider){
   if(!key)throw Error('Connect AI in Storage and AI.')
   const managed=provider==='vip',gemini=provider==='gemini'
   const body=managed?{ticket:key,action:'chat',input}:chatPayload(input,gemini)
+  const recover=background&&!managed&&!gemini
+  if(recover)Object.assign(body,{background:true,store:true})
   const url=managed?'/oauth/member':gemini?
     'https://generativelanguage.googleapis.com/v1beta/models/'+input.model+':streamGenerateContent?alt=sse':endpoint
   const auth=managed?{}:gemini?{'x-goog-api-key':key}:{Authorization:'Bearer '+key}
@@ -83,8 +88,20 @@ export async function streamChat(request,key,input,{signal,append},provider){
       signal:AbortSignal.any([signal,AbortSignal.timeout(125000)]),
       headers:{...auth,'Content-Type':'application/json'},body:JSON.stringify(body)})
   }catch{throw Error(interrupted)}
-  for await(const text of deltas(response,gemini)){
+  let id,partial=''
+  try{
+    for await(const text of deltas(response,gemini,value=>{if(recover&&!id)id=value})){
+      signal.throwIfAborted()
+      if(recover)partial+=text
+      append(text)
+    }
+  }catch(error){
+    if(!id||signal.aborted)throw error
+    const reply=await retrieve(request,key,id,signal)
     signal.throwIfAborted()
-    append(text)
-  }
+    const complete=reply.output?.flatMap(item=>item.content||[])
+      .map(c=>c.type==='output_text'?c.text:c.type==='refusal'?c.refusal:'').join('')
+    if(!complete||!complete.startsWith(partial))throw Error(interrupted)
+    if(complete.length>partial.length)append(complete.slice(partial.length))
+  }finally{if(id)void release(request,key,id,signal.aborted)}
 }

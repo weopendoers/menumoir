@@ -2,7 +2,7 @@ import { nutrients } from './web/nutrients.mjs'
 export const endpoint = 'https://api.openai.com/v1/responses'
 export const defaultModel = 'gpt-6.2-sol'
 export const defaultEffort = 'medium'
-export const modelNames = {'gpt-6.2-sol':'GPT 6.2 Sol','gpt-6.3-astra':'GPT 6.3 Astra','gpt-6.2-astra':'GPT 6.2 Astra'}
+export const modelNames = {'gpt-6.2-sol':'GPT 6.2 Sol','gpt-6.1-terra':'GPT 6.1 Terra','gpt-6-luna':'GPT 6 Luna','gpt-6.3-astra':'GPT 6.3 Astra','gpt-6.2-astra':'GPT 6.2 Astra'}
 export const geminiNames={'gemini-3.8-flash':'Gemini 3.8 Flash','gemini-3.5-flash-lite':'Gemini 3.5 Flash-Lite'}
 export const providerFor=model=>Object.hasOwn(geminiNames,model)?'gemini':'openai'
 export const efforts = ['low','medium','high']

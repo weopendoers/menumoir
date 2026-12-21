@@ -1,9 +1,10 @@
 import {esc,icon} from './web/ui.mjs'
-import {defaults,periods,sharedJournal} from './chat-context.mjs'
+import {defaults,periods,sharedJournal,priorTurns} from './chat-context.mjs'
 import {retain} from './chat-history.mjs'
 import {maxContext} from './chat-stream.mjs'
 
 function open(dialog,title,html){
+  dialog.classList.toggle('chat-drawer',title==='Chat history')
   dialog.innerHTML=`<div class="caption"><h2>${title}</h2>
     <button type="button" class="ib" aria-label="Close">${icon('X')}</button></div>${html}`
   dialog.querySelector('.ib').onclick=()=>dialog.close()
@@ -13,15 +14,15 @@ function open(dialog,title,html){
 export function contextDialog(dialog,chat,read,apply){
   const choice=chat.choice
   const find=open(dialog,'Context',`<form>
-    <p>Choose what goes with your next message. These selections stay with this chat.</p>
+    <p>Your selected journal data goes with every message in this chat, even with zero prior turns.</p>
     <label><input type="checkbox" name="goal"> Nutrition goal</label>
     <label><input type="checkbox" name="targets"> Daily targets</label>
     <label>Food log <select name="period">${Object.entries(periods).map(([key,title])=>`<option value="${key}">${title}</option>`).join('')}</select></label>
     <div class="pair"><label>From<input type="date" name="from"></label><label>To<input type="date" name="to"></label></div>
     <div class="meal-choices"></div>
     <label class="granularity">Include <select name="detail"><option value="true">Meal details and notes</option><option value="false">Nutrient summary only</option></select></label>
-    <label><input type="checkbox" name="previous"> Recent messages in this chat</label>
-    <p>Earlier answers may repeat facts you shared. Turn off recent messages for a fresh start. Previous photos are never resent.</p>
+    <label>Prior turns<input type="number" name="prior" min="0" max="40" step="1" required></label>
+    <p>Include up to 40 earlier question and answer pairs, within the text limit. Set to 0 to omit earlier replies. Photos are sent once. Sending uses API credits or VIP quota.</p>
     <details><summary>Preview journal data</summary><pre></pre></details>
     <p class="chat-error" role="alert"></p>
     <div class="chat-row"><button type="button" class="link" name="none">No context</button>
@@ -34,14 +35,14 @@ export function contextDialog(dialog,chat,read,apply){
   function set(v){
     fields.goal.checked=v.goal
     fields.targets.checked=v.targets
-    fields.previous.checked=v.previous!==false
+    fields.prior.value=priorTurns(v)
     for(const k of ['period','from','to','detail'])fields[k].value=String(v[k])
     update()
   }
   function get(){
     return {goal:fields.goal.checked,targets:fields.targets.checked,period:fields.period.value,
       from:fields.from.value,to:fields.to.value,detail:fields.detail.value==='true',
-      previous:fields.previous.checked,ids:fields.period.value==='selected'?[...selected]:[]}
+      prior:fields.prior.valueAsNumber,ids:fields.period.value==='selected'?[...selected]:[]}
   }
   function update(){
     const v=get(),list=find('.meal-choices')
@@ -63,7 +64,7 @@ export function contextDialog(dialog,chat,read,apply){
     }catch(e){error.textContent=e.message}
     find('.primary').disabled=!!error.textContent
   }
-  fields.none.onclick=()=>set({...defaults(),period:'none',goal:false,targets:false,previous:false})
+  fields.none.onclick=()=>set({...defaults(),period:'none',goal:false,targets:false,prior:0})
   fields.resetChoice.onclick=()=>set(defaults())
   form.onchange=e=>{
     if(e.target===fields.period)fields.detail.value=String(!['week','month','custom'].includes(fields.period.value))
@@ -73,10 +74,13 @@ export function contextDialog(dialog,chat,read,apply){
   set(choice)
 }
 
-export function historyDialog(dialog,history,save,select){
+export function historyDialog(dialog,history,save,select,{drive,local,status}){
   const {chats,limit}=history
-  const find=open(dialog,'Chat history',`<p>Encrypted in this browser only. History excludes photos and is separate from Drive and journal backups.</p>
-    <form><div class="chat-row">
+  const find=open(dialog,'Chat history',`<p class="history-state" role="status">${esc(status)}</p>
+    <form>
+    ${drive?`<label><input type="checkbox" name="sync" ${local?'':'checked'}> Sync encrypted chats with Google Drive</label>
+      <p>Sync merges saved chats and applies deletions and the limit across devices. Pausing leaves existing Drive copies in place.</p>`:''}
+    <div class="chat-row">
       <label>Save conversations<select name="policy"><option value="last">Keep latest</option><option value="all">Keep all</option><option value="off">Don’t save</option></select></label>
       <label>Count<input type="number" name="count" min="0" step="1" required></label>
       <button class="outline">Save</button></div>
@@ -88,6 +92,11 @@ export function historyDialog(dialog,history,save,select){
       <button class="ib" data-remove="${i}" aria-label="Delete conversation">${icon('Trash2',16)}</button></div>`).join('')||'<p>No saved chats.</p>'}</div>
     ${chats.length?'<button class="link clear-history">Clear all conversations</button>':''}`)
   const form=find('form'),{policy,count}=form.elements
+  form.oninput=()=>{form.dataset.edited='true'}
+  if(drive)form.elements.sync.onchange=()=>{
+    // Save storage changes explicitly before any rename or deletion.
+    for(const b of dialog.querySelectorAll('.chat-list button,.clear-history'))b.disabled=form.elements.sync.checked===local
+  }
   policy.value=limit==='all'?'all':limit?'last':'off'
   count.value=Number.isInteger(limit)&&limit?limit:5
   policy.onchange=()=>{count.disabled=count.parentElement.hidden=policy.value!=='last'}
@@ -95,7 +104,7 @@ export function historyDialog(dialog,history,save,select){
   const report=e=>find('.chat-error').textContent=e.message
   async function commit(next){
     dialog.querySelectorAll('button').forEach(b=>b.disabled=true)
-    try{await save(next);dialog.close()}
+    try{await save(next,drive?!form.elements.sync.checked:local);dialog.close()}
     catch(e){report(e);dialog.querySelectorAll('button').forEach(b=>b.disabled=false)}
   }
   form.onsubmit=e=>{
@@ -103,7 +112,7 @@ export function historyDialog(dialog,history,save,select){
     try{
       const n=policy.value==='last'?count.valueAsNumber:policy.value==='all'?'all':0
       const keep=retain(chats,n)
-      if(keep.length<chats.length&&!confirm('Delete '+(chats.length-keep.length)+' saved conversation(s) from this browser?'))return
+      if(keep.length<chats.length&&!confirm('Delete '+(chats.length-keep.length)+' saved conversation(s) from history?'))return
       void commit({limit:n,chats:keep})
     }catch(e){report(e)}
   }
@@ -119,6 +128,6 @@ export function historyDialog(dialog,history,save,select){
     if(remove!=null&&confirm('Delete this conversation?'))void commit({limit,chats:chats.filter(c=>c!==chats[remove])})
   }
   if(chats.length)find('.clear-history').onclick=()=>{
-    if(confirm('Delete all saved conversations in this browser for this journal?'))void commit({limit,chats:[]})
+    if(confirm('Delete all saved conversations for this journal?'))void commit({limit,chats:[]})
   }
 }
