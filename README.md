@@ -1,6 +1,6 @@
 # Menumoir
 
-[Chat and privacy controls](CHAT.md) · Ask about selected meals, compare photos and manage encrypted local conversations.
+[Chat and privacy controls](CHAT.md) · Ask about selected meals, compare photos and manage encrypted conversations in your browser or Google Drive.
 
 **A lifetime of meals, one day at a time.**
 
