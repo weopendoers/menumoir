@@ -1,6 +1,12 @@
 # Menumoir Chat
 
-Use **Chat** to ask about a meal or compare labels. Open **Storage and AI** to choose an existing OpenAI or Gemini configuration. Eligible accounts can select VIP OpenAI. Use the model and reasoning effort menus at the top of Chat or in **Chat history**. These changes apply to Chat in this tab until you choose **Use defaults**, change the underlying model settings, lock or reload. They leave estimates, targets and Yummary unchanged. Chat, meal analysis and Yummary offer models from connected providers only. With both keys connected, choose a GPT or Gemini model in Chat to select the destination for the next message, its context and prior turns. Removing a key does not redirect scheduled reports to another provider. Each send can use credits. Stopping cancels the client request but cannot guarantee that billing stops immediately. There is no automatic paid retry.
+Use **Chat** to ask about a meal or compare labels. Open **Storage and AI** to choose an existing OpenAI or Gemini configuration. Eligible accounts can select VIP OpenAI.
+
+Choose the model and reasoning effort beside **Send** under your message or in **Chat history**. These choices apply to Chat in this tab until you choose **Use defaults**, change the underlying model settings, lock or reload. They leave estimates, targets and Yummary unchanged.
+
+Chat, meal analysis and Yummary offer models from connected providers only. With both keys connected, choose a GPT or Gemini model in Chat to select the destination for the next message, its context and prior turns. Removing a key does not redirect scheduled reports to another provider. Each send can use credits. Stopping cancels the client request but cannot guarantee that billing stops immediately. There is no automatic paid retry.
+
+On a phone, tap the filter icon for **Context**. The image icon opens **Add photos** and **Take a photo**. The up arrow sends your message.
 
 **Context** shows the saved goal, daily targets and today’s recorded meals by default. Preview the journal data, switch to a date range, select individual entries or choose a nutrient summary without meal names and notes. Averages use recorded days with known values for each nutrient. Partial logs can understate intake. Dates use the recorded local day. Relative periods roll forward at send time. No context excludes prior messages as well as journal data until you change the selection.
 
@@ -20,7 +26,8 @@ Use Node 24 and run `node --test test/*.test.mjs`. The synthetic chat tests cove
 
 Run `node test/chat-preview.mjs` on a disposable local origin. Open [the regular entry](http://127.0.0.1:47966/#chat) or [VIP entry](http://127.0.0.1:47966/vip/#chat) in the in-app browser. Use the fictional passphrase `Fictional chat`. This rehearsal replaces OpenAI with a local stream and blocks external connections. Use invented text and images only.
 
-1. Send a question. Check that the simulated reply reports oats, the goal and targets. Attach two pictures, send again and verify one prior turn and two photos.
-2. Choose No context and apply. Expect zero prior turns and no oats, goal or targets. Send “slow” and stop partway through. Check that no retry starts.
-3. Switch to Yummary and back. Reopen a saved chat in History. Send in a temporary chat and verify it is absent after reload. Check the limit and clear history.
-4. Stop the local server. The fixture does not exercise live provider billing or real Google sign-in. Release the membership function and VIP Worker with the client for managed streaming.
+1. Check the model and effort controls beside Send at desktop and phone widths. Type a draft, change each control and confirm both choices in Chat history. Choose Use defaults and verify the draft is intact.
+2. Send a question. Check that the simulated reply reports oats, the goal and targets. Attach two pictures, send again and verify one prior turn and two photos.
+3. Choose No context and apply. Expect zero prior turns and no oats, goal or targets. Send “slow” and stop partway through. Check that no retry starts.
+4. Switch to Yummary and back. Reopen a saved chat in History. Send in a temporary chat and verify it is absent after reload. Check the limit and clear history.
+5. Stop the local server. The fixture does not exercise live provider billing or real Google sign-in. Release the membership function and VIP Worker with the client for managed streaming.

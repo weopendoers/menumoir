@@ -12,6 +12,14 @@ function open(dialog,title,html){
   if(!dialog.open)dialog.showModal()
   return s=>dialog.querySelector(s)
 }
+export function photoDialog(dialog,files,camera){
+  const find=open(dialog,'Photo options',`<div class="photo-actions">
+    <button type="button" class="outline">${icon('ImagePlus')}Add photos</button>
+    <button type="button" class="outline">${icon('Camera')}Take a photo</button>
+  </div>`)
+  find('.photo-actions button').onclick=()=>{dialog.close();files.click()}
+  find('.photo-actions button:last-child').onclick=()=>{dialog.close();camera.click()}
+}
 export function contextDialog(dialog,chat,read,apply){
   const choice=chat.choice
   const find=open(dialog,'Context',`<form>

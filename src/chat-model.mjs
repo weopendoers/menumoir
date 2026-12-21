@@ -29,8 +29,8 @@ export function chatSelection(provider){
 
 export const quickControls=`
   <div class="chat-quick">
-    <label title="Chat model"><span aria-hidden="true"></span>${icon('ChevronDown',15)}<select class="chat-model" aria-label="Chat model"></select></label>
-    <label title="Reasoning effort"><span aria-hidden="true"></span>${icon('ChevronDown',15)}<select class="chat-effort" aria-label="Reasoning effort"></select></label>
+    <label title="Chat model"><span aria-hidden="true"></span>${icon('ChevronDown',14)}<select class="chat-model" aria-label="Chat model"></select></label>
+    <label title="Reasoning effort"><span aria-hidden="true"></span>${icon('ChevronDown',14)}<select class="chat-effort" aria-label="Reasoning effort"></select></label>
   </div>
   <button class="link chat-connect" data-do="providers">Connect AI</button>`
 
@@ -64,12 +64,12 @@ function fill(select,options,value){
 }
 export function showModels(root,selection,connection,disabled,refresh){
   const {ready,model,effort,label,names,custom}=connection
-  const head=root.querySelector('.chat-head')
-  head.dataset.label=label
-  head.dataset.effort=effort
+  const controls=root.querySelector('.chat-controls')
+  controls.dataset.label=label
+  controls.dataset.effort=effort
   const connected=Object.keys(names).length>0
-  head.querySelector('.chat-quick').hidden=!connected
-  head.querySelector('.chat-connect').hidden=connected
+  controls.querySelector('.chat-quick').hidden=!connected
+  controls.querySelector('.chat-connect').hidden=connected
   const drawer=root.querySelector('.chat-drawer[open] .chat-settings')
   if(drawer){
     drawer.querySelector('.chat-fields').hidden=drawer.querySelector('.chat-scope').hidden=!connected
@@ -78,9 +78,9 @@ export function showModels(root,selection,connection,disabled,refresh){
     reset.onclick=()=>{selection.reset();refresh()}
     drawer.querySelector('.chat-provider').onclick=()=>drawer.closest('dialog').close()
   }
-  head.querySelector('.chat-model').parentElement.querySelector('span').textContent=label
-  head.querySelector('.chat-effort').parentElement.querySelector('span').textContent=levels[effort]
-  for(const box of drawer?[head,drawer]:[head]){
+  controls.querySelector('.chat-model').parentElement.querySelector('span').textContent=label
+  controls.querySelector('.chat-effort').parentElement.querySelector('span').textContent=levels[effort]
+  for(const box of drawer?[controls,drawer]:[controls]){
     const models=box.querySelector('.chat-model'),reasoning=box.querySelector('.chat-effort')
     fill(models,ready?names:{'':'Choose model',...names},ready?model:'')
     if(!ready)models.options[0].disabled=true

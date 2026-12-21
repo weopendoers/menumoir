@@ -5,7 +5,7 @@ import {defaults,sharedJournal,recentMessages,priorTurns} from './chat-context.m
 import {maxContext,maxMessage} from './chat-stream.mjs'
 import {mergeChats,revise} from './chat-merge.mjs'
 import {historyStore,updated} from './chat-history.mjs'
-import {contextDialog,historyDialog} from './chat-dialogs.mjs'
+import {contextDialog,historyDialog,photoDialog} from './chat-dialogs.mjs'
 
 const fresh=temporary=>({id:crypto.randomUUID(),title:'',temporary,turns:[],choice:defaults()})
 const dataURL=blob=>new Promise((resolve,reject)=>{
@@ -36,7 +36,6 @@ function createChat({slot,keys},provider,read,check,photoJpeg,drive,syncHistory)
   const find=s=>root.querySelector(s)
   root.setAttribute('aria-label','Chat')
   root.innerHTML=`<div class="chat-head chat-row">
-    ${quickControls}
     <button class="outline new-chat" aria-label="New chat" title="New chat">${icon('Plus',18)}<span>New chat</span></button>
     <button class="ib history" aria-label="Chat history" title="Chat history" aria-haspopup="dialog">
       <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
@@ -49,19 +48,25 @@ function createChat({slot,keys},provider,read,check,photoJpeg,drive,syncHistory)
       <div class="chat-attachments"></div>
       <textarea maxlength="${maxMessage}" rows="2" placeholder="Ask anything…" aria-label="Message" autocomplete="off"></textarea>
       <div class="chat-row chat-controls">
-        <button class="link context" aria-label="Context" title="Context" aria-haspopup="dialog">${icon('ListFilter',18)}<span>Context</span></button>
+        <button class="link context" aria-label="Context" title="Context" aria-haspopup="dialog">${icon('ListFilter',20)}<span>Context</span></button>
+        <button class="ib photo-menu" aria-label="Photo options" title="Photo options" aria-haspopup="dialog">${icon('ImagePlus',21)}</button>
         <button class="ib attach" title="Add photos" aria-label="Add photos">${icon('ImagePlus',22)}</button>
         <input type="file" accept="image/*" multiple hidden>
         <button class="ib camera" title="Take a photo" aria-label="Take a photo">${icon('Camera',21)}</button>
         <input type="file" accept="image/*" capture="environment" hidden>
+        ${quickControls}
         <button class="ib temporary" aria-label="Temporary chat">
           <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M2 12h20M5 12l2.6-7.5Q8 3 9.5 3.5l2.5.8 2.5-.8q1.5-.5 1.9 1L19 12M10 17.5q2-2 4 0"/>
             <circle cx="6.5" cy="17.5" r="3.3"/><circle cx="17.5" cy="17.5" r="3.3"/>
           </svg>
         </button>
-        <button class="primary send">Send</button>
-        <button class="outline stop" hidden>Stop</button>
+        <button class="primary send" aria-label="Send"><span>Send</span>
+          <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7" stroke-width="2.4"/></svg>
+        </button>
+        <button class="outline stop" aria-label="Stop" hidden><span>Stop</span>
+          <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></svg>
+        </button>
       </div>
     </div>
     <p class="chat-status" role="status"></p>
@@ -82,7 +87,7 @@ function createChat({slot,keys},provider,read,check,photoJpeg,drive,syncHistory)
     find('.history').disabled=busy()||!store
     find('.send').hidden=!!request
     find('.stop').hidden=!request
-    for(const el of root.querySelectorAll('.new-chat,.temporary,.context,.attach,.camera,.send,.chat-attachments button,textarea'))el.disabled=busy()
+    for(const el of root.querySelectorAll('.new-chat,.temporary,.context,.photo-menu,.attach,.camera,.send,.chat-attachments button,textarea'))el.disabled=busy()
     find('.send').disabled=busy()||!input.value.trim()&&!images.length
     find('.temporary').title=!history?.limit?'Saving disabled in Chat history':temporary()?'Leave temporary chat':'Start temporary chat'
     find('.send').title=connection.managed?'Use VIP quota':'Use paid API credits'
@@ -257,6 +262,7 @@ function createChat({slot,keys},provider,read,check,photoJpeg,drive,syncHistory)
     }catch{error.textContent='Unable to prepare a photo. Try a smaller JPEG.'}
     finally{converting=false;refresh();resume()}
   }
+  find('.photo-menu').onclick=()=>photoDialog(dialog,files,camera)
   find('.attach').onclick=()=>files.click()
   find('.camera').onclick=()=>camera.click()
   for(const el of [files,camera])el.onchange=()=>{void attach([...el.files]);el.value=''}
@@ -286,7 +292,7 @@ function createChat({slot,keys},provider,read,check,photoJpeg,drive,syncHistory)
     if(!navigator.onLine){error.textContent='Reconnect to send. Your message is still here.';return}
     // A background sync can change the active model. Require another Send
     // after updating the displayed destination if that happened.
-    const shown=find('.chat-head').dataset
+    const shown=find('.chat-controls').dataset
     if(shown.label!==label||shown.effort!==effort){
       refresh()
       error.textContent='The model or reasoning effort changed. Review it before sending.'
