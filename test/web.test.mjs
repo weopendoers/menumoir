@@ -66,7 +66,7 @@ test('Yummary catches up without billing, archives explicit AI results and flags
     assert(!input.prompt.includes('QA oats'))
     assert.equal(input.effort,'medium')
     count++
-    return {overview:'One logged meal.',patterns:[],nextSteps:[]}
+    return {overview:'One logged meal.',patterns:[],riskAnalysis:[],nextSteps:[]}
   })
   const from=addDays(today(),-3)
   await a.api('entry',{...entry(),local:from+'T13:00'})

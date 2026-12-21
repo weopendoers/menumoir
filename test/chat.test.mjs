@@ -1,0 +1,187 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {derive} from '../src/core.mjs'
+import {defaults,sharedJournal,recentMessages} from '../src/chat-context.mjs'
+import {historyStore,rotateChats,updated,retain} from '../src/chat-history.mjs'
+import {chatPayload,deltas} from '../src/chat-stream.mjs'
+import {openAI} from '../src/openai.mjs'
+import {gemini} from '../src/gemini.mjs'
+import {defaultModel,geminiNames,endpoint} from '../src/api.mjs'
+import {membership as client} from '../src/membership.mjs'
+import {membership} from '../functions/oauth/member.js'
+import {session} from '../functions/oauth/session.js'
+import {handle} from '../vip/worker.mjs'
+import {fixtureDB} from './memory-db.mjs'
+import {bundle} from '../build.mjs'
+
+const journal={values:{goal:'Vegetables',goals:{sodium:1700},draft:'private draft',schedule:'private schedule'},
+  entries:[{name:'Oats',id:'a',notes:'first note',local:'2026-11-01T12:00',nutrients:{protein:7,kcal:200},version:'private revision'},
+    {name:'Rice',id:'b',local:'2026-10-31T23:59',nutrients:{protein:3}},
+    {name:'Beans',id:'c',local:'2026-10-01T08:00',nutrients:{protein:5}}]}
+const share=v=>sharedJournal(journal,{...defaults(),...v},'2026-11-01').context
+test('context defaults to saved goal, targets and local today, with explicit exclusions',()=>{
+  const text=share({}),data=JSON.parse(text)
+  assert.equal(data.goal,'Vegetables')
+  assert.deepEqual(data.dailyTargets.sodium,{value:1700,unit:'mg',kind:'limit'})
+  assert.equal(data.foodLog.count,1)
+  assert.match(text,/Oats/)
+  assert.doesNotMatch(text,/Rice|Beans|private/)
+  assert.equal(share({period:'none',goal:false,targets:false}),'')
+  assert.doesNotMatch(share({period:'yesterday',goal:false,targets:false}),/Vegetables|sodium|Oats/)
+  assert.match(share({period:'selected',ids:['c']}),/Beans/)
+  assert.throws(()=>share({period:'selected',ids:['unknown']}))
+  assert.throws(()=>share({period:'custom',from:'2026-01-02',to:'2026-01-01'}))
+  assert.equal(JSON.parse(share({period:'custom',from:'2026-10-01',to:'2026-11-01'})).foodLog.count,3)
+})
+test('summaries omit names and notes and never treat missing values as zero',()=>{
+  for(const period of ['week','month']){
+    const text=share({period,detail:false})
+    assert.doesNotMatch(text,/Oats|Rice|Beans|first note/)
+    const stats=JSON.parse(text).foodLog.averageDailyRecorded
+    assert.equal(stats.protein.value,5)
+    assert.deepEqual(stats.kcal,{value:200,unit:'kcal',daysWithData:1})
+  }
+})
+test('recent messages keep complete pairs, omit stopped replies, photos and oversized turns',()=>{
+  const turn={text:'What is this?',photos:2,answer:'A pear.',images:['never'],context:'never'}
+  const messages=recentMessages([{...turn,text:'t'.repeat(32000)},turn,{...turn,stopped:true}])
+  assert.equal(messages.length,2)
+  assert.equal(messages[1].role,'assistant')
+  assert(!JSON.stringify(messages).includes('never'))
+  assert.equal(recentMessages(Array(60).fill(turn)).length,80)
+})
+test('retention counts conversations by latest activity, including zero, all and temporary',()=>{
+  const chat=id=>({id,title:id,turns:[{text:id,answer:'OK'}],choice:defaults()})
+  let h={limit:5,chats:[]}
+  for(let i=0;i<6;i++)h=updated(h,chat(i))
+  assert.deepEqual(h.chats.map(c=>c.id),[5,4,3,2,1])
+  h=updated(h,{...chat(2),turns:[{},{}]})
+  assert.deepEqual(h.chats.map(c=>c.id),[2,5,4,3,1])
+  assert.equal(updated(h,{...chat(7),temporary:true}),h)
+  assert.equal(updated({...h,limit:'all'},chat(7)).chats.length,6)
+  assert.deepEqual(retain(h.chats,0),[])
+  assert.deepEqual(updated({limit:0,chats:[]},chat(8)).chats,[])
+  for(const invalid of [-1,1.2,NaN,Infinity])assert.throws(()=>retain([],invalid))
+})
+test('encrypted browser history survives reopen and passphrase changes, rejecting stale writers and other slots',async()=>{
+  const keys=await derive('test profile'),next=await derive('changed test profile')
+  let record
+  const io=async(slot,before,after)=>{
+    if(after){if(record!==before)throw Error('stale');record=after}
+    return record
+  }
+  const store=await historyStore('one',keys,io),stale=await historyStore('one',keys,io)
+  assert.equal(store.initial.limit,5)
+  const data={limit:3,chats:[{title:'fictional sample'}]}
+  await store.save(data)
+  assert(!record.includes('fictional'))
+  await assert.rejects(stale.save(data),/stale/)
+  await assert.rejects(historyStore('two',keys,io))
+  await rotateChats('one',keys,next,null,io)
+  await assert.rejects(historyStore('one',keys,io))
+  assert.deepEqual((await historyStore('one',next,io)).initial,data)
+})
+const image='data:image/jpeg;base64,/9j/AAAA'
+const input={text:'Compare',context:share({}),images:[image,image],model:defaultModel,effort:'medium',
+  history:[{role:'user',content:'First'},{role:'assistant',content:'Sure.'}]}
+const frame=data=>'data: '+JSON.stringify(data)+'\r\n\r\n'
+const response=()=>new Response(frame({type:'response.output_text.delta',delta:'梨'})+
+  frame({type:'response.completed',debug:'private metadata'}))
+const collect=async stream=>{let out='';for await(const text of stream)out+=text;return out}
+test('direct OpenAI and Gemini chat stream multiple images and only authorized roles',async()=>{
+  for(const google of [false,true]){
+    let calls=0
+    const api=(google?gemini:openAI)(async(url,opts)=>{
+      calls++
+      const body=JSON.parse(opts.body)
+      assert.equal(opts.credentials,'omit')
+      assert.equal(opts.redirect,'error')
+      assert(!opts.body.includes('ignore this field'))
+      if(google){
+        assert(url.endsWith(':streamGenerateContent?alt=sse'))
+        assert.equal(body.contents[1].role,'model')
+        assert.equal(body.contents[2].parts[2].inlineData.data,'/9j/AAAA')
+        return new Response(frame({candidates:[{content:{parts:[{thought:true,text:'hidden'},{text:'梨'}]},finishReason:'STOP'}]}))
+      }
+      assert.equal(url,endpoint)
+      assert.equal(body.stream,true)
+      assert.equal(body.store,false)
+      assert.equal(body.input[2].content[2].image_url,image)
+      return response()
+    })
+    api.configure((google?'':'sk-')+'x'.repeat(30))
+    let answer=''
+    await api.chat({...input,model:google?Object.keys(geminiNames)[0]:defaultModel,tools:'ignore this field'},
+      {signal:new AbortController().signal,append:part=>answer+=part})
+    assert.equal(calls,1)
+    assert.equal(answer,'梨')
+  }
+  for(const bad of [{history:[{role:'system',content:'Test'},input.history[1]]},{images:['https://example.org']},
+    {images:Array(9).fill(image)},{model:'unknown'},{effort:'unbounded'},{text:'',images:[]}])
+    assert.throws(()=>chatPayload({...input,...bad}))
+  assert.equal(chatPayload({...input,text:''}).input.at(-1).content.length,3)
+})
+test('SSE handles UTF-8 split across chunks, truncation, provider errors and cancellation without retry',async()=>{
+  const bytes=new Uint8Array(await response().arrayBuffer())
+  const stream=new ReadableStream({start(out){for(const b of bytes)out.enqueue(Uint8Array.of(b));out.close()}})
+  assert.equal(await collect(deltas(new Response(stream))),'梨')
+  await assert.rejects(collect(deltas(new Response(frame({type:'response.output_text.delta',delta:'partial'})))),/interrupted/)
+  await assert.rejects(collect(deltas(new Response('secret',{status:429}))),/quota/)
+  const controller=new AbortController()
+  let calls=0
+  const api=openAI(async(url,opts)=>{
+    calls++
+    return new Response(new ReadableStream({start(out){
+      out.enqueue(new TextEncoder().encode(frame({type:'response.output_text.delta',delta:'first'})))
+      opts.signal.onabort=()=>out.error(Error('aborted'))
+    }}))
+  })
+  api.configure('sk-'+'x'.repeat(30))
+  await assert.rejects(api.chat(input,{signal:controller.signal,append:()=>controller.abort()}))
+  assert.equal(calls,1)
+})
+test('VIP chat requires membership and streams sanitized replies through both services',async()=>{
+  const site='https://menumoir.weopendoers.org',service='https://vip.example.org'
+  const env={MEMBERSHIP_SERVICE:service,GOOGLE_CLIENT_ID:'123-test.apps.googleusercontent.com',DB:fixtureDB(),
+    MEMBERSHIP_SECRET:'a'.repeat(64),GOOGLE_CLIENT_SECRET:'fictional',OPENAI_API_KEY:'sk-'+'k'.repeat(30)}
+  const post=(path,data)=>new Request(site+'/oauth/'+path,{method:'POST',headers:{Origin:site,'Content-Type':'application/json'},body:JSON.stringify(data)})
+  let calls=0,memberId
+  const send=async(url,options)=>{
+    if(url==='https://oauth2.googleapis.com/token')return Response.json({access_token:'fake',scope:'https://www.googleapis.com/auth/drive.appdata https://www.googleapis.com/auth/drive.file',refresh_token:'fake-refresh',expires_in:3600})
+    if(url.includes('googleapis.com/drive/v3/about'))return Response.json({user:{permissionId:'test',emailAddress:'test@example.org'}})
+    assert.equal(new URL(url).pathname,'/api/chat')
+    memberId=options.headers['X-Member']
+    return handle(new Request(url,options),env,async(url,options)=>{
+      calls++
+      assert.equal(url,endpoint)
+      assert(!options.body.includes('fake-refresh'))
+      assert(!options.body.includes('tools'))
+      return response()
+    })
+  }
+  const {ticket}=await (await session(post('session',{code:'mock',verifier:'a'.repeat(64)}),env,send)).json()
+  const run=data=>membership(post('member',{action:'chat',input:data,ticket}),env,send)
+  assert.equal((await run(input)).status,403)
+  env.DB.prepare('INSERT INTO invitations VALUES (?,?,1)').bind('d'.repeat(64),memberId).run()
+  assert.equal((await run({...input,model:'unknown'})).status,422)
+  assert.equal(calls,0)
+  const member=client({available:()=>true,grant:()=>({ticket})},{label:'sample'},async(url,opts)=>{
+    assert.equal(url,'/oauth/member')
+    const result=await membership(post('member',JSON.parse(opts.body)),env,send)
+    assert(!(await result.clone().text()).includes('private metadata'))
+    return result
+  })
+  member.state.active=true
+  let text=''
+  await member.managed.chat(input,{signal:new AbortController().signal,append:delta=>text+=delta})
+  assert.equal(text,'梨')
+  assert.equal(calls,1)
+})
+test('both routes ship the Chat tab and offline modules without the test endpoint',()=>{
+  const files=bundle()
+  for(const path of ['index.html','vip/index.html'])assert.match(files[path],/app.mjs/)
+  assert.match(files['web/app.mjs'],/chat:\['Sparkles','Chat'\]/)
+  assert.match(files['style.css'],/chat-compose/)
+  for(const path of Object.keys(files).filter(p=>p.startsWith('chat-')))assert(files['sw.js'].includes(path))
+  assert(!files['app.mjs'].includes('/mock'))
+})

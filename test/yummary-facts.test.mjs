@@ -1,0 +1,113 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import {buildHealthReports,summaryPrompt,analyzeHealthReport} from '../src/web/reports.mjs'
+import {reportContent} from '../src/web/health-summaries.mjs'
+import {nutrients} from '../src/web/nutrients.mjs'
+import {combine,derive,seal,unseal} from '../src/core.mjs'
+import {journal,view} from '../src/journal.mjs'
+import {requestBody,estimate} from '../src/api.mjs'
+import {geminiBody} from '../src/gemini.mjs'
+import {bundle} from '../build.mjs'
+
+const goal='  Fictional goal 🌽\n'.repeat(3100)+'完整结尾 🍊  '
+const facts=prompt=>JSON.parse(prompt.split('\nFacts: ')[1])
+const nutrientsAll=Object.fromEntries(Object.keys(nutrients).map(k=>[k,1]))
+Object.assign(nutrientsAll,{sodium:3000,addedSugar:60,saturatedFat:40,cholesterol:400,caffeine:250})
+const entries=Array.from({length:7},(_,i)=>({
+  name:'Oats, fruit, beans, vegetables',notes:'Private example',local:'2026-12-'+(14+i)+'T11:15:00',nutrients:{...nutrientsAll},
+}))
+function build(rows=entries){
+  return buildHealthReports({entries:rows,goals:{caffeine:200,protein:80},goalNote:goal},
+    new Date('2026-12-21T16:00:00Z'),'2026-12-21T08:00:00','06:00')
+}
+const week=build()['weekly/2026-12-14']
+const input={summary:true,prompt:summaryPrompt(week)}
+const reply={brief:{highlights:['Sample'],patterns:[],concerns:[],actions:[]},changes:['Example change.'],overview:'A first observation. A concern and action. Excess sentence.',patterns:['Example.'],riskAnalysis:['<b>Example</b>'],nextSteps:['A step.']}
+test('all recorded metrics and qualifying findings reach the model without meal text',()=>{
+  const data=facts(input.prompt)
+  assert.equal(data.metrics.length,44)
+  assert.equal(data.loggedFoods.length,4)
+  assert.equal(data.aboveTargets.length,5)
+  assert(data.recurringShortfalls.length>3)
+  assert.equal(data.metrics.find(m=>m.nutrient==='Protein').targetSource,'custom target')
+  assert.equal(data.metrics.find(m=>m.nutrient==='Fiber').targetSource,'daily reference')
+  assert(!input.prompt.includes('Private example'))
+  assert(!input.prompt.includes(entries[0].name))
+  const day=facts(summaryPrompt(build()['daily/2026-12-14']))
+  assert(day.dailyShortfalls.length>2)
+  assert.deepEqual(day.recurringShortfalls,[])
+})
+test('missing estimates and incomplete days cannot establish a recurring shortfall',()=>{
+  const rows=structuredClone(entries)
+  for(const row of rows.slice(0,4))delete row.nutrients.protein
+  rows[4].needsEstimate=true
+  rows.push({...rows[3],nutrients:{}})
+  const reports=build(rows)
+  const data=facts(summaryPrompt(reports['weekly/2026-12-14']))
+  assert.equal(data.metrics.find(m=>m.nutrient==='Protein').completeDays,2)
+  assert(!data.recurringShortfalls.some(s=>s.nutrient==='Protein'))
+  assert(data.aboveTargets.find(m=>m.nutrient==='Sodium').partial)
+  assert.deepEqual(facts(summaryPrompt(reports['daily/2026-12-18'])).dailyShortfalls,[])
+})
+test('long goals round-trip through both request formats and target suggestions',()=>{
+  assert(goal.length>50000)
+  const body=requestBody(input),gemini=geminiBody({...input,model:'gemini-3.8-flash'})
+  assert.equal(facts(body.input).goal,goal)
+  assert.equal(facts(gemini.contents[0].parts[0].text).goal,goal)
+  assert.equal(JSON.parse(requestBody({targets:true,goal}).input).goal,goal)
+  for(const schema of [body.text.format.schema,gemini.generationConfig.responseJsonSchema]){
+    for(const key of ['riskAnalysis','changes','brief'])assert(schema.required.includes(key))
+    assert.deepEqual(schema.properties.brief.required,['highlights','concerns','patterns','actions'])
+  }
+  assert.doesNotMatch(bundle()['web/app.mjs'],/id="personal-goal"[^>]*maxlength/)
+})
+test('new AI cards render escaped risks, old cards still work and overview stays within two sentences',async()=>{
+  const result=estimate(200,{status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify(reply)}]}]},true)
+  const {analysis}=await analyzeHealthReport(week,{run:()=>result,settings:{model:'example',effort:'low'}})
+  assert.equal(analysis.overview,'A first observation. A concern and action.')
+  const html=reportContent({...week,analysis})
+  assert.match(html,/Risk analysis/)
+  assert(html.includes('&#60;b&#62;Example&#60;/b&#62;'))
+  assert(!html.includes('Fictional goal'))
+  for(const riskAnalysis of [undefined,[]])assert(!reportContent({...week,analysis:{...analysis,riskAnalysis}}).includes('Risk analysis'))
+  await assert.rejects(analyzeHealthReport(week,{run:()=>({...reply,riskAnalysis:['a','b','c']})}),/Invalid AI/)
+})
+test('encrypted historical report versions retain the full original goal after edits and reopening',async()=>{
+  let events=[]
+  const app=journal({history:()=>events,save:changes=>{events=combine(events,changes)},model:()=>null,status:()=>({}),analyze:({prompt})=>{
+    assert.equal(facts(prompt).goal,goal)
+    return reply
+  }})
+  await app.api('goal',{previous:'',note:goal})
+  await app.api('entry',{...entries[0],local:'2024-09-12T08:00',id:crypto.randomUUID(),zone:'UTC',version:0,source:'manual'})
+  await app.api('state')
+  await app.api('health-reports',{kind:'daily',from:'2024-09-12'})
+  await app.api('goal',{previous:goal,note:'Another goal'})
+  const key=await derive('Test archive example')
+  const restored=view((await unseal(await seal(events,key),key)).events)
+  assert.equal(restored.values.goal,'Another goal')
+  const daily=restored.reports.filter(r=>r.kind==='daily')
+  assert.equal(daily.length,2)
+  assert(daily.every(r=>r.goal===goal))
+  assert.deepEqual(daily[0].analysis.riskAnalysis,reply.riskAnalysis)
+  assert.equal(events.filter(e=>e.value?.data?.goal===goal).length,0)
+})
+test('VIP Worker forwards the complete synthetic goal and returns structured risks',async()=>{
+  const {handle}=await import('../vip/worker.mjs')
+  const {fixtureDB}=await import('./memory-db.mjs')
+  const env={MEMBERSHIP_SECRET:'c'.repeat(64),DB:fixtureDB(),OPENAI_API_KEY:'sk-'+'q'.repeat(30)}
+  const id='d'.repeat(64)
+  env.DB.prepare('INSERT INTO invitations VALUES (?,?,1)').bind('e'.repeat(64),id).run()
+  const request=new Request('https://example.org/api/estimate',{method:'POST',headers:{
+    'Content-Type':'application/json','X-Member':id,Authorization:'Bearer '+env.MEMBERSHIP_SECRET
+  },body:JSON.stringify(input)})
+  let received
+  const response=await handle(request,env,async(url,options)=>{
+    received=facts(JSON.parse(options.body).input).goal
+    return Response.json({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify(reply)}]}]})
+  })
+  assert.equal(response.status,200)
+  assert.equal(received,goal)
+  const result=await response.json()
+  for(const key of ['riskAnalysis','changes','brief'])assert.deepEqual(result[key],reply[key])
+})
