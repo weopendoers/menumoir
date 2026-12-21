@@ -334,3 +334,80 @@ test('late legacy writes are copied to the visible journal without touching the 
   await a.sync(A)
   assert.equal(visible.version,version)
 })
+
+test('encrypted Drive chat replicas merge offline replies, deletions and settings independently of meals',async()=>{
+  const {mergeChats,revise,chatPurpose}=await import('../src/chat-merge.mjs')
+  const {unseal}=await import('../src/core.mjs')
+  const m=mock(),a=m.client(),b=m.client(),A=initial(),B=initial()
+  Object.assign(A,await a.sync(A))
+  const base={anchor:A.anchor,folder:A.verified.folder}
+  const send=(client,state,history,extra)=>client.syncChats({...state,...base,history,...extra})
+  const empty=mergeChats()
+  const turn=(id,at)=>({id,at,text:'Synthetic question '+id,answer:'Synthetic text',photos:1,images:['private photo']})
+  const first=revise(empty,{limit:5,chats:[{id:'thread',title:meal.name,choice:{prior:0},turns:[turn('one',1)]}]})
+  await send(a,A,empty)
+  assert(![...m.files.values()].some(f=>f.appProperties.role==='chat'))
+  await send(a,A,first)
+  const file=[...m.files.values()].find(f=>f.name==='Chats.enc')
+  assert.equal(file.parents[0],base.folder)
+  assert(!file.contents.includes(meal.name))
+  await assert.rejects(unseal(file.contents,keys))
+  const opened=await unseal(file.contents,keys,chatPurpose)
+  assert(!JSON.stringify(opened).includes('private photo'))
+  assert.deepEqual(await send(b,B,empty),first)
+  const reply=(id,at)=>revise(first,{limit:5,chats:[{...first.chats[0],turns:[turn('one',1),turn(id,at)]}]})
+  await Promise.all([send(a,A,reply('left',2)),send(b,B,reply('right',3))])
+  const merged=await send(a,A,first)
+  assert.deepEqual(merged.chats[0].turns.map(t=>t.id),['one','left','right'])
+  assert.equal(merged.chats[0].choice.prior,0)
+  assert.equal((await a.inspect(pass)).events.length,0)
+  const remove=revise(merged,{limit:0,chats:[]})
+  await send(a,A,remove)
+  const stale=await send(b,B,first)
+  assert.equal(stale.limit,0)
+  assert.equal(stale.chats.length,0)
+  assert.deepEqual(stale.deleted,['thread'])
+  const again=revise(stale,{limit:'all',chats:[]})
+  await send(b,B,again)
+  assert.equal((await send(a,A,first)).chats.length,0)
+  assert.equal((await send(a,A,first)).limit,'all')
+  await assert.rejects(send(a,A,empty,{folder:'wrong'}),/original/)
+  await assert.rejects(send(b,B,first,{anchor:'unknown'}),/original/)
+  file.shared=true
+  await assert.rejects(send(a,A,empty),/private/)
+  assert.equal((await a.inspect(pass)).events.length,0)
+})
+
+test('Drive passphrase rotation includes separate chat files and rejects stale credentials',async()=>{
+  const {mergeChats}=await import('../src/chat-merge.mjs')
+  const m=mock(),api=m.client(),A=initial()
+  Object.assign(A,await api.sync(A))
+  const chat={...A,folder:A.verified.folder,history:mergeChats({limit:3,chats:[{id:'legacy',title:'Older chat',choice:{previous:false},turns:[]}]})}
+  await api.syncChats(chat)
+  const account=(await api.account()).id
+  const next=await api.protect({account,anchor:A.anchor,check,keys,currentPass:pass,newPass:'different synthetic pass'})
+  await assert.rejects(api.syncChats(chat))
+  assert.deepEqual(await api.syncChats({...chat,keys:next,history:mergeChats()}),chat.history)
+})
+
+test('personal background estimates recover by ID and request cleanup without a second estimate',async()=>{
+  const calls=[]
+  const ai=openAI(async(url,opts)=>{
+    calls.push(opts.method)
+    if(opts.method==='POST'){
+      const body=JSON.parse(opts.body)
+      assert(body.background&&body.store)
+      return Response.json({id:'resp_fake',status:'queued'})
+    }
+    assert(url.endsWith('/responses/resp_fake'))
+    return Response.json({id:'resp_fake',status:'completed',
+      output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({...meal,food:true})}]}]})
+  })
+  ai.configure('sk-'+'x'.repeat(25))
+  ai.setBackground(true)
+  const reply=await ai.run({description:'Food',model:'gpt-6-luna'})
+  assert.equal(reply.amounts.kcal,185)
+  assert.deepEqual(calls,['POST','GET','DELETE'])
+  ai.clear()
+  assert.equal(ai.background(),false)
+})

@@ -4,7 +4,7 @@ import {maxHistory} from './chat-stream.mjs'
 
 export const periods={none:'No meals',today:'Today',yesterday:'Yesterday',week:'Last 7 days',month:'Last 30 days',custom:'Custom dates',selected:'Selected meals'}
 export function defaults(){
-  return {goal:true,targets:true,period:'today',detail:true,from:today(),to:today(),ids:[]}
+  return {prior:5,goal:true,targets:true,period:'today',detail:true,from:today(),to:today(),ids:[]}
 }
 const known=values=>Object.entries(values).filter(([k,v])=>Object.hasOwn(nutrients,k)&&v!=null)
 const quantities=values=>Object.fromEntries(known(values).map(([k,v])=>[k,{value:v,unit:nutrients[k].unit}]))
@@ -50,7 +50,9 @@ export function sharedJournal({values,entries},choice,day=today()){
 
 // Send only recent complete pairs from this conversation. Older photos and
 // journal attachments never become part of the text transcript.
-export function recentMessages(turns){
+export const priorTurns=choice=>choice.previous===false?0:choice.prior??5
+export function recentMessages(turns,prior=5){
+  if(!Number.isInteger(prior)||prior<0||prior>40)throw Error('Choose 0 to 40 prior turns.')
   const messages=[]
   let size=0
   for(let i=turns.length-1;i>=0;i--){
@@ -58,7 +60,7 @@ export function recentMessages(turns){
     if(stopped||!answer)continue
     const content=text+(photos?' [Earlier photos unavailable]':'')
     size+=content.length+answer.length
-    if(size>maxHistory||messages.length>=80)break
+    if(size>maxHistory||messages.length>=prior*2)break
     messages.unshift({role:'user',content},{role:'assistant',content:answer})
   }
   return messages

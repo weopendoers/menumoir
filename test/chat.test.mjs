@@ -48,7 +48,9 @@ test('recent messages keep complete pairs, omit stopped replies, photos and over
   assert.equal(messages.length,2)
   assert.equal(messages[1].role,'assistant')
   assert(!JSON.stringify(messages).includes('never'))
-  assert.equal(recentMessages(Array(60).fill(turn)).length,80)
+  assert.equal(recentMessages(Array(60).fill(turn)).length,10)
+  assert.equal(recentMessages([turn],0).length,0)
+  assert.equal(recentMessages(Array(60).fill(turn),40).length,80)
 })
 test('retention counts conversations by latest activity, including zero, all and temporary',()=>{
   const chat=id=>({id,title:id,turns:[{text:id,answer:'OK'}],choice:defaults()})
@@ -184,4 +186,50 @@ test('both routes ship the Chat tab and offline modules without the test endpoin
   assert.match(files['style.css'],/chat-compose/)
   for(const path of Object.keys(files).filter(p=>p.startsWith('chat-')))assert(files['sw.js'].includes(path))
   assert(!files['app.mjs'].includes('/mock'))
+})
+
+test('chat UI module loads and journal context survives a zero prior-turn budget',async()=>{
+  assert.equal(typeof (await import('../src/chat.mjs')).chatView,'function')
+  const {priorTurns}=await import('../src/chat-context.mjs')
+  assert.equal(priorTurns(defaults()),5)
+  assert.equal(priorTurns({previous:false}),0)
+  for(const model of ['gpt-6.1-terra','gpt-6-luna']){
+    const payload=chatPayload({...input,model,history:recentMessages([{text:'private',answer:'omit'}],0)})
+    assert.equal(payload.input.length,1)
+    assert(payload.input[0].content[0].text.includes(input.context))
+    assert.equal(payload.model,model)
+  }
+})
+test('interrupted background chat retrieves only the missing suffix, private chat opts out',async()=>{
+  const calls=[]
+  const api=openAI(async(url,opts)=>{
+    calls.push(opts.method)
+    if(opts.method==='POST'){
+      const body=JSON.parse(opts.body)
+      if(!body.background){assert.equal(body.store,false);return response()}
+      assert.equal(body.store,true)
+      return new Response(frame({type:'response.created',response:{id:'resp_test'}})+frame({type:'response.output_text.delta',delta:'hello'}))
+    }
+    assert.equal(url,endpoint+'/resp_test')
+    return Response.json({id:'resp_test',status:'completed',output:[{content:[{type:'output_text',text:'hello world'}]}]})
+  })
+  api.configure('sk-'+'x'.repeat(25))
+  api.setBackground(true)
+  const parts=[],options={signal:new AbortController().signal,append:part=>parts.push(part)}
+  await api.chat(input,options)
+  assert.deepEqual(parts,['hello',' world'])
+  assert.deepEqual(calls,['POST','GET','DELETE'])
+  await api.chat(input,{...options,temporary:true})
+  assert.deepEqual(parts,['hello',' world','梨'])
+  assert.deepEqual(calls,['POST','GET','DELETE','POST'])
+})
+test('retention evictions survive stale replicas and do not duplicate legacy pairs',async()=>{
+  const {mergeChats,revise}=await import('../src/chat-merge.mjs')
+  const legacy=mergeChats({limit:5,chats:['a','b','c'].map(id=>({id,title:id,choice:defaults(),turns:[{text:id,answer:id}]}))})
+  const reduced=revise(legacy,{limit:1,chats:legacy.chats.slice(0,1)})
+  const expanded=revise(reduced,{limit:'all',chats:reduced.chats})
+  assert.deepEqual(mergeChats(expanded,legacy),mergeChats(legacy,expanded))
+  assert.deepEqual(mergeChats(legacy,expanded),expanded)
+  assert.equal(expanded.chats[0].turns.length,1)
+  assert.deepEqual(expanded.deleted,['b','c'])
 })

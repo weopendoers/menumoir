@@ -596,6 +596,7 @@ async function synchronize(pass){
   notify('Drive verified.',true)
   try{await readKeys()}catch{notify('Journal synced. API keys could not sync. Try Sync now.')}
   displayProof()
+  chat.sync()
 }
 async function safeSync(){
   try{await synchronize()}catch(e){if(!cloud.available())forgetDrive();connected=false;notify('Saved in this browser. Sync pending. '+e.message)}
@@ -638,7 +639,7 @@ function switchInfo(){
   driveControls()
   $('drivePassBox').hidden=!drive||mode==='drive'
   $('switchHint').textContent=drive?mode==='drive'?'Changes sync on save, unlock and Sync.':
-    'Merge this history with Drive. For an existing file, enter its passphrase below. That passphrase will also unlock the merged journal. For a new file leave it blank.':
+    'Merge the journal and eligible saved chats with Drive. For an existing file, enter its passphrase below. That passphrase will also unlock the merged journal. For a new file leave it blank.':
     'Keep an encrypted copy in this browser. Any previous Drive file stays intact.'
 }
 $('target').onchange=switchInfo
@@ -662,6 +663,7 @@ function preferences(setup=false){
   $('drivePass').value=''
   $('preferences').querySelector('.error').textContent=''
   switchInfo()
+  $('backgroundAI').checked=ai.background?.()??false
   $('options').showModal()
   $('options').scrollTop=0
 }
@@ -680,6 +682,7 @@ function keyInfo(){
   const id=editingAI(),api=apiFor(id,true),name=id==='gemini'?'Gemini':'OpenAI'
   $('checkResult').textContent=''
   $('memberChoice').hidden=id!=='openai'||!activePlan()
+  $('backgroundBox').hidden=api!==ai||!!api.managed
   $('checkBox').hidden=!api?.ready()
   $('keyBox').hidden=!api||!!api.managed||api.ready()
   $('forget').hidden=!api?.ready()
@@ -765,6 +768,7 @@ $('preferences').onsubmit=e=>{
       else {await cache(events,keys,'local');connected=false;notify('Drive sync paused. Changes stay in this browser.',true)}
     }
     if(activePlan())membership().state.personal=!$('useBenefit').checked
+    ai.setBackground?.(!$('backgroundBox').hidden&&$('backgroundAI').checked)
     provider=editingAI()
     manual=provider==='none'
     if(next==='local'){
@@ -1008,6 +1012,21 @@ async function catchUp(session){
 }
 const chat=chatView({
   profile:()=>({slot,keys}),
+  drive:()=>!sample&&mode==='drive',
+  async syncHistory(history,guard){
+    const current={slot,account,anchor,keys,writer,folder:verified?.folder,cloud}
+    const check=()=>{
+      guard()
+      if(!keys||slot!==current.slot||account!==current.account||anchor!==current.anchor||keys.salt!==current.keys.salt||
+        cloud!==current.cloud||!connected||!cloud.available()||!navigator.onLine||verified?.anchor!==anchor)
+        throw Error('Reconnect and sync the journal to resume.')
+    }
+    const run=()=>{
+      check()
+      return cloud.syncChats({...current,history,check})
+    }
+    return navigator.locks?navigator.locks.request(slot,run):run()
+  },
   read:()=>view(events),
   check:checkTab,
   provider(){

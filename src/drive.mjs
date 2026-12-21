@@ -1,3 +1,4 @@
+import {chatPurpose,mergeChats} from './chat-merge.mjs'
 import {visibleDrive} from './drive-folder.mjs'
 import {parseAccess,openAccess,openReplica,prepareAccess} from './protection.mjs'
 import {material,importMaterial} from './core.mjs'
@@ -188,6 +189,54 @@ export function drive(request=fetch,renew){
     const {record}=await identify(expected,anchor)
     return {enabled:!!record?.recovery,salt:record?.salt}
   }
+  function chatFiles(layout){
+    const writers=new Set()
+    for(const f of layout.chats){
+      const writer=f.appProperties?.writer
+      if(!writer||writers.has(writer)||!layout.root||f.parents?.[0]!==layout.root.id||
+        f.ownedByMe!==true||f.shared!==false||f.mimeType!=='application/json'||Number(f.size)>3500000)
+        throw Error('Check the private chat files in your Menumoir folder.')
+      writers.add(writer)
+    }
+    return layout.chats
+  }
+  async function syncChats({keys,writer,anchor,folder,history,check}){
+    const {layout,files}=await inventory()
+    if(!anchor||!writer||!folder||layout.root?.id!==folder||!files.some(f=>f.id===anchor))
+      throw Error('Sync the original Drive journal before syncing chats.')
+    const remote=[]
+    let own
+    for(const f of chatFiles(layout)){
+      check()
+      // Reuse only ciphertext for a version still present in this inventory.
+      let cached=replicas.get(f.id)
+      if(!cached||!f.version||cached.version!==f.version){
+        const response=await call(base+idPath(f.id)+'?alt=media')
+        const data=await response.text()
+        checkEnvelope(data)
+        cached={data,version:f.version,etag:response.headers.get('etag')}
+        replicas.set(f.id,cached)
+      }
+      const value=await unseal(cached.data,keys,chatPurpose)
+      remote.push(value)
+      if(f.appProperties.writer===writer)own={id:f.id,etag:cached.etag,value}
+    }
+    const merged=mergeChats(history,...remote)
+    const serialized=JSON.stringify(merged)
+    const same=value=>JSON.stringify(value)===serialized
+    // A read-only device needs no file. Refresh this writer's copy after
+    // remote removals so that its older ciphertext is eventually replaced.
+    const needsUpload=own?!same(own.value):!remote.some(same)&&!same(mergeChats())
+    if(needsUpload){
+      const data=await seal(merged,keys,chatPurpose)
+      const {record}=await accessFile()
+      if(record&&record.salt!==keys.salt)throw Error('Unlock again with the latest passphrase.')
+      check()
+      await write(own?.id,writer,data,'Chats.enc',own?.etag,visible.chatSnapshot(layout,writer))
+    }
+    check()
+    return merged
+  }
   async function plan(info,access){
     const keyFiles=await list(keyFile)
     if(keyFiles.length>1)throw Error('Conflicting key files. No changes made.')
@@ -204,6 +253,7 @@ export function drive(request=fetch,renew){
     }
     for(const file of info.files)await inspectFile(file,name)
     if(keyFiles.length)await inspectFile(keyFiles[0],keyFile,purpose)
+    for(const file of chatFiles(await visible.scan()))await inspectFile(file,'Chats.enc',chatPurpose)
     return changes
   }
   async function finish(changes,access,check){
@@ -334,5 +384,5 @@ export function drive(request=fetch,renew){
     replicas.clear()
     return (await inspect(keys,anchor)).events
   }
-  return {backup,backupBeforeTransfer,reread,protection,protect,unlock,active,available,ensure,credentials,authorize,disconnect,inspect,sync,describe,account,grant,resume}
+  return {syncChats,backup,backupBeforeTransfer,reread,protection,protect,unlock,active,available,ensure,credentials,authorize,disconnect,inspect,sync,describe,account,grant,resume}
 }
