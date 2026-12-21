@@ -35,7 +35,8 @@ const accounts=profiles(root,localStorage)
 let slot=accounts.previous(),account='',remembered=false
 const newDrive=()=>drive(fetch,ticket=>exchange({ticket}))
 let cloud=newDrive()
-const ai=openAI(),install=setupInstall()
+// The personal tab follows the checkbox default. Managed requests stay in the foreground.
+const ai=openAI(fetch,{backgroundByDefault:$('backgroundAI').defaultChecked}),install=setupInstall()
 const clients={openai:ai,gemini:gemini()}
 const synced=new Set()
 const viaInvite=location.pathname==='/vip/'
@@ -672,7 +673,8 @@ $('testKey').onclick=()=>task($('preferences'),async()=>{
   const api=apiFor(editingAI(),true)
   result.textContent='Checking the selected API…'
   try{
-    const reply=await api.run({description:'One medium raw banana, 118 g edible portion.',images:[],model:$('aiModel').value,effort:$('aiEffort').value})
+    const test={description:'One medium raw banana, 118 g edible portion.',images:[],model:$('aiModel').value,effort:$('aiEffort').value}
+    const reply=await api.run(test,api===ai?{useBackground:$('backgroundAI').checked}:undefined)
     if(!Number.isFinite(reply.amounts.kcal))throw Error('The response did not contain calories.')
     result.textContent='API verified · '+reply.name+' · '+reply.amounts.kcal+' kcal'
     $('lastUsage').textContent=api.usage()
@@ -768,7 +770,7 @@ $('preferences').onsubmit=e=>{
       else {await cache(events,keys,'local');connected=false;notify('Drive sync paused. Changes stay in this browser.',true)}
     }
     if(activePlan())membership().state.personal=!$('useBenefit').checked
-    ai.setBackground?.(!$('backgroundBox').hidden&&$('backgroundAI').checked)
+    if(!$('backgroundBox').hidden)ai.setBackground($('backgroundAI').checked)
     provider=editingAI()
     manual=provider==='none'
     if(next==='local'){

@@ -200,6 +200,28 @@ test('chat UI module loads and journal context survives a zero prior-turn budget
     assert.equal(payload.model,model)
   }
 })
+test('personal tab starts with recovery enabled, respects opt-out and resets on lock',async()=>{
+  const page=bundle()['index.html']
+  assert.match(page,/<input type="checkbox" id="backgroundAI" checked>/)
+  const calls=[]
+  const api=openAI(async(url,opts)=>{
+    const {background,store}=JSON.parse(opts.body)
+    calls.push([background,store])
+    return response()
+  },{backgroundByDefault:true})
+  const send=temporary=>api.chat(input,{signal:new AbortController().signal,temporary,append:()=>{}})
+  const key='sk-'+'x'.repeat(25)
+  api.configure(key)
+  await send(false)
+  await send(true)
+  api.setBackground(false)
+  api.configure(key)
+  await send(false)
+  api.clear()
+  api.configure(key)
+  await send(false)
+  assert.deepEqual(calls,[[true,true],[undefined,false],[undefined,false],[true,true]])
+})
 test('interrupted background chat retrieves only the missing suffix, private chat opts out',async()=>{
   const calls=[]
   const api=openAI(async(url,opts)=>{

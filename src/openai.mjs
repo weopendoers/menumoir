@@ -3,15 +3,15 @@ import {streamChat} from './chat-stream.mjs'
 import {endpoint,requestBody,estimate,validateKey} from './api.mjs'
 
 // The key lives only in this closure and is never part of journal state.
-export function openAI(request=fetch){
-  let key='',usage='',background=false
-  function clear(){key='';usage='';background=false}
+export function openAI(request=fetch,{backgroundByDefault=false}={}){
+  let key='',usage='',background=backgroundByDefault
+  function clear(){key='';usage='';background=backgroundByDefault}
   function configure(value){key=validateKey(value);usage=''}
   const chat=(input,options)=>streamChat(request,key,input,{...options,background:background&&!options.temporary},'openai')
-  async function run(input){
+  async function run(input,{useBackground=background}={}){
     if(!key)throw Error('Add a dedicated project key under Storage and AI.')
     const payload=requestBody(input),credential=key
-    if(background)Object.assign(payload,{background:true,store:true})
+    if(useBackground)Object.assign(payload,{background:true,store:true})
     let response
     try{
       response=await request(endpoint,{method:'POST',credentials:'omit',redirect:'error',cache:'no-store',

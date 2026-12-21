@@ -43,7 +43,7 @@ function createChat({slot,keys},provider,read,check,photoJpeg,drive,syncHistory)
     <div class="chat-feed" aria-label="Conversation" tabindex="0"></div>
     <div class="chat-compose card">
       <div class="chat-attachments"></div>
-      <textarea maxlength="${maxMessage}" rows="2" placeholder="Ask about a meal, a label or your day…" aria-label="Message" autocomplete="off"></textarea>
+      <textarea maxlength="${maxMessage}" rows="2" placeholder="Ask anything…" aria-label="Message" autocomplete="off"></textarea>
       <div class="chat-row chat-controls">
         <button class="link context" aria-label="Context" title="Context" aria-haspopup="dialog">${icon('ListFilter',18)}<span>Context</span></button>
         <button class="ib attach" title="Add photos" aria-label="Add photos">${icon('ImagePlus',22)}</button>
@@ -273,7 +273,7 @@ function createChat({slot,keys},provider,read,check,photoJpeg,drive,syncHistory)
   find('.stop').onclick=()=>request?.abort()
   find('.send').onclick=send
   async function send(){
-    const text=input.value.trim()
+    const draft=input.value,text=draft.trim(),photos=images
     if(busy()||(!text&&!images.length))return
     status.textContent=error.textContent=''
     const {ready,label,client,model,effort}=provider()
@@ -298,12 +298,15 @@ function createChat({slot,keys},provider,read,check,photoJpeg,drive,syncHistory)
       if(temporary())chat.temporary=true
       request=new AbortController()
       const {signal}=request
+      input.value=''
+      images=[]
+      thumbnails()
       refresh()
       if(!chat.turns.length)feed.replaceChildren()
       out=bubble(turn)
       bottom()
       status.textContent='Waiting for '+label+'…'
-      await client.chat({model,effort,text,images,context,history:prior},{signal,temporary:temporary(),append:delta=>{
+      await client.chat({model,effort,text,images:photos,context,history:prior},{signal,temporary:temporary(),append:delta=>{
         if(disposed||signal.aborted)return
         const follow=atEnd()
         status.textContent='Replying…'
@@ -318,14 +321,19 @@ function createChat({slot,keys},provider,read,check,photoJpeg,drive,syncHistory)
       status.textContent=''
       if(request?.signal.aborted)status.textContent='Stopped. Usage may still be billed.'
       else error.textContent=e.message
-      if(!turn.answer){request=null;render();resume();return}
+      if(!turn.answer){
+        request=null
+        input.value=draft
+        images=photos
+        thumbnails()
+        render()
+        resume()
+        return
+      }
       turn.stopped=true
     }
     if(disposed)return
     request=null
-    input.value=''
-    images=[]
-    thumbnails()
     chat.turns.push(turn)
     chat.title||=text.slice(0,70)||'Photo question'
     if(turn.stopped)out.insertAdjacentHTML('afterend','<small>Stopped</small>')
