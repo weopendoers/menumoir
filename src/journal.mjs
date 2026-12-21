@@ -1,6 +1,6 @@
 import {isStale} from './yummary-transfer.mjs'
 import {defaultModel,defaultEffort,modelNames,geminiNames,providerFor,efforts} from './api.mjs'
-import {heads,change} from './core.mjs'
+import {choices,change} from './core.mjs'
 import {charts,periodDetail} from './web/charts.mjs'
 import {today,addDays,zone} from './web/ui.mjs'
 import {clock,resolveTime} from './web/time.mjs'
@@ -23,7 +23,7 @@ const jpeg=file=>new Promise((resolve,reject)=>{
 })
 export function view(events){
   const current=new Map(),conflicts=new Set()
-  for(const item of heads(events)){
+  for(const item of choices(events)){
     if(current.has(item.id))conflicts.add(item.id)
     current.set(item.id,item)
   }

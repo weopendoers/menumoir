@@ -70,7 +70,18 @@ export function heads(events) {
   const past = new Set(events.flatMap(e=>e.parents))
   return events.filter(e=>!past.has(e.rev))
 }
-// Revisions are immutable. Two changes with the same parent stay visible until resolved.
+// Keep every revision for future parent links. For display and conflict checks,
+// concurrent deletions of one record represent a single possible outcome.
+export function choices(events) {
+  const deleted=new Set()
+  return heads(events).filter(e=>{
+    if(e.value!==null)return true
+    if(deleted.has(e.id))return false
+    deleted.add(e.id)
+    return true
+  })
+}
+// Revisions are immutable. Distinct competing edits need explicit resolution.
 export function combine(left,right) {
   if(!Array.isArray(right))throw Error('Invalid journal.')
   const index=new Map()
@@ -86,7 +97,7 @@ export function combine(left,right) {
 }
 export function summary(events,day) {
   const groups = new Map()
-  for(const e of heads(events)){
+  for(const e of choices(events)){
     if(!groups.has(e.id))groups.set(e.id,[])
     groups.get(e.id).push(e)
   }

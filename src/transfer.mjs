@@ -71,7 +71,10 @@ export function replacement(events,entries){
     next.set(id,value)
   }
   const parents=new Map()
-  // Each ID has at most one head after the conflict check.
-  for(const e of heads(events))parents.set(e.id,[e])
+  // A restored meal must supersede every concurrent deletion.
+  for(const e of heads(events)){
+    if(!parents.has(e.id))parents.set(e.id,[])
+    parents.get(e.id).push(e)
+  }
   return combine(events,Array.from(next,([id,value])=>change(parents.get(id)||[],id,value)))
 }
