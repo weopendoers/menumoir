@@ -1,5 +1,7 @@
 # Menumoir
 
+[Chat and privacy controls](CHAT.md) · Ask about selected meals, compare photos and manage encrypted local conversations.
+
 **A lifetime of meals, one day at a time.**
 
 Keep a food journal on your phone or computer. Log a meal by hand or review an AI estimate from a photo or a few words. Track nutrients over time and revisit your meals in Yummary reports.
@@ -39,3 +41,25 @@ Read [Setup and verification](docs/setup.md) for isolated account tests, self-ho
 ## License
 
 The [MIT license](LICENSE) covers the code and technical documentation. OpenDoers and Menumoir names, logos, original illustrations, Yummary artwork and original editorial content are outside that grant. Replace brand artwork for independent distributions. Third-party materials retain their own terms, including [DM Sans](assets/DM-Sans-LICENSE.txt) and [Lucide](assets/lucide-license.txt).
+
+### Automatic Yummary
+
+Local summaries catch up while the journal is open. Automatic AI is preselected for personal keys and VIP access. Review the cost and provider once when reports are due or save your choice under **Yummary → Schedule**. First activation covers periods due in the last seven days. After that, the app catches up from that starting point. Closed apps do not run. The goal informs analysis but is omitted from report cards. A completed AI version skips the period, even after meal edits. Use Archive for intentional updates.
+
+The hosted Drive flow verifies sync and claims each period before contacting a provider. Initialize the membership database with both `vip/schema.sql` and `vip/yummary.sql`. All Drive accounts can reserve a period using the authenticated membership service. A reservation grants no VIP access. The database stores a combined account and period hash and timestamp. A missing coordinator blocks automatic Drive requests. Browser-only journals coordinate within the local profile. After an interrupted request, sync and check usage before manually retrying in Archive. Retries are blocked for five minutes and may cost extra.
+
+For an isolated UI rehearsal run `YUMMARY_TEST=1 PORT=47949 node test/restart.mjs` with a fresh loopback origin. Choose second for personal or guest for VIP. Unlock the fictional journal with `Test only journal`. Check that the preselected choice creates daily and weekly reports with mock responses, then reopen to verify no duplicate provider calls.
+
+### Yummary inputs and archive
+
+New AI summaries receive the full saved goal, aggregate values for every recorded nutrient, all detected food habit categories, and all qualifying flags. Missing measurements stay unknown. Recurring shortfalls require at least three complete days covering at least half of logged days, with at least three low days making up two thirds or more of complete days and a below-target average. These are journal heuristics. Long goals can increase cost. Journal storage, request size and provider context limits still apply.
+
+The overview is at most two sentences. A risk section appears when the analysis includes supported concerns. Each successful version stays in the encrypted journal. New reports reference the immutable goal revision to avoid duplicating long text. Go to **Yummary → Archive**, choose a frequency and period, then choose a version when multiple exist. Earlier versions keep their original wording. Sync Drive before switching devices and keep encrypted backups.
+
+### Short summaries and comparisons
+
+Each new AI report requests its full text and a short version together. Weeks use daily briefs. Months use complete weekly briefs and local counts for the parts of weeks that fall inside the month. Half-years and years use six and twelve monthly briefs respectively. Missing or outdated summaries use local observations without an additional model request. Empty intervals are skipped. Earlier AI versions can supply short excerpts. Changing provider may send those excerpts to the new provider. Old reports are preserved.
+
+Open **Short version** for the observations used by longer reports. Open **Compare with previous week** or the equivalent for the period to see per-nutrient averages and eligible day counts. A day qualifies for a nutrient if each logged meal has an estimate for it and no estimates are pending. This cannot detect meals left out of the journal. Differences use current minus previous daily means from raw records, with the calendar boundaries of each period. A missing value is never assumed to be zero. A comparison needs qualifying data on both sides.
+
+Run `node --test test/report-context.test.mjs` for calendar, aggregation and journal checks. The isolated browser rehearsal above checks that the weekly prompt includes the saved daily brief and a 30 kcal difference (170 to 200 kcal) in both account modes.
