@@ -31,16 +31,68 @@ test('context defaults to saved goal, targets and local today, with explicit exc
   assert.match(share({period:'selected',ids:['c']}),/Beans/)
   assert.throws(()=>share({period:'selected',ids:['unknown']}))
   assert.throws(()=>share({period:'custom',from:'2026-01-02',to:'2026-01-01'}))
-  assert.equal(JSON.parse(share({period:'custom',from:'2026-10-01',to:'2026-11-01'})).foodLog.count,3)
+  assert.equal(JSON.parse(share({period:'custom',from:'2026-10-01',to:'2026-11-01'})).foodLog.count,2)
 })
-test('summaries omit names and notes and never treat missing values as zero',()=>{
-  for(const period of ['week','month']){
-    const text=share({period,detail:false})
+test('previous periods end yesterday and keep today out of nutrient averages',()=>{
+  for(const [period,from,calendarDays] of [['week','2026-10-25',7],['month','2026-10-02',30]]){
+    const baseline=JSON.parse(share({period,detail:false}))
+    assert.equal(baseline.todaySoFar,undefined)
+    const text=share({period,detail:false,includeToday:true})
     assert.doesNotMatch(text,/Oats|Rice|Beans|first note/)
-    const stats=JSON.parse(text).foodLog.averageDailyRecorded
-    assert.equal(stats.protein.value,5)
-    assert.deepEqual(stats.kcal,{value:200,unit:'kcal',daysWithData:1})
+    const {foodLog,todaySoFar}=JSON.parse(text)
+    assert.deepEqual(foodLog,baseline.foodLog)
+    assert.deepEqual(foodLog,{from,to:'2026-10-31',calendarDays,recordedDays:1,count:1,
+      averageDailyRecorded:{protein:{value:3,unit:'g',daysWithData:1}}})
+    assert.deepEqual(todaySoFar,{date:'2026-11-01',count:1,
+      totals:{protein:{value:7,unit:'g'},kcal:{value:200,unit:'kcal'}}})
+    assert.doesNotMatch(share({period,detail:false,includeToday:false}),/todaySoFar|kcal/)
   }
+})
+test('meal details split today once for presets and custom ranges, including saved legacy choices',()=>{
+  for(const choice of [{period:'week'},{period:'month'},{period:'custom',from:'2026-10-30',to:'2026-11-01'}]){
+    const legacy={...choice,detail:true}
+    const saved=JSON.parse(sharedJournal(journal,legacy,'2026-11-01').context)
+    assert.equal(!!saved.todaySoFar,choice.period==='custom')
+    const {foodLog,todaySoFar}=JSON.parse(share({...choice,includeToday:true}))
+    assert.deepEqual(foodLog.meals.map(m=>m.name),['Rice'])
+    assert.deepEqual(todaySoFar.meals.map(m=>m.name),['Oats'])
+    assert.doesNotMatch(share({...choice,includeToday:false}),/todaySoFar|Oats|first note/)
+  }
+})
+test('custom dates separate only the local current day and preserve the selected boundaries',()=>{
+  const choice={period:'custom',from:'2026-11-01',to:'2026-11-01',detail:false,goal:false,targets:false}
+  assert.deepEqual(Object.keys(JSON.parse(share(choice))),['todaySoFar'])
+  assert.equal(share({...choice,includeToday:false}),'')
+  const range={...choice,from:'2026-10-31',to:'2026-11-02'}
+  const data=JSON.parse(share(range))
+  assert.equal(data.foodLog.to,'2026-10-31')
+  assert.equal(data.todaySoFar.count,1)
+  const future={...journal,entries:[...journal.entries,{local:'2026-11-02T08:00',nutrients:{kcal:300}}]}
+  const split=JSON.parse(sharedJournal(future,range,'2026-11-01').context)
+  assert.deepEqual(split.foodLog,data.foodLog)
+  assert.equal(split.futureLog.count,1)
+  assert.equal(split.todaySoFar.totals.kcal.value,200)
+  const after=JSON.parse(sharedJournal(journal,choice,'2026-11-02').context)
+  assert.equal(after.foodLog.averageDailyRecorded.kcal.value,200)
+  assert.equal(after.todaySoFar,undefined)
+  assert.doesNotMatch(share({...choice,from:'2026-10-01',to:'2026-10-31'}),/todaySoFar|kcal/)
+})
+test('relative windows roll over, keep both endpoints and distinguish missing values from zero',()=>{
+  const entries=[['2026-12-24',800],['2026-12-25',0],['2026-12-31',400],['2026-12-31',200],['2027-01-01',null],['2027-01-02',900]]
+    .map(([date,kcal])=>({local:date+'T00:00',nutrients:{kcal}}))
+  const read=day=>JSON.parse(sharedJournal({entries,values:{}},{period:'week',detail:false,includeToday:true},day).context)
+  const first=read('2027-01-01')
+  assert.equal(first.foodLog.count,3)
+  assert.equal(first.foodLog.recordedDays,2)
+  assert.deepEqual(first.foodLog.averageDailyRecorded.kcal,{value:300,unit:'kcal',daysWithData:2})
+  assert.deepEqual(first.todaySoFar.totals,{})
+  const next=read('2027-01-02')
+  assert.equal(next.foodLog.averageDailyRecorded.kcal.value,600)
+  assert.equal(next.todaySoFar.totals.kcal.value,900)
+  const empty=read('2027-02-01')
+  assert.equal(empty.foodLog.recordedDays,0)
+  assert.deepEqual(empty.foodLog.averageDailyRecorded,{})
+  assert.deepEqual(empty.todaySoFar,{date:'2027-02-01',count:0,totals:{}})
 })
 test('recent messages keep complete pairs, omit stopped replies, photos and oversized turns',()=>{
   const turn={text:'What is this?',photos:2,answer:'A pear.',images:['never'],context:'never'}

@@ -1,13 +1,37 @@
 import {nutrients} from './web/nutrients.mjs'
-import {today,addDays,total} from './web/ui.mjs'
+import {today,addDays,total,groupByDay} from './web/ui.mjs'
+import {dayCount} from './web/report-context.mjs'
 import {maxHistory} from './chat-stream.mjs'
 
-export const periods={none:'No meals',today:'Today',yesterday:'Yesterday',week:'Last 7 days',month:'Last 30 days',custom:'Custom dates',selected:'Selected meals'}
+export const periods={none:'No meals',today:'Today',yesterday:'Yesterday',week:'Previous 7 days',month:'Previous 30 days',custom:'Custom dates',selected:'Selected meals'}
 export function defaults(){
   return {prior:5,goal:true,targets:true,period:'today',detail:true,from:today(),to:today(),ids:[]}
 }
+export const includesToday=choice=>choice.includeToday??(choice.period==='custom')
 const known=values=>Object.entries(values).filter(([k,v])=>Object.hasOwn(nutrients,k)&&v!=null)
 const quantities=values=>Object.fromEntries(known(values).map(([k,v])=>[k,{value:v,unit:nutrients[k].unit}]))
+function logData(rows,detail,soFar=false){
+  const log={count:rows.length}
+  if(detail){
+    log.meals=rows.map(({local,name,notes,nutrients,needsEstimate})=>({local,name,notes,nutrients:quantities(nutrients),needsEstimate}))
+  }else if(soFar){
+    log.totals={}
+    for(const [k,{unit}] of Object.entries(nutrients)){
+      const value=total(rows,k)
+      if(value!=null)log.totals[k]={value:+value.toFixed(2),unit}
+    }
+  }else{
+    const days=Object.values(groupByDay(rows))
+    log.recordedDays=days.length
+    log.averageDailyRecorded={}
+    for(const [k,{unit}] of Object.entries(nutrients)){
+      const daysWithData=days.filter(list=>total(list,k)!=null).length
+      if(daysWithData)log.averageDailyRecorded[k]={value:+(total(rows,k)/daysWithData).toFixed(2),unit,daysWithData}
+    }
+  }
+  return log
+}
+
 export function sharedJournal({values,entries},choice,day=today()){
   const data={},labels=[]
   if(choice.goal&&values.goal){data.goal=values.goal;labels.push('Goal')}
@@ -16,36 +40,43 @@ export function sharedJournal({values,entries},choice,day=today()){
     for(const [k,v] of Object.entries(data.dailyTargets))v.kind=nutrients[k].kind||'target'
     labels.push('Daily targets')
   }
-  const period=choice.period
-  if(period!=='none'){
-    const [from,to]=period==='custom'?[choice.from,choice.to]:period==='yesterday'?[addDays(day,-1),addDays(day,-1)]:
-      [addDays(day,period==='month'?-29:period==='week'?-6:0),day]
-    if(!from||!to||from>to)throw Error('Choose a valid date range.')
+  const {period,detail}=choice
+  let separateToday=false,coverage
+  if(period==='selected'){
     const selected=new Set(choice.ids)
-    const rows=entries.filter(e=>period==='selected'?selected.has(e.id):e.local.slice(0,10)>=from&&e.local.slice(0,10)<=to)
-    if(period==='selected'&&!rows.length)throw Error('Choose at least one meal.')
-    const log={count:rows.length}
-    if(period!=='selected')Object.assign(log,{from,to})
-    if(choice.detail){
-      log.meals=rows.map(({local,name,notes,nutrients,needsEstimate})=>({local,name,notes,nutrients:quantities(nutrients),needsEstimate}))
-    }else{
-      const days=new Map()
-      for(const e of rows){
-        const date=e.local.slice(0,10)
-        if(!days.has(date))days.set(date,[])
-        days.get(date).push(e)
-      }
-      log.recordedDays=days.size
-      log.averageDailyRecorded={}
-      for(const [k,{unit}] of Object.entries(nutrients)){
-        const totals=Array.from(days.values(),list=>total(list,k)).filter(v=>v!=null)
-        if(totals.length)log.averageDailyRecorded[k]={value:+(total(rows,k)/totals.length).toFixed(2),unit,daysWithData:totals.length}
-      }
+    const rows=entries.filter(e=>selected.has(e.id))
+    if(!rows.length)throw Error('Choose at least one meal.')
+    data.foodLog=logData(rows,detail)
+  }else if(period!=='none'){
+    const yesterday=addDays(day,-1)
+    const previous=period==='week'?7:period==='month'?30:0
+    const [from,to]=previous?[addDays(day,-previous),yesterday]:period==='custom'?[choice.from,choice.to]:
+      period==='yesterday'?[yesterday,yesterday]:[day,day]
+    if(!from||!to||from>to)throw Error('Choose a valid date range.')
+    separateToday=previous>0||(period==='custom'&&from<=day&&day<=to)
+    const range=(start,end)=>entries.filter(e=>e.local.slice(0,10)>=start&&e.local.slice(0,10)<=end)
+    const end=separateToday?yesterday:to
+    if(from<=end){
+      const rows=range(from,end),log=logData(rows,detail)
+      const calendarDays=dayCount(from,end)
+      const recordedDays=log.recordedDays??Object.keys(groupByDay(rows)).length
+      data.foodLog={from,to:end,calendarDays,recordedDays,...log}
+      if(from<end||separateToday)coverage={from,to:end,calendarDays,recordedDays}
     }
-    data.foodLog=log
-    labels.push(periods[period]+' · '+rows.length+(rows.length===1?' meal':' meals')+(choice.detail?'':' summarized'))
+    if(separateToday&&includesToday(choice)){
+      data.todaySoFar={date:day,...logData(range(day,day),detail,true)}
+    }
+    // A custom range can extend past today. Keep future entries out of the historical baseline.
+    if(separateToday&&to>day){
+      const start=addDays(day,1),rows=range(start,to)
+      if(rows.length)data.futureLog={from:start,to,...logData(rows,detail)}
+    }
   }
-  return {context:labels.length?JSON.stringify(data):'',labels}
+  if(data.foodLog||data.todaySoFar||data.futureLog){
+    const count=(data.foodLog?.count||0)+(data.todaySoFar?.count||0)+(data.futureLog?.count||0)
+    labels.push(periods[period]+(data.todaySoFar?' + today':'')+' · '+count+(count===1?' meal':' meals')+(detail?'':' summarized'))
+  }
+  return {context:labels.length?JSON.stringify(data):'',labels,separateToday,coverage}
 }
 
 // Send only recent complete pairs from this conversation. Older photos and

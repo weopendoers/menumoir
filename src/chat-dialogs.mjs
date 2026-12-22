@@ -1,8 +1,10 @@
 import {drawerControls} from './chat-model.mjs'
 import {esc,icon} from './web/ui.mjs'
-import {defaults,periods,sharedJournal,priorTurns} from './chat-context.mjs'
+import {defaults,periods,includesToday,sharedJournal,priorTurns} from './chat-context.mjs'
 import {retain} from './chat-history.mjs'
 import {maxContext} from './chat-stream.mjs'
+
+const rangeDate=new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',timeZone:'UTC'})
 
 function open(dialog,title,html){
   dialog.classList.toggle('chat-drawer',title==='Chat history')
@@ -23,15 +25,20 @@ export function photoDialog(dialog,files,camera){
 export function contextDialog(dialog,chat,read,apply){
   const choice=chat.choice
   const find=open(dialog,'Context',`<form>
-    <p>Your selected journal data goes with every message in this chat, even with zero prior turns.</p>
+    <p>Every message shares the selected data, even with zero prior turns.</p>
     <label><input type="checkbox" name="goal"> Nutrition goal</label>
     <label><input type="checkbox" name="targets"> Daily targets</label>
     <label>Food log <select name="period">${Object.entries(periods).map(([key,title])=>`<option value="${key}">${title}</option>`).join('')}</select></label>
     <div class="pair"><label>From<input type="date" name="from"></label><label>To<input type="date" name="to"></label></div>
+    <small class="log-coverage"></small>
+    <div class="today-option" hidden>
+      <label><input type="checkbox" name="includeToday" aria-describedby="today-help"> Include today separately</label>
+      <small id="today-help">Today’s intake won’t affect daily averages.</small>
+    </div>
     <div class="meal-choices"></div>
     <label class="granularity">Include <select name="detail"><option value="true">Meal details and notes</option><option value="false">Nutrient summary only</option></select></label>
     <label>Prior turns<input type="number" name="prior" min="0" max="40" step="1" required></label>
-    <p>Include up to 40 earlier question and answer pairs, within the text limit. Set to 0 to omit earlier replies. Photos are sent once. Sending uses API credits or VIP quota.</p>
+    <p>0–40 turns within the text limit. Photos are sent once. Each send uses API credits or VIP quota.</p>
     <details><summary>Preview journal data</summary><pre></pre></details>
     <p class="chat-error" role="alert"></p>
     <div class="chat-row"><button type="button" class="link" name="none">No context</button>
@@ -42,6 +49,7 @@ export function contextDialog(dialog,chat,read,apply){
   const selected=new Set(choice.ids)
   let populated=false
   function set(v){
+    fields.includeToday.checked=includesToday(v)
     fields.goal.checked=v.goal
     fields.targets.checked=v.targets
     fields.prior.value=priorTurns(v)
@@ -50,7 +58,7 @@ export function contextDialog(dialog,chat,read,apply){
   }
   function get(){
     return {goal:fields.goal.checked,targets:fields.targets.checked,period:fields.period.value,
-      from:fields.from.value,to:fields.to.value,detail:fields.detail.value==='true',
+      includeToday:fields.includeToday.checked,from:fields.from.value,to:fields.to.value,detail:fields.detail.value==='true',
       prior:fields.prior.valueAsNumber,ids:fields.period.value==='selected'?[...selected]:[]}
   }
   function update(){
@@ -65,18 +73,31 @@ export function contextDialog(dialog,chat,read,apply){
     find('.pair').hidden=v.period!=='custom'
     find('.granularity').hidden=v.period==='none'
     const preview=find('pre'),error=find('.chat-error')
-    preview.textContent=error.textContent=''
+    const option=find('.today-option'),summary=find('.log-coverage')
+    let showToday=false
+    summary.textContent=preview.textContent=error.textContent=''
     try{
-      const {context}=sharedJournal(read(),v)
+      const {context,separateToday,coverage}=sharedJournal(read(),v)
+      showToday=separateToday
+      if(coverage){
+        const {from,to,recordedDays,calendarDays}=coverage
+        const dates=rangeDate.formatRange(new Date(from),new Date(to))
+        summary.textContent=dates+' · '+recordedDays+' of '+calendarDays+(calendarDays===1?' day':' days')+' logged'
+      }
       if(context.length>maxContext)throw Error('Choose fewer meals or switch to a nutrient summary.')
       preview.textContent=context?JSON.stringify(JSON.parse(context),null,2):'No journal data.'
     }catch(e){error.textContent=e.message}
+    option.hidden=!showToday
     find('.primary').disabled=!!error.textContent
   }
   fields.none.onclick=()=>set({...defaults(),period:'none',goal:false,targets:false,prior:0})
   fields.resetChoice.onclick=()=>set(defaults())
   form.onchange=e=>{
-    if(e.target===fields.period)fields.detail.value=String(!['week','month','custom'].includes(fields.period.value))
+    if(e.target===fields.period){
+      const period=fields.period.value
+      fields.detail.value=String(!['week','month','custom'].includes(period))
+      fields.includeToday.checked=includesToday({period})
+    }
     update()
   }
   form.onsubmit=e=>{e.preventDefault();apply(get());dialog.close()}
