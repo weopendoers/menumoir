@@ -53,7 +53,7 @@ export function view(events){
   reports.sort((a,b)=>Number(!!b.analysis)-Number(!!a.analysis)||b.generatedAt.localeCompare(a.generatedAt))
   return {entries:entries.sort(first),reports,values,current,conflicts}
 }
-export function journal({history,save,sync,status,analyze,model,connectedModels=()=>({...modelNames,...geminiNames}),reserve=async()=>true}){
+export function journal({history,save,sync,status,analyze,model,connectedModels=()=>({...modelNames,...geminiNames}),reserve=async()=>true,deferReports=()=>false}){
   let previous,cache
   function read(){
     const events=history()
@@ -121,16 +121,25 @@ export function journal({history,save,sync,status,analyze,model,connectedModels=
     if(!updated.meals)throw Error('No meals remain in this period.')
     const {model,effort}=schedule
     const token=session
+    const before=history()
     const children=await childSummaries(updated,entries,reports,child=>isStale(entries,child,stamp))
-    check(token===session)
-    if(!await reserve(report,schedule,!automaticRun)){
-      if(automaticRun)return
-      throw Error('A request was already started. Sync first. If it failed, check usage and retry after five minutes.')
-    }
-    check(token===session)
+    check(token===session&&before===history()&&!inFlight.has(id))
     inFlight.add(id)
+    try{
+      const granted=await reserve(report,schedule,!automaticRun)
+      check(token===session&&before===history())
+      if(!granted){
+        inFlight.delete(id)
+        if(automaticRun)return
+        throw Error('A request was already started. Sync first. If it failed, check usage and retry after five minutes.')
+      }
+    }catch(error){
+      if(token===session)inFlight.delete(id)
+      throw error
+    }
     return async()=>{
       try{
+        check(token===session&&before===history())
         const output=await analyzeHealthReport(updated,{children,settings:{model,effort},run:({prompt})=>analyze({summary:true,prompt,model,effort})})
         const commit=async()=>{
           check(token===session)
@@ -138,9 +147,7 @@ export function journal({history,save,sync,status,analyze,model,connectedModels=
           if(automaticRun&&current.reports.some(r=>periodId(r)===id&&r.analysis))return
           await saveReports([{...updated,...output,provider:providerFor(model)==='gemini'?'Gemini':'OpenAI'}])
         }
-        // Never hold the edit queue open while an automatic AI call is running.
-        if(automaticRun)await serial(commit)
-        else await commit()
+        await serial(commit)
       }finally{if(token===session)inFlight.delete(id)}
     }
   }
@@ -156,12 +163,11 @@ export function journal({history,save,sync,status,analyze,model,connectedModels=
     const versionsOf=kind=>reports.filter(r=>r.kind===kind).sort((a,b)=>b.from.localeCompare(a.from))
     switch(name){
       case 'status':{
-        const due=!conflicts.size&&archive(entries,reports,goals,goalNote,schedule).length
+        const due=!deferReports()&&!conflicts.size&&archive(entries,reports,goals,goalNote,schedule).length
         return {revision:due?-1:revision(),sync:status(),reportModels:models()}
       }
-      case 'sync':return sync()
       case 'state':{
-        const pending=archive(entries,reports,goals,goalNote,schedule)
+        const pending=deferReports()?[]:archive(entries,reports,goals,goalNote,schedule)
         if(pending.length&&!conflicts.size){
           await saveReports(pending)
           return api(path)
@@ -223,8 +229,11 @@ export function journal({history,save,sync,status,analyze,model,connectedModels=
         return analyze({targets:true,goal:data.goal,model:photo.model,effort:photo.effort})
       }
       case 'photo':{
+        const token=session
         const images=await Promise.all(data.getAll('photos').map(jpeg))
+        check(token===session)
         const result=await analyze({description:data.get('description')||'',images,model:photo.model,effort:photo.effort})
+        check(token===session)
         return {name:result.name,notes:result.notes,nutrients:result.amounts,provider:providerFor(photo.model)==='gemini'?'Gemini':'OpenAI',usage:result.usage}
       }
       case 'health-reports':{
@@ -254,7 +263,23 @@ export function journal({history,save,sync,status,analyze,model,connectedModels=
     queue=next.catch(()=>{})
     return next
   }
+  function request(path,data){
+    if(path==='sync')return sync()
+    // A slow estimate or report must not delay local saves either. Only the
+    // final report commit writes history, through the same queue as edits.
+    if(['photo','suggest-targets','health-reports'].includes(path.split('?')[0]))return api(path,data)
+    return serial(()=>api(path,data))
+  }
+  function resolveConflict(list,item){
+    return serial(async()=>{
+      const current=choices(history()).filter(e=>e.id===item.id)
+      check(current.length>1&&current.length===list.length&&current.every(e=>list.some(old=>old.rev===e.rev)))
+      const selected=current.find(e=>e.rev===item.rev)
+      check(selected)
+      await save([change(history(),item.id,selected.value)])
+    })
+  }
   return {modelSettings,setModel,automatic,autoChoice,prepareAuto:report=>prepare(report,true),
-    release:()=>{session++;inFlight.clear();previous=cache=null},api:(...args)=>serial(()=>api(...args)),readDraft,writeDraft:(...args)=>serial(()=>writeDraft(...args)),
+    release:()=>{session++;inFlight.clear();previous=cache=null},api:request,resolveConflict,readDraft,writeDraft:(...args)=>serial(()=>writeDraft(...args)),
     clearDraft:id=>serial(()=>clearDraft(id)),serial,working:()=>pending>0}
 }

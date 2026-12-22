@@ -311,7 +311,10 @@ export function drive(request=fetch,renew){
       if(Number(file.size)>3500000)throw Error('Drive snapshot exceeds the size limit.')
       let cached=replicas.get(file.id)
       if(!cached||!file.version||file.version!==cached.version){
-        cached={version:file.version,data:await read(file.id)}
+        const response=await call(base+idPath(file.id)+'?alt=media')
+        const data=await response.text()
+        checkEnvelope(data)
+        cached={version:file.version,data,etag:response.headers.get('etag')}
         replicas.set(file.id,cached)
       }
       // Always authenticate the first snapshot with the supplied passphrase.
@@ -319,6 +322,7 @@ export function drive(request=fetch,renew){
       keys=opened.keys
       if(record&&keys.salt!==record.salt)throw Error('Use the new passphrase to finish the update.')
       file.revisions=opened.events.length
+      file.etag=cached.etag
       events=combine(events,opened.events)
     }
     return {events,keys,files,layout}
@@ -344,7 +348,7 @@ export function drive(request=fetch,renew){
       check()
       const own=journals.find(f=>f.appProperties?.writer===writer)
       const fields=visible.snapshot(layout,writer)
-      const id=await write(own?.id,writer,data,name,undefined,fields)
+      const id=await write(own?.id,writer,data,name,own?.etag,fields)
       if(!own)journals.push({id,name:fields.name})
     }
     if(journals.some(f=>!layout.linked.has(f.id))){

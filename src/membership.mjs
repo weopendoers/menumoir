@@ -65,12 +65,13 @@ function enterInvitation(m){
     dialog.showModal()
   })
 }
-export async function checkMembership(cloud,info,offer){
+export async function checkMembership(cloud,info,offer,guard=()=>{}){
   if(!cloud.grant()?.ticket||!info||location.hostname==='menumoir-pwa-preview.pages.dev')return
   const m=membership(cloud,info)
   info.membership=m
   try{
     await m.status()
+    guard()
     if(offer&&!m.state.active)await enterInvitation(m)
   }catch{m.state.unavailable=true}
 }

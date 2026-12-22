@@ -12,7 +12,7 @@ const keys=await derive(pass)
 const check=()=>{}
 const initial=()=>({events:[],keys,writer:crypto.randomUUID(),check})
 const food=crypto.randomUUID()
-function mock(){
+function mock(beforePatch){
   const files=new Map()
   let fail=0
   const request=async(url,opts)=>{
@@ -29,17 +29,37 @@ function mock(){
       if(opts.method==='POST')return Response.json(insert(files,opts.body,u.searchParams.has('uploadType')))
       assert.equal(opts.method,'PATCH')
       const file=files.get(id)
+      await beforePatch?.(file)
+      if(opts.headers['If-Match']&&opts.headers['If-Match']!=='"'+file.version+'"')return new Response('',{status:412})
       if(file.rejectWrite)return new Response('',{status:503})
       file.version=String(Number(file.version)+1)
       file.contents=opts.body
       return Response.json({id})
     }
-    if(u.searchParams.has('alt'))return new Response(files.get(id).contents)
+    if(u.searchParams.has('alt'))return new Response(files.get(id).contents,{headers:{etag:'"'+files.get(id).version+'"'}})
     return Response.json({files:listing(files,u)})
   }
   const client=()=>{const api=drive(request);api.authorize('testing',3600);return api}
   return {files,client,fail:n=>{fail=n}}
 }
+
+test('an intervening write to this replica is preserved and merged after a stale upload fails',async()=>{
+  const {seal}=await import('../src/core.mjs')
+  const remote=change([],food,meal)
+  const m=mock(async file=>{
+    if(file.version==='1'){
+      file.contents=await seal([remote],keys)
+      file.version='2'
+    }
+  })
+  const a=m.client(),A=initial()
+  Object.assign(A,await a.sync(A))
+  A.events=[change([],crypto.randomUUID(),{...meal,name:'Test toast'})]
+  await assert.rejects(a.sync(A),/412/)
+  assert.deepEqual((await m.client().inspect(pass)).events,[remote])
+  await a.sync(A)
+  assert.deepEqual((await m.client().inspect(pass)).events,[remote,...A.events])
+})
 
 test('two writers merge independent snapshots, edits, offline writes and deletions',async()=>{
   const m=mock(),a=m.client(),b=m.client()

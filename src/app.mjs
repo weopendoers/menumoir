@@ -19,6 +19,7 @@ import {mount} from './web/app.mjs'
 import {chatView} from './chat.mjs'
 import {rotateChats} from './chat-history.mjs'
 import {journal,view} from './journal.mjs'
+import {journalSync} from './journal-sync.mjs'
 import { nutrients } from './web/nutrients.mjs'
 import { derive, seal, unseal, combine, change, summary } from './core.mjs'
 const $=id=>document.getElementById(id)
@@ -86,6 +87,7 @@ function forgetDrive(){
 }
 let anchor='',writer=crypto.randomUUID()
 let connected=false,invalidated=false,message=''
+let syncRequested=false,firstSync=false,syncError='',retryTimer,retryDelay=15000
 let events=[],keys,mode='local',snapshot='',provider='none',sample=false,busy=false
 let trusted,verified,metadata,previousModel
 let welcomeSetup=false,continueMerge=false
@@ -259,10 +261,10 @@ $('lockHere').onclick=()=>{
   refresh.reset()
 }
 $('trust').onchange=()=>{if(trusted)$('password').value='';driveControls()}
-$('verifyDrive').onclick=()=>task($('preferences'),async()=>{
-  $('driveState').textContent='Checking Drive…'
-  await synchronize()
-}).finally(()=>{driveControls();void refresh()})
+$('verifyDrive').onclick=async()=>{
+  $('verifyDrive').disabled=true
+  try{await requestSync()}finally{$('verifyDrive').disabled=false;driveControls()}
+}
 $('linkDrive').onclick=()=>linkDrive($('login'))
 $('linkSettings').onclick=()=>linkDrive($('preferences'))
 async function analyze(input){
@@ -284,8 +286,22 @@ async function task(form,fn){
   const controls=[...document.querySelectorAll('button:not(:disabled),input:not(:disabled),textarea:not(:disabled),select:not(:disabled)')]
   controls.forEach(el=>{if(!el.closest('.member'))el.disabled=true})
   document.body.setAttribute('aria-busy','true')
-  try{await store.serial(fn)}catch(e){if(out)out.textContent=e.message;else notify(e.message)}
-  finally{busy=false;controls.forEach(el=>el.disabled=false);document.body.removeAttribute('aria-busy')}
+  try{
+    await store.serial(()=>{
+      // Account, key and transfer operations may replace the current journal.
+      if(background.running()){
+        background.cancel()
+        syncRequested=true
+      }
+      return fn()
+    })
+  }catch(e){if(out)out.textContent=e.message;else notify(e.message)}
+  finally{
+    busy=false
+    controls.forEach(el=>el.disabled=false)
+    document.body.removeAttribute('aria-busy')
+    if(syncRequested)void requestSync()
+  }
 }
 function readCache(){return localStorage.getItem(slot)||''}
 function checkTab(){
@@ -376,6 +392,7 @@ function storageInfo(){
 }
 $('storage').onchange=storageInfo
 async function openJournal(resuming=false,recover=false){
+  const reopening=!!snapshot
   const pass=$('password').value
   const target=$('storage').value
   let state,rekeyed=false
@@ -419,8 +436,6 @@ async function openJournal(resuming=false,recover=false){
     catch{trustWarning='Could not change device trust. Keep your passphrase and check site storage.'}
   }
   remembered=remember&&!trustWarning
-  if(mode==='drive'&&resuming&&cloud.available()&&!metadata?.membership&&navigator.onLine)
-    await checkMembership(cloud,metadata,viaInvite)
   if(mode==='drive')await rememberDrive()
   if(mode==='drive'){
     connected=false
@@ -429,9 +444,13 @@ async function openJournal(resuming=false,recover=false){
 
   const merge=continueMerge&&target==='local'&&cloud.available()
   continueMerge=false
-  // Merge other devices' reports before deciding which periods are missing.
-  if(recover||mode==='drive'&&cloud.available()&&navigator.onLine)await safeSync()
-  enter(resuming||merge||recover)
+  const onlineDrive=mode==='drive'&&cloud.available()&&navigator.onLine
+  if(onlineDrive&&reopening&&!recover&&!rekeyed){
+    // Local authentication has succeeded. Defer catch-up reports until
+    // other devices' reports arrive, without blocking navigation or saves.
+    firstSync=syncRequested=true
+  }else if(recover||onlineDrive)await safeSync()
+  enter(resuming||merge||recover||reopening)
   if(merge){
     preferences()
     $('target').value='drive'
@@ -558,6 +577,7 @@ function lock(){
   startScreen(true)
 }
 function resetJournal(){
+  stopSync()
   chat.reset()
   autoSession++
   if($('autoNotice').open)$('autoNotice').close('cancel')
@@ -578,6 +598,7 @@ function resetJournal(){
   $('login').reset();$('login').querySelector('.error').textContent=''
 }
 async function synchronize(pass){
+  syncError=''
   connected=false
   if(mode==='drive')notify('Drive sync pending.',true)
   if(!navigator.onLine)throw Error('Offline. Reconnect to sync.')
@@ -587,8 +608,7 @@ async function synchronize(pass){
     checkTab()
     if(merged.events.length!==events.length||mode!=='drive'||merged.keys!==keys||anchor!==merged.anchor)
       await cache(merged.events,merged.keys,'drive',merged.anchor)
-    verified={...merged.verified,anchor:merged.anchor}
-    try{localStorage.setItem(proofSlot(),JSON.stringify(verified))}catch{}
+    recordProof(merged)
   }
   if(navigator.locks)await navigator.locks.request(slot,run)
   else await run()
@@ -607,12 +627,47 @@ async function safeSync(){
   try{await synchronize()}catch(e){if(!cloud.available())forgetDrive();connected=false;notify('Saved in this browser. Sync pending. '+e.message)}
 }
 
+function recordProof(merged){
+  verified={...merged.verified,anchor:merged.anchor}
+  try{localStorage.setItem(proofSlot(),JSON.stringify(verified))}catch{}
+}
+function stopSync(){
+  background.cancel()
+  clearTimeout(retryTimer)
+  retryDelay=15000
+  firstSync=syncRequested=false
+  syncError=''
+}
+function canSync(){
+  return keys&&mode==='drive'&&!invalidated&&cloud.available()&&navigator.onLine
+}
+function requestSync(){
+  syncRequested=false
+  if(!canSync()){
+    firstSync=false
+    refresh.sync(status())
+    displayProof()
+    return
+  }
+  if(busy){syncRequested=true;return}
+  clearTimeout(retryTimer)
+  connected=false
+  syncError=''
+  notify('Saved locally. Syncing with Google Drive…',true)
+  const pending=background.request()
+  refresh.sync(status())
+  displayProof()
+  return pending
+}
+
 function status(){
   const drive=mode==='drive'
   const folder=locationLink()
-  if(drive&&!navigator.onLine)return {drive,folder,sample,state:'offline',message:'Offline. Changes stay encrypted on this device.'}
-  if(drive&&!cloud.available())return {drive,folder,sample,state:'pending',message:'Connect Drive under Storage and AI to sync.'}
-  const state=invalidated?'blocked':drive?(connected?'synced':'pending'):'local'
+  if(invalidated)return {drive,folder,sample,state:'blocked',message:'Another tab changed the journal. Lock and reopen before editing.'}
+  if(drive&&!cloud.available())return {drive,folder,sample,state:'pending',message:'Saved locally. Connect Drive under Storage and AI to sync.'}
+  if(drive&&!navigator.onLine)return {drive,folder,sample,state:'offline',message:'Saved locally. Offline. Sync resumes when connected.'}
+  if(drive&&syncError)return {drive,folder,sample,state:'failed',message:syncError}
+  const state=drive?(background.running()?'syncing':connected?'synced':'pending'):'local'
   return {drive,folder,sample,state,message:message||(drive?'Drive sync pending.':'This browser only.')}
 }
 async function save(changes){
@@ -620,8 +675,7 @@ async function save(changes){
   await cache([...events,...changes])
   connected=false
   showConflicts()
-  if(mode==='drive'&&cloud.available())await safeSync()
-  else if(mode==='drive')notify('Saved on this device. Connect Google Drive under Storage and AI to sync.')
+  if(mode==='drive')void requestSync()
   else if(!sample)notify('Saved in this browser.',true)
 }
 function showConflicts(){
@@ -629,9 +683,18 @@ function showConflicts(){
   $('conflicts').replaceChildren()
   for(const list of conflicts){
     const box=node('div','Choose one version to keep. Conflicting records are excluded until resolved.','alert')
+    const meals=list.map(e=>e.value).filter(v=>v?.amounts)
+    const changed=Object.keys(nutrients).filter(k=>k==='kcal'||new Set(meals.map(m=>m.amounts[k])).size>1)
     for(const item of list){
-      const b=node('button',item.value?.kind?item.value.kind+' · '+JSON.stringify(item.value.data):item.value?item.value.name+' · '+item.value.local+' · '+amount('kcal',item.value.amounts.kcal)+' · '+item.value.notes:'Keep deletion')
-      b.onclick=()=>{if(!busy&&confirm('Use this version across devices?'))task(null,()=>save([change(events,item.id,item.value)])).then(refresh)}
+      const v=item.value
+      const label=!v?'Keep deletion':v.kind?v.kind+' · '+JSON.stringify(v.data):
+        [v.name,v.local+' '+v.zone,v.offset,v.needsEstimate?'Needs estimate':v.source,
+          ...changed.map(k=>nutrients[k].name+' '+amount(k,v.amounts[k])),v.notes].filter(Boolean).join(' · ')
+      const b=node('button',label)
+      b.onclick=()=>{
+        if(busy||!confirm('Use this version across devices?'))return
+        void store.resolveConflict(list,item).then(refresh).catch(error=>notify(error.message))
+      }
       box.append(b)
     }
     $('conflicts').append(box)
@@ -780,6 +843,7 @@ $('preferences').onsubmit=e=>{
     provider=editingAI()
     manual=provider==='none'
     if(next==='local'){
+      stopSync()
       forgetDrive();metadata=null
       for(const id of synced)clients[id].clear()
       synced.clear()
@@ -829,7 +893,7 @@ $('backup').onchange=()=>task($('preferences'),async()=>{
   await cache(next)
   showConflicts()
   $('options').close()
-  if(mode==='drive')await safeSync()
+  if(mode==='drive')void requestSync()
   else notify('Backup merged.',true)
 })
 
@@ -947,10 +1011,67 @@ async function reserve(report,schedule,retry){
   checkTab()
   return granted
 }
-const store=journal({history:()=>events,save,sync:safeSync,status,model:()=>defaultModel,connectedModels,analyze,reserve})
+const store=journal({history:()=>events,save,sync:requestSync,status,model:()=>defaultModel,connectedModels,analyze,reserve,deferReports:()=>firstSync})
+const background=journalSync({
+  history:()=>events,serial:store.serial,
+  async exchange(snapshotEvents,guard){
+    const check=()=>{guard();checkTab()}
+    const run=async()=>{
+      check()
+      return cloud.sync({events:snapshotEvents,keys,writer,anchor,check})
+    }
+    // Never wait for the local edit queue while holding the Drive lock.
+    const merged=await (navigator.locks?navigator.locks.request(slot,run):run())
+    check()
+    if(metadata&&(!metadata.membership||metadata.membership.state.unavailable)){
+      await checkMembership(cloud,metadata,firstSync&&viaInvite,guard)
+      check()
+    }
+    if(!ai.managed){
+      try{merged.credentials=await cloud.credentials(keys)}
+      catch{merged.keyError=true}
+    }
+    check()
+    if(!cloud.available())throw Error('Reconnect Google Drive.')
+    return merged
+  },
+  async commit(next,merged,pending){
+    checkTab()
+    if(next.length!==events.length||anchor!==merged.anchor)await cache(next,keys,'drive',merged.anchor)
+    recordProof(merged)
+    await rememberDrive()
+    checkTab()
+    if(merged.credentials)restoreKeys(merged.credentials)
+    showConflicts()
+    firstSync=false
+    retryDelay=15000
+    connected=!pending
+    if(pending)notify('Saved locally. Syncing newer changes…',true)
+    else if(merged.keyError)notify('Journal synced. API keys could not sync. Try Sync now.')
+    else notify('Drive verified.',true)
+    if(pending)void refresh.update()
+  },
+  failed(error){
+    connected=false
+    if(!cloud.available())forgetDrive()
+    syncError='Saved locally. Drive sync failed. '+error.message+(canSync()?' Will retry automatically.':'')
+    notify(syncError)
+    if(canSync()){
+      retryTimer=setTimeout(()=>{void requestSync()},retryDelay)
+      retryDelay=Math.min(120000,retryDelay*2)
+    }
+  },
+  updated(){
+    firstSync=false
+    driveControls()
+    refresh.sync(status())
+    if(connected)chat.sync()
+    void refresh.update()
+  }
+})
 function autoCheck(){
   autoStatus(autoMessage)
-  if(autoRunning||!keys||sample||busy||invalidated||document.hidden||document.querySelector('dialog[open]'))return
+  if(autoRunning||!keys||sample||busy||firstSync||background.running()||invalidated||document.hidden||document.querySelector('dialog[open]'))return
   const session=autoSession
   autoRunning=true
   void catchUp(session).catch(()=>{
@@ -989,12 +1110,9 @@ async function catchUp(session){
     const id=periodId(report)
     if(attempted.has(id))continue
     autoStatus('Checking '+report.kind+' summary · '+report.from+'…')
-    const run=await store.serial(async()=>{
-      if(!visible())return
-      if(mode==='drive')await synchronize()
-      if(!visible()||!readyForAI(store.automatic().schedule))return false
-      return store.prepareAuto(report)
-    })
+    if(mode==='drive')await requestSync()
+    if(!visible()||busy||!readyForAI(store.automatic().schedule)||mode==='drive'&&!connected)break
+    const run=await store.prepareAuto(report)
     if(!current())return
     if(run===false)break
     if(!run){
@@ -1045,12 +1163,11 @@ const refresh=mount({...store,chat,autoCheck,preferences,lock,install,exportRead
   if(sample)throw Error('Backups are disabled in sample mode.')
   $('download').click()
 }})
-async function pull(){
-  if(keys&&mode==='drive'&&cloud.available()&&!busy&&!invalidated&&!store.working()&&!document.querySelector('dialog[open]')){
-    await store.serial(safeSync)
-  }
+function pull(){
+  if(canSync()&&!background.running())void requestSync()
 }
 window.addEventListener('online',pull)
+window.addEventListener('offline',()=>refresh.sync(status()))
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)void pull()})
 setInterval(()=>{if(!document.hidden)void pull()},120000)
 try{

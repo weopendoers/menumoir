@@ -98,7 +98,7 @@ function syncLabel(info=state.sync){
   el.className=info.state
   el.title=info.message
   el.setAttribute('aria-label','Privacy and sync · '+info.message)
-  const [i,t]=({local:['LockKeyhole',info.sample?'Sample':'This browser'],synced:['CloudCheck','Synced'],pending:['CloudUpload','Sync pending'],blocked:['CloudAlert','Sync paused'],offline:['CloudAlert','Offline']}[info.state]??['CloudUpload','Sync pending'])
+  const [i,t]=({local:['LockKeyhole',info.sample?'Sample':'This browser'],synced:['CloudCheck','Synced'],syncing:['CloudUpload','Syncing…'],failed:['CloudAlert','Sync failed'],pending:['CloudUpload','Sync pending'],blocked:['CloudAlert','Sync paused'],offline:['CloudAlert','Offline']}[info.state]??['CloudUpload','Sync pending'])
   el.innerHTML=icon(i)+'<span>'+t+'</span>'
 }
 const reference=k=>state.goals[k]??N[k].reference
@@ -375,7 +375,8 @@ function submitForm(label,onSave,left=''){
       submit.textContent='Saving…'
       await onSave(data,values)
       dialog.close()
-      toast((await api('status')).sync.message)
+      const info=(await api('status')).sync
+      toast(info.state==='syncing'?'Saved locally.':info.message)
       await refresh(true)
     }catch(e){
       const alert=f.querySelector('[role=alert]')
@@ -765,7 +766,7 @@ const actions={
   'summary-archive':()=>openReports({api,modal,owner:state.owner}),
   'report-schedule':reportSchedule,
 
-  sync:()=>modal('Privacy and sync',`<p>${esc(state.sync.message)}</p>
+  sync:()=>modal('Privacy and sync',`<p id="sync-message">${esc(state.sync.message)}</p>
     <p>Your journal is encrypted on this device. Drive sync stores encrypted copies. AI requests may be billed separately.</p>
     ${state.sync.folder?`<a class="drive-link" target="_blank" rel="noopener noreferrer" href="${esc(state.sync.folder)}">Open in Google Drive ↗</a>`:''}
     <div class="actions sync-actions">${state.sync.drive?btn('resync','Sync now','RefreshCw','outline'):''}
@@ -779,7 +780,13 @@ const actions={
   resync:async()=>{
     const button=dialog.querySelector('[data-do=resync]')
     button.disabled=true;button.textContent='Syncing…'
-    try{await api('sync',{});dialog.close();await refresh(true);toast(state.sync.message)}
+    try{
+      await api('sync',{})
+      if(!unlocked||!dialog.open||!button.isConnected)return
+      dialog.close()
+      await refresh()
+      if(state)toast(state.sync.message)
+    }
     finally{button.disabled=false}
   },
   signout:()=>document.getElementById('logout').click(),
@@ -841,6 +848,14 @@ function resetView(){
     dialog.close();dialog.replaceChildren();main.replaceChildren();header.replaceChildren();$('#toast').textContent=''
 }
 const resume=()=>{if(!unlocked)day=lastDay=today();unlocked=true;return refresh(!state||page!=='goal')}
+resume.update=()=>refresh()
+resume.sync=info=>{
+  if(!unlocked||!state)return
+  state.sync=info
+  syncLabel()
+  renderTargetStatus()
+  if($('#sync-message'))$('#sync-message').textContent=info.message
+}
 resume.reset=resetView
 return resume
 }

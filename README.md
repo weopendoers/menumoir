@@ -34,6 +34,16 @@ Open [the local app](http://127.0.0.1:47931/). Choose **This browser only**, set
 
 The browser can log meals and display local charts offline after installation. Sync, sign-in and AI require a connection. A closed app cannot guarantee scheduled work. Estimates vary with lighting, portions and ingredients. Review them before saving. The journal does not retain photos. Selected photos or text go to the chosen provider when you request an estimate. Provider charges may apply.
 
+### Reloading and saving with Drive
+
+After unlocking a saved journal, you can browse and log meals while Drive checks for updates. Each save writes an encrypted copy to this browser first. **Syncing…** means the cloud copy may still be behind. Wait for **Synced** before changing devices. A new device, recovery or a passphrase change may require an online check.
+
+If Drive is unavailable, keep this browser's data intact. Reopening, reconnecting or choosing **Sync now** retries the merge. While the journal is open, failed requests retry automatically with increasing delays up to two minutes. Reconnect Google Drive if authorization expires. Export an encrypted backup before clearing browser data or moving to another device. A failed local save needs attention before you close the page.
+
+Concurrent edits to one record, including an edit and a deletion, stay out of totals until you choose a version. Separately logged meals have separate IDs, even if they describe the same food. Review possible duplicates manually. When another tab changes this browser's copy, lock and reopen before editing.
+
+Run `node --test test/journal-sync.test.mjs test/cloud.test.mjs` to check slow requests, interrupted uploads, conflicting edits, retries and late responses using fictional records.
+
 ## Develop and verify
 
 Read [Setup and verification](docs/setup.md) for isolated account tests, self-hosting, OAuth, backups and deployment. See [the storage implementation](src/drive.mjs), [folder discovery](src/drive-folder.mjs), [export formats](src/exports.mjs) and [the offline cache](src/sw.js). Share reproducible issues with fictional inputs in [GitHub Issues](https://github.com/weopendoers/menumoir/issues). Keep private journal files, photos, invitations and credentials out of reports.
