@@ -23,7 +23,7 @@ function build(rows=entries){
 const week=build()['weekly/2026-12-14']
 const input={summary:true,prompt:summaryPrompt(week)}
 const reply={brief:{highlights:['Sample'],patterns:[],concerns:[],actions:[]},changes:['Example change.'],overview:'A first observation.',riskAction:'A concern and action.',patterns:['Example.'],riskAnalysis:['<b>Example</b>'],nextSteps:['A step.']}
-test('all recorded metrics and qualifying findings reach the model without meal text',()=>{
+test('longer reports receive metrics and findings without raw meal text',()=>{
   const data=facts(input.prompt)
   assert.equal(data.metrics.length,44)
   assert.equal(data.loggedFoods.length,4)
@@ -33,7 +33,7 @@ test('all recorded metrics and qualifying findings reach the model without meal 
   assert.equal(data.metrics.find(m=>m.nutrient==='Fiber').targetSource,'daily reference')
   assert(!input.prompt.includes('Private example'))
   assert(!input.prompt.includes(entries[0].name))
-  const day=facts(summaryPrompt(build()['daily/2026-12-14']))
+  const day=facts(summaryPrompt(build()['daily/2026-12-14'],[],entries))
   assert(day.dailyShortfalls.length>2)
   assert.deepEqual(day.recurringShortfalls,[])
 })
@@ -47,7 +47,7 @@ test('missing estimates and incomplete days cannot establish a recurring shortfa
   assert.equal(data.metrics.find(m=>m.nutrient==='Protein').completeDays,2)
   assert(!data.recurringShortfalls.some(s=>s.nutrient==='Protein'))
   assert(data.aboveTargets.find(m=>m.nutrient==='Sodium').partial)
-  assert.deepEqual(facts(summaryPrompt(reports['daily/2026-12-18'])).dailyShortfalls,[])
+  assert.deepEqual(facts(summaryPrompt(reports['daily/2026-12-18'],[],rows)).dailyShortfalls,[])
 })
 test('long goals round-trip through both request formats and target suggestions',()=>{
   assert(goal.length>50000)
@@ -78,15 +78,15 @@ test('four records and a partial sugar excess do not identify a snack or a sugar
   const rows=Array.from({length:4},(_,i)=>({...entries[0],name:'Private dish',notes:'',
     nutrients:{fiber:5,...(i?{addedSugar:20}:{})}}))
   const day=build(rows)['daily/2026-12-14']
-  const prompt=summaryPrompt(day),data=facts(prompt)
+  const prompt=summaryPrompt(day,[],rows),data=facts(prompt)
   assert.equal(data.meals,4)
   assert.deepEqual(data.loggedFoods,[])
   assert(data.aboveTargets.find(f=>f.nutrient==='Added sugars').partial)
   assert(data.dailyShortfalls.some(f=>f.nutrient==='Fiber'))
-  assert(!prompt.includes('Private dish'))
+  assert.deepEqual(data.dailyFoods,[{name:'Private dish',records:4}])
   assert.match(prompt,/Never infer meal types/)
   const swap='Swap a sweetened snack for plain yogurt.'
-  const {analysis}=await analyzeHealthReport(day,{settings:{},run:()=>({...reply,
+  const {analysis}=await analyzeHealthReport(day,{entries:rows,settings:{},run:()=>({...reply,
     overview:'Added sugars exceeded the limit and fiber fell short.',
     riskAction:'If this repeats, check added sugars on labels to stay within the limit.',
     patterns:['A fourth meal was a SNACK.'],nextSteps:[swap,'Add lentils to a meal.'],
@@ -96,8 +96,9 @@ test('four records and a partial sugar excess do not identify a snack or a sugar
   assert.match(analysis.overview,/If this repeats/)
 })
 test('a new report needs an assessment and a second sentence even when evidence is limited',async()=>{
-  const day=build([{...entries[0],nutrients:{}}])['daily/2026-12-14']
-  const analyze=values=>analyzeHealthReport(day,{settings:{},run:()=>({...reply,...values})})
+  const rows=[{...entries[0],nutrients:{}}]
+  const day=build(rows)['daily/2026-12-14']
+  const analyze=values=>analyzeHealthReport(day,{entries:rows,settings:{},run:()=>({...reply,...values})})
   for(const values of [{riskAnalysis:[]},{riskAnalysis:['  ']},{riskAction:''},
     {overview:'Snacks were logged.'},{riskAction:'Swap your afternoon snack.'}]){
     await assert.rejects(analyze(values),/Invalid AI/)
@@ -146,4 +147,20 @@ test('VIP Worker forwards the complete synthetic goal and returns structured ris
   assert.equal(received,goal)
   const result=await response.json()
   for(const key of ['riskAnalysis','riskAction','changes','brief'])assert.deepEqual(result[key],reply[key])
+})
+test('daily requests count exact names on the local date and exclude notes and adjacent days',async()=>{
+  const rows=['Other day','Oats','Rice & beans','Oats','Tomorrow'].map((name,i)=>({
+    ...entries[0],name,zone:'America/Los_Angeles',offset:'-08:00',
+    local:['13T23:59','14T23:59','14T12:00','14T00:00','15T00:00'].map(t=>'2026-12-'+t+':00')[i],
+  }))
+  const reports=build(rows),day=reports['daily/2026-12-14']
+  const prompt=summaryPrompt(day,[],rows)
+  const expected=[{name:'Oats',records:2},{name:'Rice & beans',records:1}]
+  assert.deepEqual(facts(prompt).dailyFoods,expected)
+  assert.doesNotMatch(prompt,/Other day|Tomorrow|Private example/)
+  assert.equal(facts(summaryPrompt(reports['weekly/2026-12-14'],[],rows)).dailyFoods,undefined)
+  assert.equal(day.dailyFoods,undefined)
+  const gemini=geminiBody({summary:true,prompt,model:'gemini-3.8-flash'})
+  assert.deepEqual(facts(gemini.contents[0].parts[0].text).dailyFoods,expected)
+  await assert.rejects(analyzeHealthReport(day,{run:()=>assert.fail('No paid call')}),/incomplete/)
 })

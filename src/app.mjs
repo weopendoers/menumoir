@@ -1090,7 +1090,7 @@ async function catchUp(session){
   if(mode==='drive'&&(!connected||!cloud.available()))return autoStatus('Waiting for Google Drive sync before requesting AI summaries.')
   if(!readyForAI(schedule))return autoStatus(navigator.onLine?'Local summaries available. Connect the scheduled AI provider in Storage and AI.':'Offline. AI summaries will wait for a connection.')
   if(Date.now()<nextCheck)return
-  if(schedule.autoAI===undefined){
+  if(schedule.autoAI===undefined||!schedule.dailyFoods){
     const dialog=$('autoNotice')
     const via=apiFor(providerFor(schedule.model)).managed?'VIP OpenAI quota':providerFor(schedule.model)==='gemini'?'your Gemini key':'your OpenAI key'
     $('autoAccept').checked=true

@@ -67,7 +67,7 @@ export function journal({history,save,sync,status,analyze,model,connectedModels=
   async function autoChoice(enabled,previous){
     check(same(previous,scheduleNow()))
     const schedule=read().values.schedule||{time:previous.time,zone:previous.zone}
-    await setting('schedule',{...schedule,autoAI:enabled,autoFrom:initialStart(previous)})
+    await setting('schedule',{...schedule,autoAI:enabled,dailyFoods:enabled,autoFrom:schedule.autoFrom||initialStart(previous)})
   }
   function validateModel(model,effort){
     if(!models().includes(model)||!efforts.includes(effort))throw Error('Choose a connected model and reasoning effort.')
@@ -116,7 +116,7 @@ export function journal({history,save,sync,status,analyze,model,connectedModels=
     if(inFlight.has(id))throw Error('This report is already in progress.')
     const {entries,reports,values,conflicts}=read()
     if(conflicts.size)throw Error('Resolve journal conflicts before generating Yummary.')
-    if(automaticRun&&(!schedule.autoAI||!automatic().reports.some(r=>periodId(r)===id)))return
+    if(automaticRun&&(!schedule.autoAI||!schedule.dailyFoods||!automatic().reports.some(r=>periodId(r)===id)))return
     const [updated]=archive(entries,reports,values.goals||{},values.goal||'',schedule,report)
     if(!updated.meals)throw Error('No meals remain in this period.')
     const {model,effort}=schedule
@@ -140,7 +140,7 @@ export function journal({history,save,sync,status,analyze,model,connectedModels=
     return async()=>{
       try{
         check(token===session&&before===history())
-        const output=await analyzeHealthReport(updated,{children,settings:{model,effort},run:({prompt})=>analyze({summary:true,prompt,model,effort})})
+        const output=await analyzeHealthReport(updated,{entries,children,settings:{model,effort},run:({prompt})=>analyze({summary:true,prompt,model,effort})})
         const commit=async()=>{
           check(token===session)
           const current=read()
@@ -218,7 +218,7 @@ export function journal({history,save,sync,status,analyze,model,connectedModels=
         clock(zone)
         const autoAI=data.autoAI??schedule.autoAI
         const autoFrom=schedule.autoAI&&schedule.autoFrom||initialStart({zone})
-        await setting('schedule',{time,zone,model,effort,autoAI,autoFrom})
+        await setting('schedule',{time,zone,model,effort,autoAI,autoFrom,dailyFoods:autoAI===true})
         return {reportSchedule:read().values.schedule}
       }
       case 'photo-settings':

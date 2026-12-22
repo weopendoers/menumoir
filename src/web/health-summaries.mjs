@@ -180,7 +180,7 @@ export function openReports({api,modal,owner}) {
         result.innerHTML=body
         const action=result.querySelector('#revise-report,#retry-report')
         if(action)action.onclick=async()=>{
-          if(!confirm('Send aggregated nutrition facts for this and the previous period, shorter summaries, food patterns and the full goal to the AI provider selected in Schedule for a paid summary? If you previously tried this period, sync and check usage before retrying. A new request may be charged again.'))return
+          if(!confirm('Send aggregated nutrition facts for this and the previous period, shorter summaries, food patterns, meal names for daily reports and the full goal to the AI provider selected in Schedule for a paid summary? If you previously tried this period, sync and check usage before retrying. A new request may be charged again.'))return
           clearTimeout(poll)
           action.disabled=true
           try{

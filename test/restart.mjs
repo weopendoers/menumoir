@@ -46,7 +46,8 @@ function synthetic(route,body){
   if(!rehearsal)throw Error('Provider disabled')
   const input=JSON.parse(body)
   if(input.text.format.name!=='summary'||!input.input.includes('Synthetic goal'))throw Error('Unexpected test request')
-  const {kind,childSummaries,comparisons}=JSON.parse(input.input.split('\nFacts: ')[1])
+  const {kind,childSummaries,comparisons,dailyFoods}=JSON.parse(input.input.split('\nFacts: ')[1])
+  if(kind==='daily'&&dailyFoods?.[0]?.name!=='QA oats')throw Error('Missing daily foods')
   if(kind==='weekly'){
     const carried=childSummaries.some(c=>c.source==='AI'&&c.brief.highlights.includes('Synthetic '+route+' daily'))
     const compared=comparisons.some(c=>c.nutrient==='Calories'&&c.delta===30)

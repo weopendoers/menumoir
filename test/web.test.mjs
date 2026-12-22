@@ -63,7 +63,7 @@ test('Yummary catches up without billing, archives explicit AI results and flags
   let count=0
   const a=fixture([],input=>{
     assert(input.summary)
-    assert(!input.prompt.includes('QA oats'))
+    assert.deepEqual(JSON.parse(input.prompt.split('\nFacts: ')[1]).dailyFoods,[{name:'QA oats',records:1}])
     assert.equal(input.effort,'medium')
     count++
     return {overview:'One logged meal.',riskAction:'Check for missing entries.',patterns:[],riskAnalysis:['Limited coverage.'],nextSteps:[]}

@@ -272,7 +272,7 @@ function reportSchedule(){
   modal('Yummary schedule',`<p>When your journal is open, Menumoir prepares local summaries after the start time.</p>
     <form class="report-settings">
       <label class="trust"><input type="checkbox" name="autoAI" ${previous.autoAI===false?'':'checked'}> Auto-generate AI summaries</label>
-      <p class="foot">Send current and previous nutrient statistics, shorter summaries, food patterns and your full goal to the scheduled provider when you open the app. Each summary can use API credits or VIP quota. Enabling starts with periods due in the past seven days.</p>
+      <p class="foot">Send current and previous nutrient statistics, shorter summaries, food patterns, meal names for daily reports and your full goal to the scheduled provider when you open the app. Each summary can use API credits or VIP quota. Enabling starts with periods due in the past seven days.</p>
       <div class="pair">
       <label>Start time<input type="time" name="time" value="${esc(time)}" required></label>
       <label>Time zone<input name="zone" list="schedule-zones" value="${esc(scheduleZone)}" required></label>

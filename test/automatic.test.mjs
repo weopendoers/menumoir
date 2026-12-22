@@ -47,7 +47,8 @@ test('two devices, open and reload, no duplicated AI charges, goals inform but n
   let calls=0
   const generate=input=>{
     assert.match(input.prompt,/Synthetic goal/)
-    assert(!input.prompt.includes('Synthetic oats'))
+    const facts=JSON.parse(input.prompt.split('\nFacts: ')[1])
+    assert.deepEqual(facts.dailyFoods,facts.kind==='daily'?[{name:'Synthetic oats',records:1}]:undefined)
     calls++
     return {overview:'Example.',riskAction:'Check coverage before drawing conclusions.',patterns:[],riskAnalysis:['Limited coverage.'],nextSteps:[]}
   }
@@ -107,4 +108,16 @@ test('concurrent matching choices keep automatic reporting active and a later op
   assert.equal(reopen.automatic().schedule.autoAI,false)
   assert.equal(reopen.automatic().conflicts,0)
   assert.equal(reopen.automatic().reports.length,0)
+})
+test('an older automatic schedule needs review before sending meal names and retains its start date',async()=>{
+  const schedule=change([],'00000000-0000-4000-8000-000000000003',{type:'setting',kind:'schedule',
+    data:{autoAI:true,autoFrom:'2026-01-01',zone:'UTC',time:'00:00'}})
+  const seed=device([meal,schedule])
+  await seed.api('state')
+  const before=seed.automatic()
+  assert(before.reports.length)
+  assert.equal(await seed.prepareAuto(before.reports[0]),undefined)
+  await seed.autoChoice(true,before.schedule)
+  assert.equal(seed.automatic().schedule.dailyFoods,true)
+  assert.equal(seed.automatic().schedule.autoFrom,before.schedule.autoFrom)
 })
