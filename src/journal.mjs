@@ -6,7 +6,7 @@ import {choices,change} from './core.mjs'
 import {charts,periodDetail} from './web/charts.mjs'
 import {today,addDays,zone} from './web/ui.mjs'
 import {clock,resolveTime} from './web/time.mjs'
-import {buildHealthReports,analyzeHealthReport,reportKinds} from './web/reports.mjs'
+import {buildHealthReports,analyzeHealthReport,reportKinds,reportCanRefresh} from './web/reports.mjs'
 
 const date=e=>e.local.slice(0,10)
 const first=(a,b)=>b.local.localeCompare(a.local)
@@ -251,7 +251,7 @@ export function journal({history,save,sync,status,analyze,model,connectedModels=
         }
         const changed=await stale(report)
         return {dates,months,month,report,from:report?.from,versions:versions.map(r=>r.generatedAt),stale:changed,
-          versionKinds:versions.map(r=>r.analysis?'AI':'Local'),canRefresh:!!report&&(!report.analysis?.brief||changed)}
+          versionKinds:versions.map(r=>r.analysis?'AI':'Local'),canRefresh:reportCanRefresh(report,changed)}
       }
       default:throw Error('Unknown journal action.')
     }

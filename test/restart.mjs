@@ -55,7 +55,7 @@ function synthetic(route,body){
   const brief={highlights:['Synthetic '+route+' '+kind],concerns:[],patterns:['Example pattern'],actions:[]}
   const changes=kind==='weekly'?['Recorded energy was higher.']:[]
   console.log('Mock AI request',route,kind)
-  return {status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({brief,changes,overview:'Test '+route+' '+kind,patterns:['Sample pattern.'],riskAnalysis:['Example concern from fictional data.'],nextSteps:['Sample action.']})}]}]}
+  return {status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({brief,changes,overview:'Test '+route+' '+kind+'.',riskAction:'Review missing estimates before drawing conclusions.',patterns:['Sample pattern.'],riskAnalysis:['Example concern from fictional data.'],nextSteps:['Sample action.']})}]}]}
 }
 let renewals=0
 createServer(async(req,res)=>{

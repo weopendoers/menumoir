@@ -1,4 +1,4 @@
-import {comparisons} from './report-context.mjs'
+import {comparisons,hasMealLabels} from './report-context.mjs'
 import {esc,icon,monthDay,num} from './ui.mjs'
 import {nutrients} from './nutrients.mjs'
 
@@ -86,10 +86,12 @@ export function reportContent(report){
       <p class="report-period">${period} · ${loggedDays} of ${calendarDays} days logged · ${num(meals)} ${meals===1?'meal':'meals'}</p>
       <p class="foot">Generated ${esc(timestampLabel(generatedAt))} by ${esc(report.provider??'OpenAI')} · ${esc(model)} · ${esc(effort)} reasoning</p>
       ${targets?`<details><summary>Daily targets at generation</summary><ul>${targets}</ul></details>`:''}
+      ${hasMealLabels(analysis)?'<p class="report-stale">This report names a meal type that the summary data cannot confirm. The count reflects journal entries only.</p>':''}
       <h3>Overview</h3><p>${esc(analysis.overview)}</p>
       ${comparisonView(report)}
       ${analysis.patterns.length?'<h3>Patterns</h3>'+list(analysis.patterns):''}
-      ${analysis.riskAnalysis?.length?'<h3>Risk analysis</h3>'+list(analysis.riskAnalysis):''}
+      <h3>Risk analysis</h3>
+      ${analysis.riskAnalysis?.length?list(analysis.riskAnalysis):'<p>This version did not include a risk assessment. You can request an update in Archive.</p>'}
       ${analysis.nextSteps.length?'<h3>Suggestions</h3>'+list(analysis.nextSteps):''}
       ${briefView(report)}
       ${first?`<p class="foot">${esc(timing)}</p>`:''}

@@ -66,7 +66,7 @@ test('Yummary catches up without billing, archives explicit AI results and flags
     assert(!input.prompt.includes('QA oats'))
     assert.equal(input.effort,'medium')
     count++
-    return {overview:'One logged meal.',patterns:[],riskAnalysis:[],nextSteps:[]}
+    return {overview:'One logged meal.',riskAction:'Check for missing entries.',patterns:[],riskAnalysis:['Limited coverage.'],nextSteps:[]}
   })
   const from=addDays(today(),-3)
   await a.api('entry',{...entry(),local:from+'T13:00'})
@@ -76,7 +76,7 @@ test('Yummary catches up without billing, archives explicit AI results and flags
   await a.api('health-reports',{kind:'daily',from})
   const archive=await a.api('health-reports?kind=daily')
   assert.equal(archive.versions.length,2)
-  assert.equal(archive.report.analysis.overview,'One logged meal.')
+  assert.equal(archive.report.analysis.overview,'One logged meal. Check for missing entries.')
   assert(!archive.stale)
   await a.api('remove',(await a.api('state')).entries[0])
   assert((await a.api('health-reports?kind=daily')).stale)
@@ -113,7 +113,7 @@ test('imported Yummary keeps original analysis ahead of catch-up versions and fl
   await a.api('state')
   const path='health-reports?kind=daily&from='+date
   const {stamp,...base}=(await a.api(path)).report
-  const report={...base,generatedAt:date+'T22:15:00.000Z',analysis:{overview:'Fictional.',patterns:[],nextSteps:[]},model:'gpt-6.2-sol',effort:'low',provider:'Fixture'}
+  const report={...base,generatedAt:date+'T22:15:00.000Z',analysis:{overview:'Fictional.',patterns:[],nextSteps:[],riskAnalysis:[],brief:{highlights:[],patterns:[],concerns:[],actions:[]}},model:'gpt-6.2-sol',effort:'low',provider:'Fixture'}
   const packets=[{report,stale:false}]
   const events=await reportEvents([row],packets)
   const merged=combine(a.history(),events)
@@ -121,6 +121,8 @@ test('imported Yummary keeps original analysis ahead of catch-up versions and fl
   const client=fixture(merged)
   const latest=await client.api(path)
   assert.equal(latest.stale,false)
+  assert.equal(latest.canRefresh,true)
+  assert(!client.automatic().reports.some(r=>r.kind==='daily'&&r.from===date))
   assert.equal(latest.report.generatedAt,report.generatedAt)
   assert.deepEqual(latest.versionKinds,['AI','Local'])
   assert.equal((await client.api(path+'&version=1')).report.stamp,stamp)

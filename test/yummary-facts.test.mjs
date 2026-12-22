@@ -22,7 +22,7 @@ function build(rows=entries){
 }
 const week=build()['weekly/2026-12-14']
 const input={summary:true,prompt:summaryPrompt(week)}
-const reply={brief:{highlights:['Sample'],patterns:[],concerns:[],actions:[]},changes:['Example change.'],overview:'A first observation. A concern and action. Excess sentence.',patterns:['Example.'],riskAnalysis:['<b>Example</b>'],nextSteps:['A step.']}
+const reply={brief:{highlights:['Sample'],patterns:[],concerns:[],actions:[]},changes:['Example change.'],overview:'A first observation.',riskAction:'A concern and action.',patterns:['Example.'],riskAnalysis:['<b>Example</b>'],nextSteps:['A step.']}
 test('all recorded metrics and qualifying findings reach the model without meal text',()=>{
   const data=facts(input.prompt)
   assert.equal(data.metrics.length,44)
@@ -56,7 +56,9 @@ test('long goals round-trip through both request formats and target suggestions'
   assert.equal(facts(gemini.contents[0].parts[0].text).goal,goal)
   assert.equal(JSON.parse(requestBody({targets:true,goal}).input).goal,goal)
   for(const schema of [body.text.format.schema,gemini.generationConfig.responseJsonSchema]){
-    for(const key of ['riskAnalysis','changes','brief'])assert(schema.required.includes(key))
+    for(const key of ['riskAnalysis','riskAction','changes','brief'])assert(schema.required.includes(key))
+    assert.equal(schema.properties.riskAnalysis.minItems,1)
+    assert.equal(schema.properties.riskAnalysis.maxItems,2)
     assert.deepEqual(schema.properties.brief.required,['highlights','concerns','patterns','actions'])
   }
   assert.doesNotMatch(bundle()['web/app.mjs'],/id="personal-goal"[^>]*maxlength/)
@@ -69,8 +71,42 @@ test('new AI cards render escaped risks, old cards still work and overview stays
   assert.match(html,/Risk analysis/)
   assert(html.includes('&#60;b&#62;Example&#60;/b&#62;'))
   assert(!html.includes('Fictional goal'))
-  for(const riskAnalysis of [undefined,[]])assert(!reportContent({...week,analysis:{...analysis,riskAnalysis}}).includes('Risk analysis'))
+  for(const riskAnalysis of [undefined,[]])assert.match(reportContent({...week,analysis:{...analysis,riskAnalysis}}),/Risk analysis<\/h3>\s*<p>This version did not include a risk assessment/)
   await assert.rejects(analyzeHealthReport(week,{run:()=>({...reply,riskAnalysis:['a','b','c']})}),/Invalid AI/)
+})
+test('four records and a partial sugar excess do not identify a snack or a sugar source',async()=>{
+  const rows=Array.from({length:4},(_,i)=>({...entries[0],name:'Private dish',notes:'',
+    nutrients:{fiber:5,...(i?{addedSugar:20}:{})}}))
+  const day=build(rows)['daily/2026-12-14']
+  const prompt=summaryPrompt(day),data=facts(prompt)
+  assert.equal(data.meals,4)
+  assert.deepEqual(data.loggedFoods,[])
+  assert(data.aboveTargets.find(f=>f.nutrient==='Added sugars').partial)
+  assert(data.dailyShortfalls.some(f=>f.nutrient==='Fiber'))
+  assert(!prompt.includes('Private dish'))
+  assert.match(prompt,/Never infer meal types/)
+  const swap='Swap a sweetened snack for plain yogurt.'
+  const {analysis}=await analyzeHealthReport(day,{settings:{},run:()=>({...reply,
+    overview:'Added sugars exceeded the limit and fiber fell short.',
+    riskAction:'If this repeats, check added sugars on labels to stay within the limit.',
+    patterns:['A fourth meal was a SNACK.'],nextSteps:[swap,'Add lentils to a meal.'],
+    brief:{...reply.brief,actions:[swap],patterns:['Frequent snacking']}})})
+  assert.deepEqual(analysis.nextSteps,['Add lentils to a meal.'])
+  assert.doesNotMatch(JSON.stringify(analysis),/snack/i)
+  assert.match(analysis.overview,/If this repeats/)
+})
+test('a new report needs an assessment and a second sentence even when evidence is limited',async()=>{
+  const day=build([{...entries[0],nutrients:{}}])['daily/2026-12-14']
+  const analyze=values=>analyzeHealthReport(day,{settings:{},run:()=>({...reply,...values})})
+  for(const values of [{riskAnalysis:[]},{riskAnalysis:['  ']},{riskAction:''},
+    {overview:'Snacks were logged.'},{riskAction:'Swap your afternoon snack.'}]){
+    await assert.rejects(analyze(values),/Invalid AI/)
+  }
+  const limited='There are too few estimates to assess risk.'
+  const overview='One entry lacks nutrient values. Add an estimate to check for gaps.'
+  const {analysis}=await analyze({overview:overview+' Extra sentence.',riskAction:undefined,riskAnalysis:[limited]})
+  assert.equal(analysis.overview,overview)
+  assert.deepEqual(analysis.riskAnalysis,[limited])
 })
 test('encrypted historical report versions retain the full original goal after edits and reopening',async()=>{
   let events=[]
@@ -109,5 +145,5 @@ test('VIP Worker forwards the complete synthetic goal and returns structured ris
   assert.equal(response.status,200)
   assert.equal(received,goal)
   const result=await response.json()
-  for(const key of ['riskAnalysis','changes','brief'])assert.deepEqual(result[key],reply[key])
+  for(const key of ['riskAnalysis','riskAction','changes','brief'])assert.deepEqual(result[key],reply[key])
 })

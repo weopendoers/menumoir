@@ -42,7 +42,11 @@ export function requestBody(input,model=defaultModel) {
     if(typeof input.prompt!=='string'||!input.prompt.trim())throw Error('Invalid summary.')
     const list={type:'array',items:{type:'string'}}
     const brief=obj({highlights:list,concerns:list,patterns:list,actions:list})
-    const report=obj({overview:{type:'string'},patterns:list,riskAnalysis:list,nextSteps:list,changes:list,brief})
+    const report=obj({
+      overview:{type:'string',description:'One sentence stating the main logged observation.'},
+      riskAction:{type:'string',description:'One sentence connecting the main risk or uncertainty to a practical action.'},
+      patterns:list,riskAnalysis:{...list,minItems:1,maxItems:2},nextSteps:list,changes:list,brief,
+    })
     return {...options,input:input.prompt,text:{format:{type:'json_schema',name:'summary',strict:true,schema:report}}}
   }
   if(typeof description!=='string'||description.length>2000||!Array.isArray(images)||images.length>8||
@@ -74,7 +78,7 @@ export function estimate(status,body,summary=false,targets=false) {
     }
     return {note:out.note,targets:out.targets.map(({key,value,reason})=>({key,value,reason}))}
   }
-  if(summary)return {overview:out.overview,patterns:out.patterns,riskAnalysis:out.riskAnalysis,nextSteps:out.nextSteps,changes:out.changes,brief:out.brief}
+  if(summary)return {overview:out.overview,riskAction:out.riskAction,patterns:out.patterns,riskAnalysis:out.riskAnalysis,nextSteps:out.nextSteps,changes:out.changes,brief:out.brief}
   if(out?.food!==true)throw Error('No food identified. Add portions or try another photo.')
   if(typeof out.name!=='string'||!out.name.trim()||out.name.length>200||typeof out.notes!=='string'||out.notes.length>4000||
     !out.amounts||typeof out.amounts!=='object')throw Error('Incomplete estimate.')

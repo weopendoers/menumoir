@@ -63,6 +63,13 @@ export function comparisons({coverage,previous}){
   })
 }
 
+// Aggregate food mentions and timestamps cannot identify meal types.
+// Apply this to older briefs too so unsupported claims do not propagate.
+export const withoutMealType=text=>!/\b(?:snack(?:s|ed|ing)?|breakfasts?|brunch(?:es)?|lunch(?:es)?|dinners?|suppers?|desserts?)\b/i.test(text)
+export function hasMealLabels(analysis){
+  const {overview,patterns,nextSteps,changes,riskAnalysis,brief}=analysis
+  return [overview,patterns,nextSteps,changes,riskAnalysis,...Object.values(brief??{})].flat().some(text=>!withoutMealType(text))
+}
 const fields=['highlights','concerns','patterns','actions']
 export function compact(analysis){
   const brief=analysis.brief??{highlights:[analysis.overview],concerns:analysis.riskAnalysis||[],
@@ -70,7 +77,7 @@ export function compact(analysis){
   return Object.fromEntries(fields.map(k=>{
     const values=brief[k]
     if(!Array.isArray(values)||values.some(v=>typeof v!=='string'||!v.trim()))throw Error('Invalid short summary.')
-    return [k,values.slice(0,2).map(v=>v.trim().slice(0,180))]
+    return [k,values.filter(withoutMealType).slice(0,2).map(v=>v.trim().slice(0,180))]
   }))
 }
 function localFacts(rows,goals){

@@ -64,7 +64,9 @@ For an isolated UI rehearsal run `YUMMARY_TEST=1 PORT=47949 node test/restart.mj
 
 New AI summaries receive the full saved goal, aggregate values for every recorded nutrient, all detected food habit categories, and all qualifying flags. Missing measurements stay unknown. Recurring shortfalls require at least three complete days covering at least half of logged days, with at least three low days making up two thirds or more of complete days and a below-target average. These are journal heuristics. Long goals can increase cost. Journal storage, request size and provider context limits still apply.
 
-The overview is at most two sentences. A risk section appears when the analysis includes supported concerns. Each successful version stays in the encrypted journal. New reports reference the immutable goal revision to avoid duplicating long text. Go to **Yummary → Archive**, choose a frequency and period, then choose a version when multiple exist. Earlier versions keep their original wording. Sync Drive before switching devices and keep encrypted backups.
+New AI reports open with one observation and a second sentence linking a risk or uncertainty to a practical step. **Risk analysis** explains one or two concerns or why the evidence is limited. A single day cannot establish a habit. Meal counts represent journal entries. The AI receives food categories and nutrient totals without the individual meal descriptions. Suggestions should never assume a particular meal type or source of added sugars.
+
+Older reports that omit risk analysis or mention an unverified meal type can be updated manually in **Archive**. An update requires confirmation and may incur another charge. The app does not automatically regenerate these reports. Each successful version stays in the encrypted journal. New reports reference the immutable goal revision to avoid duplicating long text. Go to **Yummary → Archive**, choose a frequency and period, then choose a version when multiple exist. Earlier versions keep their original wording. Sync Drive before switching devices and keep encrypted backups.
 
 ### Short summaries and comparisons
 

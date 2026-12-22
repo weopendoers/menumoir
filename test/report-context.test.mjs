@@ -11,7 +11,7 @@ const meal=(day,nutrients={fiber:10})=>({local:day+'T12:00:00',name:'Fictional o
 const build=entries=>buildHealthReports({entries,goals:{},goalNote:''},
   new Date('2027-01-01T16:00Z'),'2027-01-01T08:00:00','06:00')
 const brief={highlights:['Short observation'],concerns:[],patterns:[],actions:[]}
-const analysis={brief,overview:'Long observation.',patterns:[],nextSteps:[],riskAnalysis:[],changes:['Higher <fiber>.']}
+const analysis={brief,overview:'Long observation.',riskAction:'Review missing values.',patterns:[],nextSteps:[],riskAnalysis:['Limited coverage.'],changes:['Higher <fiber>.']}
 
 test('calendar boundaries, leap years and both half-years are covered',()=>{
   assert.deepEqual(previousPeriod('monthly','2024-03-01'),{from:'2024-02-01',to:'2024-02-29',calendarDays:29})
@@ -71,6 +71,17 @@ test('weekly context contains seven fresh daily briefs without the full analyses
   assert(children.every(c=>c.source==='AI'&&c.brief.highlights[0]===brief.highlights[0]))
   assert(!JSON.stringify(children).includes(analysis.overview))
 })
+test('archived suggestions stay readable but unsupported meal labels do not enter the next report',async()=>{
+  const rows=[meal('2026-12-14')]
+  const reports=build(rows),day=reports['daily/2026-12-14']
+  const actions=['Replace a sweetened snack.','Check labels.']
+  const saved={...day,analysis:{...analysis,nextSteps:actions,brief:{...brief,actions}}}
+  const [child]=await childSummaries(reports['weekly/2026-12-14'],rows,[saved],()=>false)
+  assert.deepEqual(child.brief.actions,['Check labels.'])
+  const html=reportContent(saved)
+  assert.match(html,/summary data cannot confirm/)
+  assert.match(html,/Replace a sweetened snack/)
+})
 test('journal passes the saved short version into the next call and retains the comparison in Archive',async()=>{
   let events=['2026-12-13','2026-12-19','2026-12-20'].map((day,i)=>change([],crypto.randomUUID(),{
     ...meal(day),source:'manual',zone:'UTC',amounts:{fiber:10+i*10}}))
@@ -84,6 +95,7 @@ test('journal passes the saved short version into the next call and retains the 
   await app.api('health-reports',{kind:'daily',from:'2026-12-20'})
   const day=await app.api('health-reports?kind=daily&from=2026-12-20')
   assert.deepEqual(day.report.analysis.changes,[])
+  assert.equal(day.canRefresh,false)
   await app.api('health-reports',{kind:'weekly',from:'2026-12-14'})
   assert.equal(inputs.length,2)
   assert.equal(inputs[1].previousPeriod.from,'2026-12-07')

@@ -49,7 +49,7 @@ test('two devices, open and reload, no duplicated AI charges, goals inform but n
     assert.match(input.prompt,/Synthetic goal/)
     assert(!input.prompt.includes('Synthetic oats'))
     calls++
-    return {overview:'Example.',patterns:[],riskAnalysis:[],nextSteps:[]}
+    return {overview:'Example.',riskAction:'Check coverage before drawing conclusions.',patterns:[],riskAnalysis:['Limited coverage.'],nextSteps:[]}
   }
   const b=device(a.events(),generate),c=device(a.events(),generate)
   for(const report of queue){
