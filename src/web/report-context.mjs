@@ -1,6 +1,6 @@
 import {addDays} from './ui.mjs'
 import {nutrients} from './nutrients.mjs'
-import {reviewDay} from './daily-review.mjs'
+import {reviewMeals} from './daily-review.mjs'
 
 const shiftMonth=(date,n)=>{
   const d=new Date(date.slice(0,7)+'-01')
@@ -17,11 +17,11 @@ export function previousPeriod(kind,from){
 
 export function segments({kind,from,to}){
   if(kind==='daily')return []
-  const child=kind==='weekly'?'daily':kind==='monthly'?'weekly':'monthly'
+  const child={weekly:'daily',monthly:'weekly','half-year':'monthly',annual:'half-year'}[kind]
   const result=[]
   for(let start=from;start<=to;){
     const end=child==='daily'?start:child==='weekly'?addDays(start,(7-new Date(start).getUTCDay())%7):
-      addDays(shiftMonth(start,1),-1)
+      addDays(shiftMonth(start,child==='half-year'?6:1),-1)
     const last=end>to?to:end
     result.push({kind:child,from:start,to:last,clipped:child==='weekly'&&dayCount(start,last)!==7})
     start=addDays(last,1)
@@ -87,18 +87,16 @@ function localFacts(rows,goals){
     if(!grouped.has(day))grouped.set(day,[])
     grouped.get(day).push(row)
   }
-  const habits=new Map(),flags=new Map()
+  const flags=new Map()
   for(const meals of grouped.values()){
-    const day=reviewDay(meals,goals)
-    for(const h of day.habits)habits.set(h,(habits.get(h)||0)+1)
-    for(const flag of day.flags){
+    const {findings}=reviewMeals(meals,goals,Infinity)
+    for(const flag of findings){
       if(flag.direction==='low'&&meals.some(m=>m.needsEstimate))continue
       const label=nutrients[flag.key].name+' '+flag.comparison
       flags.set(label,(flags.get(label)||0)+1)
     }
   }
-  const top=m=>[...m].sort((a,b)=>b[1]-a[1]).slice(0,3)
-  return {foodMentionsByDay:top(habits),flaggedDays:top(flags)}
+  return {flaggedDays:[...flags].sort((a,b)=>b[1]-a[1]).slice(0,3)}
 }
 export async function childSummaries(report,entries,reports,stale){
   const parts=[]

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {previousPeriod,segments,comparisons,childSummaries} from '../src/web/report-context.mjs'
-import {buildHealthReports} from '../src/web/reports.mjs'
+import {buildHealthReports,summaryPrompt} from '../src/web/reports.mjs'
 import {reportContent} from '../src/web/health-summaries.mjs'
 import {change,combine} from '../src/core.mjs'
 import {journal} from '../src/journal.mjs'
@@ -26,8 +26,10 @@ test('calendar boundaries, leap years and both half-years are covered',()=>{
     assert.equal(segments(half).length,6)
   }
   const year=reports['annual/2026-01-01']
-  assert.equal(segments(year).length,12)
-  assert(segments(year).every(r=>r.kind==='monthly'))
+  assert.deepEqual(segments(year),[
+    {kind:'half-year',from:'2026-01-01',to:'2026-06-30',clipped:false},
+    {kind:'half-year',from:'2026-07-01',to:'2026-12-31',clipped:false},
+  ])
   const pending=candidates({entries,reports:Object.values(reports).reverse(),conflicts:new Set()},
     {time:'06:00',zone:'UTC',autoFrom:'2027-01-01'},new Date('2027-01-01T15:00Z'))
   assert.deepEqual(pending.map(r=>r.kind),['daily','monthly','half-year','annual'])
@@ -109,4 +111,24 @@ test('journal passes the saved short version into the next call and retains the 
   assert.match(html,/Higher &#60;fiber&#62;/)
   assert.match(html,/1 shorter AI summary and 1 local summary/)
   assert.equal(report.sources.length,7)
+})
+test('each longer request uses only its direct child briefs and excludes daily food context, including fallbacks',async()=>{
+  const rows=[meal('2026-01-02'),meal('2026-12-14'),meal('2026-12-20'),meal('2026-12-31')]
+  const reports=build(rows)
+  const saved=Object.values(reports).map(r=>({...r,analysis:{...analysis,
+    brief:{...brief,highlights:['From '+r.kind]}}}))
+  for(const [id,kind] of [['weekly/2026-12-14','daily'],['monthly/2026-12-01','weekly'],
+    ['half-year/2026-07-01','monthly'],['annual/2026-01-01','half-year']]){
+    const parent=reports[id]
+    for(const stale of [false,true]){
+      const children=await childSummaries(parent,rows,saved,()=>stale)
+      const data=JSON.parse(summaryPrompt(parent,children,rows).split('\nFacts: ')[1])
+      assert(data.childSummaries.every(c=>c.kind===kind))
+      const briefs=data.childSummaries.filter(c=>c.brief)
+      assert.equal(briefs.length>0,!stale)
+      assert(briefs.every(c=>c.brief.highlights[0]==='From '+kind))
+      assert.doesNotMatch(JSON.stringify(data),/dailyFoods|loggedFoods|foodMentionsByDay|Fictional oats|Whole grains/)
+      assert(data.metrics.some(m=>m.nutrient==='Fiber'))
+    }
+  }
 })

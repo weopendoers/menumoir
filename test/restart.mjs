@@ -49,6 +49,7 @@ function synthetic(route,body){
   const {kind,childSummaries,comparisons,dailyFoods}=JSON.parse(input.input.split('\nFacts: ')[1])
   if(kind==='daily'&&dailyFoods?.[0]?.name!=='QA oats')throw Error('Missing daily foods')
   if(kind==='weekly'){
+    if(dailyFoods||input.input.includes('QA oats'))throw Error('Unexpected daily foods in weekly report')
     const carried=childSummaries.some(c=>c.source==='AI'&&c.brief.highlights.includes('Synthetic '+route+' daily'))
     const compared=comparisons.some(c=>c.nutrient==='Calories'&&c.delta===30)
     if(!carried||!compared)throw Error('Daily brief or previous week missing from '+route)

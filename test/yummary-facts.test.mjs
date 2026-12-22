@@ -26,7 +26,7 @@ const reply={brief:{highlights:['Sample'],patterns:[],concerns:[],actions:[]},ch
 test('longer reports receive metrics and findings without raw meal text',()=>{
   const data=facts(input.prompt)
   assert.equal(data.metrics.length,44)
-  assert.equal(data.loggedFoods.length,4)
+  assert.equal(data.loggedFoods,undefined)
   assert.equal(data.aboveTargets.length,5)
   assert(data.recurringShortfalls.length>3)
   assert.equal(data.metrics.find(m=>m.nutrient==='Protein').targetSource,'custom target')
@@ -34,6 +34,7 @@ test('longer reports receive metrics and findings without raw meal text',()=>{
   assert(!input.prompt.includes('Private example'))
   assert(!input.prompt.includes(entries[0].name))
   const day=facts(summaryPrompt(build()['daily/2026-12-14'],[],entries))
+  assert.equal(day.loggedFoods.length,4)
   assert(day.dailyShortfalls.length>2)
   assert.deepEqual(day.recurringShortfalls,[])
 })
