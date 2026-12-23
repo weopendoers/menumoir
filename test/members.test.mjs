@@ -56,3 +56,22 @@ test('simultaneous Yummary requests from both routes share one account reservati
   assert.equal((await request(a)).granted,false)
   assert.equal((await request(b,{...job,retry:true})).granted,true)
 })
+
+test('one deployment uses runtime bindings and never falls back to operator credentials',async()=>{
+  const sessionRequest=()=>post('session',{code:'mock',verifier:'v'.repeat(64)})
+  const memberRequest=()=>post('member',{action:'status',ticket:'example'})
+  const offline=()=>assert.fail('Missing configuration must not send a request')
+  for(const name of ['GOOGLE_CLIENT_ID','GOOGLE_CLIENT_SECRET']){
+    assert.equal((await session(sessionRequest(),{...env,[name]:undefined},offline)).status,503)
+  }
+  for(const name of ['MEMBERSHIP_SECRET','MEMBERSHIP_SERVICE']){
+    assert.equal((await membership(memberRequest(),{...env,[name]:undefined},offline)).status,503)
+  }
+  const send=async(url,{body})=>{
+    assert.equal(url,'https://oauth2.googleapis.com/token')
+    assert.equal(body.get('client_id'),'999-other.apps.googleusercontent.com')
+    return Response.json({error:'invalid_grant'},{status:400})
+  }
+  const other={...env,GOOGLE_CLIENT_ID:'999-other.apps.googleusercontent.com'}
+  assert.equal((await session(sessionRequest(),other,send)).status,401)
+})

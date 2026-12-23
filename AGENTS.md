@@ -3,3 +3,12 @@
 Start with the [README](README.md) and [setup guide](docs/setup.md). Use English and fictional data. Keep journals local or on the user's selected Drive. Preserve the encryption format, independent writer snapshots, verified migration and explicit consent for paid AI calls. Keep secrets, real journals, invitation codes and deployment settings out of Git. Exclude keys and recovery data from visible files and exports. Preserve artwork and third-party notices.
 
 Use Node 24.13+ on the 24 line. Run `npm test`, `npm run build` and `(cd dist && shasum -a 256 -c checksums.txt)` in order. Add regression tests for changed behavior. Check affected UI on phones and desktop, including keyboard access and failures. Exercise both entry routes after auth or offline cache changes. Code publication does not authorize deployment.
+
+## One source tree
+
+Maintain the browser client, both entry routes, Pages Functions and the optional invitation Worker in this checkout. Build every deployment from one reviewed revision. Never maintain a second operator copy, edit generated bundles by hand or build from archives. Use the [deployment configuration](docs/setup.md#deployment-configuration) for host-specific values.
+
+- Keep the approved OAuth client, fixed relay, two Drive scopes and opt-in recovery. Deploy the callback, session and membership functions together with the client. Keep API key sync opt-in and separate from journal files.
+- Personal AI requests go to the selected provider. Only verified members can use managed quota. Test invitations with synthetic accounts. Preserve the automatic Yummary cost review and account-level reservations.
+- Follow [Chat](CHAT.md) for retention and recovery. Keep original images out of storage. Compressed photo caches stay local. Temporary conversations and their photos stay in memory. Preserve opt-in migration for browser-only history.
+- Test with fictional configuration and mocked services. For an authorized release, record both rollback versions, test a clean checkout, verify the production build and both entry routes, and check offline readiness. Never upload a synthetic build, private configuration or a source directory.

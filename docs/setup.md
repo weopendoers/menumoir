@@ -27,3 +27,29 @@ The app identifies its own files by private properties. A same-named folder cann
 ## Optional invitation service
 
 The Pages membership endpoint is inactive without configuration. Drive AI summaries require this endpoint for cross-device reservations even when using a personal key. Local summaries and direct meal estimates work independently. For managed OpenAI access, provision a separate Cloudflare Worker using `vip/worker.mjs`, bind a D1 database as `DB` and initialize it with [schema.sql](../vip/schema.sql) and [yummary.sql](../vip/yummary.sql). Use a dedicated high-entropy `MEMBERSHIP_SECRET` in both environments. Store `OPENAI_API_KEY` only as a Worker secret. Configure `MEMBERSHIP_SERVICE` as the Worker HTTPS origin without a trailing slash and `ADMIN_EMAIL` as the designated administrator in Pages. Use a dedicated budget and monitor usage. Invitations are single use. Keep them private. The service receives selected requests and associates membership with an account hash. Run the synthetic membership tests before granting access.
+
+## Deployment configuration
+
+The main and VIP routes use a single client. Build the client, Pages Functions and invitation Worker from the same revision. The standalone VIP client is retired. Do not maintain a separate operator checkout.
+
+| Location | Values |
+| --- | --- |
+| Build environment | Only the public OAuth web client ID, `GOOGLE_CLIENT_ID`. It is visible in client.mjs. Omit it for local-only use. |
+| Pages production variables | The same `GOOGLE_CLIENT_ID`, the HTTPS origin `MEMBERSHIP_SERVICE` and the verified administrator address `ADMIN_EMAIL` |
+| Pages secrets | `GOOGLE_CLIENT_SECRET` and `MEMBERSHIP_SECRET` |
+| Invitation Worker | Existing D1 binding `DB`, rate limiter `LIMIT`, and the secrets `MEMBERSHIP_SECRET` and `OPENAI_API_KEY` |
+
+Keep deployment variables and binding identifiers outside Git. Set the runtime variables before deploying the Pages package. Preserve existing secrets, OAuth project, callback, database and rate limiter. The Worker and Pages share the membership secret. Never pass server secrets into the browser build. Do not initialize a new database for an upgrade.
+
+For a dashboard upload, start in a clean checkout with the public ID exported and Wrangler 4.176.0 on PATH. Run the verification commands in the [README](../README.md) first. Build the standalone Pages handler and Worker separately.
+
+```sh
+out=$(mktemp -d)
+wrangler pages functions build functions --outdir="$out/functions" --compatibility-date=2026-12-01 --minify
+cp -R dist "$out/site"
+cp "$out/functions/index.js" "$out/site/_worker.js"
+(cd "$out/site" && shasum -a 256 -c checksums.txt && zip -q -X -r "$out/pages.zip" .)
+wrangler deploy vip/worker.mjs --config "$WORKER_CONFIG" --keep-vars --dry-run --outdir "$out/vip"
+```
+
+Use an external Wrangler config with bindings and no entry point. The positional entry point comes from this repository. The dry run does not change production. For an authorized release, publish the reviewed Worker with its existing bindings first, then upload only the contents of the Pages package to production. Verify the Worker revision, client build on the privacy page, published checksums, both entry routes and sign-in relay. Roll back to the recorded deployments if checks fail. Keep deployment archives and operational evidence private.
