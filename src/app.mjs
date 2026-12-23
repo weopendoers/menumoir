@@ -19,7 +19,7 @@ import {mount} from './web/app.mjs'
 import {chatView} from './chat.mjs'
 import {rotateChats} from './chat-history.mjs'
 import {journal,view} from './journal.mjs'
-import {journalSync} from './journal-sync.mjs'
+import {journalSync,syncRetries} from './journal-sync.mjs'
 import { nutrients } from './web/nutrients.mjs'
 import { derive, seal, unseal, combine, change, summary } from './core.mjs'
 const $=id=>document.getElementById(id)
@@ -87,7 +87,8 @@ function forgetDrive(){
 }
 let anchor='',writer=crypto.randomUUID()
 let connected=false,invalidated=false,message=''
-let syncRequested=false,firstSync=false,syncError='',retryTimer,retryDelay=15000
+let syncRequested=false,firstSync=false,syncError=''
+const retries=syncRetries(()=>void requestSync())
 let events=[],keys,mode='local',snapshot='',provider='none',sample=false,busy=false
 let trusted,verified,metadata,previousModel
 let welcomeSetup=false,continueMerge=false
@@ -263,7 +264,7 @@ $('lockHere').onclick=()=>{
 $('trust').onchange=()=>{if(trusted)$('password').value='';driveControls()}
 $('verifyDrive').onclick=async()=>{
   $('verifyDrive').disabled=true
-  try{await requestSync()}finally{$('verifyDrive').disabled=false;driveControls()}
+  try{await requestSync(true)}finally{$('verifyDrive').disabled=false;driveControls()}
 }
 $('linkDrive').onclick=()=>linkDrive($('login'))
 $('linkSettings').onclick=()=>linkDrive($('preferences'))
@@ -594,6 +595,7 @@ function resetJournal(){
   $('login').reset();$('login').querySelector('.error').textContent=''
 }
 async function synchronize(pass){
+  retries.reset()
   syncError=''
   connected=false
   if(mode==='drive')notify('Drive sync pending.',true)
@@ -620,7 +622,16 @@ async function synchronize(pass){
   chat.sync()
 }
 async function safeSync(){
-  try{await synchronize()}catch(e){if(!cloud.available())forgetDrive();connected=false;notify('Saved in this browser. Sync pending. '+e.message)}
+  try{await synchronize()}catch(error){syncFailed(error)}
+}
+function syncFailed(error){
+  connected=false
+  if(!cloud.available())forgetDrive()
+  const seconds=canSync()?retries.failed(error):undefined
+  const action=seconds?' Retrying in '+seconds+' seconds.':
+    retries.blocked()?' Automatic retries paused. Choose Sync now after checking the problem.':''
+  syncError='Saved locally. Drive sync failed. '+error.message+action
+  notify(syncError)
 }
 
 function recordProof(merged){
@@ -629,16 +640,17 @@ function recordProof(merged){
 }
 function stopSync(){
   background.cancel()
-  clearTimeout(retryTimer)
-  retryDelay=15000
+  retries.reset()
   firstSync=syncRequested=false
   syncError=''
 }
 function canSync(){
   return keys&&mode==='drive'&&!invalidated&&cloud.available()&&navigator.onLine
 }
-function requestSync(){
+function requestSync(manual=false){
   syncRequested=false
+  if(manual)retries.reset()
+  if(retries.blocked())return
   if(!canSync()){
     firstSync=false
     refresh.sync(status())
@@ -646,7 +658,6 @@ function requestSync(){
     return
   }
   if(busy){syncRequested=true;return}
-  clearTimeout(retryTimer)
   connected=false
   syncError=''
   notify('Saved locally. Syncing with Google Drive…',true)
@@ -1016,7 +1027,7 @@ async function reserve(report,schedule,retry){
   checkTab()
   return granted
 }
-const store=journal({history:()=>events,save,sync:requestSync,status,model:()=>defaultModel,connectedModels,analyze,reserve,deferReports:()=>firstSync})
+const store=journal({history:()=>events,save,sync:()=>requestSync(true),status,model:()=>defaultModel,connectedModels,analyze,reserve,deferReports:()=>firstSync})
 const background=journalSync({
   history:()=>events,serial:store.serial,
   async exchange(snapshotEvents,guard){
@@ -1049,23 +1060,14 @@ const background=journalSync({
     if(merged.credentials)restoreKeys(merged.credentials)
     showConflicts()
     firstSync=false
-    retryDelay=15000
+    retries.reset()
     connected=!pending
     if(pending)notify('Saved locally. Syncing newer changes…',true)
     else if(merged.keyError)notify('Journal synced. API keys could not sync. Try Sync now.')
     else notify('Drive verified.',true)
     if(pending)void refresh.update()
   },
-  failed(error){
-    connected=false
-    if(!cloud.available())forgetDrive()
-    syncError='Saved locally. Drive sync failed. '+error.message+(canSync()?' Will retry automatically.':'')
-    notify(syncError)
-    if(canSync()){
-      retryTimer=setTimeout(()=>{void requestSync()},retryDelay)
-      retryDelay=Math.min(120000,retryDelay*2)
-    }
-  },
+  failed:syncFailed,
   updated(){
     firstSync=false
     driveControls()

@@ -465,3 +465,15 @@ test('large v1 snapshots use a verified upload session for create, update and ba
   assert.deepEqual((await unseal(file.contents,keys)).events,events)
   assert.deepEqual(m.sessions,['POST','PATCH','POST'])
 })
+
+test('Drive only marks network, timeout, stale precondition, rate limit and server failures for retry',async()=>{
+  for(const status of [0,400,401,403,404,408,412,429,500,503]){
+    const cloud=drive(async()=>{
+      if(!status)throw new TypeError('network')
+      return new Response(null,{status})
+    })
+    cloud.authorize('synthetic',3600)
+    await assert.rejects(cloud.sync(initial()),error=>
+      !!error.retryable===[0,408,412,429,500,503].includes(status))
+  }
+})

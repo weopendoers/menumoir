@@ -46,3 +46,30 @@ export function journalSync({serial,history,exchange,commit,failed,updated}){
   }
   return {request,running:()=>!!active,cancel:()=>{active=null}}
 }
+
+// Only a fresh inventory and merge can retry a journal exchange. Timers,
+// visibility events and new local saves share the same retry budget.
+export function syncRetries(request,clock=globalThis){
+  const delays=[15,30,60,120]
+  let attempts=0,timer,paused=false
+  function reset(){
+    clock.clearTimeout(timer)
+    timer=undefined
+    attempts=0
+    paused=false
+  }
+  function failed(error){
+    if(paused||timer!==undefined)return
+    if(!error.retryable||attempts>=delays.length){
+      paused=true
+      return
+    }
+    const seconds=delays[attempts++]
+    timer=clock.setTimeout(()=>{
+      timer=undefined
+      request()
+    },seconds*1000)
+    return seconds
+  }
+  return {failed,reset,blocked:()=>paused||timer!==undefined}
+}

@@ -8,6 +8,7 @@ import {checkEnvelope,journalLimit} from './api.mjs'
 const base='https://www.googleapis.com/drive/v3/files'
 const upload='https://www.googleapis.com/upload/drive/v3/files'
 const name='Menumoir PWA v1.enc'
+const temporary=message=>Object.assign(Error(message),{retryable:true})
 const invalid=()=>Error('Connect Google Drive to sync. Local changes are safe on this device.')
 const idPath=id=>{
   if(typeof id!=='string'||!/^[A-Za-z0-9_-]+$/.test(id))throw Error('Invalid Drive file ID.')
@@ -52,14 +53,16 @@ export function drive(request=fetch,renew){
     try{
       response=await request(url,{...options,redirect:'error',credentials:'omit',cache:'no-store',
         signal:AbortSignal.timeout(timeout),headers:{...options.headers,Authorization:'Bearer '+bearer}})
-    }catch{throw Error('Drive could not be reached. Retry when online.')}
+    }catch{throw temporary('Drive could not be reached. Retry when online.')}
     if(token!==bearer)throw invalid()
     if(response.status===401){
       if(ticket&&renew&&retry){await ensure(true);return call(url,options,false,timeout)}
       disconnect();throw invalid()
     }
     if(response.status===403)throw Error('Drive access denied. Check the app permission and quota.')
-    if(response.status===429)throw Error('Drive rate limit reached. Try again later.')
+    if(response.status===429)throw temporary('Drive rate limit reached. Try again later.')
+    if([408,412].includes(response.status)||response.status>=500)
+      throw temporary('Google Drive returned '+response.status+'. Retry sync.')
     if(!response.ok)throw Error('Google Drive returned '+response.status+'. Retry sync.')
     return response
   }

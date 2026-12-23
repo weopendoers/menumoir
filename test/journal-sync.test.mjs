@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {change,combine,derive,seal,unseal,summary} from '../src/core.mjs'
 import {journal} from '../src/journal.mjs'
-import {journalSync} from '../src/journal-sync.mjs'
+import {journalSync,syncRetries} from '../src/journal-sync.mjs'
 import {addDays,today} from '../src/web/ui.mjs'
 
 const day=addDays(today(),-3)
@@ -170,4 +170,36 @@ test('a provider waiting for a response cannot block a local meal save',async()=
   slow.resolve(meal)
   await photo
   assert.equal(events.length,1)
+})
+
+test('background sync waits, stops after four retries and resets on manual sync or session change',()=>{
+  const calls=[],jobs=new Map()
+  let id=0
+  const retries=syncRetries(()=>calls.push('sync'),{
+    setTimeout(fn,ms){jobs.set(++id,{fn,ms});return id},
+    clearTimeout(key){jobs.delete(key)}
+  })
+  const network={retryable:true}
+  for(const seconds of [15,30,60,120]){
+    assert.equal(retries.failed(network),seconds)
+    assert(retries.blocked())
+    retries.failed(network)
+    assert.equal(jobs.size,1)
+    const job=jobs.get(id)
+    assert.equal(job.ms,seconds*1000)
+    jobs.delete(id)
+    job.fn()
+    assert(!retries.blocked())
+  }
+  assert.equal(calls.length,4)
+  assert.equal(retries.failed(network),undefined)
+  assert(retries.blocked())
+  assert.equal(jobs.size,0)
+  retries.reset()
+  assert.equal(retries.failed(network),15)
+  retries.reset()
+  assert.equal(jobs.size,0)
+  retries.failed(Error('Local storage full'))
+  assert(retries.blocked())
+  assert.equal(jobs.size,0)
 })
