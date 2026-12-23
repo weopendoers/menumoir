@@ -4,7 +4,7 @@ import {readableJournal} from './exports.mjs'
 import {planArchive} from './yummary-transfer.mjs'
 import {activeMeals,digest,receiver,replacement} from './transfer.mjs'
 import {checkMembership,manage} from './membership.mjs'
-import {openReplica} from './protection.mjs'
+import {openLocal,saveLocal} from './local-journal.mjs'
 import {gemini} from './gemini.mjs'
 import {sameTab,begin,returning,exchange} from './offline-auth.mjs'
 import {profiles,keepGrant,takeGrant} from './accounts.mjs'
@@ -14,7 +14,7 @@ import {openAI} from './openai.mjs'
 import {connect} from './authorize.mjs'
 import {setupInstall} from './install.mjs'
 import {deviceKey} from './device.mjs'
-import {defaultModel,availableModels,providerFor,efforts} from './api.mjs'
+import {journalLimit,defaultModel,availableModels,providerFor,efforts} from './api.mjs'
 import {mount} from './web/app.mjs'
 import {chatView} from './chat.mjs'
 import {rotateChats} from './chat-history.mjs'
@@ -310,17 +310,13 @@ function checkTab(){
 async function cache(next,newKeys=keys,target=mode,link=anchor,access){
   if(!sample){
     checkTab()
-    const blob=await seal(next,newKeys)
-    checkTab()
-    if(blob.length>3500000)throw Error('Journal is full. Export an encrypted backup.')
-    const nextSnapshot=JSON.stringify({mode:target,blob,anchor:link,writer,account})
-    const persist=()=>{
+    const persist=async()=>{
       checkTab()
-      localStorage.setItem(slot,nextSnapshot)
-      snapshot=nextSnapshot
+      snapshot=await saveLocal({slot,snapshot,storage:localStorage,events:next,keys:newKeys,
+        previous:events,prior:keys,access,check:checkTab,metadata:{mode:target,anchor:link,writer,account}})
     }
     if(navigator.locks)await navigator.locks.request(slot+':storage',persist)
-    else persist()
+    else await persist()
   }
   const prior=keys
   events=next;keys=newKeys;mode=target;anchor=link
@@ -399,13 +395,13 @@ async function openJournal(resuming=false,recover=false){
   if(target==='drive'&&!resuming&&cloud.available()&&(recover||metadata?.protection?.salt)){
     const result=await cloud.unlock({account,anchor,pass,proof:recover?await recoveryProof():null,check:checkTab})
     if(snapshot){
-      const saved=await openReplica(JSON.parse(snapshot).blob,result)
+      const saved=await openLocal(snapshot,result.keys,undefined,result)
       result.events=combine(result.events,saved.events)
     }
     state=result
     anchor||=result.files[0].id
     rekeyed=true
-  }else if(snapshot)state=await unseal(JSON.parse(snapshot).blob,trusted&&$('trust').checked?trusted:pass)
+  }else if(snapshot)state=await openLocal(snapshot,trusted&&$('trust').checked?trusted:pass)
   else if(target==='drive'){
     const result=await cloud.inspect(pass)
     if(result.keys){state=result;anchor=result.files[0].id}
@@ -522,7 +518,7 @@ $('protection').onsubmit=e=>{
         proof:enabled?proof:null,keys,check:checkTab})
       metadata.protection={enabled,salt:next.salt}
     }else{
-      if(!$('currentBox').hidden)await unseal(JSON.parse(snapshot).blob,currentPass)
+      if(!$('currentBox').hidden)await openLocal(snapshot,currentPass)
       next=await derive(newPass)
     }
     await cache(events,next)
@@ -732,6 +728,10 @@ function preferences(setup=false){
   $('preferences').querySelector('.error').textContent=''
   switchInfo()
   $('backgroundAI').checked=ai.background?.()??false
+  const saved=JSON.parse(snapshot)
+  const bytes=saved.size||saved.blob.length
+  $('journalSize').textContent='Encrypted journal · '+(bytes/1048576).toFixed(2)+' MiB'+
+    (saved.segmented?' · Stored in IndexedDB':'')+(bytes>=journalLimit*0.8?' · Near capacity. Export a backup now.':'')
   $('options').showModal()
   $('options').scrollTop=0
 }
@@ -858,7 +858,12 @@ function downloadFile(data,type,extension){
   link.download='Menumoir-'+nowDay()+'.'+extension
   link.click();setTimeout(()=>URL.revokeObjectURL(link.href),20000)
 }
-$('download').onclick=()=>downloadFile(JSON.parse(snapshot).blob,'application/octet-stream','enc')
+$('download').onclick=()=>task($('preferences'),async()=>{
+  if(!keys)throw Error('Unlock the journal first.')
+  const saved=JSON.parse(snapshot)
+  const blob=saved.segmented?await seal(events,keys):saved.blob
+  downloadFile(blob,'application/octet-stream','enc')
+})
 function exportReadable(format){
   if(!confirm('Download unencrypted '+format.toUpperCase()+'? Anyone with this file can read your data.'))return
   try{
@@ -884,7 +889,7 @@ $('backup').onchange=()=>task($('preferences'),async()=>{
   const file=$('backup').files[0]
   $('backup').value=''
   if(!file)return
-  if(file.size>3500000)throw Error('File too large.')
+  if(file.size>journalLimit)throw Error('File too large.')
   const pass=prompt('Enter the backup passphrase.')
   if(!pass)return
   const restored=await unseal(await file.text(),pass)

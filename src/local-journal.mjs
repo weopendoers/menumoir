@@ -1,0 +1,115 @@
+import {combine,derive,seal,unseal} from './core.mjs'
+import {openReplica} from './protection.mjs'
+import {journalLimit} from './api.mjs'
+
+const directory='Menumoir:journal-index:v1'
+const purpose=id=>'Menumoir:journal-part:v1:'+id
+const batch=128
+const unavailable=()=>Error('Journal storage unavailable. Keep site data intact and check browser storage.')
+const changed=()=>Error('Journal changed in another tab. Lock and reopen to continue.')
+
+function transaction(mode,run){
+  return new Promise((resolve,reject)=>{
+    const open=indexedDB.open('menumoir-journal-v1',1)
+    open.onupgradeneeded=()=>open.result.createObjectStore('blocks')
+    open.onerror=()=>reject(unavailable())
+    open.onsuccess=()=>{
+      const db=open.result
+      try{
+        const tx=db.transaction('blocks',mode)
+        const requests=run(tx.objectStore('blocks'))
+        tx.oncomplete=()=>resolve(requests.map(r=>r.result))
+        tx.onabort=()=>reject(tx.error||unavailable())
+      }catch{reject(unavailable())}finally{db.close()}
+    }
+  })
+}
+const blocks={
+  read:ids=>transaction('readonly',store=>ids.map(id=>store.get(id))),
+  async write(rows,reused){
+    const ids=await transaction('readwrite',store=>[
+      ...reused.map(id=>store.getKey(id)),...rows.map(([id,value])=>store.add(value,id))
+    ])
+    if(ids.some(id=>!id))throw unavailable()
+  },
+  remove:ids=>transaction('readwrite',store=>ids.map(id=>store.delete(id)))
+}
+
+export async function openLocal(snapshot,secret,io=blocks,access){
+  const {blob,segmented}=JSON.parse(snapshot)
+  if(!segmented)return access?openReplica(blob,access):unseal(blob,secret)
+  const keys=typeof secret==='string'?await derive(secret,JSON.parse(blob).salt):secret
+  const read=(value,tag)=>access?openReplica(value,access,tag):unseal(value,keys,tag)
+  const parts=await read(blob,directory)
+  const values=await io.read(parts.map(p=>p.id))
+  const events=[]
+  for(const [i,{id,count,size}] of parts.entries()){
+    if(!values[i]||values[i].length!==size)throw unavailable()
+    const rows=await read(values[i],purpose(id))
+    if(!Array.isArray(rows)||rows.length!==count)throw unavailable()
+    events.push(...rows)
+  }
+  return {events:combine([],events),keys:access?.keys??keys}
+}
+
+// The localStorage pointer is the commit point. Never replace it until every
+// new encrypted block has committed and passed a separate readback.
+export async function saveLocal({slot,snapshot,storage,io=blocks,events,keys,metadata,
+  previous=[],prior,access,check=()=>{},threshold=2000000}){
+  const current=JSON.parse(snapshot||'{}')
+  function commit(value){
+    check()
+    if((storage.getItem(slot)||'')!==snapshot)throw changed()
+    const next=JSON.stringify({...metadata,...value})
+    storage.setItem(slot,next)
+    return next
+  }
+  if(!current.segmented){
+    const blob=await seal(events,keys)
+    if(blob.length<=threshold){
+      try{return commit({blob})}
+      catch(error){if(error.name!=='QuotaExceededError')throw error}
+    }
+  }
+  const old=!current.segmented?[]:access?await openReplica(current.blob,access,directory):
+    await unseal(current.blob,prior||keys,directory)
+  const parts=[],writes=[],reused=[]
+  let size=0
+  for(let start=0;start<events.length;start+=batch){
+    const rows=events.slice(start,start+batch)
+    const existing=old[parts.length]
+    // Journal revisions are immutable. An append only rewrites a partial tail.
+    if(prior?.salt===keys.salt&&existing?.count===rows.length&&
+      rows.every((row,i)=>row.rev===previous[start+i]?.rev)){
+      parts.push(existing)
+      reused.push(existing.id)
+      size+=existing.size
+    }else{
+      const id=crypto.randomUUID()
+      const data=await seal(rows,keys,purpose(id))
+      writes.push([id,data])
+      parts.push({id,count:rows.length,size:data.length})
+      size+=data.length
+    }
+    if(size>journalLimit)throw Error('Journal capacity reached. Export an encrypted backup before continuing.')
+  }
+  const blob=await seal(parts,keys,directory)
+  check()
+  let result
+  try{
+    await io.write(writes,reused)
+    if(writes.length){
+      const verified=await io.read(writes.map(([id])=>id))
+      if(writes.some(([,data],i)=>data!==verified[i]))throw unavailable()
+    }
+    result=commit({blob,segmented:true,size})
+  }catch(error){
+    if(writes.length)await io.remove(writes.map(([id])=>id)).catch(()=>{})
+    if(error.name==='QuotaExceededError')throw Error('Browser storage full. Export an encrypted backup and free space.')
+    throw error
+  }
+  const keep=new Set(parts.map(p=>p.id))
+  const retired=old.map(p=>p.id).filter(id=>!keep.has(id))
+  if(retired.length)void io.remove(retired).catch(()=>{})
+  return result
+}
