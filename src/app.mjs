@@ -14,6 +14,7 @@ import {drive} from './drive.mjs'
 import {openAI} from './openai.mjs'
 import {connect} from './authorize.mjs'
 import {setupInstall} from './install.mjs'
+import {updateReference,takeUpdate} from './update-session.mjs'
 import {verifyDevice} from './passkey.mjs'
 import {readAIPrivacy,checkAIPrivacy,saveAIPrivacy} from './ai-privacy.mjs'
 import {dataRoutes,cacheLocation,chatLocation} from './privacy-summary.mjs'
@@ -382,7 +383,7 @@ window.addEventListener('storage',e=>{if(e.key===slot||e.key===null){
   if(!$('journal').hidden&&!sample){invalidated=true;notify('Another tab changed the journal. Lock and reopen before editing.')}
   else if(!$('welcome').hidden)startScreen()
 }})
-function startScreen({skipTrust=false,selected=false,launch=false}={}){
+function startScreen({skipTrust=false,selected=false,launch=false,update}={}){
   privacy.prompt.cancel()
   $('recoveryHint').hidden=true
   snapshot=readCache()
@@ -416,7 +417,7 @@ function startScreen({skipTrust=false,selected=false,launch=false}={}){
         passFallback=!!$('password').value
         driveControls()
         if(launch&&canUseDevice()&&!passFallback)privacy.prompt.request(()=>{
-          if(record===deviceRecord&&!keys&&!busy&&!passFallback&&canUseDevice())unlockWithFaceID()
+          if(record===deviceRecord&&!keys&&!busy&&!passFallback&&canUseDevice())unlockWithFaceID(update)
         })
         return
       }
@@ -426,10 +427,10 @@ function startScreen({skipTrust=false,selected=false,launch=false}={}){
     }).catch(()=>{})
   }
 }
-async function resumeTrusted(record){
+async function resumeTrusted(record,validate){
   trusted=record
   $('trust').checked=true
-  try{await openJournal(true)}
+  try{await openJournal(true,false,validate)}
   finally{trusted=null;driveControls()}
 }
 $('usePass').onclick=()=>{
@@ -438,18 +439,29 @@ $('usePass').onclick=()=>{
   driveControls()
   $('password').focus()
 }
-$('deviceOpen').onclick=unlockWithFaceID
-function unlockWithFaceID(){
-  privacy.prompt.cancel()
-  return task($('login'),openWithDevice)
+const lockMarker=()=>localStorage.getItem(slot+':lock')
+function updateSession(){
+  if(busy||invalidated||sample||$('journal').hidden||!privacy.canReload(deviceRecord)||
+    !faceIDReady(deviceRecord,keys)||!canUseDevice()||accounts.previous()!==slot)return
+  checkTab()
+  return {revision:deviceRecord.revision,lock:lockMarker(),keys:{key:keys.key,salt:keys.salt}}
 }
-async function openWithDevice(){
-  const record=deviceRecord
-  if(!canUseDevice())throw Error('Use your passphrase to reopen.')
-  const unlocked=await verifyDevice(slot,record)
-  if(document.hidden||record!==deviceRecord||(await deviceKey(slot,'get'))?.revision!==record.revision)
-    throw Error('Reopen and verify again.')
-  await resumeTrusted(unlocked)
+$('deviceOpen').onclick=()=>unlockWithFaceID()
+function unlockWithFaceID(update){
+  privacy.prompt.cancel()
+  return task($('login'),async()=>{
+    const record=deviceRecord,lock=lockMarker()
+    if(!canUseDevice())throw Error('Use your passphrase to reopen.')
+    const saved=update&&await takeUpdate(update,record.revision,lock)
+    const unlocked=faceIDReady(record,saved)?saved:await verifyDevice(slot,record)
+    const latest=await deviceKey(slot,'get')
+    // Recheck after decrypting local blocks, before publishing the session.
+    await resumeTrusted(unlocked,()=>{
+      if(document.hidden||record!==deviceRecord||latest?.revision!==record.revision||
+        lock!==lockMarker()||!canUseDevice())throw Error('Reopen and verify again.')
+      privacy.verified(record)
+    })
+  })
 }
 function storageInfo(){
   const use=$('storage').value==='drive'
@@ -464,7 +476,7 @@ function storageInfo(){
   driveControls()
 }
 $('storage').onchange=storageInfo
-async function openJournal(resuming=false,recover=false){
+async function openJournal(resuming=false,recover=false,validate){
   const reopening=!!snapshot
   const pass=$('password').value
   if(!resuming&&!deviceRecord&&snapshot){
@@ -500,6 +512,7 @@ async function openJournal(resuming=false,recover=false){
   if(snapshot&&!anchor&&target==='drive'&&cloud.available()&&!account)
     throw Error('Choose a Google account before syncing.')
   checkTab()
+  validate?.()
   if(rekeyed||!snapshot||target!==JSON.parse(snapshot).mode)await cache(state.events,state.keys,target,anchor,rekeyed?state:undefined)
   else {events=state.events;keys=state.keys;mode=target}
   restoreAIPrivacy()
@@ -961,7 +974,7 @@ const settings=settingsNavigation({
     return true
   }
 })
-const install=setupInstall(value=>settings.status('offlineSettings',value))
+const install=setupInstall(value=>settings.status('offlineSettings',value),updateSession)
 $('syncPrivacy').onclick=()=>settings.go('privacyPanel')
 $('syncBackup').onclick=()=>settings.go('backups')
 $('privacyStorage').onclick=()=>settings.go('yourData')
@@ -1526,8 +1539,9 @@ window.addEventListener('offline',()=>{refresh.sync(status());privacy.refreshSum
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)void pull()})
 setInterval(()=>{if(!document.hidden)void pull()},120000)
 try{
+  const update=updateReference()
   const pending=returning()
-  startScreen({skipTrust:!!pending,launch:!pending})
+  startScreen({skipTrust:!!pending,launch:!pending,update})
   if(pending)linkDrive($('login'),pending.switching,pending)
 }catch(e){
   startScreen({skipTrust:true})

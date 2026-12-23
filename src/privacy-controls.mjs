@@ -30,7 +30,7 @@ const $=id=>document.getElementById(id)
 const error=(panel,message='')=>panel.querySelector('.error').textContent=message
 export function privacyControls({session,changed,lock,checkTab,summary,manageHistory}){
   const panel=$('privacyPanel'),setup=$('devicePanel'),screen=$('screenLock')
-  let pending,left=null,timer,expiry,verifying=false
+  let verifiedRecord,pending,left=null,timer,expiry,verifying=false
   const visible=()=>$('options').open&&!panel.hidden
   const setting=name=>session().slot+':'+name
   const preview=()=>localStorage.getItem(setting('preview'))!=='show'
@@ -158,6 +158,7 @@ export function privacyControls({session,changed,lock,checkTab,summary,manageHis
         if(disable){
           try{localStorage.removeItem(setting('delay'))}catch{}
         }
+        verifiedRecord=next
         changed(next)
         setup.close()
         render()
@@ -172,10 +173,11 @@ export function privacyControls({session,changed,lock,checkTab,summary,manageHis
     }
   }
 
-  // Preserve edits and in-flight work when briefly switching apps. A new
-  // document must instead unwrap the journal key from persistent storage.
+  // Preserve edits and in-flight work when briefly switching apps.
+  // Only the update banner can carry a verified session across a reload.
   const cover=on=>document.documentElement.classList.toggle('covered',on)
   function mask(){
+    verifiedRecord=null
     clearTimeout(timer)
     cover(true)
     if(!screen.open){
@@ -235,6 +237,7 @@ export function privacyControls({session,changed,lock,checkTab,summary,manageHis
       if(pass!==undefined)await confirmPassphrase(pass,keys)
       else await verifyDevice(slot,record)
       if(keys!==session().keys||record!==session().record||document.hidden)return
+      verifiedRecord=pass===undefined?record:null
       left=null
       screen.close()
       cover(false)
@@ -244,6 +247,7 @@ export function privacyControls({session,changed,lock,checkTab,summary,manageHis
   $('resumeDevice').onclick=()=>resume()
   $('resumeForm').onsubmit=e=>{e.preventDefault();void resume($('resumeSecret').value)}
   function reset(){
+    verifiedRecord=null
     prompt.cancel()
     clearTimeout(timer)
     left=null
@@ -258,5 +262,9 @@ export function privacyControls({session,changed,lock,checkTab,summary,manageHis
     if(session().record)mask()
     else if(screen.open){screen.close();cover(false)}
   }
-  return {show,hide,reset,leave,mask,refreshProtection,prompt,refreshSummary}
+  function verified(record){verifiedRecord=record}
+  function canReload(record){
+    return !!record&&record===verifiedRecord&&!document.hidden&&!screen.open&&left===null
+  }
+  return {show,hide,reset,leave,mask,refreshProtection,prompt,refreshSummary,verified,canReload}
 }

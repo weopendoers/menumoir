@@ -45,3 +45,31 @@ self.addEventListener('fetch',event=>{
     return found
   }))
 })
+
+// A new worker claims the old page before it shows the update banner.
+// Hold only its non-exportable key in memory until the replacement loads.
+const updates=new Map()
+self.addEventListener('message',event=>{
+  const {source,data,ports}=event
+  const reply=ports?.[0]
+  if(!reply||source?.type!=='window'||source.frameType!=='top-level'||!data?.id)return
+  const url=new URL(source.url)
+  if(url.origin!==self.location.origin||!url.href.startsWith(self.registration.scope))return
+  const {type,id,revision,lock,keys}=data
+  if(type==='prepare-update'){
+    if(!revision||keys?.key?.extractable!==false||updates.has(id))return
+    const created=Date.now()
+    const timer=setTimeout(()=>updates.delete(id),10000)
+    updates.set(id,{revision,lock,keys,created,timer,path:url.pathname,from:source.id})
+    reply.postMessage(true)
+  }else if(type==='take-update'){
+    const item=updates.get(id)
+    if(!item)return reply.postMessage(null)
+    updates.delete(id)
+    clearTimeout(item.timer)
+    const age=Date.now()-item.created
+    const valid=age>=0&&age<10000&&source.id!==item.from&&url.pathname===item.path&&
+      revision===item.revision&&lock===item.lock
+    reply.postMessage(valid?item.keys:null)
+  }
+})

@@ -1,4 +1,6 @@
-export function setupInstall(onStatus){
+import {reloadUpdate} from './update-session.mjs'
+
+export function setupInstall(onStatus,currentSession){
   const dialog=document.getElementById('install')
   const action=document.getElementById('installAction')
   const status=document.getElementById('installStatus')
@@ -35,7 +37,11 @@ export function setupInstall(onStatus){
       if(controlled){
         const banner=document.getElementById('updateBanner')
         banner.hidden=false
-        banner.querySelector('button').onclick=()=>location.reload()
+        const reload=banner.querySelector('button')
+        reload.onclick=async()=>{
+          reload.disabled=true
+          try{await reloadUpdate(currentSession)}finally{reload.disabled=false}
+        }
         report('Update ready','An update is ready. Save edits before reloading.')
       }
       controlled=true
