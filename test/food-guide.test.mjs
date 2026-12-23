@@ -113,3 +113,59 @@ test('food guide retains local state while navigating and delegates a matching l
   click({fgBack:''})
   assert.match(html,/value="Eggs"/)
 })
+
+test('Common foods covers the full catalog once and does not depend on journal contents',()=>{
+  const empty=guideIndex([],end)
+  const journal=guideIndex([row('Eggs + salmon',end)],end)
+  const grid=foodList(empty,'all','',false)
+  assert.equal(foodList(journal,'all','  ',false),grid)
+  const groups=[...grid.matchAll(/data-fg-category="([^"]+)"/g)].map(m=>m[1].replaceAll('&#38;','&'))
+  assert.equal(groups.length,10)
+  const ids=[]
+  for(const key of groups){
+    const list=foodList(empty,'all','',true,key)
+    assert.equal(foodList(journal,'all','',true,key),list)
+    assert.match(list,/data-fg-id=/)
+    ids.push(...Array.from(list.matchAll(/data-fg-id="([^"]+)"/g),m=>m[1]))
+  }
+  assert.deepEqual(ids.sort(),[...empty.keys()].sort())
+  assert.match(foodList(empty,'all','海鲜',false),/Salmon/)
+  assert.doesNotMatch(foodList(empty,'all','seafood',true),/鸡肉/)
+  assert.match(foodList(empty,'all','meat',true),/鸡肉/)
+  assert.doesNotMatch(foodList(empty,'all','egg',false),/Chicken/)
+  assert.match(foodList(empty,'all','苹果',false,'Vegetables'),/No matches/)
+})
+
+test('Overview navigation restores categories and separates actual entries from guide matches',()=>{
+  const control={focus(){}}
+  const root={querySelector:()=>control}
+  const dialog={querySelector:selector=>selector==='.food-guide'?root:control,scrollTop:0}
+  const entries=Array.from({length:11},(_,i)=>row('Dish '+i,'2020-01-'+String(i+1).padStart(2,'0')))
+  entries.push(row('House special <img>','2019-01-01'),row('Oats','2021-10-13'),
+    row('future','9999-01-01'),{...row('pending','2022-01-01'),needsEstimate:true})
+  let html=''
+  openFoodGuide({dialog,entries,modal:(title,markup)=>{html=markup},setLanguage(){}})
+  const click=dataset=>root.onclick({target:{closest:()=>({dataset})}})
+  assert.match(html,/Common foods[\s\S]*data-fg-category="Fruit"/)
+  assert.doesNotMatch(html,/Dish |data-fg-day=/)
+  dialog.scrollTop=56
+  click({fgCategory:'Fruit'})
+  assert.match(html,/Search fruit/)
+  assert.match(html,/Apples/)
+  click({fgId:'apple'})
+  click({fgLang:'zh'})
+  click({fgBack:''})
+  assert.match(html,/搜索水果/)
+  click({fgUp:''})
+  assert.equal(dialog.scrollTop,56)
+  assert.match(html,/水产海鲜/)
+  click({fgMode:'mine'})
+  assert.equal(html.match(/data-fg-day=/g).length,10)
+  assert.match(html,/Oats[\s\S]*Dish 10/)
+  assert.doesNotMatch(html,/Dish 0<|future|pending|private note|苹果/)
+  click({fgSort:'recent'})
+  assert.match(html,/data-fg-id="oats"/)
+  root.oninput({target:{hasAttribute:key=>key==='data-fg-search',value:'HOUSE'}})
+  assert.match(control.innerHTML,/open>[\s\S]*House special &#60;img&#62;/)
+  assert.doesNotMatch(control.innerHTML,/<img|Oats|private note|未找到/)
+})
