@@ -4,6 +4,7 @@ import {change,combine,derive,openJournalFile,seal,summary} from '../src/core.mj
 import {journal,view} from '../src/journal.mjs'
 import {defaultModel,estimate,requestBody} from '../src/api.mjs'
 import {geminiBody} from '../src/gemini.mjs'
+import {nutrients} from '../src/web/nutrients.mjs'
 import {membership} from '../src/membership.mjs'
 import {applyUpdate,historyOf,mealContext} from '../src/meal-follow-up.mjs'
 import {changeView,historyView,reviewHistory} from '../src/web/meal-review.mjs'
@@ -36,6 +37,26 @@ test('additional portions use arithmetic, corrections replace totals and manual 
   assert.doesNotMatch(historyView({turns:[{text:'<img>',change:'<script>',photos:1}]}),/<img>|<script>/)
 })
 
+test('text, photo and follow-up estimates request every supported amount in the correct unit',()=>{
+  const keys=Object.keys(nutrients)
+  assert.equal(keys.length,44)
+  for(const input of [{description:'Oats'},{description:'',images:[jpeg]},{description:'Half the oats',meal:base}]){
+    const body=requestBody(input)
+    const gemini=geminiBody({...input,model:'gemini-3.8-flash'})
+    assert.equal(gemini.systemInstruction.parts[0].text,body.instructions)
+    assert.deepEqual(gemini.generationConfig.responseJsonSchema,body.text.format.schema)
+    assert.match(body.instructions,/estimate all 44/i)
+    assert.match(body.instructions,/typical food composition/i)
+    assert.match(body.instructions,/null.*0 only for a known zero/i)
+    const {amounts}=body.text.format.schema.properties
+    assert.deepEqual(amounts.required,keys)
+    for(const key of keys){
+      assert.ok(body.instructions.includes(key+' ('+nutrients[key].unit+')'),key)
+      assert.deepEqual(amounts.properties[key].type,['number','null'])
+    }
+  }
+})
+
 test('photo-only and mixed updates send bounded, selected evidence across provider routes',async()=>{
   const first=applyUpdate(base,apple,'苹果',1)
   const input={description:'',meal:{...first,id:'private',draft:'private',previousPhotos:1},images:[jpeg,jpeg]}
@@ -66,6 +87,8 @@ test('questions and unusable estimates cannot overwrite a meal',()=>{
   assert.throws(()=>applyUpdate(base,question,'Apple',0))
   const out={food:true,...apple,amounts:apple.nutrients}
   assert.equal(parse(out).mode,'add')
+  assert.deepEqual(parse({...out,amounts:{iron:0.2,caffeine:0,iodine:null}}).amounts,{iron:0.2,caffeine:0})
+  assert.throws(()=>parse({...out,amounts:{iron:null}}),/No nutrients estimated/)
   assert.throws(()=>parse({...out,mode:undefined}))
   assert.throws(()=>parse({...out,amounts:{kcal:-1}}))
   assert.throws(()=>applyUpdate(base,apple,'',0))

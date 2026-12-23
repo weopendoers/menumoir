@@ -36,6 +36,7 @@ test('VIP Worker builds only approved Menumoir requests and never forwards raw r
   assert.equal(JSON.parse(response).amounts.kcal,17)
   assert.equal(calls.length,1)
   assert.equal(calls[0].url,'https://api.openai.com/v1/responses')
+  assert.match(JSON.parse(calls[0].opts.body).instructions,/estimate all 44/i)
   assert(!calls[0].opts.body.includes('web_search'))
   assert.equal(calls[0].opts.headers.Authorization,'Bearer '+env.OPENAI_API_KEY)
   const failure=await handle(request('estimate',{description:'Fiction'},cookie),env,async()=>{throw Error(env.OPENAI_API_KEY)})
