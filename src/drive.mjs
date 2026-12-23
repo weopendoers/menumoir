@@ -2,7 +2,7 @@ import {chatPurpose,mergeChats} from './chat-merge.mjs'
 import {visibleDrive} from './drive-folder.mjs'
 import {parseAccess,openAccess,openReplica,prepareAccess} from './protection.mjs'
 import {material,importMaterial} from './core.mjs'
-import {combine,seal,unseal} from './core.mjs'
+import {mergeHistory,openJournalFile,seal,unseal} from './core.mjs'
 import {checkEnvelope,journalLimit} from './api.mjs'
 
 const base='https://www.googleapis.com/drive/v3/files'
@@ -301,7 +301,7 @@ export function drive(request=fetch,renew){
     const prior=record?await openAccess(record,currentPass,oldProof):
       {current:await material(currentPass,keys.salt),history:[]}
     // Prove the old key against the actual journal before committing any change.
-    await unseal(await read(anchor),await importMaterial(prior.current))
+    await openJournalFile(await read(anchor),await importMaterial(prior.current))
     if(record?.recovery&&!proof&&!newPass)throw Error('Choose a new passphrase to turn off Google recovery.')
     const access=await prepareAccess(account,record?.anchor||anchor,prior,newPass,proof)
     const changes=await plan(info,access)
@@ -339,20 +339,20 @@ export function drive(request=fetch,renew){
         replicas.set(file.id,cached)
       }
       // Always authenticate the first snapshot with the supplied passphrase.
-      const opened=await unseal(cached.data,keys||secret)
+      const opened=await openJournalFile(cached.data,keys||secret)
       keys=opened.keys
       if(record&&keys.salt!==record.salt)throw Error('Use the new passphrase to finish the update.')
       file.revisions=opened.events.length
       file.etag=cached.etag
-      events=combine(events,opened.events)
+      events=mergeHistory(events,opened.events)
     }
     return {events,keys,files,layout}
   }
   async function sync({events,keys,pass,anchor,writer,check,expected}){
     const remote=await inspect(pass||keys,anchor)
-    if(expected&&(remote.events.length!==expected.length||combine(remote.events,expected).length!==expected.length))
+    if(expected&&(remote.events.length!==expected.length||mergeHistory(remote.events,expected).length!==expected.length))
       throw Error('Drive changed. Review your transfer again.')
-    const merged=combine(remote.events,events)
+    const merged=mergeHistory(remote.events,events)
     const key=remote.keys||keys
     check()
     const {layout}=remote
@@ -397,7 +397,7 @@ export function drive(request=fetch,renew){
     replicas.clear()
     const remote=await inspect(keys,anchor)
     check()
-    if(!anchor||combine(events,remote.events).length!==events.length||remote.events.length!==events.length)
+    if(!anchor||mergeHistory(events,remote.events).length!==events.length||remote.events.length!==events.length)
       throw Error('Drive changed. Sync again before creating a backup.')
     if(!remote.layout.journals.length)throw Error('Finish syncing the visible journal first.')
     await visible.prepare(remote.layout,check)

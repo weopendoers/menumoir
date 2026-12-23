@@ -21,7 +21,7 @@ import {rotateChats} from './chat-history.mjs'
 import {journal,view} from './journal.mjs'
 import {journalSync,syncRetries} from './journal-sync.mjs'
 import { nutrients } from './web/nutrients.mjs'
-import { derive, seal, unseal, combine, change, summary } from './core.mjs'
+import { derive, seal, openJournalFile, mergeHistory, change, summary } from './core.mjs'
 const $=id=>document.getElementById(id)
 const icon=id=>'<svg class="icon" aria-hidden="true"><use href="#'+id+'"/></svg>'
 document.querySelectorAll('[data-icon]').forEach(el=>el.outerHTML=icon(el.dataset.icon))
@@ -397,7 +397,7 @@ async function openJournal(resuming=false,recover=false){
     const result=await cloud.unlock({account,anchor,pass,proof:recover?await recoveryProof():null,check:checkTab})
     if(snapshot){
       const saved=await openLocal(snapshot,result.keys,undefined,result)
-      result.events=combine(result.events,saved.events)
+      result.events=mergeHistory(result.events,saved.events)
     }
     state=result
     anchor||=result.files[0].id
@@ -903,8 +903,8 @@ $('backup').onchange=()=>task($('preferences'),async()=>{
   if(file.size>journalLimit)throw Error('File too large.')
   const pass=prompt('Enter the backup passphrase.')
   if(!pass)return
-  const restored=await unseal(await file.text(),pass)
-  const next=combine(events,restored.events)
+  const restored=await openJournalFile(await file.text(),pass)
+  const next=mergeHistory(events,restored.events)
   if(!confirm('Merge '+(next.length-events.length)+' new revisions, including edits and deletions?'))return
   await cache(next)
   showConflicts()
@@ -996,7 +996,7 @@ $('replaceMeals').onclick=()=>task($('preferences'),async()=>{
   checkTab()
   if(plan.packet){
     const result=await planArchive(remote,plan.packet)
-    if(result.added||result.hash!==plan.hash||remote.length!==plan.next.length||combine(plan.next,remote).length!==remote.length)
+    if(result.added||result.hash!==plan.hash||remote.length!==plan.next.length||mergeHistory(plan.next,remote).length!==remote.length)
       throw Error('Yummary verification failed. Sync and review before retrying.')
   }else if(await digest(activeMeals(remote))!==plan.hash)throw Error('Drive verification failed. Sync and review before continuing.')
   await cache(remote)

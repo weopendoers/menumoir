@@ -1,3 +1,4 @@
+import {usableSetting} from './journal-settings.mjs'
 import {reportEvents,sourceIndex} from './report-archive.mjs'
 import {childSummaries} from './web/report-context.mjs'
 import {initialStart,candidates,periodId} from './automatic.mjs'
@@ -30,11 +31,12 @@ export function view(events){
     if(current.has(item.id))conflicts.add(item.id)
     current.set(item.id,item)
   }
-  const entries=[],reports=[],values={}
-  const goalHistory=new Map(events.filter(e=>e.value?.kind==='goal').map(e=>[e.rev,e.value.data]))
+  const entries=[],reports=[],values={},unusable=new Set()
+  const goalHistory=new Map(events.filter(e=>e.value?.kind==='goal'&&usableSetting(e.value)).map(e=>[e.rev,e.value.data]))
   for(const {id,rev,value} of current.values()){
     if(!value||conflicts.has(id))continue
     if(value.type==='setting'){
+      if(!usableSetting(value)){unusable.add(value.kind);continue}
       if(value.kind==='report'){
         const {goalRevision,...report}=value.data
         if(goalRevision)report.goal=goalHistory.get(goalRevision)??''
@@ -52,7 +54,7 @@ export function view(events){
   // Catch-up summaries can be newer than the source analysis. Keep those
   // versions accessible without hiding the original AI report for that day.
   reports.sort((a,b)=>Number(!!b.analysis)-Number(!!a.analysis)||b.generatedAt.localeCompare(a.generatedAt))
-  return {entries:entries.sort(first),reports,values,current,conflicts}
+  return {entries:entries.sort(first),reports,values,current,conflicts,unusable}
 }
 export function journal({history,save,sync,status,analyze,model,connectedModels=()=>({...modelNames,...geminiNames}),reserve=async()=>true,deferReports=()=>false}){
   let previous,cache,index,checked,archiveWarning=''
@@ -132,7 +134,7 @@ export function journal({history,save,sync,status,analyze,model,connectedModels=
   }
   function automatic(){
     const schedule=scheduleNow()
-    return {schedule,reports:candidates(read(),schedule),conflicts:read().conflicts.size}
+    return {schedule,reports:read().unusable.size?[]:candidates(read(),schedule),conflicts:read().conflicts.size}
   }
   const inFlight=new Set()
   let session=0
@@ -140,6 +142,7 @@ export function journal({history,save,sync,status,analyze,model,connectedModels=
     const id=periodId(report),schedule=scheduleNow()
     if(inFlight.has(id))throw Error('This report is already in progress.')
     const {entries,reports,values,conflicts}=read()
+    if(read().unusable.size)throw Error('Review incompatible records before generating Yummary.')
     if(conflicts.size)throw Error('Resolve journal conflicts before generating Yummary.')
     if(automaticRun&&(!schedule.autoAI||!schedule.dailyFoods||!automatic().reports.some(r=>periodId(r)===id)))return
     const [updated]=archive(entries,reports,values.goals||{},values.goal||'',schedule,report)
@@ -180,19 +183,21 @@ export function journal({history,save,sync,status,analyze,model,connectedModels=
     const [name,query]=path.split('?')
     const p=new URLSearchParams(query)
     const from=p.get('from'),to=p.get('to'),metric=p.get('metric')||'kcal',day=p.get('day')||today()
-    const {entries,reports,values,current,conflicts}=read()
+    const {entries,reports,values,current,conflicts,unusable}=read()
     const {goals={},goal:goalNote=''}=values
     const photo=modelSettings()
     const schedule=scheduleNow()
+    const warning=unusable.size?
+      'Some saved items cannot be used ('+[...unusable].join(', ')+'). They remain in your journal. New summaries paused. Export an encrypted backup before reviewing these items.':''
     const stale=r=>isStale(entries,r,stamp)
     const versionsOf=kind=>reports.filter(r=>r.kind===kind).sort((a,b)=>b.from.localeCompare(a.from))
     switch(name){
       case 'status':{
-        const due=!archiveWarning&&!deferReports()&&!conflicts.size&&archive(entries,reports,goals,goalNote,schedule).length
+        const due=!warning&&!archiveWarning&&!deferReports()&&!conflicts.size&&archive(entries,reports,goals,goalNote,schedule).length
         return {revision:due?-1:revision(),sync:status(),reportModels:models()}
       }
       case 'state':{
-        if(!archiveWarning&&!deferReports()&&!conflicts.size){
+        if(!warning&&!archiveWarning&&!deferReports()&&!conflicts.size){
           const pending=archive(entries,reports,goals,goalNote,schedule)
           if(pending.length){
             try{await saveReports(pending)}
@@ -202,7 +207,7 @@ export function journal({history,save,sync,status,analyze,model,connectedModels=
             if(!archiveWarning)return api(path)
           }
         }
-        const result={archiveWarning,revision:revision(),sync:status(),goals,goalNote,owner:true,isLocal:true,
+        const result={archiveWarning:archiveWarning||warning,revision:revision(),sync:status(),goals,goalNote,owner:true,isLocal:true,
           recent:[...new Map(entries.slice().reverse().map(e=>[e.name,e])).values()].sort(first).slice(0,5),
           reportSchedule:schedule,reportDefaults:photo,reportModels:models(),reportEfforts:efforts,
           hasSummaryArchive:reports.length>0}

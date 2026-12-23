@@ -1,5 +1,5 @@
 import {digest} from './transfer.mjs'
-import {combine,heads} from './core.mjs'
+import {combine,mergeHistory,heads} from './core.mjs'
 import {activeMeals} from './transfer.mjs'
 import {reportContent,reportLabels} from './web/health-summaries.mjs'
 import {nutrients} from './web/nutrients.mjs'
@@ -54,7 +54,7 @@ export async function planArchive(events,packet){
     if(ids.has(e.id)||e.id.startsWith('00000000-0000-4000-8000-')||existing.has(e.id)&&existing.get(e.id)!==e.rev)throw Error('Conflicting report ID.')
     ids.add(e.id)
   }
-  const next=combine(events,reports)
+  const next=mergeHistory(events,reports)
   const active=new Map(heads(next).map(e=>[e.id,e]))
   const received=reports.map(e=>active.get(e.id))
   if(received.some((e,i)=>e?.rev!==reports[i].rev))throw Error('A report changed. Review this journal.')

@@ -1,4 +1,4 @@
-import {material,importMaterial,seal,unseal} from './core.mjs'
+import {material,importMaterial,seal,unseal,openJournalFile} from './core.mjs'
 
 export function parseAccess(data){
   const value=JSON.parse(data)
@@ -42,5 +42,5 @@ export async function openReplica(data,access,purpose){
   const prior=access.history.find(k=>k.salt===salt)
   const keys=salt===access.keys.salt?access.keys:prior&&await importMaterial(prior)
   if(!keys)throw Error('Journal changed. Reconnect and enter the latest passphrase.')
-  return unseal(data,keys,purpose)
+  return purpose===undefined?openJournalFile(data,keys):unseal(data,keys,purpose)
 }

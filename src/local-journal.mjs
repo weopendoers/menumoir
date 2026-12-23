@@ -1,4 +1,4 @@
-import {combine,derive,seal,unseal} from './core.mjs'
+import {mergeHistory,openJournalFile,derive,seal,unseal} from './core.mjs'
 import {openReplica} from './protection.mjs'
 import {journalLimit} from './api.mjs'
 
@@ -37,7 +37,7 @@ const blocks={
 
 export async function openLocal(snapshot,secret,io=blocks,access){
   const {blob,segmented}=JSON.parse(snapshot)
-  if(!segmented)return access?openReplica(blob,access):unseal(blob,secret)
+  if(!segmented)return access?openReplica(blob,access):openJournalFile(blob,secret)
   const keys=typeof secret==='string'?await derive(secret,JSON.parse(blob).salt):secret
   const read=(value,tag)=>access?openReplica(value,access,tag):unseal(value,keys,tag)
   const parts=await read(blob,directory)
@@ -49,7 +49,7 @@ export async function openLocal(snapshot,secret,io=blocks,access){
     if(!Array.isArray(rows)||rows.length!==count)throw unavailable()
     events.push(...rows)
   }
-  return {events:combine([],events),keys:access?.keys??keys}
+  return {events:mergeHistory([],events),keys:access?.keys??keys}
 }
 
 // The localStorage pointer is the commit point. Never replace it until every

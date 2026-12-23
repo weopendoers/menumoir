@@ -7,7 +7,7 @@ const date=v=>text(v)&&/^\d{4}-\d\d-\d\d$/.test(v)&&Number.isFinite(Date.parse(v
 const optional=(v,test)=>v===undefined||test(v)
 const strings=v=>Array.isArray(v)&&v.every(text)
 const amount=v=>Number.isFinite(v)&&v>=0
-const nutrient=k=>Object.hasOwn(nutrients,k)
+const nutrient=k=>text(k)&&Object.hasOwn(nutrients,k)
 function targets(values){
   return object(values)&&Object.entries(values).every(([k,v])=>{
     if(!nutrient(k))return false
@@ -34,10 +34,13 @@ function report(v){
   // Early exports included report headers without a period or body.
   if(v.kind===undefined)return Number.isSafeInteger(v.days)&&v.days>=0&&v.from===undefined
   return ['daily','weekly','monthly','half-year','annual'].includes(v.kind)&&date(v.from)&&date(v.to)&&v.from<=v.to&&
+    [v.first,v.last].every(t=>t==null||text(t))&&optional(v.goal,text)&&
+    optional(v.sources,rows=>Array.isArray(rows)&&rows.every(row=>object(row)&&text(row.source)))&&
     optional(v.due,date)&&optional(v.targetSnapshot,targets)&&optional(v.analysis,analysis)&&
     Array.isArray(v.loggedFoods)&&v.loggedFoods.every(pair=>Array.isArray(pair)&&text(pair[0])&&amount(pair[1]))&&
-    Array.isArray(v.findings)&&v.findings.every(f=>object(f)&&nutrient(f.key))&&
-    optional(v.coverage,c=>Array.isArray(c)&&c.every(m=>object(m)&&nutrient(m.key)))&&
+    Array.isArray(v.findings)&&v.findings.every(f=>object(f)&&nutrient(f.key)&&[f.value,f.bound].every(n=>n==null||amount(n)))&&
+    optional(v.coverage,c=>Array.isArray(c)&&c.every(m=>object(m)&&nutrient(m.key)&&
+      [m.average,m.completeAverage,m.known,m.complete].every(n=>n==null||amount(n))))&&
     optional(v.previous,p=>object(p)&&date(p.from)&&date(p.to)&&object(p.metrics)&&Array.isArray(v.coverage)&&
       Object.entries(p.metrics).every(([k,row])=>nutrient(k)&&Array.isArray(row)&&row.every(amount)))
 }
@@ -47,6 +50,15 @@ const checks={
   draft:v=>object(v)&&text(v.text)&&optional(v.id,text)&&optional(v.entry,e=>object(e)&&text(e.id)&&text(e.version))&&
     optional(v.time,t=>date(t)||object(t)&&text(t.local)&&text(t.zone))
 }
+// Older v1 writers checked the kind and presence of data only. Preserve that
+// exact payload in history, even if the current UI cannot safely use it.
+export function knownSetting(kind,data){
+  return typeof kind==='string'&&Object.hasOwn(checks,kind)&&data!=null
+}
+export function usableSetting({kind,data}){
+  try{return knownSetting(kind,data)&&checks[kind](data)}
+  catch{return false} // A historical time zone can be invalid on this device.
+}
 export function validateSetting(kind,data){
-  if(!Object.hasOwn(checks,kind)||!checks[kind](data))throw Error('Invalid journal setting. Check the data before saving.')
+  if(!knownSetting(kind,data)||!checks[kind](data))throw Error('Invalid journal setting. Check the data before saving.')
 }

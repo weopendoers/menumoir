@@ -1,4 +1,4 @@
-import {change,combine,heads,meal,summary,seal,unseal} from './core.mjs'
+import {change,mergeHistory,heads,meal,summary,seal,unseal} from './core.mjs'
 
 // The receiving tab alone retains the private key. A public code selects
 // a recipient, not a sender. Check the sender's digest before confirming.
@@ -76,5 +76,5 @@ export function replacement(events,entries){
     if(!parents.has(e.id))parents.set(e.id,[])
     parents.get(e.id).push(e)
   }
-  return combine(events,Array.from(next,([id,value])=>change(parents.get(id)||[],id,value)))
+  return mergeHistory(events,Array.from(next,([id,value])=>change(parents.get(id)||[],id,value)))
 }

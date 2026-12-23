@@ -1,4 +1,4 @@
-import {validateSetting} from './journal-settings.mjs'
+import {knownSetting,validateSetting} from './journal-settings.mjs'
 import { nutrients } from './web/nutrients.mjs'
 
 const encoder = new TextEncoder()
@@ -33,7 +33,13 @@ export async function seal(events,{key,salt},purpose=tag) {
   const cipher = await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:encoder.encode(purpose)},key,encoder.encode(JSON.stringify(events)))
   return JSON.stringify({v:1,salt,iv:encode(iv),data:encode(new Uint8Array(cipher))})
 }
-export async function unseal(text,secret,purpose=tag) {
+export function unseal(text,secret,purpose=tag){
+  return readEnvelope(text,secret,purpose,combine)
+}
+export function openJournalFile(text,secret){
+  return readEnvelope(text,secret,tag,mergeHistory)
+}
+async function readEnvelope(text,secret,purpose,merge) {
   try {
     const {v,salt,iv,data} = JSON.parse(text)
     if (v!==1 || decode(salt).length!==16 || decode(iv).length!==12) throw Error()
@@ -42,7 +48,7 @@ export async function unseal(text,secret,purpose=tag) {
     const bytes=await crypto.subtle.decrypt({name:'AES-GCM',iv:decode(iv),additionalData:encoder.encode(purpose)},keys.key,decode(data))
     const value=JSON.parse(new TextDecoder().decode(bytes))
     if(purpose!==tag)return value
-    return {keys,events:combine([],value)}
+    return {keys,events:merge([],value)}
   } catch { throw Error('Cannot unlock this journal. Check the passphrase and file. Nothing was overwritten.') }
 }
 
@@ -61,10 +67,12 @@ export function meal(input) {
     ...(input.needsEstimate?{needsEstimate:true}:{}),
     ...(/^[+-][0-9]{2}:[0-9]{2}$/.test(input.offset)?{offset:input.offset}:{})}
 }
-function record(value){
+function record(value,historical=false){
   if(value===null)return null
   if(value.type!=='setting')return meal(value)
-  validateSetting(value.kind,value.data)
+  if(historical){
+    if(!knownSetting(value.kind,value.data))throw Error('Invalid journal setting.')
+  }else validateSetting(value.kind,value.data)
   return {type:'setting',kind:value.kind,data:value.data}
 }
 export function change(events,id,value) {
@@ -94,14 +102,18 @@ export function choices(events) {
   })
 }
 // Revisions are immutable. Distinct competing edits need explicit resolution.
-export function combine(left,right) {
+export function combine(left,right){return merge(left,right,false)}
+// Only for existing journal revisions. New edits and incoming transfer
+// packets still go through strict validation.
+export function mergeHistory(left,right){return merge(left,right,true)}
+function merge(left,right,historical) {
   if(!Array.isArray(right))throw Error('Invalid journal.')
   const index=new Map()
   const uuid=x=>typeof x==='string'&&/^[0-9a-f-]{36}$/.test(x)
   for(const e of [...left,...right]){
     if(!uuid(e.id)||!uuid(e.rev)||!Array.isArray(e.parents)||!Number.isFinite(Date.parse(e.edited))||
       !e.parents.every(p=>index.get(p)?.id===e.id))throw Error('Invalid journal history.')
-    const clean={rev:e.rev,id:e.id,parents:e.parents,edited:e.edited,value:record(e.value)}
+    const clean={rev:e.rev,id:e.id,parents:e.parents,edited:e.edited,value:record(e.value,historical)}
     if(index.has(e.rev)&&JSON.stringify(index.get(e.rev))!==JSON.stringify(clean))throw Error('Inconsistent revision.')
     index.set(e.rev,clean)
   }
@@ -128,7 +140,7 @@ export function summary(events,day) {
 }
 export async function reconcile(events,keys,remote,pass) {
   if(!remote) return {events,keys,push:true}
-  const existing=await unseal(remote,pass||keys)
-  const merged=combine(existing.events,events)
+  const existing=await openJournalFile(remote,pass||keys)
+  const merged=mergeHistory(existing.events,events)
   return {events:merged,keys:existing.keys,push:merged.length!==existing.events.length}
 }

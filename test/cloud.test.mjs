@@ -477,3 +477,19 @@ test('Drive only marks network, timeout, stale precondition, rate limit and serv
       !!error.retryable===[0,408,412,429,500,503].includes(status))
   }
 })
+
+test('Drive preserves old settings outside the current schema across a second writer and backup',async()=>{
+  const m=mock(),a=m.client(),b=m.client(),A=initial(),B=initial()
+  const legacy={...change([],crypto.randomUUID(),meal),value:{type:'setting',kind:'goals',data:{fiber:-1}}}
+  A.events=[legacy,change([],food,meal)]
+  Object.assign(A,await a.sync(A))
+  const apple=change([],crypto.randomUUID(),{...meal,name:'Synthetic apple'})
+  B.events=[apple]
+  Object.assign(B,await b.sync(B))
+  assert.deepEqual(B.events,[...A.events,apple])
+  assert.deepEqual((await a.inspect(pass)).events,B.events)
+  const file=await b.backup(B.events,keys,B.anchor,check)
+  const {openJournalFile}=await import('../src/core.mjs')
+  const data=[...m.files.values()].find(f=>f.name===file).contents
+  assert.deepEqual((await openJournalFile(data,keys)).events,B.events)
+})
