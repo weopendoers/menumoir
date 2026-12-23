@@ -29,9 +29,9 @@ export function membership(cloud,info,send=fetch){
       if(!managed.ready())throw Error('Reconnect your invited Google account.')
       return streamChat(send,cloud.grant()?.ticket,input,options,'vip')
     },ready:()=>state.active&&cloud.available(),usage:()=>usage,
-    async run({model,effort,description,images,targets,goal,summary,prompt,includeProfile}){
+    async run({model,effort,description,images,meal,targets,goal,summary,prompt,includeProfile}){
       if(!state.active)throw Error('Reconnect your invited Google account.')
-      const result=await request('estimate',{model,effort,description,images,targets,goal,summary,prompt,includeProfile})
+      const result=await request('estimate',{model,effort,description,images,meal,targets,goal,summary,prompt,includeProfile})
       usage=result.usage||''
       return result
     }}

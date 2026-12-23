@@ -296,9 +296,10 @@ export function journal({history,save,sync,status,analyze,model,connectedModels=
         const token=session
         const images=await Promise.all(data.getAll('photos').map(jpeg))
         check(token===session)
-        const result=await analyze({description:data.get('description')||'',images,model:photo.model,effort:photo.effort})
+        const meal=data.has('meal')?JSON.parse(data.get('meal')):undefined
+        const result=await analyze({description:data.get('description')||'',images,meal,model:photo.model,effort:photo.effort})
         check(token===session)
-        return {name:result.name,notes:result.notes,nutrients:result.amounts,provider:providerFor(photo.model)==='gemini'?'Gemini':'OpenAI',usage:result.usage}
+        return {...(meal?{mode:result.mode,change:result.change}:{}),name:result.name,notes:result.notes,nutrients:result.amounts,provider:providerFor(photo.model)==='gemini'?'Gemini':'OpenAI',usage:result.usage}
       }
       case 'health-reports':{
         const list=versionsOf(data?.kind||p.get('kind')||'daily')

@@ -34,6 +34,16 @@ Open [the local app](http://127.0.0.1:47931/). Choose **This browser only**, set
 
 The browser can log meals and display local charts offline after installation. Sync, sign-in and AI require a connection. A closed app cannot guarantee scheduled work. Estimates vary with lighting, portions and ingredients. Review them before saving. The journal does not retain photos. Selected photos or text go to the chosen provider when you request an estimate. Provider charges may apply.
 
+### Follow up on a meal
+
+Choose **Follow up** while reviewing an estimate or reopen a saved meal. Describe a change, add photos or do both. For example, try “I also had an apple” followed by “I only ate half the oats.” **Update estimate** makes one paid request. Earlier photos are optional and count toward the eight-photo limit. If the estimate needs clarification, edit the update and send it again.
+
+Review the nutrient changes, undo the last update or continue with another follow-up. **Save entry** or **Save changes** commits the result to one meal at its original time. Closing the editor discards unsaved updates. **Reanalyze** starts over and clears the current follow-up list on save.
+
+For additions the app sums the previous and extra amounts. If either is unknown, the total is unknown unless a manual value is protected. Corrections use revised totals and keep marked manual values by default. Older AI estimates may have manual changes that were never marked. Check the differences before saving.
+
+The encrypted meal and readable JSON include the original description when available and the latest 12 updates with text, photo counts and change summaries. Older app versions can drop this information when editing. Update all devices before editing across devices. Run `node --test test/meal-follow-up.test.mjs` for synthetic checks.
+
 ### Privacy & Security
 
 Open the gear in the header for **Settings**. On phones, choose a category and use Back to return to the list. On larger screens, choose a category on the left. The sync indicator opens **Storage & sync** directly. Choose **Backups & export** for imports, downloads and transfers. A date there indicates the last Drive backup verified here. Choose **Privacy & Security** for device protection, passphrase and recovery, and chat history. Expand **Where your data goes** to check the current journal, photo cache, chat history, AI destinations and key storage. Pending storage changes and unused keys are excluded. The panel links to the existing storage, photo and passphrase controls. **Chat history** here changes retention and sync without listing conversation titles. Open Chat to manage individual conversations.

@@ -1,3 +1,4 @@
+import {reviewHistory,historyView,changeView} from './meal-review.mjs'
 import {photoJpeg,estimateDialog,mealPhoto,descriptionOf} from './meal-estimate.mjs'
 import {suggestTargets} from './target-review.mjs'
 import {nutrients as N} from './nutrients.mjs'
@@ -387,13 +388,16 @@ function modal(title,content){
   if(!dialog.open)dialog.showModal()
   dialog.scrollTop=0
 }
+function nutrientValues(data){
+  return Object.fromEntries([...data].filter(([k,v])=>k.startsWith('n.')&&v!=='').map(([k,v])=>[k.slice(2),Number(v)]))
+}
 function submitForm(label,onSave,left=''){
   const f=$('dialog form')
   f.insertAdjacentHTML('beforeend',`<p role="alert"></p><div class="footer">${left}<button class="primary" type="submit">${icon('Check')}${label}</button></div>`)
   f.onsubmit=async event=>{
     event.preventDefault()
-    const data=Object.fromEntries(new FormData(f))
-    const values=Object.fromEntries(Object.entries(data).filter(([k,v])=>k.startsWith('n.')&&v!=='').map(([k,v])=>[k.slice(2),Number(v)]))
+    const fields=new FormData(f),data=Object.fromEntries(fields)
+    const values=nutrientValues(fields)
     const submit=f.querySelector('[type=submit]')
     submit.disabled=true
     try{
@@ -523,8 +527,17 @@ function editor(e={}){
   const cache=photos(),review=e.photoDraft
   const edit=!!e.version, id=e.id||crypto.randomUUID(), t=e.local?e:timestamp(page==='daily'?day:today())
   const pending=Boolean(e.needsEstimate)
-  modal(edit?'Edit entry':pending?'Save pending estimate':e.source==='photo'?'Review photo estimate':e.source==='text'?'Review text estimate':'Log food',`
-    ${review?btn('edit-estimate','Edit','Pencil','photoOption'):edit&&state.owner&&(pending||e.source==='photo'||e.source==='text')?btn('estimate-entry',pending?'Estimate this entry':'Reanalyze','Sparkles','photoOption'):''}
+  const canFollow=state.owner&&!pending
+  const canEstimate=review||edit&&state.owner&&(pending||e.source==='photo'||e.source==='text')
+  modal(e.previous?'Review changes':edit?'Edit entry':pending?'Save pending estimate':e.source==='photo'?'Review photo estimate':e.source==='text'?'Review text estimate':'Log food',`
+    ${e.previous?`<section class="meal-update"><strong>${esc(e.followUp.turns.at(-1).change)}</strong>
+      <div id="meal-diff" aria-live="polite">${changeView(e.previous.nutrients,e.nutrients)}</div>
+      ${btn('undo-update','Undo follow-up','ArrowLeft','link')}</section>`:''}
+    <div class="meal-actions">
+      ${canFollow?btn('follow-up','Follow up','Sparkles','photoOption'):''}
+      ${canEstimate?btn('estimate-entry',pending?'Estimate this entry':review&&!e.previous?'Edit':'Reanalyze','Pencil',canFollow?'link':'photoOption'):''}
+    </div>
+    ${historyView(e.followUp)}
     ${e.usage?'<p class="foot">'+esc(e.usage)+'</p>':''}<form>${pending?'<p class="foot">Unknown nutrients can be filled in later. Keep the original meal time.</p>':''}<label>Food<input name="name" placeholder="Salmon and avocado bowl" value="${esc(e.name)}" required maxlength="200"></label>
     <div class="pair"><label>Local date and time<input type="datetime-local" name="local" value="${esc(t.local)}" step="1" required></label>
     </div>
@@ -538,7 +551,7 @@ function editor(e={}){
     ${edit&&pending?'<label class="pending-option"><input type="checkbox" name="needsEstimate" checked> Still needs an estimate</label>':''}</form>`)
   submitForm(edit?'Save changes':pending?'Save as pending':'Save entry',async(d,nutrients)=>{
     const saved=await api('entry',{id,version:e.version||0,source:e.source||'manual',local:d.local,zone:d.zone,offset:d.offset||((d.local===t.local&&d.zone===t.zone)?t.offset:undefined),
-      name:d.name,notes:d.notes,nutrients,draft:e.draft,needsEstimate:pending&&(!edit||d.needsEstimate==='on')})
+      name:d.name,notes:d.notes,nutrients,followUp:reviewHistory(e,form),draft:e.draft,needsEstimate:pending&&(!edit||d.needsEstimate==='on')})
     day=saved.local.slice(0,10)
     query=''
     if(review){
@@ -550,25 +563,44 @@ function editor(e={}){
       }catch{return 'Meal saved. Photos could not be cached.'}
     }
   },edit?btn('remove','Delete','Trash2','danger')+btn('copy','Log again','Copy','link'):'')
-  const estimate=$('[data-do=edit-estimate]')||$('[data-do=estimate-entry]')
-  if(estimate)estimate.onclick=async()=>{
-    const form=$('dialog form'),data=new FormData(form)
-    const overrides={...review?.overrides}
-    for(const input of form.querySelectorAll('input[name^="n."]')){
-      if(input.value!==input.defaultValue)overrides[input.name.slice(2)]=input.value===''?null:Number(input.value)
+  const form=$('dialog form'),follow=$('[data-do=follow-up]'),estimate=$('[data-do=estimate-entry]')
+  if(e.previous){
+    $('[data-do=undo-update]').onclick=()=>editor(e.previous)
+    form.oninput=event=>{
+      if(!event.target.name.startsWith('n.'))return
+      const amounts=nutrientValues(new FormData(form))
+      $('#meal-diff').innerHTML=changeView(e.previous.nutrients,amounts)
     }
+    follow?.focus({preventScroll:true})
+  }
+  async function analyzeMeal(update){
+    if(update&&!form.reportValidity())return
+    const data=new FormData(form)
     const local=data.get('local')||t.local,zone=data.get('zone')||t.zone
-    const time={local,zone,offset:local===t.local&&zone===t.zone?t.offset:undefined}
+    const time={local,zone,offset:data.get('offset')||(local===t.local&&zone===t.zone?t.offset:undefined)}
+    const nutrients=nutrientValues(data)
+    const followUp=reviewHistory(e,form)
+    const overrides=Object.fromEntries((followUp?.fixed||[]).map(k=>[k,nutrients[k]??null]))
+    const current={...e,...time,id,source:e.source||'manual',name:data.get('name'),notes:data.get('notes'),nutrients,followUp}
     let files=review?.files
+    if(!files&&!edit)files=[]
     if(!files){
-      estimate.disabled=true
+      for(const button of [estimate,follow])if(button)button.disabled=true
       try{files=(await cache.get('meal',id,id)).map(mealPhoto)}
       catch{files=[]}
       if(!dialog.open||!form.isConnected)return
     }
-    photoDialog(files,time,review?.description??descriptionOf(e,files.length>0),e.draft,review?review.entry:e,overrides,id)
+    if(update){
+      const original=review?.description??(current.notes.startsWith('Meal description: ')?descriptionOf(current):'')
+      current.followUp=followUp?.turns.length?followUp:{...followUp,original}
+      photoDialog([],time,'',e.draft,current,overrides,id,{files})
+      return
+    }
+    photoDialog(files,time,review?.description??descriptionOf(current,files.length>0),e.draft,current,overrides,id)
     if(!files.length&&e.source==='photo')$('dialog [role=status]').textContent='No photo available on this device. Use the description or add photos.'
   }
+  if(estimate)estimate.onclick=()=>analyzeMeal(false)
+  if(follow)follow.onclick=()=>analyzeMeal(true)
   if(edit){
     $('[data-do=remove]').onclick=async event=>{
       const b=event.currentTarget
@@ -579,7 +611,7 @@ function editor(e={}){
         await refresh(true)}
       catch(err){b.disabled=false;b.textContent='Confirm?';$('dialog [role=alert]').textContent=err.message}
     }
-    $('[data-do=copy]').onclick=()=>editor({...e,...timestamp(),id:null,version:0,draft:null,photoDraft:null})
+    $('[data-do=copy]').onclick=()=>editor({...e,...timestamp(),id:null,version:0,draft:null,photoDraft:null,followUp:undefined,previous:null})
   }
 }
 const photoDialog=estimateDialog({api,dialog,modal,editor,toast,writeDraft,clearDraft,
@@ -680,7 +712,7 @@ document.addEventListener('click',async event=>{
     }
     if(d.reuse){
       const entry=state.recent.find(e=>e.id===d.reuse)
-      if(entry)editor({...entry,...timestamp(page==='daily'?day:today()),id:null,version:0})
+      if(entry)editor({...entry,...timestamp(page==='daily'?day:today()),id:null,version:0,followUp:undefined})
     }
     if(d.metric){metric=d.metric;go('trends')}
     if(d.range){range=Number(d.range);await refresh(true)}

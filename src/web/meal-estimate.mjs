@@ -1,5 +1,8 @@
+import {applyUpdate,mealContext} from '../meal-follow-up.mjs'
+import {historyView} from './meal-review.mjs'
+import {nutrients as N} from './nutrients.mjs'
 import {maxPhotos,maxJpegBytes,maxMealDescription} from './photo-limits.mjs'
-import {$,esc,icon} from './ui.mjs'
+import {$,esc,icon,num} from './ui.mjs'
 
 const compressed=new WeakSet()
 export function mealPhoto(blob,index){
@@ -15,7 +18,7 @@ export function descriptionOf(entry,hasPhotos=false){
     return text.split(text.includes('\n\n')?'\n\n':'\n')[0].slice(0,maxMealDescription)
   }
   // Don't turn an earlier AI guess into a user-reported description.
-  if(hasPhotos&&entry.source==='photo'&&!entry.needsEstimate)return ''
+  if(!entry.followUp?.turns.length&&hasPhotos&&entry.source==='photo'&&!entry.needsEstimate)return ''
   return (entry.needsEstimate?notes:[entry.name,notes].filter(Boolean).join('\n')).slice(0,maxMealDescription)
 }
 export async function photoJpeg(file,edge=1600){
@@ -34,38 +37,53 @@ export async function photoJpeg(file,edge=1600){
   return jpeg
 }
 export function estimateDialog({api,dialog,modal,editor,toast,writeDraft,clearDraft,keyHint,timestamp}){
-function photoDialog(files=[],time=null,description='',draft=null,entry=null,overrides={},pendingId=entry?.id??crypto.randomUUID()){
+function photoDialog(files=[],time=null,description='',draft=null,entry=null,overrides={},pendingId=entry?.id??crypto.randomUUID(),follow=null){
   files=[...files]
   let failed=false
-  modal('Estimate a meal',`<form class="upload">
-  <label class="meal-description">Meal description<textarea name="description" rows="3" maxlength="${maxMealDescription}" placeholder="What did you eat? Include amounts, sauces, or what you left.">${esc(description)}</textarea></label>
+  const fixed=entry?.followUp?.fixed||[]
+  modal(follow?'Follow up':'Estimate a meal',`
+  ${follow?`<div class="meal-context"><strong>${esc(entry.name)}</strong> · ${num(entry.nutrients.kcal)} kcal
+    <p>${esc(entry.notes)}</p>${historyView(entry.followUp)}</div>`:''}
+  <form class="upload">
+  <label class="meal-description">${follow?'What changed?':'Meal description'}<textarea name="description" rows="3" maxlength="${maxMealDescription}" placeholder="${follow?'I also had an egg, or I only ate half the rice…':'What did you eat? Include amounts, sauces, or what you left.'}">${esc(description)}</textarea></label>
   <label class="outline">Choose photos<input type="file" accept="image/*" multiple aria-label="Choose photos"></label>
   <ul class="photo-list" aria-label="Selected photos" hidden></ul>
-  <p>Describe the meal, add up to ${maxPhotos} photos, or do both. Estimating sends these details to your selected AI provider for a paid estimate. Review the estimate before saving.</p>
-  ${entry&&!entry.needsEstimate?'<p>Review the new name, notes and nutrients before saving changes to this meal.</p>':''}
+  ${follow?`
+    ${follow.files.length?`<label class="meal-check"><input type="checkbox" name="previousPhotos" ${follow.include?'checked':''}>Include earlier photos (${follow.files.length}) for context</label>`:''}
+    ${fixed.length?`<label class="meal-check"><input type="checkbox" name="protect" ${follow.protect===false?'':'checked'}>Keep manual values on corrections (${fixed.map(k=>N[k].name).join(', ')}). Additions still increase totals.</label>`:''}
+    <p class="foot">Send this meal, recent follow-ups and selected photos to your AI provider for a paid update. Review before saving.</p>`:
+    `<p>Describe the meal, add up to ${maxPhotos} photos, or do both. Estimating sends these details to your selected AI provider for a paid estimate. Review the estimate before saving.</p>
+    ${entry&&!entry.needsEstimate?'<p>Review the new name, notes and nutrients before saving changes to this meal.</p>':''}
+    ${entry?.followUp?.turns.length?'<p>Reanalyzing starts a new estimate and clears follow-ups when saved.</p>':''}`}
+  ${follow?'<p class="meal-question" role="status"></p>':''}
   <p role="status" aria-live="polite"></p><p role="alert" hidden></p>
-  <div class="actions"><button type="submit" class="primary" disabled>${icon('Sparkles')}Analyze</button>
-  <button type="button" class="outline" id="save-draft">Save text draft</button>
+  <div class="actions"><button type="submit" class="primary" disabled>${icon('Sparkles')}${follow?'Update estimate':'Analyze'}</button>
+  ${follow?'':'<button type="button" class="outline" id="save-draft">Save text draft</button>'}
   ${entry?'<button type="button" class="link" id="back-entry">Back to entry</button>':
     '<button type="button" class="outline" id="save-pending" hidden>Save as pending</button>'}
-  ${draft?'<button type="button" class="link" id="discard-draft">Clear saved draft</button>':''}
+  ${draft&&!follow?'<button type="button" class="link" id="discard-draft">Clear saved draft</button>':''}
   <button type="button" class="link" id="scan-settings">${icon('Settings2')}Analysis settings</button></div></form>`)
   const form=$('dialog form')
   const input=form.querySelector('input')
   const notes=form.elements.description
+  if(follow){
+    notes.focus({preventScroll:true})
+    if(form.elements.previousPhotos)form.elements.previousPhotos.onchange=()=>{follow.include=form.elements.previousPhotos.checked;update(false)}
+    if(form.elements.protect)form.elements.protect.onchange=()=>{follow.protect=form.elements.protect.checked}
+  }
   const analyze=form.querySelector('[type=submit]')
   const settingsButton=form.querySelector('#scan-settings')
   const saveDraft=form.querySelector('#save-draft')
   const savePending=form.querySelector('#save-pending')
   const backEntry=form.querySelector('#back-entry')
-  if(backEntry)backEntry.onclick=()=>editor(entry)
+  if(backEntry)backEntry.onclick=()=>editor({...entry,draft})
   if(savePending)savePending.onclick=()=>{
     const text=notes.value.trim()
     editor({...(time??timestamp()),id:pendingId,draft,
-      photoDraft:{files,description:text,entry,overrides},name:text.split(/[.!?\n]/)[0].slice(0,120),notes:text,needsEstimate:true})
+      photoDraft:{files,description:text},name:text.split(/[.!?\n]/)[0].slice(0,120),notes:text,needsEstimate:true})
   }
   const list=form.querySelector('ul')
-  const status=form.querySelector('[role=status]')
+  const status=form.querySelector('[aria-live]')
   const alert=form.querySelector('[role=alert]')
   const showError=message=>{alert.textContent=message;alert.hidden=!message}
   const update=(photosChanged=true)=>{
@@ -80,10 +98,12 @@ function photoDialog(files=[],time=null,description='',draft=null,entry=null,ove
     }
     list.hidden=!files.length
     analyze.disabled=!files.length&&!notes.value.trim()
-    saveDraft.disabled=!notes.value.trim()
+    if(saveDraft)saveDraft.disabled=!notes.value.trim()
     if(savePending)savePending.hidden=!failed||analyze.disabled
     status.textContent=files.length?`${files.length} of ${maxPhotos} photos selected`:''
-    showError('')
+    const tooMany=follow?.include&&files.length+follow.files.length>maxPhotos
+    if(tooMany)analyze.disabled=true
+    showError(tooMany?'Choose up to eight photos in total or uncheck earlier photos.':'')
   }
   update()
   notes.oninput=()=>{
@@ -123,10 +143,10 @@ function photoDialog(files=[],time=null,description='',draft=null,entry=null,ove
     discard.remove()
     status.textContent='Saved draft cleared.'
   }
-  saveDraft.onclick=async()=>{
+  if(saveDraft)saveDraft.onclick=async()=>{
     try{
       for(const field of form.elements)field.disabled=true
-      draft=await writeDraft(notes.value.trim(),time??timestamp(),draft,entry)
+      draft=await writeDraft(notes.value.trim(),time??timestamp(),draft,entry?.version?entry:null)
       showError('')
       status.textContent='Text draft saved in the encrypted journal.'
     }catch(error){
@@ -135,7 +155,7 @@ function photoDialog(files=[],time=null,description='',draft=null,entry=null,ove
   }
   settingsButton.onclick=()=>{
     const description=notes.value
-    photoSettings(()=>photoDialog(files,time,description,draft,entry,overrides,pendingId))
+    photoSettings(()=>photoDialog(files,time,description,draft,entry,overrides,pendingId,follow))
   }
   form.onsubmit=async event=>{
     event.preventDefault()
@@ -148,8 +168,11 @@ function photoDialog(files=[],time=null,description='',draft=null,entry=null,ove
       const upload=new FormData()
       const description=notes.value.trim()
       if(description)upload.append('description',description)
+      const earlier=follow?.include?follow.files:[]
+      const current=follow?.protect===false?{...entry,followUp:{...entry.followUp,fixed:[]}}:entry
+      if(follow)upload.append('meal',JSON.stringify(mealContext({...current,previousPhotos:earlier.length})))
       const prepared=[]
-      for(const file of files){
+      for(const file of [...earlier,...files]){
         const jpeg=await photoJpeg(file)
         prepared.push(mealPhoto(jpeg,prepared.length))
         if(!dialog.open||!form.isConnected)return
@@ -159,11 +182,27 @@ function photoDialog(files=[],time=null,description='',draft=null,entry=null,ove
       const result=await api('photo',upload)
       if(dialog.open&&form.isConnected){
         if(result.provider)toast('Estimated with '+result.provider)
+        if(follow){
+          if(result.mode==='clarify'){
+            for(const control of form.elements)control.disabled=false
+            update(false)
+            form.querySelector('.meal-question').textContent=result.change+' Edit your update and try again.'
+            notes.focus()
+            notes.setSelectionRange(notes.value.length,notes.value.length)
+            return
+          }
+          const updated=applyUpdate(current,result,description,files.length)
+          const all=[...follow.files,...prepared.slice(earlier.length)].slice(-maxPhotos)
+          editor({...current,...updated,previous:entry,usage:result.usage,
+            source:all.length||entry.source==='photo'?'photo':'text',photoDraft:{files:all}})
+          return
+        }
         const reported=description?'Meal description: '+description+'\n\n':''
         const original=entry?.needsEstimate&&entry.notes&&entry.notes!==description?entry.notes+'\n\n':''
         const {local,zone,offset}=time??timestamp()
         editor({local,zone,offset,usage:result.usage,name:result.name,id:pendingId,version:entry?.version,
-          draft,needsEstimate:false,photoDraft:{files:prepared,description,entry,overrides},
+          draft,needsEstimate:false,photoDraft:{files:prepared,description},
+          followUp:Object.keys(overrides).length?{fixed:Object.keys(overrides)}:undefined,
           nutrients:{...result.nutrients,...(entry?.needsEstimate?entry.nutrients:{}),...overrides},
           notes:(reported+original+result.notes).slice(0,4000),
           source:files.length?'photo':'text'})
@@ -173,7 +212,8 @@ function photoDialog(files=[],time=null,description='',draft=null,entry=null,ove
       for(const control of form.elements)control.disabled=false
       failed=true
       update()
-      showError(sending?(err.message||'Could not reach meal analysis.'):'Could not prepare a photo. Try a smaller JPEG.')
+      showError(follow&&!navigator.onLine?'Offline. Reconnect to update this meal.':
+        sending?(err.message||'Could not reach meal analysis.'):'Could not prepare the update. Check the meal details and photos.')
       if(savePending){
         savePending.className='primary'
         analyze.className='outline'

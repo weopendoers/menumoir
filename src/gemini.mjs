@@ -38,7 +38,7 @@ export function gemini(request=fetch){
     const u=result.usageMetadata
     usage=u?input.model+' · '+(u.promptTokenCount||0)+' input tokens · '+(u.candidatesTokenCount||0)+' output tokens':''
     try{
-      return {...estimate(200,{status:'completed',output:[{type:'message',content:[{type:'output_text',text}]}]},input.summary===true,input.targets===true),usage}
+      return {...estimate(200,{status:'completed',output:[{type:'message',content:[{type:'output_text',text}]}]},input.summary===true,input.targets===true,!!input.meal),usage}
     }catch(e){throw Error(e.message.replaceAll('OpenAI','Gemini'))}
   }
   return {chat,ready:()=>!!key,configure,run,usage:()=>usage,clear:()=>{key=usage=''}}

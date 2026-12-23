@@ -380,3 +380,27 @@ dialog .nutrient .bar{margin-right:4px}
 .pending-option{display:flex;align-items:center;gap:8px}
 .pending-option input{width:auto;margin:0}
 .report-queue-status{background:#eef4e9;border-radius:12px;padding:12px}
+
+/* Meal review and follow-ups */
+.meal-actions{display:flex;align-items:center;gap:16px}
+.meal-actions .link{flex:none;min-height:44px}
+.meal-context+.upload{padding-top:0;gap:10px}
+.meal-context+.upload .actions{position:sticky;bottom:-25px;background:var(--dialog-bg);padding:10px 0;width:100%}
+.meal-context+.upload .meal-question{color:var(--green);font-weight:600;overflow-wrap:anywhere}
+.meal-context,.meal-update,.meal-history{overflow-wrap:anywhere}
+.meal-context,.meal-update{border:1px solid var(--line);background:white;border-radius:15px;padding:14px;margin:6px 0 12px;font-size:14px}
+.meal-context p,.meal-history p{margin:5px 0;color:var(--muted);font-size:14px;white-space:pre-wrap}
+.meal-context>p{max-height:7em;overflow:auto}
+.meal-history ol{padding-left:22px;font-size:14px}
+.meal-history li{margin-bottom:12px;white-space:pre-line}
+.upload .meal-check{display:flex;align-items:flex-start;gap:8px;width:100%;text-align:left}
+.upload .meal-check input{position:static;opacity:1;flex:none;width:17px;height:17px;accent-color:var(--green)}
+#meal-diff{margin:10px 0;font-variant-numeric:tabular-nums}
+#meal-diff div{display:grid;grid-template-columns:1fr auto minmax(52px,auto);gap:8px;font-size:13px;padding:5px 0;border-top:1px solid var(--line)}
+#meal-diff div span:last-child{color:var(--green);text-align:right}
+@media(max-width:460px){
+  #meal-diff div{grid-template-columns:1fr minmax(0,auto) minmax(35px,auto);gap:5px;font-size:12px}
+  .meal-context+.upload .actions{bottom:-18px}
+  .meal-context+.upload .meal-description textarea{min-height:70px;height:72px}
+  .meal-actions{gap:10px}
+}

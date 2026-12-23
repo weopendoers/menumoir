@@ -1,3 +1,4 @@
+import {historyOf} from './meal-follow-up.mjs'
 import {knownSetting,validateSetting} from './journal-settings.mjs'
 import { nutrients } from './web/nutrients.mjs'
 
@@ -64,6 +65,7 @@ export function meal(input) {
     clean[k]=v
   }
   return {name:name.trim(),notes:notes.trim(),local,zone,source,amounts:clean,
+    ...(input.followUp===undefined?{}:{followUp:historyOf(input.followUp)}),
     ...(input.needsEstimate?{needsEstimate:true}:{}),
     ...(/^[+-][0-9]{2}:[0-9]{2}$/.test(input.offset)?{offset:input.offset}:{})}
 }
@@ -114,7 +116,17 @@ function merge(left,right,historical) {
     if(!uuid(e.id)||!uuid(e.rev)||!Array.isArray(e.parents)||!Number.isFinite(Date.parse(e.edited))||
       !e.parents.every(p=>index.get(p)?.id===e.id))throw Error('Invalid journal history.')
     const clean={rev:e.rev,id:e.id,parents:e.parents,edited:e.edited,value:record(e.value,historical)}
-    if(index.has(e.rev)&&JSON.stringify(index.get(e.rev))!==JSON.stringify(clean))throw Error('Inconsistent revision.')
+    const previous=index.get(e.rev)
+    if(previous&&JSON.stringify(previous)!==JSON.stringify(clean)){
+      // Older v1 writers omit optional follow-up data when copying a revision.
+      // Only reconcile that omission, never different histories or meal values.
+      const [full,legacy]=previous.value?.followUp?[previous,clean]:[clean,previous]
+      if(!full.value?.followUp||legacy.value?.followUp||
+        JSON.stringify({...full,value:{...full.value,followUp:undefined}})!==JSON.stringify(legacy))
+        throw Error('Inconsistent revision.')
+      index.set(e.rev,full)
+      continue
+    }
     index.set(e.rev,clean)
   }
   return Array.from(index.values())
