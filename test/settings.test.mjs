@@ -5,12 +5,20 @@ import {settingsNavigation} from '../src/settings.mjs'
 
 const files=bundle()
 const groups={
-  yourData:['target','linkSettings','verifyDrive','drivePass','applyStorage','driveFolder'],
-  privacyPanel:['dataRoutes','privacyChats','security','configureDevice','lockDelay','hidePreview','lockNow'],
-  backups:['download','driveBackup','import','readable','transfer'],
-  aiSettings:['skipAI','provider','useBenefit','connectKey','aiModel','aiEffort','backgroundAI','testKey','forget'],
-  photoSettings:['mealCache','chatCache','clearPhotos'],
-  offlineSettings:['offlineTitle']
+  yourData:['target','drivePass','driveFolder'],
+  privacyPanel:['dataRoutes','lockDelay','hidePreview','routeList'],
+  backups:['readable','transfer','backupStatus'],
+  aiSettings:['provider','useBenefit','aiModel','aiEffort','backgroundAI'],
+  photoSettings:['mealCache','chatCache'],
+  offlineSettings:[]
+}
+const actions={
+  yourData:['linkSettings','switchAccount','verifyDrive','applyStorage'],
+  privacyPanel:['configureDevice','disableDevice','privacyChats','security'],
+  backups:['download','import','driveBackup','exportJson','exportCsv','receive','receiveReports','chooseTransfer','replaceMeals'],
+  aiSettings:['skipAI','connectKey','testKey','forget'],
+  photoSettings:['clearPhotos'],
+  offlineSettings:[]
 }
 function panels(html){
   return [...html.matchAll(/<section id="(\w+)"[^>]*data-category="(\w+)" data-title="([^"]+)" data-symbol="(\w+)" hidden>([\s\S]*?)\n    <\/section>/g)]
@@ -34,6 +42,26 @@ test('both routes keep every settings control in one category and cache the navi
   assert.match(files['web/app.mjs'],/ib\('settings','Settings','Settings'\)/)
   assert.match(files['web/app.mjs'],/providers:.*preferences\('aiSettings'\)/)
   assert.match(files['web/target-review.mjs'],/preferences\('aiSettings'\)/)
+})
+
+test('settings details contain only their own actions, with one lock on the index',()=>{
+  for(const route of ['index.html','vip/index.html']){
+    const html=files[route]
+    const index=html.match(/<aside id="settingsIndex"[\s\S]*?<\/aside>/)[0]
+    assert.match(index,/id="lockHere"[^>]+aria-describedby="lockNote"/)
+    assert.match(index,/id="lockNote"/)
+    for(const [,id,,,,content] of panels(html)){
+      const buttons=[...content.matchAll(/<button\b[^>]*>/g)]
+      const ids=buttons.map(([tag])=>tag.match(/id="(\w+)"/)?.[1])
+      assert.deepEqual(ids,actions[id],id)
+      for(const key of ids)assert.equal(html.split('id="'+key+'"').length,2,key)
+    }
+    assert.match(html,/id="installContent"[\s\S]*id="installAction"[\s\S]*id="installStatus"/)
+  }
+  assert.match(files['app.mjs'],/if\(id==='offlineSettings'\)install\(\$\(id\)\)/)
+  assert.match(files['install.mjs'],/container.append\(document.getElementById\('installContent'\)\)/)
+  assert.match(files['web/app.mjs'],/btn\('report-schedule','Schedule'/)
+  assert.match(files['web/app.mjs'],/btn\('goals','Edit daily targets'/)
 })
 
 function fixture(t,mobile){

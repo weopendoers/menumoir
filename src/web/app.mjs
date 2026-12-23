@@ -293,12 +293,12 @@ function goalPage(){
     ${btn('goals','Edit daily targets','Settings2','outline')}
     ${state.owner?btn('report-schedule','Yummary schedule','Clock3','link report-schedule'):''}</section></div>`
 }
-function reportSchedule(current=state){
-  const previous=current.reportSchedule
-  const {time,zone:scheduleZone,model=current.reportDefaults.model,effort=current.reportDefaults.effort}=current.reportSchedule
+function reportSchedule(){
+  const previous=state.reportSchedule
+  const {time,zone:scheduleZone,model=state.reportDefaults.model,effort=state.reportDefaults.effort}=previous
   const options=(values,selected)=>values.map(value=>
     `<option value="${esc(value)}"${value===selected?' selected':''}>${esc(value)}</option>`).join('')
-  const connected=current.reportModels.includes(model)
+  const connected=state.reportModels.includes(model)
   modal('Yummary schedule',`<p>When your journal is open, Menumoir prepares local summaries after the start time.</p>
     <form class="report-settings">
       <label class="trust"><input type="checkbox" name="autoAI" aria-describedby="schedule-disclosure" ${previous.autoAI===undefined||autoApproved(previous)?'checked':''}> Auto-generate AI summaries</label>
@@ -308,8 +308,8 @@ function reportSchedule(current=state){
       <label>Time zone<input name="zone" list="schedule-zones" value="${esc(scheduleZone)}" required></label>
       <datalist id="schedule-zones">${[...new Set([scheduleZone,zone(),'UTC',...Intl.supportedValuesOf('timeZone')])].map(z=>'<option>'+esc(z)+'</option>').join('')}</datalist>
     </div><div class="pair">
-      <label>AI model<select name="model" ${current.reportModels.length?'':'disabled'}>${connected?'':'<option value="">Keep saved setting</option>'}${options(current.reportModels,model)}</select></label>
-      <label>Reasoning effort<select name="effort">${options(current.reportEfforts,effort)}</select></label>
+      <label>AI model<select name="model" ${state.reportModels.length?'':'disabled'}>${connected?'':'<option value="">Keep saved setting</option>'}${options(state.reportModels,model)}</select></label>
+      <label>Reasoning effort<select name="effort">${options(state.reportEfforts,effort)}</select></label>
     </div>
     ${connected?'':'<p class="foot">The scheduled provider is disconnected. Choose an available model or reconnect in Settings → AI. Local summaries still work.</p>'}
     <dl>
@@ -751,10 +751,6 @@ resume.sync=info=>{
   syncLabel()
   renderTargetStatus()
   if($('#sync-message'))$('#sync-message').textContent=info.message
-}
-resume.schedule=async()=>{
-  const current=await api('state?view=goal')
-  if(unlocked&&current.owner)reportSchedule(current)
 }
 resume.reset=resetView
 return resume

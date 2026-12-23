@@ -111,15 +111,14 @@ let trusted,verified,metadata,previousModel,deviceRecord,passFallback=false,save
 const privacy=privacyControls({
   checkTab,summary:showDataRoutes,
   manageHistory:(visible,changed)=>chat.manageHistory(visible,changed),
-  session:()=>({slot,keys,record:deviceRecord,remembered}),
+  session:()=>({slot,keys,record:deviceRecord}),
   changed:record=>{
     deviceRecord=record
-    settingsSummary()
     remembered=true
+    settingsSummary()
     void rememberDrive()
     try{localStorage.setItem(slot+':device-change',crypto.randomUUID())}catch{}
-  },
-  lock:()=>{lock();refresh.reset()}
+  }
 })
 function canUseDevice(){
   return !!(deviceRecord?.wrapped&&!localStorage.getItem(slot+':logout')&&deviceRecord.journalSalt===savedSalt&&
@@ -160,7 +159,8 @@ function displayProof(){
   $('migrationNote').hidden=!drive||!verified?.migrated
   if(!drive)return
   const current=status()
-  $('driveState').textContent=current.state==='synced'?'Synced with Google Drive':current.message
+  $('driveState').textContent=current.state==='synced'?'Synced with Google Drive':
+    current.state==='pending'&&!cloud.available()?'Saved locally. Sync paused.':current.message
   $('driveLocation').textContent=link?'My Drive / '+verified.folderName:'Awaiting folder verification'
   $('driveFile').textContent=link?(verified.count===1?verified.name:verified.count+' encrypted journal files'):'Sync to verify a visible copy. Existing hidden files are kept.'
   $('driveProof').textContent=link?'Last verified on this device · '+new Date(verified.at).toLocaleString():''
@@ -184,9 +184,9 @@ function driveControls(){
   $('linkSettings').hidden=!editing||ready||!clientId
   $('applyStorage').hidden=$('target').value===mode||editing&&!ready
   const note=!clientId?'Google Drive is awaiting a web client ID from the site operator. You can keep a local journal.':
-    ready?'Connected to Google Drive · '+(metadata?.label||'Current account')+'.'+(cloud.grant()?.ticket?' Automatic renewal enabled.':''):'Connect your Google account to sync this encrypted journal.'
-  $('linkStatus').textContent=home&&(ready||!clientId)?note:''
-  $('settingsStatus').textContent=editing&&(!ready||mode!=='drive')?note:''
+    ready?'Connected to Google Drive · '+(metadata?.label||'Current account')+'.'+(cloud.grant()?.ticket?' Automatic renewal enabled.':''):''
+  $('linkStatus').textContent=home?note:''
+  $('settingsStatus').textContent=editing&&(!clientId||mode!=='drive')?note:''
   const signedOut=localStorage.getItem(slot+':logout')&&!ready&&home
   if(signedOut){
     $('switchHome').hidden=$('recover').hidden=true
@@ -868,9 +868,9 @@ function switchInfo(){
   $('drivePassBox').hidden=!drive||mode==='drive'
   $('applyStorage').textContent=drive?'Merge with Google Drive':'Stop Drive sync'
   if(!drive)$('drivePass').value=''
-  $('switchHint').textContent=drive?mode==='drive'?'Changes sync on save, unlock and Sync.':
+  $('switchHint').textContent=drive?mode==='drive'?'Syncs automatically when you save or unlock.':
     'Merge the journal and eligible saved chats with Drive. For an existing file, enter its passphrase below. That passphrase will also unlock the merged journal. For a new file leave it blank.':
-    'Keep an encrypted copy in this browser. Any previous Drive file stays intact.'
+    mode==='drive'?'Keep an encrypted copy in this browser. Your Drive file stays intact.':'Clearing site data erases this journal.'
 }
 $('target').onchange=switchInfo
 function photos(){
@@ -975,19 +975,10 @@ const settings=settingsNavigation({
   }
 })
 const install=setupInstall(value=>settings.status('offlineSettings',value),updateSession)
-$('syncPrivacy').onclick=()=>settings.go('privacyPanel')
-$('syncBackup').onclick=()=>settings.go('backups')
-$('privacyStorage').onclick=()=>settings.go('yourData')
-$('privacyPhotos').onclick=()=>settings.go('photoSettings')
-$('privacyAI').onclick=()=>settings.go('aiSettings')
 $('skipAI').onclick=settings.close
-$('goalLink').onclick=()=>{if(settings.close())location.hash='goal'}
-$('scheduleLink').onclick=async()=>{
-  if(!settings.close())return
-  try{await refresh.schedule()}catch(e){notify(e.message)}
-}
 function settingsSummary(){
   const id=selectedAI(),api=apiFor(id)
+  $('lockNote').textContent=remembered&&!deviceRecord?'Locking clears device trust. You’ll need your passphrase next time.':''
   settings.status('yourData',mode==='drive'?'Google Drive':'This browser')
   settings.status('privacyPanel',faceIDReady(deviceRecord,keys)?'Face ID':deviceRecord?.verifier?'Restore':'Face ID off')
   settings.status('aiSettings',aiPrivacy.manual?'Manual only':!api.ready()?'Not connected':
@@ -998,7 +989,7 @@ function settingsSummary(){
     if(mode==='drive'&&time)backup=new Date(time)
   }catch{}
   settings.status('backups',backup?backup.toLocaleDateString(undefined,{month:'short',day:'numeric'}):'')
-  $('backupTime').textContent=backup?'Last manual Drive backup verified here · '+backup.toLocaleString():''
+  if(backup&&!$('backupStatus').textContent)$('backupStatus').textContent='Last manual Drive backup verified here · '+backup.toLocaleString()
 }
 function loadAISettings(){
   $('aiStatus').textContent=''
@@ -1057,7 +1048,9 @@ function keyInfo(){
   $('forget').hidden=!api?.ready()
   $('syncKeyBox').hidden=mode!=='drive'
   $('lastUsage').textContent=api?.usage()?'Last request · '+api.usage():''
-  if(!api){$('model').textContent='Manual logging only.';return}
+  $('aiCost').hidden=!api
+  $('model').textContent=''
+  if(!api)return
   if(api===membership()?.managed){
     $('forget').hidden=true
     $('model').textContent='VIP active · OpenAI requests go through Menumoir and use the owner’s quota. Personal keys stay separate.'
@@ -1072,7 +1065,7 @@ function keyInfo(){
   $('apiKey').placeholder=id==='gemini'?'Gemini API key':'sk-…'
   $('keyHint').textContent='Lock, log out or reload to forget a session key. Browser extensions and scripts can read keys in use. Use a restricted key on a trusted device.'
   $('forget').textContent=synced.has(id)?'Remove synced '+name+' key':'Forget '+name+' key'
-  $('model').textContent=api.ready()?(synced.has(id)?'Encrypted key synced via Google Drive.':'Key in this tab only.'):'Add a key for estimates, targets and reports.'
+  if(api.ready())$('model').textContent=synced.has(id)?'Encrypted key synced via Google Drive.':'Key in this tab only.'
 }
 async function saveModel(){
   const model=$('aiModel').value,effort=$('aiEffort').value
@@ -1177,7 +1170,7 @@ $('applyStorage').onclick=()=>task($('preferences'),async()=>{
     for(const id of synced)clients[id].clear()
     synced.clear()
   }
-  $('drivePass').value=''
+  $('drivePass').value=$('backupStatus').textContent=''
   loadStorage()
   void showPhotoSettings()
   refresh.sync(status())
@@ -1216,9 +1209,13 @@ $('driveBackup').onclick=()=>task($('preferences'),async()=>{
   try{
     await synchronize()
     const file=await cloud.backup(events,keys,anchor,checkTab)
-    $('backupStatus').textContent='Verified in Backups / '+file
-    try{localStorage.setItem(slot+':drive-backup',String(Date.now()));settingsSummary()}catch{}
-  }catch(error){$('backupStatus').textContent='Backup could not be verified.';throw error}
+    const verifiedAt=new Date()
+    $('backupStatus').textContent='Verified '+verifiedAt.toLocaleString()+' · Backups / '+file
+    try{localStorage.setItem(slot+':drive-backup',String(verifiedAt.getTime()));settingsSummary()}catch{}
+  }catch(error){
+    $('backupStatus').textContent=''
+    throw Error('Backup could not be verified. '+error.message)
+  }
 }).finally(driveControls)
 $('import').onclick=()=>$('backup').click()
 let restorePlan

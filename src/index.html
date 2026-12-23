@@ -104,17 +104,17 @@
     <div class="setting-group" id="appSettings"></div>
     <button type="button" id="adminSettings" class="link" hidden>Manage invitations</button>
     <div class="session-actions">
-      <button type="button" id="lockHere" class="link"><i data-icon="LockKeyhole"></i>Lock journal</button>
+      <button type="button" id="lockHere" class="link" aria-describedby="lockNote"><i data-icon="LockKeyhole"></i>Lock journal</button>
       <button type="button" id="logout" class="link">Log out</button>
     </div>
+    <p class="hint" id="lockNote"></p>
   </aside>
   <div id="settingsBody">
     <p role="alert" class="error"></p>
     <section id="yourData" data-category="journal" data-title="Storage &amp; sync" data-symbol="CloudCheck" hidden>
-      <h3>Journal location</h3>
-      <p class="hint" id="journalSize"></p>
-      <label for="target">Save to</label>
+      <label for="target">Journal location</label>
       <select id="target"><option value="local">This browser only</option><option value="drive">Google Drive</option></select>
+      <p class="hint" id="journalSize"></p>
       <p class="hint" id="switchHint"></p>
       <button class="outline" type="button" id="linkSettings" hidden>Connect Google Drive</button>
       <p id="settingsStatus" role="status" class="hint"></p>
@@ -136,21 +136,12 @@
       </div>
       <div id="drivePassBox"><label for="drivePass">Drive journal passphrase</label><input id="drivePass" type="password" autocomplete="current-password" placeholder="For an existing Drive journal"></div>
       <button type="button" class="primary" id="applyStorage" hidden>Apply storage change</button>
-      <div class="privacy-links">
-        <button type="button" id="syncPrivacy"><i data-icon="ShieldCheck"></i>Privacy &amp; Security<i data-icon="ChevronRight"></i></button>
-        <button type="button" id="syncBackup"><i data-icon="Download"></i>Backups &amp; export<i data-icon="ChevronRight"></i></button>
-      </div>
     </section>
     <section id="privacyPanel" class="device-panel" data-category="journal" data-title="Privacy &amp; Security" data-symbol="ShieldCheck" hidden>
       <details id="dataRoutes">
         <summary>Where your data goes<i data-icon="ChevronDown"></i></summary>
         <p>Current settings for this journal. Unsaved changes are excluded.</p>
         <dl id="routeList"></dl>
-        <div class="privacy-links">
-          <button type="button" id="privacyStorage"><i data-icon="CloudCheck"></i>Storage &amp; sync<i data-icon="ChevronRight"></i></button>
-          <button type="button" id="privacyAI"><i data-icon="Sparkles"></i>AI<i data-icon="ChevronRight"></i></button>
-          <button type="button" id="privacyPhotos"><i data-icon="Camera"></i>Photo cache<i data-icon="ChevronRight"></i></button>
-        </div>
         <a class="link" href="./privacy.html" target="_blank" rel="noopener noreferrer">Privacy and data use ↗</a>
       </details>
       <section>
@@ -175,15 +166,12 @@
       </div>
       <p id="privacyError" class="error" role="alert"></p>
       <p id="securityStatus" class="hint" role="status"></p>
-      <button type="button" class="outline wide" id="lockNow"><i data-icon="LockKeyhole"></i> Lock now</button>
-      <p id="lockNote"></p>
     </section>
     <section id="backups" data-category="journal" data-title="Backups &amp; export" data-symbol="Download" hidden>
       <h3>Encrypted backups</h3>
       <p class="hint">Keep a copy of your encrypted history. Import merges an .enc file using its original passphrase.</p>
       <div class="row"><button type="button" id="download" class="outline"><i data-icon="Download"></i> Export encrypted backup</button>
         <button type="button" id="import" class="outline"><i data-icon="CloudUpload"></i> Import</button><input type="file" id="backup" hidden></div>
-      <p class="hint" id="backupTime"></p>
       <button type="button" class="link" id="driveBackup" hidden>Save a backup to Drive</button>
       <p class="hint" id="backupStatus" role="status"></p>
       <details id="readable"><summary>Export readable data<i data-icon="ChevronDown"></i></summary>
@@ -213,7 +201,7 @@
       <label for="provider">AI provider</label>
       <select id="provider"><option value="none">Manual only</option><option value="openai">OpenAI API</option><option value="gemini">Google Gemini API</option></select>
       <label class="trust" id="memberChoice" hidden><input type="checkbox" id="useBenefit" checked> Use VIP OpenAI quota</label>
-      <p class="hint">Automatic AI reports can use API credits or VIP quota.</p>
+      <p class="hint" id="aiCost">Automatic AI reports can use API credits or VIP quota.</p>
       <p id="model" class="hint"></p>
       <p id="aiStatus" role="status" class="hint"></p>
       <p class="hint" id="lastUsage"></p>
@@ -249,13 +237,8 @@
         <p role="status" id="checkResult"></p>
       </div>
       <button type="button" class="outline" id="forget" hidden>Remove API key</button>
-      <div class="privacy-links">
-        <button type="button" id="scheduleLink"><i data-icon="Clock3"></i>Yummary schedule<i data-icon="ChevronRight"></i></button>
-        <button type="button" id="goalLink"><i data-icon="Target"></i>Goal &amp; daily targets<i data-icon="ChevronRight"></i></button>
-      </div>
     </section>
     <section id="photoSettings" data-category="app" data-title="Photo cache" data-symbol="Camera" hidden>
-      <h3>On this device</h3>
       <label class="trust"><input type="checkbox" id="mealCache"> Keep recent meal photos</label>
       <p class="hint">Up to 24 hours, 10 meals or 20 MB, whichever comes first.</p>
       <label class="trust"><input type="checkbox" id="chatCache"> Keep chat photos</label>
@@ -265,7 +248,6 @@
       <button type="button" class="outline" id="clearPhotos">Clear photo cache</button>
     </section>
     <section id="offlineSettings" data-category="app" data-title="Install &amp; offline" data-symbol="Smartphone" hidden>
-      <h3 id="offlineTitle"></h3>
     </section>
   </div>
 </form>

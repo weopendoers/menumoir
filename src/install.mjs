@@ -12,7 +12,7 @@ export function setupInstall(onStatus,currentSession){
   const standalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone
   function update(){
     action.hidden=!pendingPrompt||standalone()
-    document.getElementById('offlineTitle').textContent=document.getElementById('installTitle').textContent=standalone()?'Menumoir on this device':'Install Menumoir'
+    document.getElementById('installTitle').textContent=standalone()?'Menumoir on this device':'Install Menumoir'
     document.getElementById('instructions').hidden=standalone()
     document.getElementById('installLink').textContent=standalone()?'Offline access':'Install Menumoir'
   }

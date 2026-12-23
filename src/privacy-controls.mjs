@@ -28,7 +28,7 @@ export function lockDue(left,minutes,now){
 
 const $=id=>document.getElementById(id)
 const error=(panel,message='')=>panel.querySelector('.error').textContent=message
-export function privacyControls({session,changed,lock,checkTab,summary,manageHistory}){
+export function privacyControls({session,changed,checkTab,summary,manageHistory}){
   const panel=$('privacyPanel'),setup=$('devicePanel'),screen=$('screenLock')
   let verifiedRecord,pending,left=null,timer,expiry,verifying=false
   const visible=()=>$('options').open&&!panel.hidden
@@ -38,7 +38,7 @@ export function privacyControls({session,changed,lock,checkTab,summary,manageHis
   const prompt=foregroundPrompt(()=>!document.hidden&&document.hasFocus())
 
   function render(){
-    const {record,keys,remembered}=session()
+    const {record,keys}=session()
     const active=!!record?.verifier,ready=faceIDReady(record,keys)
     $('deviceState').textContent=ready?'On':active?'Verify again':'Off'
     $('deviceInfo').textContent=ready?'Face ID starts automatically when you reopen a locked journal. Turning it off requires your passphrase and a fresh system check.':
@@ -50,7 +50,6 @@ export function privacyControls({session,changed,lock,checkTab,summary,manageHis
     $('autoLock').hidden=$('lockDelay').disabled=!ready
     if(ready)$('lockDelay').value=String(delay())
     $('hidePreview').checked=preview()
-    $('lockNote').textContent=ready?'Face ID stays on.':remembered?'Locking clears device trust. You’ll need your passphrase next time.':'You’ll need your passphrase to reopen.'
   }
   const details=$('dataRoutes')
   function refreshSummary(){
@@ -76,9 +75,6 @@ export function privacyControls({session,changed,lock,checkTab,summary,manageHis
       $('configureDevice').hidden=true
       $('deviceInfo').textContent='Face ID is unavailable here. Use a compatible device, browser and passkey.'
     })
-  }
-  $('lockNow').onclick=()=>{
-    try{lock()}catch(e){error(panel,e.message)}
   }
   function save(name,value){
     try{localStorage.setItem(setting(name),value);error(panel)}

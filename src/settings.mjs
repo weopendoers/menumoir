@@ -75,5 +75,5 @@ export function settingsNavigation({icon,enter,leave,canLeave}){
     else if(selected&&(index.contains(document.activeElement)||document.activeElement===document.body))$(selected).focus()
   })
   function status(id,value){rows.get(id).querySelector('small').textContent=value}
-  return {open,go,close,status}
+  return {open,close,status}
 }
