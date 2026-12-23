@@ -66,6 +66,9 @@ async function refresh(force=false){
     const changed=state?.revision!==next.revision
     const summariesChanged=view==='summaries'&&JSON.stringify(state?.summaries)!==JSON.stringify(next.summaries)
     state=next
+    const warning=$('#archiveWarning')
+    warning.hidden=!state.archiveWarning
+    warning.textContent=state.archiveWarning
     if(force||view==='daily'||view==='trends')render()
     else if(view==='summaries'){
       syncLabel()
@@ -647,6 +650,7 @@ function resetView(){
     loading=0
     unlocked=false;seq++;logSeq++;clearTimeout(logTimer);targetChanges.clear();targetExpected.clear()
     query=fromDate=toDate=targetError='';logEntries=[];logBefore=null;state=null
+    $('#archiveWarning').textContent=''
     dialog.close();dialog.replaceChildren();main.replaceChildren();header.replaceChildren();$('#toast').textContent=''
 }
 const resume=()=>{if(!unlocked)day=lastDay=today();unlocked=true;return refresh(!state||page!=='goal')}

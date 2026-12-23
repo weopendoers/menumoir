@@ -9,7 +9,7 @@
 #welcome .hint,#options .hint{font-size:13px;color:var(--muted);line-height:1.45;margin:8px 0}
 #options .row{display:flex;gap:12px;flex-wrap:wrap}
 #options .wide{width:100%;margin-top:15px}
-#message:not(:empty),#conflicts .alert{padding:12px;background:#fff3df;color:#80492c;text-align:center}
+#archiveWarning:not([hidden]),#message:not(:empty),#conflicts .alert{padding:12px;background:#fff3df;color:#80492c;text-align:center}
 #conflicts button{padding:8px;margin:auto;overflow-wrap:anywhere;max-width:100%}
 #options .error,#welcome .error{color:#9e3d20}
 #welcome select,#options select{width:100%;margin-top:5px}

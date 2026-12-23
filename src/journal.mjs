@@ -188,16 +188,21 @@ export function journal({history,save,sync,status,analyze,model,connectedModels=
     const versionsOf=kind=>reports.filter(r=>r.kind===kind).sort((a,b)=>b.from.localeCompare(a.from))
     switch(name){
       case 'status':{
-        const due=!deferReports()&&!conflicts.size&&archive(entries,reports,goals,goalNote,schedule).length
+        const due=!archiveWarning&&!deferReports()&&!conflicts.size&&archive(entries,reports,goals,goalNote,schedule).length
         return {revision:due?-1:revision(),sync:status(),reportModels:models()}
       }
       case 'state':{
-        const pending=deferReports()?[]:archive(entries,reports,goals,goalNote,schedule)
-        if(pending.length&&!conflicts.size){
-          await saveReports(pending)
-          return api(path)
+        if(!archiveWarning&&!deferReports()&&!conflicts.size){
+          const pending=archive(entries,reports,goals,goalNote,schedule)
+          if(pending.length){
+            try{await saveReports(pending)}
+            catch(error){
+              archiveWarning='Local summaries could not be archived. '+error.message+' Reopen to retry.'
+            }
+            if(!archiveWarning)return api(path)
+          }
         }
-        const result={revision:revision(),sync:status(),goals,goalNote,owner:true,isLocal:true,
+        const result={archiveWarning,revision:revision(),sync:status(),goals,goalNote,owner:true,isLocal:true,
           recent:[...new Map(entries.slice().reverse().map(e=>[e.name,e])).values()].sort(first).slice(0,5),
           reportSchedule:schedule,reportDefaults:photo,reportModels:models(),reportEfforts:efforts,
           hasSummaryArchive:reports.length>0}
@@ -312,6 +317,6 @@ export function journal({history,save,sync,status,analyze,model,connectedModels=
     })
   }
   return {modelSettings,setModel,automatic,autoChoice,prepareAuto:report=>prepare(report,true),
-    release:()=>{session++;inFlight.clear();previous=cache=index=checked=null},api:request,resolveConflict,readDraft,writeDraft:(...args)=>serial(()=>writeDraft(...args)),
+    release:()=>{session++;inFlight.clear();previous=cache=index=checked=null;archiveWarning=''},api:request,resolveConflict,readDraft,writeDraft:(...args)=>serial(()=>writeDraft(...args)),
     clearDraft:draft=>serial(()=>clearDraft(draft)),serial,working:()=>pending>0}
 }

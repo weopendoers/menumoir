@@ -28,6 +28,18 @@ test('offline devices produce identical local revisions regardless of clock or a
   await c.api('state')
   assert.equal(view(combine(a.events(),c.events())).reports.length,2*view(a.events()).reports.length)
 })
+test('failure to archive a local report does not block reading or editing meals or retry in a loop',async()=>{
+  let attempts=0
+  const a=device([oats()],rows=>rows[0].value?.kind==='report'&&++attempts===1)
+  const state=await a.api('state')
+  assert.match(state.archiveWarning,/summary|summaries/i)
+  assert.equal(state.entries.length,1)
+  await a.api('state')
+  assert.equal(attempts,1)
+  await a.api('entry',{...state.entries[0],name:'Updated'})
+  assert.equal((await a.api('state')).entries[0].name,'Updated')
+  assert.equal(attempts,2)
+})
 test('malformed settings fail before replacing a journal, older partial schedules still load',async()=>{
   const keys=await derive('Example only')
   const base=change([],crypto.randomUUID(),{type:'setting',kind:'schedule',data:{time:'06:00',zone:'UTC'}})
