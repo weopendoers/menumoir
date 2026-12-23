@@ -939,7 +939,7 @@ $('transferFile').onchange=()=>task($('preferences'),async()=>{
   const file=$('transferFile').files[0]
   $('transferFile').value=''
   if(!file||!recipient)return
-  if(file.size>3500000)throw Error('File too large.')
+  if(file.size>journalLimit)throw Error('File too large.')
   const label=await destination()
   const incoming=await recipient.read(await file.text(),label)
   await synchronize()
@@ -951,7 +951,7 @@ $('transferFile').onchange=()=>task($('preferences'),async()=>{
       $('receipt').textContent='Already verified on Drive · '+remote.count+' reports · '+remote.summary+' · SHA-256 '+remote.hash
       return
     }
-    if((await seal(plan.next,keys)).length>3500000)throw Error('Journal capacity exceeded.')
+    if((await seal(plan.next,keys)).length>journalLimit)throw Error('Journal capacity exceeded.')
     proposal={...plan,label,before:snapshot,packet:incoming}
     $('receipt').textContent=label+' · Add '+plan.added+' of '+plan.count+' reports · '+plan.summary+'. Existing versions stay available. Compare SHA-256 '+plan.hash
     $('replaceMeals').hidden=false
@@ -965,7 +965,7 @@ $('transferFile').onchange=()=>task($('preferences'),async()=>{
     return
   }
   const next=replacement(events,incoming)
-  if((await seal(next,keys)).length>3500000)throw Error('Journal capacity exceeded.')
+  if((await seal(next,keys)).length>journalLimit)throw Error('Journal capacity exceeded.')
   proposal={next,label,hash,before:snapshot,count:incoming.length}
   $('receipt').textContent=label+' · Replace '+old.length+' meals with '+incoming.length+' from '+days[0]+' through '+days.at(-1)+'. Compare the sender’s SHA-256 before confirming. '+hash
   $('replaceMeals').hidden=false

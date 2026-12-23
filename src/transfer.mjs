@@ -40,7 +40,7 @@ async function encryptTransfer(code,destination,payload,tag){
   return JSON.stringify({sender:await encode(pair.publicKey),packet})
 }
 function validate(entries){
-  if(!Array.isArray(entries)||!entries.length||entries.length>10000)throw Error('Check the number of meals.')
+  if(!Array.isArray(entries)||!entries.length||entries.length>100000)throw Error('Check the number of meals.')
   const ids=new Set()
   return entries.map(({id,value})=>{
     if(!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(id)||ids.has(id))throw Error('Invalid or duplicate meal ID.')
