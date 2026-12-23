@@ -1,6 +1,6 @@
 # Menumoir Chat
 
-Use **Chat** to ask about a meal or compare labels. Open **Storage and AI** to choose an existing OpenAI or Gemini configuration. Eligible accounts can select VIP OpenAI.
+Use **Chat** to ask about a meal or compare labels. Open **Settings → AI** to choose an existing OpenAI or Gemini configuration. Eligible accounts can select VIP OpenAI.
 
 Swipe right across the conversation or tap **Chat history** to open the sidebar. Swipe left, tap outside it, choose **Close** or press Escape to dismiss it. Start swipes away from the screen edges. Tables and code blocks keep their horizontal scrolling.
 
@@ -20,7 +20,7 @@ The **Chat history** sidebar keeps the latest five conversations by activity by 
 
 ## Reading replies
 
-**Storage and AI → Photo cache** controls two separate, default-on caches in this browser. Compressed JPEGs and chat thumbnails are encrypted with the journal key in a separate IndexedDB database. They never enter Drive, transfers or backups. Chat photos expire after 30 days or sooner when conversations are deleted or evicted, or the 50 MB limit is reached. Temporary photos stay only in memory. Clearing or disabling a cache removes its photos without changing any text. Changing passphrase clears the photos. Expiration runs on access, unlock and while active. A closed browser cannot run cleanup.
+**Settings → Photo cache** controls two separate, default-on caches in this browser. Compressed JPEGs and chat thumbnails are encrypted with the journal key in a separate IndexedDB database. They never enter Drive, transfers or backups. Chat photos expire after 30 days or sooner when conversations are deleted or evicted, or the 50 MB limit is reached. Temporary photos stay only in memory. Clearing or disabling a cache removes its photos without changing any text. Changing passphrase clears the photos. Expiration runs on access, unlock and while active. A closed browser cannot run cleanup.
 
 For meals, use **Edit** during review to correct the description and reuse the photos and meal time. Tap **Analyze** to request another paid estimate. After saving, open the entry and choose **Reanalyze**. The browser keeps compressed photos for up to 24 hours, 10 meals or 20 MB. If unavailable, correct the text or choose new photos. Review nutrient values before saving.
 
@@ -32,7 +32,7 @@ Formatting runs locally with the [Marked lexer](src/marked.mjs) and a [restricte
 
 Drive journals sync saved chats by default. For existing browser-only conversations, open the sidebar, select **Sync encrypted chats with Google Drive** and save. Pausing leaves earlier Drive copies intact. Check the sidebar for sync status before clearing local data. Offline writes sync after reconnection. Keep Chats.enc and Chats-*.enc in the private Menumoir folder. Each writing device updates its own encrypted snapshot. The app merges turns by unique ID, orders chats by activity and applies the latest retention setting. Renames and context selections have independent timestamps. Deletion and retention evictions leave encrypted IDs so older replicas cannot restore removed chats. Offline copies and previous Drive revisions may retain older text. Browser quotas and the encrypted snapshot limit of 3,500,000 bytes still apply. If sync fails, keep the local copy and review the limit.
 
-The default personal OpenAI model is GPT 6.2 Sol. GPT 6.1 Terra and GPT 6 Luna are also available to projects with access. Background processing is on by default for personal OpenAI keys. OpenAI stores requests and responses for recovery, including images, journal data, estimates, targets and automatic Yummary reports. To turn it off, uncheck **Allow OpenAI background processing** under **Storage and AI** and save. The choice stays with this journal in this browser across locks and reloads. Temporary chats, Gemini and VIP stay on foreground requests. A dropped OpenAI chat stream can resume from a completed response after an ID arrives. The app requests deletion after retrieval. Closing or reloading the app can prevent recovery and cleanup. Never assume a failed connection means a request was free.
+The default personal OpenAI model is GPT 6.2 Sol. GPT 6.1 Terra and GPT 6 Luna are also available to projects with access. Background processing is on by default for personal OpenAI keys. OpenAI stores requests and responses for recovery, including images, journal data, estimates, targets and automatic Yummary reports. To turn it off, uncheck **Allow OpenAI background processing** under **Settings → AI**. The choice stays with this journal in this browser across locks and reloads. Temporary chats, Gemini and VIP stay on foreground requests. A dropped OpenAI chat stream can resume from a completed response after an ID arrives. The app requests deletion after retrieval. Closing or reloading the app can prevent recovery and cleanup. Never assume a failed connection means a request was free.
 
 ## Verification
 
@@ -40,7 +40,7 @@ Use Node 24 and run `node --test test/*.test.mjs`. The synthetic chat tests cove
 
 Run `node test/chat-preview.mjs` on a disposable local origin. Open [the regular entry](http://127.0.0.1:47966/#chat) or [VIP entry](http://127.0.0.1:47966/vip/#chat) in the in-app browser. Use the fictional passphrase `Fictional chat`. This rehearsal replaces OpenAI with a local stream and blocks external connections. Use invented text and images only.
 
-1. Check the model and effort controls beside Send at desktop and phone widths. Type a draft, change each control and open Chat history. Confirm the drawer omits both selectors and the Storage and AI link. The main header still opens Storage and AI. Choose Use defaults and verify the button disappears and the draft is intact.
+1. Check the model and effort controls beside Send at desktop and phone widths. Type a draft, change each control and open Chat history. Confirm the drawer omits both selectors and the Settings link. The main header still opens Settings. Choose Use defaults and verify the button disappears and the draft is intact.
    On touch screens, swipe right to open and left to close. Verify short drags spring back, a tap outside closes the drawer and vertical scrolling, text selection and wide code scrolling still work.
 2. Send a question. Check that the simulated reply reports oats, the goal and targets. Attach two pictures, send again and verify one prior turn and two photos.
 3. Choose No context and apply. Expect zero prior turns and no oats, goal or targets. Send “slow” and stop partway through. Check that no retry starts.

@@ -22,7 +22,7 @@ export function gemini(request=fetch){
   }
   const chat=(input,options)=>streamChat(request,key,input,options,'gemini')
   async function run(input){
-    if(!key)throw Error('Add a Gemini API key under Storage and AI.')
+    if(!key)throw Error('Add a Gemini API key under Settings → AI.')
     const body=geminiBody(input)
     const url='https://generativelanguage.googleapis.com/v1beta/models/'+input.model+':generateContent'
     let response

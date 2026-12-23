@@ -9,7 +9,7 @@ export async function suggestTargets({api,modal,dialog,aiEnabled,preferences,ref
     toast('Write your nutrition goal first.')
     return
   }
-  if(!aiEnabled()){preferences();return}
+  if(!aiEnabled()){preferences('aiSettings');return}
   const text=goal.value
   const {settings}=await api('photo-settings')
   const {goals}=await api('state?view=goal')

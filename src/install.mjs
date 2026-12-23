@@ -1,17 +1,26 @@
-export function setupInstall(){
+export function setupInstall(onStatus){
   const dialog=document.getElementById('install')
   const action=document.getElementById('installAction')
   const status=document.getElementById('installStatus')
+  function report(label,message){
+    onStatus(label)
+    status.textContent=message
+  }
   let pendingPrompt
   const standalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone
   function update(){
     action.hidden=!pendingPrompt||standalone()
-    document.getElementById('installTitle').textContent=standalone()?'Menumoir on this device':'Install Menumoir'
+    document.getElementById('offlineTitle').textContent=document.getElementById('installTitle').textContent=standalone()?'Menumoir on this device':'Install Menumoir'
     document.getElementById('instructions').hidden=standalone()
     document.getElementById('installLink').textContent=standalone()?'Offline access':'Install Menumoir'
   }
   update()
-  document.getElementById('installLink').onclick=()=>dialog.showModal()
+  function show(container=dialog){
+    update()
+    container.append(document.getElementById('installContent'))
+    if(container===dialog)dialog.showModal()
+  }
+  document.getElementById('installLink').onclick=()=>show()
   action.onclick=async()=>{
     if(!pendingPrompt)return
     await pendingPrompt.prompt()
@@ -27,18 +36,18 @@ export function setupInstall(){
         const banner=document.getElementById('updateBanner')
         banner.hidden=false
         banner.querySelector('button').onclick=()=>location.reload()
-        status.textContent='An update is ready. Save edits before reloading.'
+        report('Update ready','An update is ready. Save edits before reloading.')
       }
       controlled=true
     })
     navigator.serviceWorker.register('./sw.js',{scope:'./',updateViaCache:'none'}).then(async registration=>{
-      const notify=()=>{status.textContent='Updating Menumoir…'}
+      const notify=()=>{report('Updating…','Updating Menumoir…')}
       if(registration.waiting)notify()
       registration.addEventListener('updatefound',()=>{
         const worker=registration.installing
         worker?.addEventListener('statechange',()=>{
           if(worker.state==='installed'&&navigator.serviceWorker.controller)notify()
-          if(worker.state==='redundant')status.textContent='Offline update failed. Reopen when online.'
+          if(worker.state==='redundant')report('Failed','Offline update failed. Reopen when online.')
         })
       })
       let checked=Date.now()
@@ -49,8 +58,8 @@ export function setupInstall(){
         }
       })
       await navigator.serviceWorker.ready
-      if(!registration.waiting)status.textContent='Ready for offline use. Drive sync and AI need a connection.'
-    }).catch(()=>{status.textContent='Offline access unavailable. Enable site storage and reload.'})
-  }else status.textContent='Use HTTPS and a supported browser for offline access.'
-  return ()=>{update();dialog.showModal()}
+      if(!registration.waiting)report('Ready','Ready for offline use. Drive sync and AI need a connection.')
+    }).catch(()=>{report('Unavailable','Offline access unavailable. Enable site storage and reload.')})
+  }else report('Unavailable','Use HTTPS and a supported browser for offline access.')
+  return show
 }

@@ -12,7 +12,7 @@ They are separate from journal backups. Use Chat history to delete chats.
 
 Backups holds dated snapshots created on migration, on request and before
 a transfer. Each backup uses the passphrase in effect when it was saved.
-To restore, download an .enc file. Open Storage and AI > Your data > Import
+To restore, download an .enc file. Open Settings > Backups & export > Import
 in Menumoir and enter the backup passphrase. Review the merge before saving.
 For a fresh start, import into a new browser-only journal. To combine
 device snapshots, import each file. Keep a separate offline backup.

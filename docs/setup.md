@@ -4,7 +4,7 @@ Start with the [local instructions](../README.md). The public checkout omits pro
 
 ## Test without external accounts
 
-Run `node test/restart.mjs` and open [the isolated rehearsal](http://127.0.0.1:47945/). Choose a simulated account and an invented passphrase. Sync and check that **Your data** shows the sample account, a verified folder and one encrypted journal. Save a backup and check the receipt. File IDs are simulated. The Google Drive link cannot open a real folder in this rehearsal. The server keeps remote files in memory. Use a disposable browser profile and discard it afterwards.
+Run `node test/restart.mjs` and open [the isolated rehearsal](http://127.0.0.1:47945/). Choose a simulated account and an invented passphrase. Sync and check that **Settings → Storage & sync** shows the sample account, a verified folder and one encrypted journal. Save a backup and check the receipt. File IDs are simulated. The Google Drive link cannot open a real folder in this rehearsal. The server keeps remote files in memory. Use a disposable browser profile and discard it afterwards.
 
 The tests use synthetic records and mocked providers. A passing run has zero failures. Check [cloud tests](../test/cloud.test.mjs) for recovery, passphrase rotation, isolated API keys and multi-device behavior. [Export tests](../test/exports.test.mjs) check Unicode, CSV escaping and omission of drafts. A successful model call should return editable quantities and require review. Live service responses and availability can vary.
 

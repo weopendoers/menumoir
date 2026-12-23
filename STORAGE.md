@@ -6,14 +6,14 @@
 
 - Small journals keep the original encrypted v1 snapshot in local storage. When the encrypted file exceeds 2,000,000 characters or the browser rejects a write for lack of space, the app tries IndexedDB. The first save can be an automatic local summary.
 - [Local storage](src/local-journal.mjs) groups up to 128 revisions in each encrypted block. It reuses unchanged blocks, reads new blocks back and then replaces the encrypted index in local storage. Both stores are necessary to reopen a segmented journal. Keep all site data intact.
-- **Storage and AI** shows the encrypted size and warns at 80% of the 96 MiB journal limit. Quotas, memory, browser eviction and space needed during a save can limit storage earlier. The app keeps revision history. It does not compact it automatically.
+- **Settings → Storage & sync** shows the encrypted size and warns at 80% of the 96 MiB journal limit. Quotas, memory, browser eviction and space needed during a save can limit storage earlier. The app keeps revision history. It does not compact it automatically.
 - Exports and Drive snapshots still use one complete encrypted v1 file. Large Drive writes use an upload session and readback verification. A sync retry inventories and merges the remote versions again. It never resumes an interrupted request blindly.
 
 ## Recover a journal
 
 If a local save fails, keep the page open and copy unsaved edits separately. An export includes only committed changes. If local summaries fail to save, check storage and reopen to retry. Missing blocks prevent opening a journal. Keep the affected installation intact and use an independent backup or a verified Drive copy on another updated installation.
 
-For a restore rehearsal, create a separate browser-only journal in a clean profile. Choose **Storage and AI → Import** and open the encrypted backup with its original passphrase. Verify the latest meal, daily totals and report archive again after reloading. Import merges revisions. Never test a restore in a live journal. To roll back to an older client, use a compatible pre-upgrade backup in an isolated profile and retain the updated installation for later edits.
+For a restore rehearsal, create a separate browser-only journal in a clean profile. Choose **Settings → Backups & export → Import** and open the encrypted backup with its original passphrase. Verify the latest meal, daily totals and report archive again after reloading. Import merges revisions. Never test a restore in a live journal. To roll back to an older client, use a compatible pre-upgrade backup in an isolated profile and retain the updated installation for later edits.
 
 ## Verify with synthetic data
 
@@ -41,7 +41,7 @@ Expect six PASS lines per revision and zero failed tests. The first public PWA a
 
 - **A setting or report is incompatible.** Recognized v1 payloads stay in encrypted history. The app excludes unusable current values from the active view and pauses new summaries. Export a backup first. For an invalid schedule, review and save a valid schedule. If an archived report remains incompatible, retain the backup for a compatible reader. Readable exports omit excluded items. Invalid meals, unknown setting types, broken revision links and damaged ciphertext still block opening.
 - **Migration failed.** Keep the original site data and the page open. Verify the last saved copy and preserve uncommitted changes separately. Free space elsewhere before retrying. Never remove the local index or IndexedDB blocks to force a downgrade.
-- **Restore a file.** In a separate browser-only journal, select **Storage and AI → Import**, enter its original backup passphrase and choose **Review backup**. Check revision counts, conflicts and warnings. Cancel if anything is unexpected. Choose **Merge backup** only after review. Reload and unlock with the destination passphrase. Verify totals, pending entries, deletions, drafts and archived reports. Journal backups exclude separate chat history, API keys and recovery settings.
+- **Restore a file.** In a separate browser-only journal, select **Settings → Backups & export → Import**, enter its original backup passphrase and choose **Review backup**. Check revision counts, conflicts and warnings. Cancel if anything is unexpected. Choose **Merge backup** only after review. Reload and unlock with the destination passphrase. Verify totals, pending entries, deletions, drafts and archived reports. Journal backups exclude separate chat history, API keys and recovery settings.
 - **Roll back a client.** Stop edits and keep every updated installation intact. Export again to preserve post-upgrade edits. The previous build cannot open a segmented local index or import files above 3,500,000 bytes. Use a clean, isolated profile with a compatible v1 backup and verify the restored state. An older backup alone will omit later edits. If a current export exceeds that limit, retain it for an updated reader. Do not connect the downgraded client to newer Drive snapshots. Prefer a forward fix when the old client cannot represent all changes.
 
 ### Local verification record, 2026-12-22

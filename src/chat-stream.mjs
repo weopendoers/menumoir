@@ -38,7 +38,7 @@ export function chatPayload({model,effort,text,images,context,history},gemini=fa
 export async function* deltas(response,gemini=false,created){
   if(!response.ok||!response.body){
     if(response.status===429)throw Error('Rate limit or quota reached. Check usage before retrying.')
-    if([401,403].includes(response.status))throw Error('Check your account and model access in Storage and AI.')
+    if([401,403].includes(response.status))throw Error('Check your account and model access in Settings → AI.')
     throw Error('Chat request failed. Check model access and usage before retrying.')
   }
   const reader=response.body.getReader(),decoder=new TextDecoder()
@@ -79,7 +79,7 @@ export async function* deltas(response,gemini=false,created){
 }
 
 export async function streamChat(request,key,input,{signal,append,background},provider){
-  if(!key)throw Error('Connect AI in Storage and AI.')
+  if(!key)throw Error('Connect AI in Settings → AI.')
   const managed=provider==='vip',gemini=provider==='gemini'
   const body=managed?{ticket:key,action:'chat',input}:chatPayload(input,gemini)
   const recover=background&&!managed&&!gemini

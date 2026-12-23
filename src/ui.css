@@ -15,7 +15,7 @@
 #welcome select,#options select{width:100%;margin-top:5px}
 #welcome .hint:empty,#options .hint:empty{display:none}
 #installLink{margin:14px auto 0}
-#install p,#connect p{margin:14px 0;color:var(--muted)}
+#installContent p,#connect p{margin:14px 0;color:var(--muted)}
 #install .icon,#connect .icon{width:20px;height:20px}
 #installStatus,#checkResult{color:var(--green);font-weight:600}
 #toast:not(:empty){max-width:90vw;white-space:normal;text-align:center}
@@ -28,18 +28,15 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
   #welcome .tagline{margin-top:12px}
 }
 
-.privacyLink{justify-content:center;margin:10px auto;width:fit-content}
 .privacy{max-width:720px}
 .privacy h1,.privacy h2{margin:22px 0 12px}
 .privacy p{margin-bottom:14px}
 .privacy p a{display:inline;text-decoration:underline}
 
 .sync-actions{flex-wrap:wrap;gap:14px 20px}
-#options .caption button{padding:8px}
 #options .row{margin-top:8px}
 #options #checkBox:not([hidden]){margin-bottom:12px}
 #options .hint:empty,#welcome .hint:empty{display:none}
-#options .error:not(:empty){margin:12px 0}
 #sync.local{color:var(--green)}
 
 .trust,#welcome label.trust{display:flex;align-items:center;gap:9px;cursor:pointer}
@@ -49,30 +46,23 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
 .goal-preview{max-height:25vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
 #driveReport button{margin-top:9px}
 #driveProof{font-weight:600}
-.storage-area{margin-top:16px;padding-top:3px;border-top:1px solid var(--line)}
-#options .footer{z-index:2}
 #options .pair{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}
 #options select{min-width:0}
 #options #apiKey{font-size:16px}
-#options .error:not(:empty){position:sticky;bottom:52px;background:#fff4e8;border-radius:12px;padding:10px;z-index:3}
 #options .hint{line-height:1.5}
-#options .caption{margin-bottom:6px}
-#options form>label,.storage-area>label{font-size:15px}
 #model{margin-bottom:10px}
-#skipAI{font-size:14px}
 .tools{gap:12px}
-.tools .providers{white-space:nowrap;font-size:13px;padding:9px 12px}
 .goal-card [data-do=suggest]{margin:0 10px 10px 0;font-size:14px;padding:11px 16px}
 .suggested-row{display:grid;grid-template-columns:1fr 130px;gap:5px 12px;border-top:1px solid var(--line);margin:12px 0;padding-top:10px}
 .suggested-row p{grid-column:1/-1;overflow-wrap:anywhere}
 .suggested-row label{font-size:15px}
 .suggested-row input{margin:0}
 @media(max-width:1060px){#sync span{display:none}.tools{gap:8px}}
-@media(min-width:781px) and (max-width:925px){nav a svg,.providers svg{display:none}.wrap{column-gap:6px}nav a{padding-inline:5px}}
-@media(max-width:480px){.tools .providers{font-size:12px;padding:9px}.tools .providers svg{display:none}.suggested-row{grid-template-columns:1fr 105px}}
-@media(max-width:380px){.tools{gap:5px}.tools .providers{padding:8px 6px}.wrap .brand{--name:93px}.suggested-row label{font-size:13px}#options .pair{display:block}}
+@media(min-width:781px) and (max-width:925px){nav a svg{display:none}.wrap{column-gap:6px}nav a{padding-inline:5px}}
+@media(max-width:480px){.suggested-row{grid-template-columns:1fr 105px}}
+@media(max-width:380px){.tools{gap:5px}.wrap .brand{--name:93px}.suggested-row label{font-size:13px}#options .pair{display:block}}
 
-#switchHome,#previousHome,#switchAccount,#lockHere{margin:10px auto 0;padding:9px 12px;font-weight:600}
+#switchHome,#previousHome,#switchAccount{margin:10px auto 0;padding:9px 12px;font-weight:600}
 #settingsStatus,#linkStatus,#accountLabel{overflow-wrap:anywhere}
 #updateBanner{background:#e5f2e9;color:#16563c;text-align:center;padding:10px;font-weight:600}
 #updateBanner button{margin-left:12px}
@@ -126,8 +116,6 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
 .welcome-links a{min-height:36px;font-size:14px;color:#176642}
 .welcome-links a:hover{text-decoration:underline;text-underline-offset:3px}
 
-#yourData{border:0;margin:12px 0 18px;padding:0 0 14px;border-bottom:1px solid var(--line)}
-#dataTitle{font-size:18px;margin:0}
 #driveReport,#backupStatus{overflow-wrap:anywhere}
 #driveReport dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:5px 16px;margin:10px 0;font-size:14px}
 #driveReport dt{color:var(--muted)}
@@ -136,7 +124,7 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
 #driveReport #driveProof{font-weight:400}
 #driveReport .row{align-items:center;justify-content:space-between;gap:6px 12px}
 #driveReport button{margin-top:0;font-size:14px;padding:9px 12px}
-#driveFolder,.drive-link{display:inline-flex;align-items:center;min-height:42px;font-size:14px;font-weight:700;color:var(--green);text-decoration:underline;text-underline-offset:3px}
+#driveFolder{display:inline-flex;align-items:center;min-height:42px;font-size:14px;font-weight:700;color:var(--green);text-decoration:underline;text-underline-offset:3px}
 #driveBackup{padding:10px 0;font-size:14px}
 #readable{margin-top:12px}
 #readable summary{font-size:14px;font-weight:600;cursor:pointer}
@@ -176,8 +164,6 @@ html.covered body>:not(#screenLock),html.covered body>:not(#screenLock) *{visibi
 html.covered dialog:not(#screenLock)::backdrop{background:transparent}
 html.covered{overflow:hidden}
 
-#privacyPanel>.caption{position:sticky;top:-25px;margin-top:-25px;padding:20px 0 12px;margin-bottom:0;background:var(--dialog-bg);z-index:1}
-#privacyPanel{scroll-padding-top:80px}
 #dataRoutes summary{color:var(--green);font-size:15px;font-weight:600;gap:8px}
 #dataRoutes dl{margin:12px 0 4px;font-size:14px;line-height:1.45;background:white;border-radius:14px;padding:4px 14px}
 #dataRoutes dt{font-weight:600;padding-top:9px}
@@ -190,7 +176,93 @@ html.covered{overflow:hidden}
 .privacy-links button{width:100%;min-height:46px;border-top:1px solid var(--line);font-size:14px;font-weight:600;color:var(--green);text-align:left;gap:10px}
 .privacy-links button:hover,#dataRoutes summary:hover{color:var(--ink);background:#e9f1e5}
 .privacy-links .icon:last-child{margin-left:auto;width:16px}
+
+/* Keep the category index and detail scroll positions independent. */
+.tools [data-do=settings],#sync{min-width:44px;height:44px;border:0}
+.tools [data-do=settings] svg{width:22px;height:22px;color:var(--green)}
+#options{width:min(900px,95vw);height:min(654px,92dvh);max-height:92dvh;padding:0;overflow:hidden;box-shadow:0 18px 65px #173c3124}
+#preferences,.settings-head{display:grid}
+#preferences{--rail:310px;grid-template-columns:var(--rail) minmax(0,1fr);height:100%;grid-template-rows:auto minmax(0,1fr);background:var(--bg)}
+.settings-head{grid-column:1/-1;grid-template-columns:var(--rail) minmax(0,1fr) auto;align-items:center;padding-right:18px;background:white;border-bottom:1px solid var(--line)}
+.settings-head h2{padding:22px 26px;font-size:21px;line-height:1.25;letter-spacing:-.6px}
+.settings-head h2:first-child,#settingsIndex{background:var(--dialog-bg);border-right:1px solid var(--line)}
+#settingsBody>section:focus{outline:none}
+.settings-head .ib{width:44px;height:44px}
+#settingsBack{display:none}
+#settingsIndex,#settingsBody{padding:22px 18px 24px;overflow:auto;overscroll-behavior:contain;scroll-padding:12px;overflow-wrap:anywhere}
+#settingsIndex h3{font-size:13px;color:var(--muted);font-weight:550;margin:22px 5px 7px}
+#settingsIndex h3:first-child{margin-top:0}
+.setting-group{background:white;border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.setting-group button{position:relative;width:100%;min-height:56px;gap:10px;padding:10px 12px;text-align:left;font-size:14px;line-height:1.3;font-weight:550}
+.setting-group button+button::before{content:"";position:absolute;inset:0 0 auto 40px;height:1px;background:var(--line)}
+.setting-group button:focus-visible{outline-offset:-3px}
+.setting-group button:hover{background:#f4f8f2}
+.setting-group button[aria-current]{background:var(--mint);color:var(--green)}
+.setting-group .icon:first-child{color:var(--green)}
+.setting-group small{margin-left:auto;font-weight:400;text-align:right;font-size:12px;max-width:41%}
+#options .setting-group .icon:last-child{width:14px;color:var(--muted)}
+#settingsIndex .link{min-height:44px;font-size:14px;gap:6px;padding:0 4px}
+#adminSettings,.session-actions{margin-top:12px}
+#logout{color:#a34926}
+#settingsBody{background:white;padding:24px 28px 32px}
+#settingsBody>section{width:100%}
+#settingsBody>section>h3:first-child,#aiSettings>label:first-of-type{margin-top:0}
+#settingsBody .hint,#settingsBody .link,#settingsBody .trust{font-size:14px}
+#settingsBody .hint{line-height:1.55}
+#settingsBody .error:not(:empty){background:#fff1e6;border-radius:12px;padding:12px;line-height:1.45}
+#settingsBody>.error:not(:empty){position:sticky;top:0;z-index:2;margin:0 0 12px}
+#settingsBody select,#settingsBody button,#settingsBody summary{min-height:44px}
+#settingsBody select{background-color:var(--bg)}
+#settingsBody .trust{min-height:36px}
+#settingsBody .trust input{accent-color:var(--green)}
+#settingsBody .privacy-links{margin-top:18px}
+#settingsBody #privacyPanel>.privacy-links{margin-top:0}
+#settingsBody .privacy-links button{min-height:50px}
+#driveReport{margin:20px 0}
+#switchAccount{margin:4px 0;padding-left:0}
+#applyStorage,#clearPhotos,#connectKey{margin-top:14px}
+#applyStorage,#connectKey{width:100%}
+#settingsBody #aiStatus{color:var(--green)}
+#settingsBody #forget{color:#9e3d20}
+#setupIntro{margin:0 0 18px;padding-bottom:6px}
+#setupIntro p{color:inherit;font-size:14px;line-height:1.5}
+#settingsBody #skipAI{font-weight:600}
+#settingsBody #dataRoutes .privacy-links{margin-top:8px}
+#settingsBody #dataRoutes .privacy-links button{min-height:44px}
+#settingsBody #dataRoutes a{min-height:44px}
+#backgroundBox,#checkBox,#modelSettings{margin:18px 0 0;border-top:1px solid var(--line);padding-top:8px}
+#dataRoutes summary{border-top:0;padding-top:0}
+#dataRoutes dl{background:var(--dialog-bg)}
+#dataRoutes .link{display:flex}
+#privacyPanel .error:empty{display:none}
+#backups>.row{margin-block:20px}
+#photoSettings .trust{margin-top:20px}
 @media(max-width:780px){
-  #privacyPanel>.caption{top:-18px;margin-top:-18px;padding-top:14px}
-  #privacyPanel h2{font-size:18px;line-height:1.2}
+  #options{width:100%;max-width:100%;max-height:100dvh;height:100dvh;margin:0;border:0;border-radius:0;padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left)}
+  #preferences{display:flex;flex-direction:column;background:var(--dialog-bg)}
+  .settings-head{display:flex;gap:4px;padding:10px 12px;border:0;background:var(--dialog-bg)}
+  .settings-head h2{padding:8px 9px;font-size:27px}
+  .settings-head h2:first-child,#settingsIndex{border:0}
+  #settingsIndex,#settingsBody{flex:1;padding:12px 18px calc(24px + env(safe-area-inset-bottom))}
+  #settingsBody{padding-top:20px}
+  #settingsClose{margin-left:auto}
+  #options.detail .settings-head{background:white;border-bottom:1px solid var(--line)}
+  #options.detail #settingsTitle{font-size:19px;padding:0}
+  #options.detail #settingsBack{display:flex}
+  #options.detail #settingsIndex,#options.detail .settings-head h2:first-child,#options:not(.detail) :is(#settingsBody,#settingsTitle){display:none}
+  .setting-group button{font-size:15px;padding-inline:15px;gap:12px}
+  .setting-group small{font-size:13px}
+  #options .setting-group .icon:first-child{width:20px;height:20px}
+}
+@media(min-width:365px) and (max-width:780px){#sync span{display:inline}}
+@media(max-width:365px){
+  .setting-group button{padding-inline:10px;gap:7px;font-size:14px}
+  .setting-group small{font-size:12px}
+  #settingsIndex,#settingsBody{padding-inline:14px}
+}
+@media(prefers-reduced-motion:no-preference) and (max-width:780px){
+  #options.detail #settingsBody>section{animation:settings-in .18s ease-out}
+  #options:not(.detail) #settingsIndex{animation:settings-back .16s ease-out}
+  @keyframes settings-in{from{transform:translateX(18px);opacity:.5}}
+  @keyframes settings-back{from{transform:translateX(-14px);opacity:.5}}
 }

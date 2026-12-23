@@ -1,0 +1,113 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {bundle} from '../build.mjs'
+import {settingsNavigation} from '../src/settings.mjs'
+
+const files=bundle()
+const groups={
+  yourData:['target','linkSettings','verifyDrive','drivePass','applyStorage','driveFolder'],
+  privacyPanel:['dataRoutes','privacyChats','security','configureDevice','lockDelay','hidePreview','lockNow'],
+  backups:['download','driveBackup','import','readable','transfer'],
+  aiSettings:['skipAI','provider','useBenefit','connectKey','aiModel','aiEffort','backgroundAI','testKey','forget'],
+  photoSettings:['mealCache','chatCache','clearPhotos'],
+  offlineSettings:['offlineTitle']
+}
+function panels(html){
+  return [...html.matchAll(/<section id="(\w+)"[^>]*data-category="(\w+)" data-title="([^"]+)" data-symbol="(\w+)" hidden>([\s\S]*?)\n    <\/section>/g)]
+}
+
+test('both routes keep every settings control in one category and cache the navigation',()=>{
+  for(const route of ['index.html','vip/index.html']){
+    const html=files[route]
+    const sections=panels(html)
+    assert.deepEqual(sections.map(m=>m[1]),Object.keys(groups))
+    for(const [,id,,,symbol,content] of sections){
+      assert.ok(html.includes('<symbol id="'+symbol+'"'))
+      for(const key of groups[id]){
+        assert.ok(content.includes('id="'+key+'"'),key)
+        assert.equal(html.split('id="'+key+'"').length,2,key)
+      }
+    }
+    assert.doesNotMatch(html,/Storage and AI|Save settings/)
+  }
+  assert.ok(files['sw.js'].includes('settings.mjs'))
+  assert.match(files['web/app.mjs'],/ib\('settings','Settings','Settings'\)/)
+  assert.match(files['web/app.mjs'],/providers:.*preferences\('aiSettings'\)/)
+  assert.match(files['web/target-review.mjs'],/preferences\('aiSettings'\)/)
+})
+
+function fixture(t,mobile){
+  const nodes={},rows={},changes=[]
+  const element=()=>({
+    scrollTop:0,classList:{toggle(){}},children:{},
+    querySelector(key){return this.children[key]??={}},
+    setAttribute(key,value){this[key]=value},
+    removeAttribute(key){delete this[key]},
+    focus(){document.activeElement=this},
+    append(row){rows[row['aria-controls']]=row},
+    contains(node){return Object.values(rows).includes(node)},
+    addEventListener(name,fn){this[name+'Event']=fn}
+  })
+  const get=id=>nodes[id]??=element()
+  const phone={...element(),matches:mobile}
+  const dialog=get('options'),body=get('settingsBody'),index=get('settingsIndex')
+  dialog.showModal=()=>{dialog.open=true}
+  dialog.close=()=>{dialog.open=false;dialog.closeEvent()}
+  body.querySelectorAll=()=>panels(files['index.html']).map(([,id,category,title,symbol])=>
+    Object.assign(get(id),{id,dataset:{category,title,symbol}}))
+  globalThis.document={getElementById:get,createElement:element}
+  globalThis.matchMedia=()=>phone
+  t.after(()=>{delete globalThis.document;delete globalThis.matchMedia})
+  let blocked=false
+  const nav=settingsNavigation({icon:()=>'',enter:id=>changes.push('enter '+id),
+    leave:id=>changes.push('leave '+id),canLeave:()=>!blocked})
+  const visible=()=>Object.keys(rows).filter(id=>!get(id).hidden)
+  return {get,body,index,dialog,nav,phone,rows,visible,changes,block:value=>blocked=value}
+}
+
+test('mobile Back and Escape return to the original row and scroll position, then close',t=>{
+  const {nav,get,index,rows,visible,dialog,body}=fixture(t,true)
+  nav.open()
+  assert.deepEqual(visible(),[])
+  index.scrollTop=70
+  rows.privacyPanel.onclick()
+  assert.deepEqual(visible(),['privacyPanel'])
+  assert.equal(document.activeElement,get('privacyPanel'))
+  body.scrollTop=320
+  get('settingsBack').onclick()
+  assert.equal(index.scrollTop,70)
+  assert.equal(document.activeElement,rows.privacyPanel)
+  rows.aiSettings.onclick()
+  assert.equal(body.scrollTop,0)
+  dialog.oncancel({preventDefault(){}})
+  assert.ok(dialog.open)
+  assert.deepEqual(visible(),[])
+  dialog.oncancel({preventDefault(){}})
+  assert.ok(!dialog.open)
+  nav.open('yourData')
+  assert.deepEqual(visible(),['yourData'])
+})
+
+test('desktop selection, pending edits, resize and reopening keep one pane active',t=>{
+  const {nav,rows,block,body,visible,changes,phone}=fixture(t,false)
+  nav.open()
+  assert.deepEqual(visible(),['yourData'])
+  block(true)
+  rows.backups.onclick()
+  assert.equal(nav.close(),false)
+  assert.deepEqual(changes,['enter yourData'])
+  block(false)
+  rows.aiSettings.onclick()
+  assert.equal(rows.aiSettings['aria-current'],'page')
+  assert.deepEqual(changes,['enter yourData','leave yourData','enter aiSettings'])
+  phone.matches=true
+  phone.changeEvent()
+  assert.deepEqual(visible(),['aiSettings'])
+  nav.close()
+  body.scrollTop=180
+  nav.open()
+  phone.matches=false
+  phone.changeEvent()
+  assert.equal(body.scrollTop,0)
+  assert.deepEqual(visible(),['yourData'])
+})

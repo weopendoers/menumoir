@@ -62,7 +62,9 @@ export function photoCache(slot,keys,io=transaction,now=Date.now,guard=()=>{}){
   async function change({drop,settings,find,write,preview}={}){
     return io(slot,state=>{
       guard()
-      if(settings)Object.assign(state,settings)
+      // A settings toggle must not overwrite a change to the other cache in another tab.
+      if(settings?.meal!==undefined)state.meal=settings.meal
+      if(settings?.chat!==undefined)state.chat=settings.chat
       if(write&&state[find.kind]){
         state.items=[find,...state.items.filter(item=>!matches(item,find))].sort((a,b)=>b.at-a.at)
       }

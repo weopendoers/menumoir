@@ -17,7 +17,7 @@ function fixture(seed=[],analyze=()=>{throw Error('Unexpected AI request')}){
 }
 test('the single page includes the five views, bilingual guide and inline assets',()=>{
   const html=page()+bundle()['web/app.mjs']
-  for(const label of ['Overview','Food log','Trends','Yummary','Goal','Storage and AI','Daily targets','Save as pending','Test API · paid'])assert(html.includes(label))
+  for(const label of ['Overview','Food log','Trends','Yummary','Goal','Settings','Storage &amp; sync','Backups &amp; export','Daily targets','Save as pending','Test API · paid'])assert(html.includes(label))
   assert(!/\/api\/backup|\/offline-worker|\/icons.svg#|src="\/harvest.svg|src="\/opendoers.svg|localhost|127\.0\.0\.1/.test(html))
   assert.notEqual(guideContent('en'),guideContent('zh'))
 })

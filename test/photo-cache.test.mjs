@@ -120,3 +120,14 @@ test('follow-ups include only eligible photos and never serialize them into save
   const saved=updated({limit:5,chats:[]},{id:'a',turns:turns.map(t=>({...t,images:[image]}))})
   assert(!JSON.stringify(saved).includes(image))
 })
+
+test('independent cache toggles preserve a concurrent opt-out in another tab',async()=>{
+  const {cache,open}=await fixture()
+  const other=open()
+  await cache.put('chat','c','turn',[testFile])
+  await cache.configure(false,undefined)
+  await other.configure(undefined,false)
+  assert.deepEqual(await cache.inspect(),{meal:false,chat:false,items:[]})
+  await cache.configure(true,undefined)
+  assert.equal((await other.inspect()).chat,false)
+})

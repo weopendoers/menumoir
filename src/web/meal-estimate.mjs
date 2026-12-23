@@ -221,7 +221,7 @@ async function photoSettings(back){
   const form=$('dialog form')
   $('#scan-back').onclick=back
   if(!models.length){
-    form.querySelector('[role=alert]').textContent='Connect a provider in Storage and AI first.'
+    form.querySelector('[role=alert]').textContent='Connect a provider in Settings → AI first.'
     for(const el of form.querySelectorAll('select,#restore-scan,[type=submit]'))el.disabled=true
   }
   $('#restore-scan').onclick=()=>{

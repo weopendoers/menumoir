@@ -28,7 +28,7 @@ Open [the local app](http://127.0.0.1:47931/). Choose **This browser only**, set
 ## Where your data lives
 
 - **This browser only** keeps an encrypted journal in this browser profile. Clearing site data can erase it. Download an encrypted backup first.
-- **Google Drive** synchronizes encrypted files between devices. Go to **Storage and AI → Your data → Open in Google Drive**. Look for the Menumoir folder, journal snapshots, a README and a Backups folder. Keep the folder private. Moving or deleting a journal file can interrupt sync.
+- **Google Drive** synchronizes encrypted files between devices. Go to **Settings → Storage & sync → Open in Google Drive**. Look for the Menumoir folder, journal snapshots, a README and a Backups folder. Keep the folder private. Moving or deleting a journal file can interrupt sync.
 - **Export encrypted backup** saves your revision history. **Import** merges it using the original backup passphrase. **Export readable data** downloads plaintext JSON or CSV. Keep those files private. Synced provider credentials stay in separate private app storage.
 - **Trust this device** reopens your journal automatically in this browser profile. You can add **Face ID** to require verification each time. Avoid trusting a shared device. Keep your passphrase safe. Google recovery is optional.
 
@@ -36,9 +36,9 @@ The browser can log meals and display local charts offline after installation. S
 
 ### Privacy & Security
 
-Open **Privacy & Security** from the sync menu or **Storage and AI**. Expand **Where your data goes** to check the current journal, photo cache, chat history, AI destinations and key storage. Unsaved changes in Storage and AI are excluded. The panel links to the existing storage, photo and passphrase controls. **Chat history** here changes retention and sync without listing conversation titles. Open Chat to manage individual conversations.
+Open the gear in the header for **Settings**. On phones, choose a category and use Back to return to the list. On larger screens, choose a category on the left. The sync indicator opens **Storage & sync** directly. Choose **Backups & export** for imports, downloads and transfers. A date there indicates the last Drive backup verified here. Choose **Privacy & Security** for device protection, passphrase and recovery, and chat history. Expand **Where your data goes** to check the current journal, photo cache, chat history, AI destinations and key storage. Pending storage changes and unused keys are excluded. The panel links to the existing storage, photo and passphrase controls. **Chat history** here changes retention and sync without listing conversation titles. Open Chat to manage individual conversations.
 
-Open **Storage and AI → Privacy & Security → Set up Face ID**. Confirm the journal passphrase once, create a passkey and verify it. This also enables trust in this browser. A compatible platform authenticator and WebAuthn PRF support are required. If setup fails, the previous setting remains in effect. A browser that was already trusted will still open automatically.
+Open **Settings → Privacy & Security → Set up Face ID**. Confirm the journal passphrase once, create a passkey and verify it. This also enables trust in this browser. A compatible platform authenticator and WebAuthn PRF support are required. If setup fails, the previous setting remains in effect. A browser that was already trusted will still open automatically.
 
 - Menumoir requests Face ID automatically when opening a locked journal. If the browser requires a tap or you cancel, choose **Unlock with Face ID** to retry. The system may allow a passcode or another screen lock. Use your journal passphrase if the passkey is unavailable. That fallback leaves device protection in place.
 - **Auto-lock** is off without Face ID. With Face ID on, it locks a running session after two minutes away by default. Enter a whole number of minutes, or 0 to lock immediately on leaving. Returning after the timeout starts verification automatically. The tab keeps its work and keys in memory. **Hide app preview** covers content during the delay when the browser reports that the app is hidden. Operating system previews can appear sooner.
@@ -50,7 +50,7 @@ Each browser profile enrolls separately, even if a password manager syncs passke
 
 Run `node --test test/passkey.test.mjs test/cloud.test.mjs` for mocked credentials, failure paths, offline edits and cross-device synchronization. Before release, test real passkeys on supported devices with fictional journals, including cancellation, offline reopening, backgrounding and both entry routes.
 
-**Storage and AI** remembers Manual only, the VIP quota choice and personal OpenAI background processing per journal in this browser. Save settings to keep changes. Use key applies the chosen key immediately. Locking still forgets session keys. A saved preference never grants VIP access or syncs a key. Other devices have separate choices. If the saved preferences cannot be read, AI stays off until you review and save them.
+**Settings → AI** remembers Manual only, the VIP quota choice and personal OpenAI background processing per journal in this browser. Ordinary choices save immediately. Selecting a disconnected provider does not switch the active model until you connect a key. Use key applies the chosen key immediately. Locking still forgets session keys. A saved preference never grants VIP access or syncs a key. Other devices have separate choices. If the saved preferences cannot be read, AI stays off until you review and change them.
 
 ### Reloading and saving with Drive
 

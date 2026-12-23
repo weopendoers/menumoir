@@ -6,7 +6,7 @@ import {guideContent,guideTitle,nutrientExplanation} from './nutrient-guide.mjs'
 import {goalFocus,goalProgress,goalSuggestion,reviewDay,reviewMeals} from './daily-review.mjs'
 import {openReports,summaryCards} from './health-summaries.mjs'
 
-export function mount({api,chat,photos,autoCheck,preferences,privacy,aiEnabled,lock,install,download,exportReadable,readDraft,writeDraft,clearDraft}){
+export function mount({api,chat,photos,autoCheck,preferences,aiEnabled,lock,install,download,exportReadable,readDraft,writeDraft,clearDraft}){
 let unlocked=false
 const main=$('main'), header=$('header'), dialog=$('dialog')
 const brand=`<div class="brand">
@@ -100,7 +100,7 @@ function syncLabel(info=state.sync){
   if(!el)return
   el.className=info.state
   el.title=info.message
-  el.setAttribute('aria-label','Privacy and sync · '+info.message)
+  el.setAttribute('aria-label',(info.sample?'Privacy and sync':'Storage & sync')+' · '+info.message)
   const [i,t]=({local:['LockKeyhole',info.sample?'Sample':'This browser'],synced:['CloudCheck','Synced'],syncing:['CloudUpload','Syncing…'],failed:['CloudAlert','Sync failed'],pending:['CloudUpload','Sync pending'],blocked:['CloudAlert','Sync paused'],offline:['CloudAlert','Offline']}[info.state]??['CloudUpload','Sync pending'])
   el.innerHTML=icon(i)+'<span>'+t+'</span>'
 }
@@ -216,7 +216,7 @@ function render(){
   document.title='Menumoir · '+tabs[page][1]
   header.innerHTML=`<div class="wrap">${brand}<nav>${Object.entries(tabs).map(([k,[i,t]])=>`<a href="${location.pathname}#${k}"${page===k?' class="active" aria-current="page"':''}>${icon(i,18)}${t}</a>`).join('')}</nav>
     <div class="tools"><button id="sync" data-do="sync"></button>
-    ${state.sync.sample?ib('goals','Settings2','Daily targets and export'):btn('providers','Storage and AI','Settings2','outline providers')}</div></div>`
+    ${state.sync.sample?ib('goals','Settings2','Daily targets and export'):ib('settings','Settings','Settings')}</div></div>`
   syncLabel()
   if(page==='chat')return chat.show(main,photoJpeg)
   main.innerHTML=page==='daily'?daily():page==='trends'?state.chart:page==='goal'?goalPage():page==='summaries'?summariesPage():
@@ -266,12 +266,12 @@ function goalPage(){
     ${btn('goals','Edit daily targets','Settings2','outline')}
     ${state.owner?btn('report-schedule','Yummary schedule','Clock3','link report-schedule'):''}</section></div>`
 }
-function reportSchedule(){
-  const previous=state.reportSchedule
-  const {time,zone:scheduleZone,model=state.reportDefaults.model,effort=state.reportDefaults.effort}=state.reportSchedule
+function reportSchedule(current=state){
+  const previous=current.reportSchedule
+  const {time,zone:scheduleZone,model=current.reportDefaults.model,effort=current.reportDefaults.effort}=current.reportSchedule
   const options=(values,selected)=>values.map(value=>
     `<option value="${esc(value)}"${value===selected?' selected':''}>${esc(value)}</option>`).join('')
-  const connected=state.reportModels.includes(model)
+  const connected=current.reportModels.includes(model)
   modal('Yummary schedule',`<p>When your journal is open, Menumoir prepares local summaries after the start time.</p>
     <form class="report-settings">
       <label class="trust"><input type="checkbox" name="autoAI" ${previous.autoAI===false?'':'checked'}> Auto-generate AI summaries</label>
@@ -281,10 +281,10 @@ function reportSchedule(){
       <label>Time zone<input name="zone" list="schedule-zones" value="${esc(scheduleZone)}" required></label>
       <datalist id="schedule-zones">${[...new Set([scheduleZone,zone(),'UTC',...Intl.supportedValuesOf('timeZone')])].map(z=>'<option>'+esc(z)+'</option>').join('')}</datalist>
     </div><div class="pair">
-      <label>AI model<select name="model" ${state.reportModels.length?'':'disabled'}>${connected?'':'<option value="">Keep saved setting</option>'}${options(state.reportModels,model)}</select></label>
-      <label>Reasoning effort<select name="effort">${options(state.reportEfforts,effort)}</select></label>
+      <label>AI model<select name="model" ${current.reportModels.length?'':'disabled'}>${connected?'':'<option value="">Keep saved setting</option>'}${options(current.reportModels,model)}</select></label>
+      <label>Reasoning effort<select name="effort">${options(current.reportEfforts,effort)}</select></label>
     </div>
-    ${connected?'':'<p class="foot">The scheduled provider is disconnected. Choose an available model or reconnect in Storage and AI. Local summaries still work.</p>'}
+    ${connected?'':'<p class="foot">The scheduled provider is disconnected. Choose an available model or reconnect in Settings → AI. Local summaries still work.</p>'}
     <dl>
       <dt>Daily</dt><dd>Yesterday’s meals</dd>
       <dt>Monday</dt><dd>Previous Monday through Sunday</dd>
@@ -561,7 +561,7 @@ function editor(e={}){
   }
 }
 const photoDialog=estimateDialog({api,dialog,modal,editor,toast,writeDraft,clearDraft,
-  keyHint:'Add or remove a key under Storage and AI.',
+  keyHint:'Add or remove a key under Settings → AI.',
   timestamp:()=>timestamp(page==='daily'?day:today())})
 function go(view){
   dialog.close()
@@ -600,32 +600,13 @@ const actions={
   'summary-archive':()=>openReports({api,modal,owner:state.owner}),
   'report-schedule':reportSchedule,
 
-  sync:()=>modal('Privacy and sync',`<p id="sync-message">${esc(state.sync.message)}</p>
-    <p>Your journal is encrypted on this device. Drive sync stores encrypted copies. AI requests may be billed separately.</p>
-    ${state.sync.folder?`<a class="drive-link" target="_blank" rel="noopener noreferrer" href="${esc(state.sync.folder)}">Open in Google Drive ↗</a>`:''}
-    <div class="actions sync-actions">${state.sync.drive?btn('resync','Sync now','RefreshCw','outline'):''}
-    ${state.sync.sample?'':btn('providers','Storage and AI','Settings2','outline')}
-    ${state.sync.sample?'':btn('privacy','Privacy &amp; Security','ShieldCheck','outline')}
-    ${btn('install','Install and offline access','Download','link')}
-    ${btn('logout',state.sync.sample?'Exit sample':'Lock journal','LockKeyhole','link')}
-    ${state.sync.sample?'':btn('signout','Log out','ArrowRight','link')}</div>`),
-  privacy:()=>{dialog.close();privacy()},
+  sync:()=>state.sync.sample?modal('Privacy and sync',`<p id="sync-message">${esc(state.sync.message)}</p>
+    <div class="actions sync-actions">${btn('install','Install and offline access','Download','link')}
+    ${btn('logout','Exit sample','LockKeyhole','link')}</div>`):preferences('yourData'),
   install:()=>{dialog.close();install()},
-  providers:()=>{if(dialog.open)dialog.close();preferences()},
+  settings:()=>preferences(),
+  providers:()=>{if(dialog.open)dialog.close();preferences('aiSettings')},
   backup:download,
-  resync:async()=>{
-    const button=dialog.querySelector('[data-do=resync]')
-    button.disabled=true;button.textContent='Syncing…'
-    try{
-      await api('sync',{})
-      if(!unlocked||!dialog.open||!button.isConnected)return
-      dialog.close()
-      await refresh()
-      if(state)toast(state.sync.message)
-    }
-    finally{button.disabled=false}
-  },
-  signout:()=>document.getElementById('logout').click(),
   logout:()=>{
     lock()
     resetView()
@@ -692,6 +673,10 @@ resume.sync=info=>{
   syncLabel()
   renderTargetStatus()
   if($('#sync-message'))$('#sync-message').textContent=info.message
+}
+resume.schedule=async()=>{
+  const current=await api('state?view=goal')
+  if(unlocked&&current.owner)reportSchedule(current)
 }
 resume.reset=resetView
 return resume

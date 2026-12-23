@@ -106,7 +106,7 @@ test('both routes expose data controls, scoped sign-in and verified folder links
     assert.doesNotMatch(site[name],/auth\/drive['" ]/)
   }
   assert.match(site['privacy.html'],/My Drive \/ Menumoir/)
-  assert.match(site['web/app.mjs'],/Open in Google Drive/)
+  assert.match(site['web/app.mjs'],/preferences\('yourData'\)/)
   assert.match(site['sw.js'],/drive-folder.mjs/)
   assert.match(site['sw.js'],/exports.mjs/)
 })

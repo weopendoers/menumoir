@@ -28,9 +28,10 @@ export function lockDue(left,minutes,now){
 
 const $=id=>document.getElementById(id)
 const error=(panel,message='')=>panel.querySelector('.error').textContent=message
-export function privacyControls({session,changed,lock,checkTab,summary,manageHistory,openSettings}){
+export function privacyControls({session,changed,lock,checkTab,summary,manageHistory}){
   const panel=$('privacyPanel'),setup=$('devicePanel'),screen=$('screenLock')
   let pending,left=null,timer,expiry,verifying=false
+  const visible=()=>$('options').open&&!panel.hidden
   const setting=name=>session().slot+':'+name
   const preview=()=>localStorage.getItem(setting('preview'))!=='show'
   const delay=()=>lockMinutes(localStorage.getItem(setting('delay')))
@@ -53,35 +54,29 @@ export function privacyControls({session,changed,lock,checkTab,summary,manageHis
   }
   const details=$('dataRoutes')
   function refreshSummary(){
-    if(panel.open&&details.open)summary()
+    if(visible()&&details.open)summary()
   }
   details.ontoggle=refreshSummary
-  panel.onclose=()=>{
+  function hide(){
     details.open=false
     $('routeList').replaceChildren()
     $('privacyError').textContent=''
   }
-  $('privacyAI').onclick=()=>openSettings('provider')
-  $('privacyPhotos').onclick=()=>openSettings('photoTitle')
-  $('privacyPass').onclick=()=>openSettings('security')
   $('privacyChats').onclick=async()=>{
     $('privacyError').textContent=''
-    try{await manageHistory(()=>panel.open&&!screen.open&&!document.hidden,refreshSummary)}
+    try{await manageHistory(()=>visible()&&!screen.open&&!document.hidden,refreshSummary)}
     catch(e){$('privacyError').textContent=e.message}
   }
   function show(){
     render()
     error(panel)
-    panel.showModal()
-    panel.scrollTop=0
     const current=session().keys
     void available().then(ok=>{
-      if(ok||!panel.open||current!==session().keys||session().record)return
+      if(ok||!visible()||current!==session().keys||session().record)return
       $('configureDevice').hidden=true
       $('deviceInfo').textContent='Face ID is unavailable here. Use a compatible device, browser and passkey.'
     })
   }
-  $('privacySettings').onclick=show
   $('lockNow').onclick=()=>{
     try{lock()}catch(e){error(panel,e.message)}
   }
@@ -254,14 +249,14 @@ export function privacyControls({session,changed,lock,checkTab,summary,manageHis
     left=null
     pending=null
     $('resumeForm').reset()
-    for(const dialog of [screen,setup,panel])dialog.close()
+    for(const dialog of [screen,setup])dialog.close()
     cover(false)
   }
   function refreshProtection(){
     if(setup.open)setup.close()
-    if(panel.open)render()
+    if(visible())render()
     if(session().record)mask()
     else if(screen.open){screen.close();cover(false)}
   }
-  return {show,reset,leave,mask,refreshProtection,prompt,refreshSummary}
+  return {show,hide,reset,leave,mask,refreshProtection,prompt,refreshSummary}
 }
