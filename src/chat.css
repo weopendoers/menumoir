@@ -53,11 +53,41 @@ main:has(>.chat){padding-top:22px;padding-bottom:16px}
 .chat-welcome h2{font-size:clamp(21px,3vw,28px);letter-spacing:-.6px;margin-bottom:6px}
 .chat-welcome p{font-size:15px;line-height:1.55}
 .chat-turn{margin:14px 0 24px;overflow-wrap:anywhere;line-height:1.65}
-.chat-question,.chat-answer{white-space:pre-wrap}
+.chat-question,.chat-plain{white-space:pre-wrap}
 .chat-question{background:var(--mint);margin-left:auto;padding:10px 17px;border-radius:19px 19px 4px 19px;max-width:85%;width:fit-content}
 .chat-turn small{display:block}
 .chat-answer{display:flex;gap:12px;margin:16px 0;align-items:start}
 .chat-answer svg{margin-top:3px;color:var(--green)}
+.chat-answer>div{flex:1;min-width:0}
+.chat-body :where(p,blockquote,ul,ol,pre,h2,h3,h4,h5,h6){margin:0}
+.chat-body em{font:inherit;font-style:italic;color:inherit;background:none;padding:0}
+.chat-body p{font:inherit;color:inherit;white-space:pre-wrap}
+.chat-body :is(h2,h3,h4,h5,h6){display:block;line-height:1.4;letter-spacing:normal;font-size:1em}
+.chat-body h2{font-size:1.25em}
+.chat-body h3{font-size:1.12em}
+.chat-body>*+*,.chat-body blockquote>*+*{margin-block-start:.7em}
+.chat-body>:is(h2,h3,h4,h5,h6):not(:first-child){margin-block-start:1.15em}
+.chat-body :is(ul,ol){padding-inline-start:1.55em}
+.chat-body li+li,.chat-body li :is(ul,ol){margin-top:.25em}
+.chat-body li::marker{color:var(--green);font-weight:600}
+.chat-body blockquote{padding-inline-start:14px;border-inline-start:3px solid #a3bf99;color:#405d52}
+.chat-body hr{border:0;border-top:1px solid #d6dfd3}
+.chat-body a{display:inline;color:var(--green);text-decoration:underline;text-underline-offset:3px}
+.chat-body code{font: .91em/1.55 ui-monospace,monospace;background:#edf1e8;border-radius:5px;padding:2px 4px}
+.chat-table,.chat-code{border:1px solid #dbe4d6;border-radius:12px;background:white;overflow:hidden}
+.chat-table,.chat-code pre{overflow-x:auto;overscroll-behavior-x:contain}
+.chat-table table{border-collapse:collapse;width:100%;font-size:.94em;text-align:start}
+.chat-table :is(th,td){padding:7px 12px;text-align:start;white-space:nowrap}
+.chat-table .align-left{text-align:left}
+.chat-table .align-right{text-align:right}
+.chat-table .align-center{text-align:center}
+.chat-table th,.chat-code>div{background:#ebf2e6}
+.chat-table td{border-top:1px solid var(--line)}
+.chat-code>div{display:flex;align-items:center;justify-content:space-between;padding-inline:13px 4px;font-size:13px}
+.chat-copy{padding:8px 10px;color:var(--green);font-weight:600}
+.chat-code pre{padding:12px 14px;line-height:1.5}
+.chat-code pre code{background:none;padding:0;font-size:14px}
+.chat-code :focus-visible{outline-offset:-3px}
 .chat-compose.card{padding:12px 16px 10px;margin-top:12px;box-shadow:0 4px 18px #19391309;border-color:#d2ddce}
 .chat-compose:focus-within{border-color:#82a489}
 .chat-compose textarea{border:none;resize:none;outline:none;padding:9px 3px;font-size:16px;line-height:1.45;margin:3px 0}

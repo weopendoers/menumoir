@@ -24,7 +24,7 @@ export function bundle(clientId=process.env.GOOGLE_CLIENT_ID||'',customize){
   }
   for(const f of ['icon-180.png','icon-192.png','icon-512.png','opendoers.svg','brand.svg','harvest.svg'])
     files[f]=readFileSync(new URL('assets/'+f,import.meta.url))
-  files['notices.txt']=[file('assets/lucide-license.txt'),file('assets/DM-Sans-LICENSE.txt')].join('\n')
+  files['notices.txt']=[file('assets/lucide-license.txt'),file('assets/DM-Sans-LICENSE.txt'),file('assets/marked-license.txt')].join('\n')
   if(customize)customize(files)
   files['vip/index.html']=files['index.html'].replace('<head>','<head><base href="/">').replace("base-uri 'none'","base-uri 'self'")
   const worker=file('src/sw.js')

@@ -32,9 +32,27 @@ createServer(async(req,res)=>{
     const content=input.at(-1).content,text=content[0].text
     res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-store'})
     const event=data=>res.write('data: '+JSON.stringify(data)+'\n\n')
-    for(const delta of ['Simulated reply. ',(input.length-1)/2+' prior turns. ',content.length-1+' photos. ',
+    const rich=[
+      '## Breakfast comparison\n\n**Oats', ' with yogurt** add *more protein*.\n',
+      '1. Start with oats.\n   - Add berries.\n2. Compare the labels.\n\n',
+      '| Meal | Energy | Protein | Fiber | Calcium | Sodium |\n',
+      '| --- | ---: | ---: | ---: | ---: | ---: |\n',
+      '| Oats | 185 kcal | 6 g | 4 g | 30 mg | 2 mg |\n',
+      '| Oats + yogurt | 290 kcal | **16 g** | 4 g | 200 mg | 60 mg |\n\n',
+      '> 仅为示例，实际数值请参考包装。\n\n---\n\n',
+      '```json\n{"meal":"Oats",', '"protein":6}\n```\n\n',
+      '[Example](https://example.org/) · [Blocked](javascript:alert(1)) · <img src=x onerror=alert(1)>'
+    ]
+    if(text.endsWith('interrupt')){
+      event({type:'response.output_text.delta',delta:'**Partial**\n\n~~~json\n{"meal":'})
+      return res.end()
+    }
+    const chunks=text.endsWith('format')?rich:text.endsWith('json')?['{"meal":"燕麦","id":9007199254740993}']:
+      text.endsWith('wide')?['https://example.org/'+'a'.repeat(100)+'\n\n```text\n'+'0123456789'.repeat(20)+'\n```']:
+      ['Simulated reply. ',(input.length-1)/2+' prior turns. ',content.length-1+' photos. ',
       text.includes('Test oats')?'Oats shared. ':'No oats. ',text.includes('Try more vegetables')?'Goal shared. ':'No goal. ',
-      text.includes('dailyTargets')?'Targets shared.':'No targets.']){
+      text.includes('dailyTargets')?'Targets shared.':'No targets.']
+    for(const delta of chunks){
       if(res.destroyed)return
       event({type:'response.output_text.delta',delta})
       await new Promise(resolve=>setTimeout(resolve,text.includes('slow')?2500:100))

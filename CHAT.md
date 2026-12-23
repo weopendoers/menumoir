@@ -16,6 +16,12 @@ The assistant can read the selected context but cannot edit your journal. Check 
 
 The **Chat history** sidebar keeps the latest five conversations by activity by default. Choose a count, zero or all. Decreasing the limit can delete saved chats after confirmation. Use the incognito button next to Send to start a **Temporary chat** to skip saving just that conversation. Starting another conversation, reloading or locking ends a temporary chat. Saved text may describe attached photos. Chat does not save image files. The journal key encrypts the IndexedDB copy and separate Drive files. Journal exports and backups exclude chat history.
 
+## Reading replies
+
+New and saved assistant replies support Markdown headings, lists, quotes, links, tables and code. Scroll wide tables and code horizontally or focus them and use the arrow keys. **Copy** copies the displayed code. If clipboard access fails, copy the selected text manually. Chat keeps the original reply for history and future context. Raw HTML appears as text, images in replies do not load, and only absolute HTTP and HTTPS links open in a new tab. Check the destination before following a link.
+
+Formatting runs locally with the [Marked lexer](src/marked.mjs) and a [restricted renderer](src/chat-answer.mjs). The lexer is the ESM file from the marked 17.0.6 npm package with the source map directive removed. Its [license](assets/marked-license.txt) ships in the notices. Very large replies and formatting failures fall back to plain text.
+
 ## Sync and recovery
 
 Drive journals sync saved chats by default. For existing browser-only conversations, open the sidebar, select **Sync encrypted chats with Google Drive** and save. Pausing leaves earlier Drive copies intact. Check the sidebar for sync status before clearing local data. Offline writes sync after reconnection. Keep Chats.enc and Chats-*.enc in the private Menumoir folder. Each writing device updates its own encrypted snapshot. The app merges turns by unique ID, orders chats by activity and applies the latest retention setting. Renames and context selections have independent timestamps. Deletion and retention evictions leave encrypted IDs so older replicas cannot restore removed chats. Offline copies and previous Drive revisions may retain older text. Browser quotas and the encrypted snapshot limit of 3,500,000 bytes still apply. If sync fails, keep the local copy and review the limit.
@@ -32,4 +38,5 @@ Run `node test/chat-preview.mjs` on a disposable local origin. Open [the regular
 2. Send a question. Check that the simulated reply reports oats, the goal and targets. Attach two pictures, send again and verify one prior turn and two photos.
 3. Choose No context and apply. Expect zero prior turns and no oats, goal or targets. Send “slow” and stop partway through. Check that no retry starts.
 4. Switch to Yummary and back. Reopen a saved chat in History. Send in a temporary chat and verify it is absent after reload. Check the limit and clear history.
-5. Stop the local server. The fixture does not exercise live provider billing or real Google sign-in. Release the membership function and VIP Worker with the client for managed streaming.
+5. Send `format` and check the streamed comparison, nested list, quote, table and JSON. Only Example should be clickable. Check **Copy** and reopen the conversation. Send `wide` on a narrow screen and check that only the code scrolls horizontally. Send `json` and check that the ID ends in 993. Send `interrupt` to check the incomplete code, error message and Stopped label.
+6. Stop the local server. The fixture does not exercise live provider billing or real Google sign-in. Release the membership function and VIP Worker with the client for managed streaming.

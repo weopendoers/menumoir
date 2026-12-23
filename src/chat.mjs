@@ -1,3 +1,4 @@
+import {renderAnswer,copyCode} from './chat-answer.mjs'
 import {chatSelection,quickControls,showModels} from './chat-model.mjs'
 import {icon,esc} from './web/ui.mjs'
 import {maxPhotos} from './web/photo-limits.mjs'
@@ -95,13 +96,19 @@ function createChat({slot,keys},provider,read,check,photoJpeg,drive,syncHistory)
     find('.history').classList.toggle('attention',attention)
     find('.history').title=attention?'Chat history · Check Drive sync':'Chat history'
   }
+  feed.onclick=event=>{
+    const button=event.target.closest('.chat-copy')
+    if(button)void copyCode(button)
+  }
   function bubble(turn){
     const row=document.createElement('div')
     row.className='chat-turn'
     row.innerHTML=`<div class="chat-question">${esc(turn.text)}${turn.photos?`<small>${turn.photos} photo(s) · not saved</small>`:''}</div>
-      <div class="chat-answer">${icon('Sparkles',19)}<div><div dir="auto">${esc(turn.answer)}</div>${turn.stopped?'<small>Stopped</small>':''}</div></div>`
+      <div class="chat-answer">${icon('Sparkles',19)}<div><div class="chat-body" dir="auto"></div>${turn.stopped?'<small>Stopped</small>':''}</div></div>`
+    const body=row.querySelector('.chat-body')
+    if(turn.answer)renderAnswer(body,turn.answer)
     feed.append(row)
-    return row.querySelector('[dir]')
+    return body
   }
   function render(){
     feed.replaceChildren()
@@ -299,7 +306,14 @@ function createChat({slot,keys},provider,read,check,photoJpeg,drive,syncHistory)
       return
     }
     const turn={id:crypto.randomUUID(),at:Math.max(Date.now(),(chat.turns.at(-1)?.at||0)+1),text,photos:images.length,answer:''}
-    let out
+    let out,timer
+    function paint(){
+      timer=null
+      if(disposed)return
+      const follow=atEnd()
+      renderAnswer(out,turn.answer)
+      if(follow)bottom()
+    }
     try{
       check()
       const {context}=sharedJournal(read(),chat.choice)
@@ -320,11 +334,10 @@ function createChat({slot,keys},provider,read,check,photoJpeg,drive,syncHistory)
       status.textContent='Waiting for '+label+'…'
       await client.chat({model,effort,text,images:photos,context,history:prior},{signal,temporary:temporary(),append:delta=>{
         if(disposed||signal.aborted)return
-        const follow=atEnd()
-        status.textContent='Replying…'
+        if(!turn.answer)status.textContent='Replying…'
         turn.answer+=delta
-        out.append(delta)
-        if(follow)bottom()
+        // Batch small deltas. Always flush the last fragment on completion or Stop.
+        timer??=setTimeout(paint,80)
       }})
       signal.throwIfAborted()
       status.textContent=''
@@ -343,12 +356,17 @@ function createChat({slot,keys},provider,read,check,photoJpeg,drive,syncHistory)
         return
       }
       turn.stopped=true
+    }finally{
+      clearTimeout(timer)
+      if(!disposed&&turn.answer){
+        if(turn.stopped)out.insertAdjacentHTML('afterend','<small>Stopped</small>')
+        paint()
+      }
     }
     if(disposed)return
     request=null
     chat.turns.push(turn)
     chat.title||=text.slice(0,70)||'Photo question'
-    if(turn.stopped)out.insertAdjacentHTML('afterend','<small>Stopped</small>')
     if(!temporary()){
       try{await persist(updated(history,chat))}
       catch(e){error.textContent='This reply was not saved. '+e.message}
