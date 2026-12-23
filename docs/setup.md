@@ -10,7 +10,7 @@ The tests use synthetic records and mocked providers. A passing run has zero fai
 
 ## Storage behavior
 
-Each writing installation has an independent snapshot. The browser merges immutable revisions and excludes unresolved conflicts from totals. An encrypted snapshot is limited to 3,500,000 characters. There is no automatic history compaction. Quota limits and storage eviction may prevent saving. Keep offline backups.
+Each writing installation has an independent snapshot. The browser merges immutable revisions and excludes unresolved conflicts from totals. The encrypted journal limit is 96 MiB. Browser eviction, quotas and memory can limit storage earlier. Keep offline backups and follow the [upgrade and recovery instructions](../STORAGE.md).
 
 Existing hidden journals require new consent. Sync old devices first and download a backup. Reconnect one updated device to the original account. After unlock the app creates a dated backup, writes a visible encrypted journal and checks it by readback and discovery. Verify the location and meal totals before reconnecting other devices. Earlier snapshots remain linked. Private app data also holds file references, optional encrypted API keys and protection settings. Never clear it as a troubleshooting step.
 
