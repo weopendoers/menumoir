@@ -9,6 +9,16 @@ const vegetable='https://www.fda.gov/food/nutrition-food-labeling-and-critical-f
 // Published rounded values per edible raw portion, in the units in nutrients.mjs.
 // Keep the source serving as the denominator even when showing another weight.
 const examples={
+  kiwi:[148,'2 medium kiwis','2 个中等大小的猕猴桃',90,1,20,1,4,0],
+  watermelon:[280,'2 cups diced watermelon','2 杯西瓜丁',80,1,21,0,1,0],
+  pineapple:[112,'2 pineapple slices, 3 inches across','2 片直径约 8 厘米的菠萝',50,1,13,0,1,10],
+  peach:[147,'1 medium peach','1 个中等大小的桃子',60,1,15,0.5,2,0],
+  cabbage:[84,'1/12 medium green cabbage','1/12 个中等大小的卷心菜',25,1,5,0,2,20],
+  cauliflower:[99,'⅙ medium head','1/6 棵中等大小的花椰菜',25,2,5,0,2,30],
+  lettuce:[85,'1½ cups shredded leaf lettuce','1 杯半切丝生菜',15,1,2,0,1,35],
+  bellPepper:[148,'1 medium bell pepper','1 个中等大小的甜椒',25,1,6,0,2,40],
+  sweetPotato:[130,'1 medium sweet potato','1 个中等大小的红薯',100,2,23,0,4,70],
+  onion:[148,'1 medium onion','1 个中等大小的洋葱',45,1,11,0,3,5],
   apple:[242,'1 large apple','1 个大苹果',130,1,34,0,5,0],
   avocado:[30,'⅕ medium California avocado','1/5 个中等大小的加州牛油果',50,1,3,4.5,1,0],
   banana:[126,'1 medium banana','1 根中等大小的香蕉',110,1,30,0,3,0],
@@ -27,6 +37,55 @@ const examples={
 // USDA FoodData Central records use per-100-g amounts. Portion sizes apply
 // to these specific preparations, independent of the user's own recipes.
 const per100g={
+  almond:[170567,143,'1 cup whole almonds','1 杯整粒杏仁',579,21.2,21.6,49.9,12.5,1],
+  walnut:[170187,117,'1 cup chopped English walnuts','1 杯切碎的核桃仁',654,15.2,13.7,65.2,6.7,2],
+  soda:[175093,258,'Fast-food cola without ice','快餐店可乐，不含冰块',37,0.07,9.6,0.02,0,4],
+  soup:[171574,247,'1 cup canned tomato bisque prepared with equal parts water','1 杯用等量水稀释的罐装番茄浓汤',50,0.92,9.6,1,0.2,424],
+  salad:[2709824,87,'1 cup lettuce salad with avocado and tomato or carrot, no dressing','1 杯生菜沙拉，含牛油果及番茄或胡萝卜，不加酱',54,1.3,5.5,3.4,2.7,33],
+  blueberry:[171711,148,'1 cup raw blueberries','1 杯新鲜蓝莓',57,0.74,14.5,0.33,2.4,1],
+  raspberry:[167755,123,'1 cup raw raspberries','1 杯新鲜覆盆子',52,1.2,11.9,0.65,6.5,1],
+  mango:[169910,165,'1 cup raw mango pieces','1 杯新鲜芒果块',60,0.82,15,0.38,1.6,1],
+  spinach:[168462,30,'1 cup raw spinach','1 杯生菠菜',23,2.9,3.6,0.39,2.2,79],
+  kale:[168421,16,'1 cup loosely packed raw kale pieces','1 杯松散的生羽衣甘蓝碎片',35,2.9,4.4,1.5,4.1,53],
+  zucchini:[169291,124,'1 cup chopped raw zucchini, skin on','1 杯切碎的带皮生西葫芦',17,1.2,3.1,0.32,1,8],
+  bokChoy:[170390,70,'1 cup shredded raw bok choy','1 杯切丝的生小白菜',13,1.5,2.2,0.2,1,65],
+  bread:[174925,28,'1 oz toasted white bread','1 盎司烤白面包',290,9,54.5,4,2.9,537],
+  wholeWheatBread:[172688,32,'1 slice whole wheat bread','1 片全麦面包',252,12.5,42.7,3.5,6,455],
+  brownRice:[169704,202,'1 cup cooked long-grain brown rice','1 杯煮熟的长粒糙米饭',123,2.7,25.6,0.97,1.6,4],
+  quinoa:[168917,185,'1 cup cooked quinoa','1 杯煮熟的藜麦',120,4.4,21.3,1.9,2.8,7],
+  pasta:[168928,124,'1 loose cup cooked spaghetti, no added salt','1 杯松装的无盐水煮意面',158,5.8,30.9,0.93,1.8,1],
+  noodles:[2708352,160,'1 cup cooked noodles','1 杯煮熟的面条',137,4.5,25,2.1,1.2,236],
+  tortilla:[175036,28,'1 oz corn tortillas before cooking','1 盎司未烤制的玉米薄饼',218,5.7,44.6,2.9,6.3,45],
+  bean:[173735,172,'1 cup boiled black beans without salt','1 杯无盐水煮黑豆',132,8.9,23.7,0.54,8.7,1],
+  lentil:[172421,198,'1 cup boiled lentils without salt','1 杯无盐水煮扁豆',116,9,20.1,0.38,7.9,2],
+  edamame:[2707436,80,'Cooked edamame','煮熟的毛豆',140,11.5,8.6,7.6,5,127],
+  beef:[168673,85,'3 oz braised beef chuck, lean and fat','3 盎司炖牛肩肉，含肥肉',318,27.3,0,22.4,0,66],
+  pork:[167838,85,'3 oz braised pork chop, lean only','3 盎司炖猪排的瘦肉部分',195,31,0,6.9,0,58],
+  turkey:[171496,85,'3 oz roasted turkey breast, meat only','3 盎司去皮烤火鸡胸肉',147,30.1,0,2.1,0,99],
+  fish:[175178,85,'3 oz cooked Pacific cod','3 盎司熟太平洋鳕鱼',84,20.4,0,0.25,0,134],
+  tuna:[2706311,85,'Canned tuna','金枪鱼罐头',85,19,0.08,0.94,0,219],
+  sardine:[175139,149,'1 cup oil-packed Atlantic sardines, drained, with bones','1 杯沥干的油浸带骨大西洋沙丁鱼',208,24.6,0,11.5,0,307],
+  shrimp:[171971,85,'3 oz moist-heat cooked shrimp, may contain additives','3 盎司蒸煮虾，可能含保水剂',119,22.8,1.5,1.7,0,947],
+  bacon:[168322,12,'1 slice pan-fried pork bacon','1 片煎培根',468,33.9,1.7,35.1,0,1684],
+  yogurt:[170886,170,'6 oz low-fat plain yogurt','6 盎司低脂原味酸奶',63,5.3,7,1.6,0,70],
+  greekYogurt:[170903,200,'7 oz low-fat plain Greek yogurt','7 盎司低脂原味希腊酸奶',73,10,3.9,1.9,0,34],
+  cheese:[173414,132,'1 cup diced cheddar','1 杯切丁切达奶酪',403,22.9,3.4,33.3,0,653],
+  butter:[173410,5,'1 pat salted butter','1 小块含盐黄油',717,0.85,0.06,81.1,0,643],
+  halfAndHalf:[171255,30,'1 fl oz half and half','1 液体盎司半奶半奶油',131,3.1,4.3,11.5,0,61],
+  peanutButter:[174294,32,'2 tbsp smooth peanut butter','2 汤匙顺滑花生酱',588,21.9,24,49.5,5.7,476],
+  peanut:[172430,28,'1 oz raw peanuts','1 盎司生花生',567,25.8,16.1,49.2,8.5,18],
+  cashew:[170162,28,'1 oz raw cashews','1 盎司生腰果',553,18.2,30.2,43.9,3.3,12],
+  chia:[170554,28,'1 oz dried chia seeds','1 盎司干奇亚籽',486,16.5,42.1,30.7,34.4,16],
+  coffee:[171890,240,'8 fl oz brewed black coffee','8 液体盎司现煮黑咖啡',1,0.12,0,0.02,0,2],
+  tea:[171911,473,'16 fl oz unsweetened bottled green tea','16 液体盎司无糖即饮绿茶',0,0,0,0,0,7],
+  almondMilk:[2705410,100,'Almond milk, unspecified type','杏仁奶，未指定种类',20,0.54,1.5,1.2,0,59],
+  oatMilk:[2257046,100,'Plain unsweetened refrigerated oat milk','冷藏无糖原味燕麦奶',48,0.8,5.1,2.7,0,42],
+  soyMilk:[2340784,244,'1 cup soy milk','1 杯豆浆',53,3.4,5.2,2.1,0,33],
+  orangeJuice:[169098,248,'1 cup raw orange juice','1 杯鲜橙汁',45,0.7,10.4,0.2,0.2,1],
+  oliveOil:[171413,14,'1 tbsp olive oil','1 汤匙橄榄油',884,0,0,100,0,2],
+  chocolate:[170271,28,'1 oz dark chocolate, 45–59% cacao','1 盎司黑巧克力，可可含量 45–59%',546,4.9,61.2,31.3,7,24],
+  pizza:[173292,107,'1 slice of 14-inch regular-crust cheese pizza','1 片 14 英寸普通饼底芝士披萨',266,11.4,33.3,9.7,2.3,598],
+  sandwich:[2706983,115,'1 turkey sandwich on wheat bread','1 个小麦面包火鸡三明治',187,13.1,24.6,3.9,2.8,619],
   egg:[173424,50,'1 large hard-boiled egg','1 个大号水煮蛋',155,12.6,1.1,10.6,0,124],
   chicken:[171477,140,'1 cup diced roasted chicken breast, meat only','1 杯切丁烤鸡胸肉，去皮',165,31,0,3.6,0,74],
   rice:[168878,158,'1 cup cooked enriched long-grain white rice','1 杯煮熟的强化长粒白米饭',130,2.7,28.2,0.28,0.4,1],
@@ -111,6 +170,9 @@ export function referenceFor(food,zh){
     return {grams,title:(zh?'生重 · ':'Raw · ')+(zh?cn:en),values,source:raw?fruit:vegetable,
       citation:raw?'FDA · Raw fruits':'FDA · Raw vegetables'}
   }
+}
+
+export function personalReference(food,zh){
   for(const {row} of food.logs){
     const grams=weighed(row,food.id)
     if(grams&&keys.some(key=>row.nutrients[key]!=null))return {grams,title:row.name,
@@ -202,14 +264,16 @@ function missingPortion(food,zh){
     `To scale an entry, log this food separately with the weight first (e.g. “100 g ${food.name.toLowerCase()}”) and include its nutrient amounts.`)
 }
 
-export function foodDetail(food,index,zh,portion='serving',custom=''){
+export function foodDetail(food,index,zh,portion='serving',custom='',basis='reference'){
   const tip=tips[food.group]
-  const ref=referenceFor(food,zh)
+  const personal=personalReference(food,zh)
+  const ref=basis==='personal'?personal:referenceFor(food,zh)
   const explain=tip.slice(4).map(key=>`<details><summary>${zh?guide[key][0]:nutrients[key].name}${icon('ChevronDown',15)}</summary>
     <p>${guide[key][zh?2:1]}</p></details>`).join('')
   return `<h3 class="fg-title">${label(food,zh)}${zh?' <small lang="en">'+food.name+'</small>':''}</h3>
     <p>${zh?'比较不同做法时，可留意':'When comparing preparations, check '}${zh?tip[1]+'。':tip[0].toLowerCase()+'.'}</p>
     <h3>${zh?'营养成分与份量':'Nutrition and portions'}</h3>
+    ${personal?choices('basis',zh?{reference:'参考数据',personal:'我的记录'}:{reference:'Reference',personal:'My entry'},basis,zh?'数据来源':'Data source'):''}
     ${ref?portions(ref,zh,portion,custom):`<p>${missingPortion(food,zh)}</p>`}
     <h3>${zh?'如何估算':'How to estimate'}</h3><p>${estimateExample(ref,zh)}</p>
     <h3>${zh?'烹调与配料':'Preparation matters'}</h3><p>${tip[zh?3:2]}</p>
@@ -221,10 +285,11 @@ export function foodDetail(food,index,zh,portion='serving',custom=''){
 export function openFoodGuide({modal,dialog,entries,language='en',setLanguage,onDay,id}){
   const index=guideIndex(entries)
   let mode=id&&!index.get(id)?.days.size?'recent':'frequent'
-  let search='',portion='serving',custom='',scroll
+  let search='',portion='serving',custom='',basis='reference',scroll
   function render(focus){
     const zh=language==='zh'
     const food=index.get(id)
+    const reference=()=>basis==='personal'?personalReference(food,zh):referenceFor(food,zh)
     const title=zh?'食物指南':'Food guide'
     const searchTitle=zh?'搜索食物':'Search foods'
     const modes=zh?{frequent:'常吃',recent:'最近',all:'全部食物'}:{frequent:'Frequent',recent:'Recent',all:'All foods'}
@@ -232,7 +297,7 @@ export function openFoodGuide({modal,dialog,entries,language='en',setLanguage,on
     modal(title,`<section class="food-guide" lang="${zh?'zh-Hans':'en'}">
       <div class="fg-toolbar">${food?`<button type="button" class="link" data-fg-back>${icon('ArrowLeft',16)}${zh?'食物列表':'Food list'}</button>`:''}
         ${choices('lang',{en:'English',zh:'中文'},language,'Language / 语言')}</div>
-      ${food?foodDetail(food,index,zh,portion,custom):`
+      ${food?foodDetail(food,index,zh,portion,custom,basis):`
         <label class="search">${icon('Search',18)}
           <input type="search" placeholder="${searchTitle}" aria-label="${searchTitle}" data-fg-search value="${esc(search)}">
         </label>
@@ -253,18 +318,19 @@ export function openFoodGuide({modal,dialog,entries,language='en',setLanguage,on
       }
       if(el.hasAttribute('data-fg-weight')){
         custom=el.value
-        select('[data-fg-grid]').innerHTML=nutrientGrid(referenceFor(food,zh),el.valueAsNumber,zh)
+        select('[data-fg-grid]').innerHTML=nutrientGrid(reference(),el.valueAsNumber,zh)
       }
     }
     root.onclick=event=>{
       const button=event.target.closest('button')
       if(!button)return
-      const {fgId,fgBack,fgMode,fgLang,fgPortion,fgDay}=button.dataset
+      const {fgId,fgBack,fgMode,fgLang,fgPortion,fgDay,fgBasis}=button.dataset
       const position=dialog.scrollTop
       if(fgDay)return onDay(fgDay)
       if(fgId){
         scroll=position
         id=fgId
+        basis='reference'
         portion='serving'
         custom=''
         render('[data-fg-back]')
@@ -281,9 +347,15 @@ export function openFoodGuide({modal,dialog,entries,language='en',setLanguage,on
         setLanguage(language)
         render('[data-fg-lang].active')
         dialog.scrollTop=position
+      }else if(fgBasis){
+        basis=fgBasis
+        portion='serving'
+        custom=''
+        render('[data-fg-basis].active')
+        dialog.scrollTop=position
       }else if(fgPortion){
         portion=fgPortion
-        if(portion==='custom'&&custom==='')custom=String(referenceFor(food,zh).grams)
+        if(portion==='custom'&&custom==='')custom=String(reference().grams)
         render(portion==='custom'?'[data-fg-weight]':'[data-fg-portion].active')
         dialog.scrollTop=position
         if(portion==='custom')dialog.querySelector('[data-fg-weight]').select()

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {guideIndex,foodList,foodDetail,referenceFor,scalePortion,openFoodGuide} from '../src/web/food-guide.mjs'
+import {guideIndex,foodList,foodDetail,personalReference,referenceFor,scalePortion,openFoodGuide} from '../src/web/food-guide.mjs'
 import {guide} from '../src/web/nutrient-guide.mjs'
 
 const row=(name,day,nutrients={})=>({name,local:day+'T12:00:00',nutrients,notes:'private note'})
@@ -61,7 +61,8 @@ test('all catalog entries render in both languages with verified data or explici
       assert.doesNotMatch(english,/data-fg-grid/)
     }
   }
-  assert(count>=21)
+  assert.equal(count,index.size)
+  assert(count>=80)
 })
 
 test('personal estimates use explicit grams on a single food, with known zeros and missing values distinct',()=>{
@@ -71,10 +72,11 @@ test('personal estimates use explicit grams on a single food, with known zeros a
     row('almonds <img src=x>',end),{...row('55 g almonds',end,{kcal:55}),needsEstimate:true},
   ],end)
   const food=index.get('almond')
-  const ref=referenceFor(food,false)
+  const ref=personalReference(food,false)
   assert.equal(ref.grams,50)
   assert.deepEqual(scalePortion(ref,100),[500,null,null,null,null,0])
-  const html=foodDetail(food,index,false)
+  assert.match(foodDetail(food,index,false),/My entry/)
+  const html=foodDetail(food,index,false,'serving','','personal')
   assert.match(html,/Median weight in single-food entries · 75 g/)
   assert.match(html,/Milk \(1\)/)
   assert.match(html,/Journal entry · 2028-02-29/)
@@ -82,7 +84,7 @@ test('personal estimates use explicit grams on a single food, with known zeros a
   assert.match(html,/0 mg/)
   assert.match(html,/—/)
   assert.doesNotMatch(html,/private note|<img|880 kcal|1200 kcal|55 kcal/)
-  assert.equal(referenceFor(guideIndex([row('100 g walnuts + apples',end,{kcal:700})],end).get('walnut')),undefined)
+  assert.equal(personalReference(guideIndex([row('100 g walnuts + apples',end,{kcal:700})],end).get('walnut')),undefined)
 })
 
 test('food guide retains local state while navigating and delegates a matching log date',()=>{
