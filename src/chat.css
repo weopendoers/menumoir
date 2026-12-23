@@ -31,10 +31,6 @@ main:has(>.chat){padding-top:22px;padding-bottom:16px}
 .chat-quick svg{stroke-width:2;opacity:.8}
 .chat-connect{padding:0 10px;min-height:40px}
 .chat-settings{border-bottom:1px solid var(--line);padding-bottom:10px;margin-bottom:14px}
-.chat-fields{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(126px,1fr);gap:8px}
-.chat-fields:has(option[value^="gemini"]){grid-template-columns:1fr}
-.chat-fields label{font-size:13px;font-weight:500;min-width:0}
-.chat-scope{margin-top:6px}
 .chat-settings-links{display:flex;justify-content:space-between;gap:8px}
 .chat-settings-links button{min-height:36px}
 .chat-settings-links .chat-provider{margin-left:auto}
@@ -163,7 +159,6 @@ main:has(>.chat){padding-top:22px;padding-bottom:16px}
 }
 @media(max-width:374px){
   .chat-drawer form .chat-row .outline{width:100%}
-  .chat-fields{grid-template-columns:1fr}
   .chat-compose.card{padding-inline:6px}
   .chat-controls{gap:1px}
   .chat-controls .ib,.chat-controls .context{width:32px}

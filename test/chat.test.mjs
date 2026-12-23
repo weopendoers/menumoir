@@ -308,6 +308,15 @@ test('retention evictions survive stale replicas and do not duplicate legacy pai
   assert.deepEqual(expanded.deleted,['b','c'])
 })
 
+test('model and effort selectors appear only beside the chat input',async()=>{
+  const {quickControls,drawerControls}=await import('../src/chat-model.mjs')
+  assert.match(quickControls,/aria-label="Chat model"/)
+  assert.match(quickControls,/aria-label="Reasoning effort"/)
+  assert.doesNotMatch(drawerControls,/chat-model|chat-effort/)
+  assert.match(drawerControls,/Use defaults/)
+  assert.match(drawerControls,/Storage and AI/)
+})
+
 test('Chat model and effort are scoped to the active connection and leave journal defaults alone',async()=>{
   const {chatSelection}=await import('../src/chat-model.mjs')
   const openai={managed:false},gemini={managed:false}

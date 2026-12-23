@@ -36,11 +36,6 @@ export const quickControls=`
 
 export const drawerControls=`
   <section class="chat-settings" aria-label="Chat settings">
-    <div class="chat-fields">
-      <label>Chat model<select class="chat-model"></select></label>
-      <label>Reasoning effort<select class="chat-effort"></select></label>
-    </div>
-    <p class="chat-scope">Model and effort apply only to Chat in this tab.</p>
     <div class="chat-settings-links">
       <button type="button" class="link chat-defaults">Use defaults</button>
       <button type="button" class="link chat-provider" data-do="providers">Storage and AI ${icon('ChevronRight',14)}</button>
@@ -72,7 +67,6 @@ export function showModels(root,selection,connection,disabled,refresh){
   controls.querySelector('.chat-connect').hidden=connected
   const drawer=root.querySelector('.chat-drawer[open] .chat-settings')
   if(drawer){
-    drawer.querySelector('.chat-fields').hidden=drawer.querySelector('.chat-scope').hidden=!connected
     const reset=drawer.querySelector('.chat-defaults')
     reset.hidden=!custom
     reset.onclick=()=>{selection.reset();refresh()}
@@ -80,17 +74,15 @@ export function showModels(root,selection,connection,disabled,refresh){
   }
   controls.querySelector('.chat-model').parentElement.querySelector('span').textContent=label
   controls.querySelector('.chat-effort').parentElement.querySelector('span').textContent=levels[effort]
-  for(const box of drawer?[controls,drawer]:[controls]){
-    const models=box.querySelector('.chat-model'),reasoning=box.querySelector('.chat-effort')
-    fill(models,ready?names:{'':'Choose model',...names},ready?model:'')
-    if(!ready)models.options[0].disabled=true
-    fill(reasoning,levels,effort)
-    models.disabled=disabled||!connected
-    reasoning.disabled=disabled||!ready
-    models.onchange=reasoning.onchange=()=>{
-      try{selection.choose(models.value,reasoning.value)}
-      catch(e){root.querySelector('.chat-error').textContent=e.message}
-      refresh()
-    }
+  const models=controls.querySelector('.chat-model'),reasoning=controls.querySelector('.chat-effort')
+  fill(models,ready?names:{'':'Choose model',...names},ready?model:'')
+  if(!ready)models.options[0].disabled=true
+  fill(reasoning,levels,effort)
+  models.disabled=disabled||!connected
+  reasoning.disabled=disabled||!ready
+  models.onchange=reasoning.onchange=()=>{
+    try{selection.choose(models.value,reasoning.value)}
+    catch(e){root.querySelector('.chat-error').textContent=e.message}
+    refresh()
   }
 }
