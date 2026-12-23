@@ -92,8 +92,10 @@ export function estimate(status,body,summary=false,targets=false) {
   if(!Object.keys(amounts).length)throw Error('No nutrients estimated.')
   return {name:out.name,notes:out.notes,amounts}
 }
-export function checkEnvelope(data){
-  if(typeof data!=='string'||data.length>3500000)throw Error('Journal exceeds the MVP size limit.')
+// Bound full v1 imports and Drive reads even on devices with large quotas.
+export const journalLimit=96*1024*1024
+export function checkEnvelope(data,limit=journalLimit){
+  if(typeof data!=='string'||data.length>limit)throw Error('Encrypted file exceeds the size limit.')
   const x=JSON.parse(data)
   if(x.v!==1||Object.keys(x).length!==4||typeof x.salt!=='string'||x.salt.length!==24||
      typeof x.iv!=='string'||x.iv.length!==16||typeof x.data!=='string'||x.data.length<24||

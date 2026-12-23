@@ -2,7 +2,11 @@ import {validateSetting} from './journal-settings.mjs'
 import { nutrients } from './web/nutrients.mjs'
 
 const encoder = new TextEncoder()
-const decode = str => Uint8Array.from(atob(str), ch => ch.charCodeAt(0))
+function decode(str){
+  const binary=atob(str),bytes=new Uint8Array(binary.length)
+  for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i)
+  return bytes
+}
 function encode(bytes) {
   let str = ''
   for (let i=0;i<bytes.length;i+=8192) str += String.fromCharCode(...bytes.subarray(i,i+8192))

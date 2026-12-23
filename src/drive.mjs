@@ -3,7 +3,7 @@ import {visibleDrive} from './drive-folder.mjs'
 import {parseAccess,openAccess,openReplica,prepareAccess} from './protection.mjs'
 import {material,importMaterial} from './core.mjs'
 import {combine,seal,unseal} from './core.mjs'
-import {checkEnvelope} from './api.mjs'
+import {checkEnvelope,journalLimit} from './api.mjs'
 
 const base='https://www.googleapis.com/drive/v3/files'
 const upload='https://www.googleapis.com/upload/drive/v3/files'
@@ -45,17 +45,17 @@ export function drive(request=fetch,renew){
     }
     return renewing
   }
-  async function call(url,options={},retry=true){
+  async function call(url,options={},retry=true,timeout=20000){
     await ensure()
     const bearer=token
     let response
     try{
       response=await request(url,{...options,redirect:'error',credentials:'omit',cache:'no-store',
-        signal:AbortSignal.timeout(20000),headers:{...options.headers,Authorization:'Bearer '+bearer}})
+        signal:AbortSignal.timeout(timeout),headers:{...options.headers,Authorization:'Bearer '+bearer}})
     }catch{throw Error('Drive could not be reached. Retry when online.')}
     if(token!==bearer)throw invalid()
     if(response.status===401){
-      if(ticket&&renew&&retry){await ensure(true);return call(url,options,false)}
+      if(ticket&&renew&&retry){await ensure(true);return call(url,options,false,timeout)}
       disconnect();throw invalid()
     }
     if(response.status===403)throw Error('Drive access denied. Check the app permission and quota.')
@@ -78,7 +78,7 @@ export function drive(request=fetch,renew){
     return files
   }
   const list=filename=>query('appDataFolder',"trashed = false and name = '"+filename+"'")
-  const readText=async id=>(await call(base+idPath(id)+'?alt=media')).text()
+  const readText=async id=>(await call(base+idPath(id)+'?alt=media',{},true,180000)).text()
   async function create(fields){
     const result=await call(base+'?fields=id',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(fields)})
     const {id}=await result.json()
@@ -120,14 +120,32 @@ export function drive(request=fetch,renew){
   async function read(id,filename=name){
     const data=await readText(id)
     if(filename===accessName)parseAccess(data)
-    else checkEnvelope(data)
+    else checkEnvelope(data,filename===name?journalLimit:3500000)
     return data
+  }
+  // Keep one ordinary v1 file per writer. A failed session is reconciled by
+  // the next inventory and merge, never by blindly repeating the upload.
+  async function largeUpload(id,fields,data,etag){
+    const endpoint=upload+(id?idPath(id):'')
+    const start=await call(endpoint+'?uploadType=resumable&fields=id',{
+      method:id?'PATCH':'POST',body:JSON.stringify(id?{}:fields),
+      headers:{'Content-Type':'application/json','X-Upload-Content-Type':'application/json',
+        'X-Upload-Content-Length':String(data.length),...(etag?{'If-Match':etag}:{})}})
+    const location=start.headers.get('Location')
+    if(!location||!location.startsWith(upload+'?')&&!location.startsWith(endpoint+'?'))
+      throw Error('Drive upload session unavailable. Sync again.')
+    const response=await call(location,{method:'PUT',body:data,
+      headers:{'Content-Type':'application/json'}},false,180000)
+    return response.json()
   }
   async function write(id,writer,data,filename=name,etag,fields){
     if(filename===accessName)parseAccess(data)
-    else checkEnvelope(data)
+    else checkEnvelope(data,filename===name?journalLimit:3500000)
     let saved
-    if(id){
+    if(filename===name&&data.length>3500000){
+      if(!id&&!fields)throw Error('Missing journal folder.')
+      saved=await largeUpload(id,fields,data,etag)
+    }else if(id){
       const result=await call(upload+idPath(id)+'?uploadType=media&fields=id',{
         method:'PATCH',headers:{'Content-Type':'application/json',...(etag?{'If-Match':etag}:{})},body:data})
       saved=await result.json()
@@ -242,7 +260,7 @@ export function drive(request=fetch,renew){
     if(keyFiles.length>1)throw Error('Conflicting key files. No changes made.')
     const changes=[]
     const inspectFile=async(file,filename,tag)=>{
-      const response=await call(base+idPath(file.id)+'?alt=media')
+      const response=await call(base+idPath(file.id)+'?alt=media',{},true,Number(file.size)>3500000?180000:20000)
       const data=await response.text()
       checkEnvelope(data)
       const opened=await openReplica(data,access,tag)
@@ -308,10 +326,10 @@ export function drive(request=fetch,renew){
     }
     let events=[],keys
     for(const file of files){
-      if(Number(file.size)>3500000)throw Error('Drive snapshot exceeds the size limit.')
+      if(Number(file.size)>journalLimit)throw Error('Drive snapshot exceeds the size limit.')
       let cached=replicas.get(file.id)
       if(!cached||!file.version||file.version!==cached.version){
-        const response=await call(base+idPath(file.id)+'?alt=media')
+        const response=await call(base+idPath(file.id)+'?alt=media',{},true,Number(file.size)>3500000?180000:20000)
         const data=await response.text()
         checkEnvelope(data)
         cached={version:file.version,data,etag:response.headers.get('etag')}
@@ -368,7 +386,7 @@ export function drive(request=fetch,renew){
     const data=await seal(events,keys)
     const filename='Menumoir '+label+' '+new Date().toISOString().replaceAll(':','-')+'.enc'
     check()
-    await write(null,null,data,filename,undefined,visible.backup(layout,filename))
+    await write(null,null,data,name,undefined,visible.backup(layout,filename))
     check()
     return filename
   }

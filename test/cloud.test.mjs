@@ -13,7 +13,8 @@ const check=()=>{}
 const initial=()=>({events:[],keys,writer:crypto.randomUUID(),check})
 const food=crypto.randomUUID()
 function mock(beforePatch){
-  const files=new Map()
+  const files=new Map(),sessions=[]
+  let pending
   let fail=0
   const request=async(url,opts)=>{
     assert.equal(opts.headers.Authorization,'Bearer testing')
@@ -26,6 +27,22 @@ function mock(beforePatch){
     assert.equal(u.origin,'https://www.googleapis.com')
     if(opts.method){
       assert(!opts.body.includes(meal.name)&&!opts.body.includes(pass))
+      if(u.searchParams.get('uploadType')==='resumable'&&opts.method!=='PUT'){
+        sessions.push(opts.method)
+        pending={id,meta:JSON.parse(opts.body),match:opts.headers['If-Match'],method:opts.method}
+        return new Response(null,{headers:{Location:url+'&upload_id=synthetic'}})
+      }
+      if(opts.method==='PUT'){
+        assert.equal(u.searchParams.get('upload_id'),'synthetic')
+        if(pending.method==='POST'){
+          const {id}=insert(files,JSON.stringify(pending.meta),false)
+          files.get(id).contents=opts.body
+          return Response.json({id})
+        }
+        assert.equal(id,pending.id)
+        assert.equal(pending.match,'"'+files.get(id).version+'"')
+        opts={...opts,method:'PATCH'}
+      }
       if(opts.method==='POST')return Response.json(insert(files,opts.body,u.searchParams.has('uploadType')))
       assert.equal(opts.method,'PATCH')
       const file=files.get(id)
@@ -40,7 +57,7 @@ function mock(beforePatch){
     return Response.json({files:listing(files,u)})
   }
   const client=()=>{const api=drive(request);api.authorize('testing',3600);return api}
-  return {files,client,fail:n=>{fail=n}}
+  return {files,client,sessions,fail:n=>{fail=n}}
 }
 
 test('an intervening write to this replica is preserved and merged after a stale upload fails',async()=>{
@@ -430,4 +447,21 @@ test('personal background estimates recover by ID and request cleanup without a 
   assert.deepEqual(calls,['POST','GET','DELETE'])
   ai.clear()
   assert.equal(ai.background(),false)
+})
+
+test('large v1 snapshots use a verified upload session for create, update and backup',async()=>{
+  const m=mock()
+  const api=m.client(),writer=crypto.randomUUID()
+  const events=Array.from({length:1000},()=>change([],crypto.randomUUID(),{...meal,notes:'x'.repeat(3900)}))
+  const {anchor}=await api.sync({events,keys,writer,check})
+  assert(m.files.get(anchor).contents.length>5000000)
+  events.push(change(events,events[0].id,null))
+  await api.sync({events,keys,writer,anchor,check})
+  const fresh=m.client()
+  assert.deepEqual(await fresh.reread(keys,anchor),events)
+  await fresh.backup(events,keys,anchor,check)
+  const file=[...m.files.values()].find(f=>f.appProperties?.role==='backup')
+  const {unseal}=await import('../src/core.mjs')
+  assert.deepEqual((await unseal(file.contents,keys)).events,events)
+  assert.deepEqual(m.sessions,['POST','PATCH','POST'])
 })
