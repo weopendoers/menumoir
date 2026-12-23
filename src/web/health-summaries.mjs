@@ -1,5 +1,5 @@
 import {comparisons,hasMealLabels} from './report-context.mjs'
-import {esc,icon,monthDay,num} from './ui.mjs'
+import {esc,icon,monthDay,num,today,addDays} from './ui.mjs'
 import {nutrients} from './nutrients.mjs'
 
 export const reportLabels={daily:'Daily',weekly:'Weekly',monthly:'Monthly','half-year':'Half-year',annual:'Annual'}
@@ -15,14 +15,14 @@ const summaryTitles={daily:'Yesterday',weekly:'Latest weekly summary',monthly:'L
   'half-year':'Latest half-year summary',annual:'Latest annual summary'}
 const staleNotice='<p class="report-stale">Meal records used in this report or its comparison have changed.</p>'
 
-export function summaryCards(summaries){
+export function summaryCards(summaries,day=today()){
   if(!summaries.length)return `<section class="card">
     <h2>${icon('Yummary')}No recent summaries</h2>
     <p>Each daily summary covers the previous day’s logged meals. Check back after the scheduled run.</p>
     <a class="link review-reports" href="${globalThis.location?.pathname||'/'}#daily">Go to Overview${icon('ChevronRight',16)}</a>
   </section>`
   return summaries.map(({report,stale})=>`<section class="card">
-    <h2>${icon('CalendarRange')}${summaryTitles[report.kind]}</h2>
+    <h2>${icon('CalendarRange')}${report.kind==='daily'&&report.from!==addDays(day,-1)?'Latest daily summary':summaryTitles[report.kind]}</h2>
     ${stale?staleNotice:''}${reportContent(report)}
   </section>`).join('')
 }
