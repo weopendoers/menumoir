@@ -15,11 +15,11 @@ Menumoir is an installable web app maintained by [OpenDoers](https://weopendoers
 Use Node.js 24.13.0 or a later Node 24 release. The app has no runtime package dependencies. From the repository root, run
 
 ```sh
-node --test test/*.test.mjs
-node build.mjs
-(cd dist && shasum -a 256 -c checksums.txt)
+npm run verify
 node server.mjs
 ```
+
+`npm run verify` runs the synthetic tests, builds the app and checks the generated manifest with `shasum` on macOS or Linux. CI runs this command on pull requests and pushes to `main` without secrets or deployment access. A passing run has zero failed tests and all listed files pass checksum verification.
 
 Open [the local app](http://127.0.0.1:47931/). Choose **This browser only**, set a disposable passphrase and skip AI setup. Use fictional data while testing. Stop the server with Ctrl+C.
 
