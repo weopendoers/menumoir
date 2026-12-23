@@ -105,7 +105,7 @@ export function reportContent(report){
   }
   return `<article class="health-report">
     <p class="report-period">${period} · ${daily?`${meals} logged ${meals===1?'meal':'meals'}`:`${loggedDays} of ${calendarDays} days logged`}</p>
-    <p class="foot">Generated ${esc(timestampLabel(generatedAt))} · Archived rules-based version</p>
+    <p class="foot">${report.localRules?'Latest input edit':'Generated'} ${esc(timestampLabel(generatedAt))} · Archived rules-based version</p>
     ${targets?`<details><summary>Daily targets at generation</summary><ul>${targets}</ul></details>`:''}
     ${comparisonView(report)}
     ${loggedDays?`<h3>Eating pattern</h3>

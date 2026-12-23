@@ -1,0 +1,58 @@
+import {change} from './core.mjs'
+import {fingerprint} from './yummary-transfer.mjs'
+
+const uuid=hex=>[hex.slice(0,8),hex.slice(8,12),'8'+hex.slice(13,16),'a'+hex.slice(17,20),hex.slice(20,32)].join('-')
+
+// Index the comparison period too. Keep the existing stamp format for old clients.
+export function sourceIndex(entries){
+  const byDay=new Map()
+  for(const row of entries){
+    const day=row.local.slice(0,10)
+    if(!byDay.has(day))byDay.set(day,[])
+    byDay.get(day).push(row.version)
+  }
+  const days=[...byDay.keys()].sort()
+  return report=>{
+    const from=report.previous?.from??report.from
+    let low=0,high=days.length
+    while(low<high){
+      const middle=Math.floor((low+high)/2)
+      if(days[middle]<from)low=middle+1
+      else high=middle
+    }
+    const versions=[]
+    for(let i=low;i<days.length&&days[i]<=report.to;i++){
+      for(const version of byDay.get(days[i]))versions.push(version)
+    }
+    return versions.sort().join(',')
+  }
+}
+
+// Two offline writers must agree on the whole immutable revision, including
+// its timestamp. A rules-based snapshot is dated by its latest input edit.
+// AI versions and imported history retain their actual publication times.
+export async function reportEvents(history,reports){
+  const edits=new Map(history.map(e=>[e.rev,e.edited]))
+  const goals=history.filter(e=>e.value?.kind==='goal').sort((a,b)=>a.rev.localeCompare(b.rev))
+  const settings=history.filter(e=>e.value?.kind==='goals').sort((a,b)=>a.rev.localeCompare(b.rev))
+  const result=[]
+  for(const report of reports){
+    const {goal,...rest}=report
+    const source=goal&&goals.findLast(e=>e.value.data===goal)
+    const data=source?{...rest,goalRevision:source.rev}:report
+    if(report.analysis){
+      result.push(change([],crypto.randomUUID(),{type:'setting',kind:'report',data}))
+      continue
+    }
+    const inputs=data.stamp.split(',').filter(Boolean)
+    if(source)inputs.push(source.rev)
+    const targets=settings.findLast(e=>JSON.stringify(e.value.data)===JSON.stringify(data.targetSnapshot))
+    if(targets)inputs.push(targets.rev)
+    const edited=inputs.map(rev=>edits.get(rev)).sort().at(-1)
+    const local={...data,generatedAt:edited,sourceRevision:inputs.length,localRules:1}
+    const hash=await fingerprint(['Menumoir local report',local])
+    result.push({id:uuid(hash.slice(0,32)),rev:uuid(hash.slice(32)),parents:[],edited,
+      value:{type:'setting',kind:'report',data:local}})
+  }
+  return result
+}

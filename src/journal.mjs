@@ -1,3 +1,4 @@
+import {reportEvents,sourceIndex} from './report-archive.mjs'
 import {childSummaries} from './web/report-context.mjs'
 import {initialStart,candidates,periodId} from './automatic.mjs'
 import {isStale} from './yummary-transfer.mjs'
@@ -9,7 +10,7 @@ import {clock,resolveTime} from './web/time.mjs'
 import {buildHealthReports,analyzeHealthReport,reportKinds,reportCanRefresh} from './web/reports.mjs'
 
 const date=e=>e.local.slice(0,10)
-const first=(a,b)=>b.local.localeCompare(a.local)
+const first=(a,b)=>b.local.localeCompare(a.local)||a.id.localeCompare(b.id)
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b)
 const unique=list=>[...new Set(list)]
 const settings=['goal','goals','schedule','photo','draft']
@@ -54,10 +55,10 @@ export function view(events){
   return {entries:entries.sort(first),reports,values,current,conflicts}
 }
 export function journal({history,save,sync,status,analyze,model,connectedModels=()=>({...modelNames,...geminiNames}),reserve=async()=>true,deferReports=()=>false}){
-  let previous,cache
+  let previous,cache,index,checked,archiveWarning=''
   function read(){
     const events=history()
-    if(events!==previous){cache=view(events);previous=events}
+    if(events!==previous){cache=view(events);previous=events;index=sourceIndex(cache.entries);checked=null;archiveWarning=''}
     return cache
   }
   const defaults={model:model()||defaultModel,effort:defaultEffort}
@@ -115,21 +116,20 @@ export function journal({history,save,sync,status,analyze,model,connectedModels=
     if(draft)await setting('draft',null)
   }
   const revision=()=>history().length
-  const stamp=(entries,r)=>entries.filter(e=>date(e)>=(r.previous?.from??r.from)&&date(e)<=r.to).map(e=>e.version).sort().join(',')
+  const stamp=(_,r)=>index(r)
   function archive(entries,reports,goals,goalNote,schedule,replace){
     const now=new Date()
+    const local=clock(schedule.zone,now).local
+    const window=local.slice(0,10)+(local.slice(11,16)<schedule.time?'before':'after')
+    if(!replace&&checked===window)return []
     const healthReports=Object.fromEntries(reports.map(r=>[r.kind+'/'+r.from,r]))
-    const result=buildHealthReports({entries,goals,goalNote,healthReports,revision:revision()},now,clock(schedule.zone,now).local,schedule.time,replace)
+    const result=buildHealthReports({entries,goals,goalNote,healthReports,revision:revision()},now,local,schedule.time,replace)
+    if(!replace&&!Object.keys(result).length)checked=window
     return Object.values(result).map(r=>({...r,stamp:stamp(entries,r)}))
   }
-  // An immutable revision preserves the original goal without writing the
-  // full text again for every local and AI version of every period.
-  const saveReports=reports=>save(reports.map(report=>{
-    const {goal,...rest}=report
-    const source=goal&&history().findLast(e=>e.value?.kind==='goal'&&e.value.data===goal)
-    const data=source?{...rest,goalRevision:source.rev}:report
-    return change(history(),crypto.randomUUID(),{type:'setting',kind:'report',data})
-  }))
+  async function saveReports(reports){
+    await save(await reportEvents(history(),reports))
+  }
   function automatic(){
     const schedule=scheduleNow()
     return {schedule,reports:candidates(read(),schedule),conflicts:read().conflicts.size}
@@ -312,6 +312,6 @@ export function journal({history,save,sync,status,analyze,model,connectedModels=
     })
   }
   return {modelSettings,setModel,automatic,autoChoice,prepareAuto:report=>prepare(report,true),
-    release:()=>{session++;inFlight.clear();previous=cache=null},api:request,resolveConflict,readDraft,writeDraft:(...args)=>serial(()=>writeDraft(...args)),
+    release:()=>{session++;inFlight.clear();previous=cache=index=checked=null},api:request,resolveConflict,readDraft,writeDraft:(...args)=>serial(()=>writeDraft(...args)),
     clearDraft:draft=>serial(()=>clearDraft(draft)),serial,working:()=>pending>0}
 }

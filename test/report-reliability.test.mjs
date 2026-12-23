@@ -15,6 +15,19 @@ function device(seed,fail=()=>false){
   return {...app,events:()=>events}
 }
 
+test('offline devices produce identical local revisions regardless of clock or arrival order',async()=>{
+  const left=oats(),right=oats('Rice')
+  const a=device([left,right]),b=device([right,left])
+  await a.api('state')
+  await new Promise(resolve=>setTimeout(resolve,5))
+  await b.api('state')
+  assert(a.events().length>2)
+  assert.deepEqual(combine(a.events(),b.events()),a.events())
+  const c=device([left,right])
+  await c.api('goals',{changes:{fiber:31},expected:{fiber:null}})
+  await c.api('state')
+  assert.equal(view(combine(a.events(),c.events())).reports.length,2*view(a.events()).reports.length)
+})
 test('malformed settings fail before replacing a journal, older partial schedules still load',async()=>{
   const keys=await derive('Example only')
   const base=change([],crypto.randomUUID(),{type:'setting',kind:'schedule',data:{time:'06:00',zone:'UTC'}})
