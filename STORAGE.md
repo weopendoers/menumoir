@@ -18,3 +18,32 @@ For a restore rehearsal, create a separate browser-only journal in a clean profi
 ## Verify with synthetic data
 
 Run `node --test test/large-journal.test.mjs test/cloud.test.mjs test/journal-sync.test.mjs test/report-reliability.test.mjs`. All tests should pass without accounts or paid requests. The ten-year fixture contains 10,956 meals. Two offline clients compute local reports, merge their histories and verify a v1 backup restore. This exercises simulated storage and Drive. It cannot predict device capacity or verify a live provider.
+
+## Upgrade and rollback rehearsal
+
+Use Node 24.13 or later on the 24 line. From the public checkout with full history, run the following in a shell with Git and tar. These commands extract only tracked code under temporary directories. The [rehearsal](test/upgrade-rehearsal.mjs) executes earlier code, so use trusted revisions only.
+
+```sh
+set -eu
+previous=$(mktemp -d)
+for revision in 56787f9 8dd19a3
+do
+  mkdir "$previous/$revision"
+  git archive "$revision" | tar -x -C "$previous/$revision"
+  node test/upgrade-rehearsal.mjs "$previous/$revision"
+done
+node --test test/history-compat.test.mjs test/backup-restore.test.mjs test/large-journal.test.mjs
+```
+
+Expect six PASS lines per revision and zero failed tests. The first public PWA and the pre-upgrade release each generate their own fictional v1 journals. The rehearsal checks edits, deletions, pending meals, known zeros, targets, drafts, reports and settings. It simulates failed block readback and quota exhaustion at the index write. The previous file must remain readable by the previous release. It also restores a larger encrypted export into independent stores under a new passphrase. All revisions must match, with 713 active meals and no additions on repeat import.
+
+### Recovery decisions
+
+- **A setting or report is incompatible.** Recognized v1 payloads stay in encrypted history. The app excludes unusable current values from the active view and pauses new summaries. Export a backup first. For an invalid schedule, review and save a valid schedule. If an archived report remains incompatible, retain the backup for a compatible reader. Readable exports omit excluded items. Invalid meals, unknown setting types, broken revision links and damaged ciphertext still block opening.
+- **Migration failed.** Keep the original site data and the page open. Verify the last saved copy and preserve uncommitted changes separately. Free space elsewhere before retrying. Never remove the local index or IndexedDB blocks to force a downgrade.
+- **Restore a file.** In a separate browser-only journal, select **Storage and AI → Import**, enter its original backup passphrase and choose **Review backup**. Check revision counts, conflicts and warnings. Cancel if anything is unexpected. Choose **Merge backup** only after review. Reload and unlock with the destination passphrase. Verify totals, pending entries, deletions, drafts and archived reports. Journal backups exclude separate chat history, API keys and recovery settings.
+- **Roll back a client.** Stop edits and keep every updated installation intact. Export again to preserve post-upgrade edits. The previous build cannot open a segmented local index or import files above 3,500,000 bytes. Use a clean, isolated profile with a compatible v1 backup and verify the restored state. An older backup alone will omit later edits. If a current export exceeds that limit, retain it for an updated reader. Do not connect the downgraded client to newer Drive snapshots. Prefer a forward fix when the old client cannot represent all changes.
+
+### Local verification record, 2026-12-22
+
+Both historical revisions passed the isolated rehearsal. A desktop and 375 CSS pixel browser check used a synthetic backup supplied in place of the native file picker. A wrong passphrase and cancellation left the destination empty. Merging 15 revisions and reopening retained two active meals, 210 recorded kcal, a pending estimate and the original daily report. An invalid schedule was flagged and excluded. Native file selection did not complete reliably in the embedded browser. Drive tests used mocks. No live account, real journal, deployment or production rollback was involved.
