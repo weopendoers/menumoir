@@ -1,35 +1,55 @@
 import {available,confirmPassphrase,registerDevice,protectDevice,verifyDevice} from './passkey.mjs'
 import {deviceKey} from './device.mjs'
 
+export function faceIDReady(record,keys){
+  return !!(keys&&record?.verifier&&record.wrapped&&record.journalSalt===keys.salt)
+}
+export function lockMinutes(saved,fallback=2){
+  const minutes=Number(saved)
+  return /^\d+$/.test(saved)&&Number.isSafeInteger(minutes*60000)?minutes:fallback
+}
+
+// Focus, pageshow and visibilitychange can arrive in any order. Consume
+// each request before the system sheet can generate more focus events.
+export function foregroundPrompt(visible){
+  let pending
+  function run(){
+    if(!pending||!visible())return
+    const prompt=pending
+    pending=null
+    prompt()
+  }
+  return {request(prompt){pending=prompt;run()},run,cancel(){pending=null}}
+}
+
 export function lockDue(left,minutes,now){
   return left!==null&&(now<left||now-left>=minutes*60000)
 }
 
 const $=id=>document.getElementById(id)
 const error=(panel,message='')=>panel.querySelector('.error').textContent=message
-const method='Face ID, a fingerprint or your device screen lock'
 export function privacyControls({session,changed,lock,checkTab}){
   const panel=$('privacyPanel'),setup=$('devicePanel'),screen=$('screenLock')
   let pending,left=null,timer,expiry,verifying=false
   const setting=name=>session().slot+':'+name
   const preview=()=>localStorage.getItem(setting('preview'))!=='show'
-  const delay=()=>[1,5].find(n=>String(n)===localStorage.getItem(setting('delay')))||0
+  const delay=()=>lockMinutes(localStorage.getItem(setting('delay')))
+  const prompt=foregroundPrompt(()=>!document.hidden&&document.hasFocus())
 
   function render(){
     const {record,keys,remembered}=session()
-    const active=!!record?.verifier,ready=active&&record.journalSalt===keys.salt&&!!record.wrapped
+    const active=!!record?.verifier,ready=faceIDReady(record,keys)
     $('deviceState').textContent=ready?'On':active?'Verify again':'Off'
-    $('deviceInfo').textContent=ready?'Use '+method+' to reopen this journal. Turning this off requires your journal passphrase and fresh device verification.':
-      active?'Restore trusted access with your journal passphrase and the original passkey.':
-      'Trust this browser and use '+method+' each time you reopen this journal. Your biometric data stays on your device.'
+    $('deviceInfo').textContent=ready?'Face ID starts automatically when you reopen a locked journal. Turning it off requires your passphrase and a fresh system check.':
+      active?'Restore Face ID with your journal passphrase and original passkey.':
+      'Trust this browser and unlock with Face ID. Your system may allow a device passcode or another screen lock.'
     $('configureDevice').hidden=ready
-    $('configureDevice').textContent=active?'Restore device unlock':'Set up device unlock'
+    $('configureDevice').textContent=active?'Restore Face ID':'Set up Face ID'
     $('disableDevice').hidden=!active
-    $('lockDelay').disabled=!active
-    $('lockDelay').value=String(delay())
-    $('delayHint').textContent=active?'Lock when you leave the app or switch tabs. Reopening a closed journal always requires verification.':'Turn on device unlock to lock automatically when you leave.'
+    $('autoLock').hidden=$('lockDelay').disabled=!ready
+    if(ready)$('lockDelay').value=String(delay())
     $('hidePreview').checked=preview()
-    $('lockNote').textContent=ready?'Device unlock stays on.':remembered?'Locking clears device trust. You’ll need your passphrase next time.':'You’ll need your passphrase to reopen.'
+    $('lockNote').textContent=ready?'Face ID stays on.':remembered?'Locking clears device trust. You’ll need your passphrase next time.':'You’ll need your passphrase to reopen.'
   }
   function show(){
     render()
@@ -40,23 +60,35 @@ export function privacyControls({session,changed,lock,checkTab}){
     void available().then(ok=>{
       if(ok||!panel.open||current!==session().keys||session().record)return
       $('configureDevice').hidden=true
-      $('deviceInfo').textContent='Face ID and fingerprint unlock need a compatible screen lock, browser and passkey. Device unlock is unavailable here.'
+      $('deviceInfo').textContent='Face ID is unavailable here. Use a compatible device, browser and passkey.'
     })
   }
   $('privacySettings').onclick=show
   $('lockNow').onclick=()=>{
     try{lock()}catch(e){error(panel,e.message)}
   }
-  for(const [id,name,read] of [['lockDelay','delay',el=>el.value],['hidePreview','preview',el=>el.checked?'hide':'show']]){
-    $(id).onchange=()=>{
-      try{localStorage.setItem(setting(name),read($(id)));error(panel)}
-      catch{render();error(panel,'Could not save this setting. Check browser storage.')}
+  function save(name,value){
+    try{localStorage.setItem(setting(name),value);error(panel)}
+    catch{render();error(panel,'Could not save this setting. Check browser storage.')}
+  }
+  $('hidePreview').onchange=e=>save('preview',e.target.checked?'hide':'show')
+  const minutes=$('lockDelay')
+  minutes.onkeydown=e=>{if(e.key==='Enter')minutes.blur()}
+  minutes.onblur=()=>{
+    if(minutes.disabled)return
+    const value=lockMinutes(minutes.value,null)
+    if(value===null){
+      minutes.value=String(delay())
+      error(panel,'Enter a whole number of minutes, 0 or more. Your previous setting was kept.')
+      return
     }
+    minutes.value=String(value)
+    save('delay',minutes.value)
   }
 
   function configure(disable){
     pending={...session(),disable}
-    $('deviceTitle').textContent=disable?'Turn off device unlock':pending.record?'Restore device unlock':'Set up device unlock'
+    $('deviceTitle').textContent=disable?'Turn off Face ID':pending.record?'Restore Face ID':'Set up Face ID'
     $('deviceSteps').textContent=disable?'Confirm your journal passphrase, then verify with your device. Anyone using this browser will be able to reopen this journal automatically.':
       'Confirm your passphrase once to protect the saved key. Then verify with your device. Keep your passphrase as a backup. Your password manager may sync the passkey.'
     $('deviceSecret').hidden=false
@@ -93,14 +125,14 @@ export function privacyControls({session,changed,lock,checkTab}){
         expiry=setTimeout(()=>{if(job===pending){setup.close();error(panel,'Confirmation expired. Please start again.')}},120000)
         $('devicePass').required=false
         $('deviceSecret').hidden=true
-        $('deviceSteps').textContent=record?'Verify with your existing passkey to '+(disable?'turn off':'restore')+' device unlock.':'Create a passkey, then verify it once before device unlock turns on.'
-        $('deviceNext').textContent=record?'Verify with device':'Create passkey'
+        $('deviceSteps').textContent=record?'Verify with your existing passkey to '+(disable?'turn off':'restore')+' Face ID.':'Create a passkey, then verify it once before Face ID turns on.'
+        $('deviceNext').textContent=record?'Verify with Face ID':'Create passkey'
       }else if(job.until<Date.now()){
         throw Error('Confirmation expired. Cancel and start again.')
       }else if(!record&&!job.created){
         job.created=await registerDevice()
         check()
-        $('deviceSteps').textContent='Verify your new passkey to finish setup. Device unlock is still off.'
+        $('deviceSteps').textContent='Verify your new passkey to finish setup. Face ID is still off.'
         $('deviceNext').textContent='Verify and turn on'
       }else{
         let next
@@ -110,6 +142,9 @@ export function privacyControls({session,changed,lock,checkTab}){
         if(job.until<Date.now())throw Error('Confirmation expired. Cancel and start again.')
         await deviceKey(slot,disable?'put':'protect',next||keys,record?.revision)
         if(session().keys!==keys||session().slot!==slot)return
+        if(disable){
+          try{localStorage.removeItem(setting('delay'))}catch{}
+        }
         changed(next)
         setup.close()
         render()
@@ -145,28 +180,41 @@ export function privacyControls({session,changed,lock,checkTab}){
     $('resumeSecret').value=''
     if(setup.open&&!pending?.busy)setup.close()
     if(preview())cover(true)
-    if(!record||screen.open||left!==null)return
+    if(!faceIDReady(record,keys)||screen.open||left!==null)return
+    minutes.blur()
     left=Date.now()
-    if(delay()===0)mask()
-    else timer=setTimeout(mask,delay()*60000)
+    const wait=delay()*60000
+    // Longer timeouts overflow browser timers. back() always checks elapsed time.
+    if(wait===0)mask()
+    else if(wait<=2147483647)timer=setTimeout(mask,wait)
   }
   function back(){
     clearTimeout(timer)
-    if(session().record&&lockDue(left,delay(),Date.now()))mask()
+    const {record,keys}=session()
+    const expired=faceIDReady(record,keys)&&left!==null&&(screen.open||lockDue(left,delay(),Date.now()))
     left=null
+    if(expired){
+      mask()
+      prompt.request(()=>{
+        if(screen.open&&$('resumeForm').hidden&&session().record===record)void resume()
+      })
+    }else prompt.run()
     if(!screen.open)cover(false)
   }
+  window.addEventListener('focus',prompt.run)
   document.addEventListener('visibilitychange',()=>document.hidden?leave():back())
   window.addEventListener('pagehide',leave)
   window.addEventListener('pageshow',()=>{if(!document.hidden)back()})
   screen.oncancel=e=>e.preventDefault()
   $('resumePass').onclick=()=>{
+    prompt.cancel()
     $('resumeForm').hidden=false
     $('resumePass').hidden=true
     $('resumeSecret').focus()
   }
   async function resume(pass){
     if(verifying)return
+    prompt.cancel()
     verifying=true
     error(screen)
     const {record,slot,keys}=session()
@@ -183,6 +231,7 @@ export function privacyControls({session,changed,lock,checkTab}){
   $('resumeDevice').onclick=()=>resume()
   $('resumeForm').onsubmit=e=>{e.preventDefault();void resume($('resumeSecret').value)}
   function reset(){
+    prompt.cancel()
     clearTimeout(timer)
     left=null
     pending=null
@@ -196,5 +245,5 @@ export function privacyControls({session,changed,lock,checkTab}){
     if(session().record)mask()
     else if(screen.open){screen.close();cover(false)}
   }
-  return {show,reset,leave,mask,refreshProtection}
+  return {show,reset,leave,mask,refreshProtection,prompt}
 }

@@ -193,7 +193,7 @@ function driveControls(){
   $('secretFields').hidden=needsLink||device&&!passFallback||!!(trusted&&$('trust').checked)
   $('password').required=!$('secretFields').hidden
   $('trust').closest('label').hidden=$('trustNote').hidden=needsLink||!!deviceRecord
-  if(deviceRecord&&!device&&!needsLink)$('storageHint').textContent='Enter your passphrase, then restore device unlock in Privacy & Security.'
+  if(deviceRecord&&!device&&!needsLink)$('storageHint').textContent='Enter your passphrase, then restore Face ID in Privacy & Security.'
   if(trusted&&$('trust').checked)$('open').firstChild.textContent='Open journal '
   else if(snapshot)$('open').firstChild.textContent='Unlock '
   displayProof()
@@ -226,7 +226,7 @@ function linkDrive(form,switching=false,callback=null){
     if(callback?.merge&&callback.source===slot&&JSON.parse(snapshot||'{}').mode==='local'){
       if(account&&account!==info.id||destination!==slot&&localStorage.getItem(destination))throw Error('Use Switch Google account to open the other saved journal.')
       cloud=next;metadata=info
-      startScreen(true)
+      startScreen({skipTrust:true})
       const device=await deviceKey(slot,'get').catch(()=>null)
       if(!device||device.verifier||localStorage.getItem(slot+':logout')){
         if(device?.verifier)deviceRecord=device
@@ -265,7 +265,7 @@ function linkDrive(form,switching=false,callback=null){
   }).finally(()=>{
     if(selected){
       $('login').reset()
-      startScreen(false,true)
+      startScreen({selected:true})
     }else driveControls()
   })
 }
@@ -276,7 +276,7 @@ $('previousHome').onclick=()=>{
   metadata=null
   slot=slot===accounts.previous()?root:accounts.previous()
   $('login').reset()
-  startScreen(false)
+  startScreen()
 }
 $('lockHere').onclick=()=>{
   if(busy||store.working())return
@@ -350,7 +350,7 @@ async function cache(next,newKeys=keys,target=mode,link=anchor,access){
       try{
         await deviceKey(slot,'delete',null,deviceRecord.revision)
         deviceRecord=await deviceKey(slot,'get')
-        alert('The journal key changed. Restore device unlock in Privacy & Security with your new passphrase and existing passkey.')
+        alert('The journal key changed. Restore Face ID in Privacy & Security with your new passphrase and existing passkey.')
       }catch{alert('The journal key changed. Reopen with your new passphrase and check device protection.')}
     }
   }
@@ -365,7 +365,8 @@ window.addEventListener('storage',e=>{if(e.key===slot||e.key===null){
   if(!$('journal').hidden&&!sample){invalidated=true;notify('Another tab changed the journal. Lock and reopen before editing.')}
   else if(!$('welcome').hidden)startScreen()
 }})
-function startScreen(skipTrust=false,selected=false){
+function startScreen({skipTrust=false,selected=false,launch=false}={}){
+  privacy.prompt.cancel()
   $('recoveryHint').hidden=true
   snapshot=readCache()
   const saved=snapshot?JSON.parse(snapshot):{}
@@ -397,6 +398,9 @@ function startScreen(skipTrust=false,selected=false){
         deviceRecord=record
         passFallback=!!$('password').value
         driveControls()
+        if(launch&&canUseDevice()&&!passFallback)privacy.prompt.request(()=>{
+          if(record===deviceRecord&&!keys&&!busy&&!passFallback&&canUseDevice())unlockWithFaceID()
+        })
         return
       }
       if(skipTrust||localStorage.getItem(slot+':logout')||$('password').value||record.salt!==savedSalt)return
@@ -412,18 +416,24 @@ async function resumeTrusted(record){
   finally{trusted=null;driveControls()}
 }
 $('usePass').onclick=()=>{
+  privacy.prompt.cancel()
   passFallback=true
   driveControls()
   $('password').focus()
 }
-$('deviceOpen').onclick=()=>task($('login'),async()=>{
+$('deviceOpen').onclick=unlockWithFaceID
+function unlockWithFaceID(){
+  privacy.prompt.cancel()
+  return task($('login'),openWithDevice)
+}
+async function openWithDevice(){
   const record=deviceRecord
   if(!canUseDevice())throw Error('Use your passphrase to reopen.')
   const unlocked=await verifyDevice(slot,record)
   if(document.hidden||record!==deviceRecord||(await deviceKey(slot,'get'))?.revision!==record.revision)
     throw Error('Reopen and verify again.')
   await resumeTrusted(unlocked)
-})
+}
 function storageInfo(){
   const use=$('storage').value==='drive'
   $('storageHint').textContent=use?
@@ -671,7 +681,7 @@ function lock(){
   $('options').close()
   if(deviceRecord)try{localStorage.setItem(slot+':lock',crypto.randomUUID())}catch{}
   resetJournal(!!deviceRecord&&remembered)
-  startScreen(true)
+  startScreen({skipTrust:true})
 }
 function resetJournal(keepGrant=false){
   privacy.reset()
@@ -1355,9 +1365,9 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)void pull(
 setInterval(()=>{if(!document.hidden)void pull()},120000)
 try{
   const pending=returning()
-  startScreen(!!pending)
+  startScreen({skipTrust:!!pending,launch:!pending})
   if(pending)linkDrive($('login'),pending.switching,pending)
 }catch(e){
-  startScreen(true)
+  startScreen({skipTrust:true})
   $('login').querySelector('.error').textContent=e.message
 }

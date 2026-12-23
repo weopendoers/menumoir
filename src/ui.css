@@ -165,7 +165,7 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
 .device-panel p{font-size:14px;line-height:1.5;margin:8px 0}
 .device-panel .error{color:#9e3d20}
 .device-panel .error:empty{display:none}
-.device-panel input[type=password],.device-panel select{width:100%;font-size:16px;margin-top:6px}
+.device-panel input[type=password],.device-panel input[type=number]{width:100%;font-size:16px;margin-top:6px}
 .device-panel .wide{width:100%;margin-top:12px}
 .device-panel .icon{width:21px;height:21px}
 .device-panel .caption button{padding:8px 12px}
