@@ -5,7 +5,7 @@ import {suggestTargets} from './target-review.mjs'
 import {nutrients as N} from './nutrients.mjs'
 import {$,icon,esc,num,zone,local,today,addDays,dayName,monthDay,groupByDay,total,completeNutrient,bar,empty,row,fields,readTargetInput,targetInputValue} from './ui.mjs'
 import {guideContent,guideTitle,nutrientExplanation} from './nutrient-guide.mjs'
-import {goalFocus,goalProgress,goalSuggestion,reviewDay,reviewMeals} from './daily-review.mjs'
+import {customize,highlights} from './overview.mjs'
 import {sourcesView} from './profile-view.mjs'
 import {openFoodGuide} from './food-guide.mjs'
 import {openReports,yummaryView} from './health-summaries.mjs'
@@ -133,20 +133,6 @@ function syncLabel(info=state.sync){
 }
 const reference=k=>state.goals[k]??N[k].reference
 const pct=(k,v)=>reference(k)?v/reference(k)*100:0
-function summary(rows){
-  const get=k=>rows.length?total(rows,k):0
-  const kcal=get('kcal'), energy=pct('kcal',kcal)
-  const macros=[['protein','Drumstick','#cf664a'],['carbs','Wheat','#ca8a20'],['fat','Droplet','#4c8e88']]
-  return `<section class="hero">
-    <div class="energy"><button type="button" class="label nutrient-name" data-explain="kcal" aria-haspopup="dialog">${icon('Flame',21)}Calories</button>
-    <div class="big">${num(kcal==null?null:Math.round(kcal))} <span>kcal</span></div>
-    ${bar(energy,'#27624a')}
-    <button data-do="goals" class="ref">${state.goals.kcal?'Goal':'Reference'} ${num(reference('kcal'))} kcal ${icon('Settings2',14)}<b>${kcal==null?'—':Math.round(energy)+'%'}</b></button></div>
-    <div class="macros">${macros.map(([k,i,c])=>{
-      const v=get(k)
-      return `<div><div class="macro"><button type="button" class="nutrient-name" data-explain="${k}" aria-haspopup="dialog"><span style="color:${c}">${icon(i,18)}</span>${N[k].name}</button><strong>${num(v)}</strong><small>/ ${num(reference(k))} g</small></div>${bar(pct(k,v),c)}</div>`
-    }).join('')}</div><img src="/harvest.svg" alt="" class="dish"></section>`
-}
 function nutrientList(rows,keys,scope){
   return `<div class="nutrient-list">${keys.map(k=>{
     const n=N[k], v=total(rows,k), ref=reference(k)
@@ -168,32 +154,15 @@ function nutrientList(rows,keys,scope){
     <div hidden id="${id}" class="nutrient-explanation" data-nutrient="${k}"></div>`
   }).join('')}</div>`
 }
-function dailyReview(){
-  if(day>today())return ''
-  const previous=addDays(day,-1)
-  const rows=state.entries.filter(e=>e.local.startsWith(previous))
-  if(!rows.length)return ''
-  const focus=goalFocus(state.goalNote??'')
-  const reviewed=reviewMeals(rows,state.goals,Infinity)
-  const {gaps,anyData}=reviewed
-  const findings=reviewed.findings.sort((a,b)=>Number(b.ceiling)-Number(a.ceiling)||
-    Number(focus.keys.includes(b.key))-Number(focus.keys.includes(a.key))).slice(0,3)
-  const goalDays=state.goalNote?[reviewDay(rows,state.goals)]:[]
-  const progress=state.goalNote?goalProgress(focus,goalDays):''
-  const nextStep=state.goalNote?goalSuggestion(focus,goalDays):''
-  return `<section class="card daily-review"><div class="caption"><h2>${icon('Activity')}${day===today()?'Yesterday’s review':'Previous day review'}</h2>
-    <button class="link after" data-day="${previous}">${monthDay(previous)}${icon('ChevronRight',16)}</button></div>
-    ${findings.length?`<ul>${findings.slice(0,1).map(({key,value,partial,bound,comparison})=>
-      `<li><strong>${N[key].name} · ${partial?'at least ':''}${num(value)} ${N[key].unit}</strong> <span>${comparison} (${num(bound)} ${N[key].unit})</span></li>`).join('')}</ul>`:''}
-    <details class="review-details"><summary>Review details ${icon('ChevronDown',16)}</summary>
-    ${findings.length?`<ul>${findings.map(({key,value,partial,meal,mealValue,bound,comparison,tip})=>{
-      const {name,unit}=N[key]
-      return `<li><strong>${name} · ${partial?'at least ':''}${num(value)} ${unit}</strong> <span>${comparison} (${num(bound)} ${unit})</span>
-        <p>${meal?`Top logged source: ${esc(meal.name)} (${num(mealValue)} ${unit}). `:''}${tip}</p></li>`
-    }).join('')}</ul>`:`<p>${anyData?'No priority flags in the recorded values.':'Add nutrient estimates to get a more useful review.'}</p>`}
-    ${progress?`<p class="review-goal"><strong>Your goal</strong> · ${esc(progress)} ${esc(nextStep)}</p>`:''}
-    <p class="foot">${rows.length} logged ${rows.length===1?'meal':'meals'} · ${gaps?'Some nutrient values are missing · ':''}Look for patterns over several days.</p></details>
-    ${day===today()?`<a class="link review-reports" href="${location.pathname}#summaries">${icon('Yummary',16)}Open Yummary${icon('ChevronRight',14)}</a>`:''}</section>`
+let moreOpen=true
+function moreNutrients(rows,keys){
+  return `<section class="card other">
+    <div class="caption"><h2><button type="button" data-do="toggle-more" aria-expanded="${moreOpen}" aria-controls="more-nutrients">
+      ${icon('Leaf')}More nutrients ${icon('ChevronDown',16)}</button></h2>${btn('all','View all','ChevronRight','link after')}</div>
+    <div id="more-nutrients"${moreOpen?'':' hidden'}>
+      ${keys.length?nutrientList(rows,keys,'overview')+'<p class="foot">— Unlogged'+(rows.length?' · * Partial total':'')+'</p>':'<p>Use Customize to add nutrients here.</p>'}
+      <div class="guide-pair">${btn('guide','Nutrient guide','CircleHelp','guide-entry')}${btn('food-guide','Food guide','Apple','guide-entry')}</div>
+    </div></section>`
 }
 function daily(){
   const rows=state.entries.filter(e=>e.local.startsWith(day))
@@ -203,16 +172,14 @@ function daily(){
     ${day!==today()?btn('today','Today',null,'link'):''}</div>
     <div class="timezone">${icon('Globe2',14)} ${date} · ${esc(zone())}</div></div>
     ${btn('add','Log food','Plus','primary')}</div>
-    ${summary(rows)}
-    <div class="split"><section class="card meals"><div class="caption"><h2>${icon('Utensils')}Meal timeline <span class="badge">${rows.length} ${rows.length===1?'meal':'meals'}</span></h2>${btn('log','View log','ChevronRight','link after')}</div>
+    ${state.overview.incompatible?'<p role="alert">Update Menumoir to edit your saved layout.</p>':
+      state.overview.conflicts.length?'<p role="alert">Different layouts were saved. Showing defaults until you choose one in Customize.</p>':''}
+    ${highlights(rows,state.goals,state.overview.layout)}
+    <div class="split">${moreNutrients(rows,state.overview.layout.additional)}<section class="card meals"><div class="caption"><h2>${icon('Utensils')}Meal timeline <span class="badge">${rows.length} ${rows.length===1?'meal':'meals'}</span></h2>${btn('log','View log','ChevronRight','link after')}</div>
     ${rows.length?rows.map(e=>row(e)).join(''):`<div class="blank">${empty('No meals logged yet')}
     <div class="actions">${state.owner?btn('photo','Describe or add photos','Camera','outline'):''}${btn('manual','Add manually','Pencil','outline')}</div></div>`}
     ${rows.some(e=>e.needsEstimate||Object.keys(N).slice(0,4).some(k=>e.nutrients[k]==null))?'<p>Some values are missing. Totals include only recorded nutrients.</p>':''}
-    </section><section class="card other"><div class="caption"><h2>${icon('Leaf')}More nutrients</h2>${btn('all','View all','ChevronRight','link after')}</div>
-    <div class="guide-pair">${btn('guide','Nutrient guide','CircleHelp','guide-entry')}${btn('food-guide','Food guide','Apple','guide-entry')}</div>
-    ${nutrientList(rows,['fiber','sodium','potassium','calcium','iron','vitaminC'],'overview')}
-    <p class="foot">— Unlogged${rows.length?' · * Partial total':''}</p></section></div>
-    ${dailyReview()}`
+    </section></div>`
 }
 function historyRows(){
   const dates=Object.entries(groupByDay(logEntries))
@@ -630,6 +597,13 @@ function go(view){
   scrollTo(0,0)
 }
 const actions={
+  customize:()=>state.overview.incompatible?toast('Update Menumoir to edit your layout.'):
+    customize({overview:state.overview,modal,dialog,api,refresh,toast}),
+  'toggle-more':()=>{
+    moreOpen=!moreOpen
+    $('#more-nutrients').hidden=!moreOpen
+    $('[data-do=toggle-more]').setAttribute('aria-expanded',String(moreOpen))
+  },
   suggest:()=>suggestTargets({api,modal,dialog,aiEnabled,preferences,refresh,toast}),
   add:openLogChoices,manual:()=>editor(),photo:()=>photoDialog(),close:()=>dialog.close(),goals:settings,
   prev:()=>{day=addDays(day,-1);return refresh(true)},next:()=>{day=addDays(day,1);return refresh(true)},today:()=>{day=today();return refresh(true)},
@@ -736,6 +710,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&state)ref
 setInterval(()=>{if(!document.hidden&&state)refresh()},8000)
 
 function resetView(){
+    moreOpen=true
     reportKind='daily';reportFrom='';showProfile=false;sourceKey='protein'
     loading=0
     unlocked=false;seq++;logSeq++;clearTimeout(logTimer);targetChanges.clear();targetExpected.clear()

@@ -546,3 +546,32 @@ test('independent device unlock keys preserve encrypted Drive sync, offline edit
   for(const file of m.files.values())for(const secret of [first.id,second.id,first.input,second.input,first.wrapped,second.wrapped,latest,'Offline apple','Offline tea'])
     assert(!file.contents.includes(secret))
 })
+
+test('encrypted Overview order syncs, concurrent edits survive offline and converge after choosing a version',async()=>{
+  const {defaultLayout,overviewState,overviewChanges}=await import('../src/overview.mjs')
+  const m=mock(),a=m.client(),b=m.client(),A=initial(),B=initial()
+  const first={primary:'fiber',secondary:['fat','kcal','sodium'],additional:['iron','protein']}
+  A.events=[change([],food,meal),...overviewChanges([],first)]
+  Object.assign(A,await a.sync(A))
+  Object.assign(B,await b.sync(B))
+  assert.deepEqual(overviewState(B.events).layout,first)
+  const second={...first,additional:['protein','iron']}
+  A.events.push(...overviewChanges(A.events,second))
+  B.events.push(...overviewChanges(B.events,defaultLayout))
+  m.fail(503)
+  await assert.rejects(b.sync(B))
+  m.fail(0)
+  Object.assign(A,await a.sync(A))
+  Object.assign(B,await b.sync(B))
+  Object.assign(A,await a.sync(A))
+  assert.deepEqual(overviewState(A.events),overviewState(B.events))
+  assert.deepEqual(new Set(overviewState(A.events).conflicts),new Set([second,defaultLayout]))
+  assert.equal(summary(A.events,'').conflicts.length,0)
+  B.events.push(...overviewChanges(B.events,second))
+  await b.sync(B)
+  Object.assign(A,await a.sync(A))
+  assert.deepEqual(overviewState(A.events).layout,second)
+  assert.deepEqual(overviewState(A.events).conflicts,[])
+  assert.deepEqual(summary(A.events,'').meals[0].value,meal)
+  for(const f of m.files.values())assert.doesNotMatch(f.contents,/overview|secondary|additional/)
+})

@@ -9,6 +9,14 @@
 - **Settings → Storage & sync** shows the encrypted size and warns at 80% of the 96 MiB journal limit. Quotas, memory, browser eviction and space needed during a save can limit storage earlier. The app keeps revision history. It does not compact it automatically.
 - Exports and Drive snapshots still use one complete encrypted v1 file. Large Drive writes use an upload session and readback verification. A sync retry inventories and merges the remote versions again. It never resumes an interrupted request blindly.
 
+## Overview preferences
+
+Opening a journal without preferences uses defaults and adds no layout revisions. [Overview storage](src/overview.mjs) reserves a separate ID outside the meal and setting ID ranges. A changed layout adds two revisions in one atomic save. The first carries versioned metadata in a v1-compatible schedule object. The second immediately marks that ID inactive. This keeps older v1 readers from rejecting an unknown setting kind or applying the metadata as a schedule. Never persist either revision separately or prune the parent. The actual report schedule has a different ID and history.
+
+New clients compare the inactive heads for this ID before saving. Identical layouts agree. Different layouts can be reconciled in **Overview → Customize** without blocking meals or reports. Very early clients can show concurrent inactive revisions as conflicting deletions. Use an updated client to choose the layout. Unknown layout versions remain in history and cannot be overwritten here. Encrypted backups include these revisions. Readable exports exclude them.
+
+Run `node --test test/overview.test.mjs test/cloud.test.mjs` for isolated layout and simulated Drive checks. For a trusted Git archive extracted as below, run `node test/overview-legacy.mjs "$previous/$revision"` against 56787f9, 8dd19a3 or f14d3f9. Expect one PASS per version after a failed save, retry, legacy read, meal edit and encrypted round trip.
+
 ## Recover a journal
 
 If a local save fails, keep the page open and copy unsaved edits separately. An export includes only committed changes. If local summaries fail to save, check storage and reopen to retry. Missing blocks prevent opening a journal. Keep the affected installation intact and use an independent backup or a verified Drive copy on another updated installation.

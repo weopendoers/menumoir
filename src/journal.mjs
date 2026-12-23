@@ -1,3 +1,4 @@
+import {overviewState,overviewChanges} from './overview.mjs'
 import {usableSetting} from './journal-settings.mjs'
 import {reportEvents,sourceIndex} from './report-archive.mjs'
 import {foodIndex,guideData,foodRevision,validWeek} from './food-cards.mjs'
@@ -9,7 +10,7 @@ import {isStale} from './yummary-transfer.mjs'
 import {defaultModel,defaultEffort,modelNames,geminiNames,providerFor,efforts} from './api.mjs'
 import {choices,change} from './core.mjs'
 import {charts,periodDetail} from './web/charts.mjs'
-import {today,addDays,zone} from './web/ui.mjs'
+import {today,zone} from './web/ui.mjs'
 import {clock,resolveTime} from './web/time.mjs'
 import {buildHealthReports,analyzeHealthReport,reportKinds,reportCanRefresh} from './web/reports.mjs'
 
@@ -237,7 +238,10 @@ export function journal({history,save,sync,status,analyze,model,connectedModels=
           reportSchedule:schedule,reportDefaults:photo,reportModels:models(),reportEfforts:efforts,
           hasSummaryArchive:reports.length>0}
         switch(p.get('view')){
-          case 'daily':result.entries=entries.filter(e=>[day,addDays(day,-1)].includes(date(e)));break
+          case 'daily':
+            result.entries=entries.filter(e=>date(e)===day)
+            result.overview=overviewState(history())
+            break
           case 'trends':result.chart=charts(entries,day,Number(p.get('range')||7),metric);break
           case 'summaries':{
             const kind=p.get('kind')
@@ -288,6 +292,14 @@ export function journal({history,save,sync,status,analyze,model,connectedModels=
         }
         await save(changes)
         return entry.value
+      }
+      case 'overview':{
+        const current=overviewState(history())
+        check(same(current.revisions,data.previous))
+        if(current.incompatible)throw Error('Update Menumoir to edit this layout.')
+        if(!current.conflicts.length&&same(current.layout,data.layout))return
+        await save(overviewChanges(history(),data.layout))
+        return
       }
       case 'goal':
         check(goalNote===data.previous)

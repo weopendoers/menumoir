@@ -19,7 +19,10 @@ export function total(rows,key) {
   const vals=rows.map(r=>r.nutrients[key]).filter(v=>v!=null)
   return vals.length?vals.reduce((a,b)=>a+b,0):null
 }
-export const groupOptions=(key)=>categories.map(group=>`<optgroup label="${group}">${Object.keys(N).filter(k=>N[k].group===group).map(k=>`<option value="${k}" ${k===key?'selected':''}>${N[k].name} · ${N[k].unit}</option>`).join('')}</optgroup>`).join('')
+export const groupOptions=(key,available=Object.keys(N))=>categories.map(group=>{
+  const keys=available.filter(k=>N[k].group===group)
+  return keys.length?`<optgroup label="${group}">${keys.map(k=>`<option value="${k}" ${k===key?'selected':''}>${N[k].name} · ${N[k].unit}</option>`).join('')}</optgroup>`:''
+}).join('')
 export const bar=(pct,color)=>`<div class="bar"><i style="width:${Math.min(pct||0,100)}%;background:${color}"></i></div>`
 export const empty=(title,sub='')=>`<div class="empty"><div class="doodle">${icon('Salad',57)}</div><b>${title}</b><p>${sub}</p></div>`
 export function row(e,full=false){

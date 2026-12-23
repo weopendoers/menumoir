@@ -16,12 +16,20 @@ After a few weeks, check **Trends** for days with higher or lower fiber totals. 
 
 | Area | What you can do |
 | --- | --- |
-| **Overview** | Choose a date, review the meal timeline, compare daily totals with targets and see highlights from the previous day. |
+| **Overview** | Choose a date, customize the nutrients you see, compare totals with targets and review the meal timeline. |
 | **Food log** | Search by text or date, edit a saved meal, add missing nutrient values or revisit an entry waiting for an estimate. |
 | **Trends** | Explore nutrient intake, meal counts and meal timing from seven days to your full history. Check days logged, daily averages and highs. Striped bars include partial totals. |
 | **Yummary** | Read daily, weekly, monthly, quarterly and yearly reports. Compare periods and revisit saved versions in **Archive**. |
 | **Goal** | Write a personal goal and set daily amounts, ranges or upper limits. You can ask AI to suggest targets based on your goal and review them before applying them. |
 | **Chat** | Ask follow-up questions, compare label photos or discuss selected records. Chat can read what you share but cannot edit your journal. |
+
+## Customize Overview
+
+Select **Customize** on the top card. For example, choose **Fiber** as your primary measure to see it first. Choose three secondary measures in order. Choosing a measure already on display swaps the two positions. Under **More nutrients**, add measures, move them with the arrows or remove them. Select **Save** to apply changes, or **Restore defaults → Save** to bring back Calories, Protein, Carbs, Fat and the original six additional measures.
+
+On phones, **More nutrients** appears above **Meal timeline**. Collapse it to reach your meals faster. Wider screens show both cards side by side. **View all** still lists all 44 measures. Ranges and upper limits have text labels. Set amounts in **Goal** independently of your layout.
+
+The layout travels with the encrypted journal, including Drive sync and encrypted backups. Browser-only journals stay local. After independent offline edits, open **Customize** to choose which layout to keep and save it. The open or closed state lasts for the current session. Layout choices do not change meal data, calculations or AI requests.
 
 ## What a meal can tell you
 
