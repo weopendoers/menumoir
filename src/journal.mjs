@@ -1,4 +1,5 @@
 import {overviewState,overviewChanges} from './overview.mjs'
+import {validGuidanceMode} from './meal-guidance.mjs'
 import {usableSetting} from './journal-settings.mjs'
 import {reportEvents,sourceIndex} from './report-archive.mjs'
 import {foodIndex,guideData,foodRevision,validWeek} from './food-cards.mjs'
@@ -70,7 +71,21 @@ export function journal({history,save,sync,status,analyze,model,connectedModels=
   }
   const defaults={model:model()||defaultModel,effort:defaultEffort}
   const models=()=>Object.keys(connectedModels())
-  const modelSettings=()=>read().values.photo||defaults
+  // Keep guidance in the existing photo record for v1 readers. Only model and
+  // effort are shared with Chat, target suggestions and Yummary.
+  function modelSettings(){
+    const {model,effort}=read().values.photo||defaults
+    return {model,effort}
+  }
+  function mealMode(){
+    const mode=read().values.photo?.guidanceMode
+    return validGuidanceMode(mode)?mode:'balanced'
+  }
+  async function setMealMode({mode,previous}){
+    check(mealMode()===previous)
+    if(!validGuidanceMode(mode))throw Error('Choose a meal guidance mode.')
+    if(mode!==previous)await setting('photo',{...(read().values.photo||defaults),guidanceMode:mode})
+  }
   const scheduleNow=()=>({time:'06:00',zone:zone(),...modelSettings(),...read().values.schedule})
   async function autoChoice(enabled,previous){
     check(same(previous,scheduleNow()))
@@ -84,7 +99,7 @@ export function journal({history,save,sync,status,analyze,model,connectedModels=
   async function setModel({model,effort,previous}){
     check(same(modelSettings(),previous))
     if(!(Object.hasOwn(modelNames,model)||Object.hasOwn(geminiNames,model))||!efforts.includes(effort))throw Error('Choose a supported model and reasoning effort.')
-    await setting('photo',{model,effort})
+    await setting('photo',{...read().values.photo,model,effort})
   }
   const setting=async(kind,data)=>{
     const id=idOf(kind)
@@ -325,19 +340,24 @@ export function journal({history,save,sync,status,analyze,model,connectedModels=
       }
       case 'photo-settings':
         if(data){validateModel(data.model,data.effort);await setModel(data)}
-        return {settings:read().values.photo||defaults,defaults,models:models(),efforts}
+        return {settings:modelSettings(),defaults,models:models(),efforts}
+      case 'meal-mode':
+        if(data)await setMealMode(data)
+        return {mode:mealMode()}
       case 'suggest-targets':{
         check(same(photo,data.settings))
         return analyze({targets:true,goal:data.goal,model:photo.model,effort:photo.effort})
       }
       case 'photo':{
-        const token=session
+        const token=session,guidanceMode=mealMode()
+        const afterPhotos=Number(data.get('afterPhotos')??0)
         const images=await Promise.all(data.getAll('photos').map(jpeg))
         check(token===session)
         const meal=data.has('meal')?JSON.parse(data.get('meal')):undefined
-        const result=await analyze({description:data.get('description')||'',images,meal,model:photo.model,effort:photo.effort})
+        const result=await analyze({description:data.get('description')||'',images,meal,guidanceMode,afterPhotos,...photo})
         check(token===session)
-        return {...(meal?{mode:result.mode,change:result.change}:{}),name:result.name,notes:result.notes,nutrients:result.amounts,provider:providerFor(photo.model)==='gemini'?'Gemini':'OpenAI',usage:result.usage}
+        const {mode,change,assumptions,questions,name,notes,amounts,usage}=result
+        return {mode,change,assumptions,questions,name,notes,nutrients:amounts,provider:providerFor(photo.model)==='gemini'?'Gemini':'OpenAI',usage}
       }
       case 'health-reports':{
         const list=versionsOf(data?.kind||p.get('kind')||'daily')
@@ -384,7 +404,7 @@ export function journal({history,save,sync,status,analyze,model,connectedModels=
       await save([change(history(),item.id,selected.value)])
     })
   }
-  return {modelSettings,setModel,scheduleNow,automatic,autoChoice,prepareAuto:report=>prepare(report,true),
+  return {modelSettings,setModel,mealMode,setMealMode,scheduleNow,automatic,autoChoice,prepareAuto:report=>prepare(report,true),
     release:()=>{session++;inFlight.clear();profileCache=previous=cache=index=checked=null;archiveWarning=''},api:request,resolveConflict,readDraft,writeDraft:(...args)=>serial(()=>writeDraft(...args)),
     clearDraft:draft=>serial(()=>clearDraft(draft)),serial,working:()=>pending>0}
 }

@@ -227,6 +227,14 @@
         </div>
         <p class="hint">Defaults for Chat, estimates and target suggestions. Yummary uses these settings unless customized in Schedule.</p>
       </div>
+      <label for="mealMode">Meal guidance</label>
+      <select id="mealMode" aria-describedby="mealModeHint">
+        <option value="quick">Quick</option>
+        <option value="balanced" selected>Balanced</option>
+        <option value="detailed">Detailed</option>
+      </select>
+      <p class="hint" id="mealModeHint">Quick skips optional questions. Balanced asks up to one question when the answer could change the estimate substantially. Detailed asks up to two. You can skip questions or request a paid update.</p>
+      <p class="hint" id="mealModeStatus" role="status"></p>
       <div id="backgroundBox" hidden>
         <label class="trust"><input type="checkbox" id="backgroundAI" checked> Allow OpenAI background processing</label>
         <p class="hint">OpenAI stores requests and replies for recovery, including photos and automatic Yummary reports. Menumoir requests deletion after retrieval. Return to this tab to finish. Excludes temporary chats. Saved for this journal in this browser.</p>

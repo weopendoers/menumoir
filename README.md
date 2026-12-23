@@ -34,6 +34,15 @@ Open [the local app](http://127.0.0.1:47931/). Choose **This browser only**, set
 
 The browser can log meals and display local charts offline after installation. Sync, sign-in and AI require a connection. A closed app cannot guarantee scheduled work. Estimates vary with lighting, portions and ingredients. Review them before saving. The journal does not retain photos. Selected photos or text go to the chosen provider when you request an estimate. Provider charges may apply.
 
+### Review a meal estimate
+
+Choose **Settings → AI → Meal guidance**. Quick skips optional questions. Balanced, the default, asks at most one question when the answer could substantially change the estimate. Detailed allows up to two. The preference travels with your encrypted journal. Changing models from an older client can reset it to Balanced.
+
+For example, describe a bowl of oats. **Assumptions & uncertainty** may show an assumed serving size. Choose an assumption to correct it, pick a suggested answer or add a label photo. Review the text and photos before requesting a paid update. **Skip** hides the questions. **Save entry** saves the current estimate without another request. If AI cannot identify the food, add details or save the new meal as pending.
+
+- **Adjust whole portion** scales the current estimate locally. Choose 50% for half of every item. Check the changes and undo if needed. Manual fields stay fixed and unknowns stay blank.
+- **Choose photos** adds before photos or other references. **Add leftovers** adds after photos. Submit both in one request or opt into sending earlier photos in a follow-up. Include the same plate and a similar angle. Leftover photos stay out of the local cache. Add them again for a fresh comparison.
+
 ### Follow up on a meal
 
 Choose **Follow up** while reviewing an estimate or reopen a saved meal. Describe a change, add photos or do both. For example, try “I also had an apple” followed by “I only ate half the oats.” **Update estimate** makes one paid request. Earlier photos are optional and count toward the eight-photo limit. If the estimate needs clarification, edit the update and send it again.

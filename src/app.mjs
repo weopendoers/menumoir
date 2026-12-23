@@ -107,7 +107,7 @@ let connected=false,invalidated=false,message=''
 let syncRequested=false,firstSync=false,syncError=''
 const retries=syncRetries(()=>void requestSync())
 let events=[],keys,mode='local',snapshot='',provider='none',sample=false,busy=false
-let trusted,verified,metadata,previousModel,deviceRecord,passFallback=false,savedSalt
+let trusted,verified,metadata,previousModel,previousMealMode,deviceRecord,passFallback=false,savedSalt
 const privacy=privacyControls({
   checkTab,summary:showDataRoutes,
   manageHistory:(visible,changed)=>chat.manageHistory(visible,changed),
@@ -994,6 +994,8 @@ function settingsSummary(){
 function loadAISettings(){
   $('aiStatus').textContent=''
   previousModel=store.modelSettings()
+  $('mealModeStatus').textContent=''
+  $('mealMode').value=previousMealMode=store.mealMode()
   editingPrivacy=aiPrivacy
   $('useBenefit').checked=!aiPrivacy.personal
   $('provider').value=aiPrivacy.manual?'none':ai.managed?'openai':selectedAI()
@@ -1150,6 +1152,21 @@ function saveAIChoice(){
   }).then(()=>control?.focus())
 }
 $('aiModel').onchange=$('aiEffort').onchange=$('backgroundAI').onchange=saveAIChoice
+$('mealMode').onchange=event=>{
+  const control=event.currentTarget,mode=control.value
+  const status=$('mealModeStatus')
+  status.textContent='Saving…'
+  task($('preferences'),async()=>{
+    try{
+      await store.setMealMode({mode,previous:previousMealMode})
+      status.textContent='Meal guidance saved.'
+    }catch(error){
+      status.textContent=error.message
+    }finally{
+      control.value=previousMealMode=store.mealMode()
+    }
+  }).then(()=>control.focus())
+}
 $('preferences').onsubmit=e=>e.preventDefault()
 $('applyStorage').onclick=()=>task($('preferences'),async()=>{
   const next=$('target').value

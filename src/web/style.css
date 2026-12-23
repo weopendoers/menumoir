@@ -456,3 +456,27 @@ dialog:has(.layout-editor){scroll-padding-block:12px 98px}
  .other .nutrient{grid-template-columns:minmax(0,1fr) minmax(0,44%)}
  .other .nutrient .bar{grid-row:2;grid-column:1/-1}
 }
+
+/* Optional meal questions and on-device portion review */
+.meal-guidance{margin-bottom:12px;overflow-wrap:anywhere}
+.meal-total,.meal-total b,.meal-chips{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.meal-total{justify-content:space-between}
+.meal-total b{color:var(--green)}
+.meal-guidance>.meal-total{margin:6px 0 12px;font-size:17px}
+.meal-prompts{width:100%;min-width:0;background:white;padding:14px;border-radius:16px;border:1px solid #d9e5d4;text-align:left;overflow-wrap:anywhere}
+.meal-prompts .link{min-height:36px}
+.meal-prompt{font-size:14px;padding:6px 0}
+.meal-prompt p,.meal-prompts p,.meal-portion p{line-height:1.5;color:#52655b}
+.meal-chips{margin:8px 0}
+.meal-chips .outline{min-height:40px;max-width:100%;white-space:normal;padding:7px 13px;overflow-wrap:anywhere}
+.meal-assumptions button{width:100%;justify-content:space-between;text-align:left;font-size:14px;padding:10px;background:white;border-radius:10px;margin-bottom:4px}
+.meal-assumptions button:hover{background:var(--mint)}
+.meal-guidance .meal-assumptions summary{border:0}
+.meal-portion [role=alert]{color:#b13e2c}
+.upload .meal-chips{justify-content:center;margin:0}
+.upload .meal-prompt .meal-chips{justify-content:flex-start;margin:8px 0}
+.upload .meal-question{color:var(--green);font-weight:600;overflow-wrap:anywhere}
+.upload .meal-question:not(:empty){padding:12px;background:var(--mint);border-radius:12px;width:100%;text-align:left}
+.upload .photo-list img{flex:none}
+dialog:has(.meal-guidance) .footer{flex-wrap:wrap}
+dialog:has(.meal-guidance) :focus,dialog:has(.meal-context) :focus{scroll-margin-bottom:110px}

@@ -108,6 +108,9 @@ export async function handle(req,env,provider=fetch){
     })
     ai.configure(env.OPENAI_API_KEY)
     const answer=await ai.run(input)
+    // Cached clients without meal guidance expect a complete estimate or an error.
+    if(!input.meal&&input.guidanceMode===undefined&&answer.mode==='clarify')
+      throw Error('No food identified. Add portions or try another photo.')
     const result=reply(answer)
     return (await result.clone().text()).includes(env.OPENAI_API_KEY)?deny():result
   }catch(error){

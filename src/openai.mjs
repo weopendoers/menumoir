@@ -31,7 +31,7 @@ export function openAI(request=fetch,{backgroundByDefault=false,backgroundSettin
     usage=Number.isFinite(u?.input_tokens)&&Number.isFinite(u?.output_tokens)?
       payload.model+' · '+u.input_tokens+' input tokens · '+u.output_tokens+' output tokens'+
       (u.output_tokens_details?.reasoning_tokens?' (including '+u.output_tokens_details.reasoning_tokens+' reasoning)':''):''
-    return {...estimate(response.status,body,input.summary===true,input.targets===true,!!input.meal),usage}
+    return {...estimate(response.status,body,input.summary===true,input.targets===true,!!input.meal,input),usage}
   }
   return {chat,run,configure,clear,setBackground:on=>background=on===true,background:useRecovery,ready:()=>!!key,usage:()=>usage}
 }

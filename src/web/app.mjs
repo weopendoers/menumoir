@@ -1,3 +1,4 @@
+import {guidanceView,bindGuidance,scalePortion} from './meal-guidance.mjs'
 import {reviewHistory,historyView,changeView} from './meal-review.mjs'
 import {photoJpeg,estimateDialog,mealPhoto,descriptionOf} from './meal-estimate.mjs'
 import {autoApproved,autoDisclosure} from '../privacy-summary.mjs'
@@ -380,7 +381,7 @@ function submitForm(label,onSave,left=''){
       toast(typeof warning==='string'?warning:info.state==='syncing'?'Saved locally.':info.message)
       await refresh(true)
     }catch(e){
-      const alert=f.querySelector('[role=alert]')
+      const alert=f.querySelector(':scope > [role=alert]')
       alert.textContent=e.message
       submit.textContent=label
       submit.disabled=false
@@ -503,15 +504,17 @@ function editor(e={}){
   const canEstimate=review||edit&&state.owner&&(pending||e.source==='photo'||e.source==='text')
   const editEstimate=review&&!e.previous&&!pending
   modal(e.previous?'Review changes':edit?'Edit entry':pending?'Save pending estimate':e.source==='photo'?'Review photo estimate':e.source==='text'?'Review text estimate':'Log food',`
+    <form>
     ${e.previous?`<section class="meal-update"><strong>${esc(e.followUp.turns.at(-1).change)}</strong>
       <div id="meal-diff" aria-live="polite">${changeView(e.previous.nutrients,e.nutrients)}</div>
       ${btn('undo-update','Undo follow-up','ArrowLeft','link')}</section>`:''}
+    ${canFollow&&['photo','text'].includes(e.source)?guidanceView(e):''}
     <div class="meal-actions">
       ${canFollow?btn('follow-up','Follow up','Sparkles','photoOption'):''}
       ${canEstimate?btn('estimate-entry',pending?'Estimate this entry':editEstimate?'Edit':'Reanalyze',pending?'Sparkles':editEstimate?'Pencil':'RefreshCw','photoOption'):''}
     </div>
     ${historyView(e.followUp)}
-    ${e.usage?'<p class="foot">'+esc(e.usage)+'</p>':''}<form>${pending?'<p class="foot">Unknown nutrients can be filled in later. Keep the original meal time.</p>':''}<label>Food<input name="name" placeholder="Salmon and avocado bowl" value="${esc(e.name)}" required maxlength="200"></label>
+    ${e.usage?'<p class="foot">'+esc(e.usage)+'</p>':''}${pending?'<p class="foot">Unknown nutrients can be filled in later. Keep the original meal time.</p>':''}<label>Food<input name="name" placeholder="Salmon and avocado bowl" value="${esc(e.name)}" required maxlength="200"></label>
     <div class="pair"><label>Local date and time<input type="datetime-local" name="local" value="${esc(t.local)}" step="1" required></label>
     </div>
     <details><summary>Time zone ${icon('ChevronDown',16)}</summary>
@@ -544,9 +547,10 @@ function editor(e={}){
       const amounts=nutrientValues(new FormData(form))
       $('#meal-diff').innerHTML=changeView(e.previous.nutrients,amounts)
     }
-    follow?.focus({preventScroll:true})
+    $('[data-do=undo-update]').focus({preventScroll:true})
   }
-  async function analyzeMeal(update){
+  bindGuidance(e,analyzeMeal)
+  async function analyzeMeal(update,answer='',percent=0){
     if(update&&!form.reportValidity())return
     const data=new FormData(form)
     const local=data.get('local')||t.local,zone=data.get('zone')||t.zone
@@ -555,6 +559,17 @@ function editor(e={}){
     const followUp=reviewHistory(e,form)
     const overrides=Object.fromEntries((followUp?.fixed||[]).map(k=>[k,nutrients[k]??null]))
     const current={...e,...time,id,source:e.source||'manual',name:data.get('name'),notes:data.get('notes'),nutrients,followUp}
+    if(update){
+      const original=review?.description??(current.notes.startsWith('Meal description: ')?descriptionOf(current):'')
+      current.followUp=followUp?.turns.length?followUp:{...followUp,turns:[],original}
+    }
+    if(percent){
+      try{
+        const updated=scalePortion(current,percent)
+        editor({...current,...updated,previous:current,questions:[],assumptions:[],usage:''})
+      }catch(error){$('.meal-portion [role=alert]').textContent=error.message}
+      return
+    }
     let files=review?.files
     if(!files&&!edit)files=[]
     if(!files){
@@ -564,9 +579,7 @@ function editor(e={}){
       if(!dialog.open||!form.isConnected)return
     }
     if(update){
-      const original=review?.description??(current.notes.startsWith('Meal description: ')?descriptionOf(current):'')
-      current.followUp=followUp?.turns.length?followUp:{...followUp,original}
-      photoDialog([],time,'',e.draft,current,overrides,id,{files})
+      photoDialog([],time,answer,e.draft,current,overrides,id,{files})
       return
     }
     photoDialog(files,time,review?.description??descriptionOf(current,files.length>0),e.draft,current,overrides,id)
@@ -582,9 +595,9 @@ function editor(e={}){
         try{await cache.remove('meal',new Set([id]));toast('Entry deleted')}
         catch{toast('Entry deleted. Photo cleanup pending.')}
         await refresh(true)}
-      catch(err){b.disabled=false;b.textContent='Confirm?';$('dialog [role=alert]').textContent=err.message}
+      catch(err){b.disabled=false;b.textContent='Confirm?';$('dialog form > [role=alert]').textContent=err.message}
     }
-    $('[data-do=copy]').onclick=()=>editor({...e,...timestamp(),id:null,version:0,draft:null,photoDraft:null,followUp:undefined,previous:null})
+    $('[data-do=copy]').onclick=()=>editor({...e,...timestamp(),id:null,version:0,draft:null,photoDraft:null,followUp:undefined,previous:null,questions:[],assumptions:[]})
   }
 }
 const photoDialog=estimateDialog({api,dialog,modal,editor,toast,writeDraft,clearDraft,
