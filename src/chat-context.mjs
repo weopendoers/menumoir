@@ -1,5 +1,5 @@
 import {nutrients} from './web/nutrients.mjs'
-import {today,addDays,total,groupByDay} from './web/ui.mjs'
+import {today,addDays,total,completeNutrient,groupByDay} from './web/ui.mjs'
 import {dayCount} from './web/report-context.mjs'
 import {maxHistory} from './chat-stream.mjs'
 
@@ -18,15 +18,17 @@ function logData(rows,detail,soFar=false){
     log.totals={}
     for(const [k,{unit}] of Object.entries(nutrients)){
       const value=total(rows,k)
-      if(value!=null)log.totals[k]={value:+value.toFixed(2),unit}
+      if(value!=null)log.totals[k]={value:+value.toFixed(2),unit,...(!completeNutrient(rows,k)?{partial:true}:{})}
     }
   }else{
     const days=Object.values(groupByDay(rows))
     log.recordedDays=days.length
     log.averageDailyRecorded={}
     for(const [k,{unit}] of Object.entries(nutrients)){
-      const daysWithData=days.filter(list=>total(list,k)!=null).length
-      if(daysWithData)log.averageDailyRecorded[k]={value:+(total(rows,k)/daysWithData).toFixed(2),unit,daysWithData}
+      const recorded=days.filter(list=>total(list,k)!=null)
+      const daysWithData=recorded.length
+      const partialDays=recorded.filter(list=>!completeNutrient(list,k)).length
+      if(daysWithData)log.averageDailyRecorded[k]={value:+(total(rows,k)/daysWithData).toFixed(2),unit,daysWithData,...(partialDays?{partialDays}:{})}
     }
   }
   return log

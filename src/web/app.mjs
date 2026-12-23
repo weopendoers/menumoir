@@ -1,7 +1,7 @@
 import {photoJpeg,estimateDialog} from './meal-estimate.mjs'
 import {suggestTargets} from './target-review.mjs'
 import {nutrients as N} from './nutrients.mjs'
-import {$,icon,esc,num,zone,local,today,addDays,dayName,monthDay,groupByDay,total,bar,empty,row,fields,readTargetInput,targetInputValue} from './ui.mjs'
+import {$,icon,esc,num,zone,local,today,addDays,dayName,monthDay,groupByDay,total,completeNutrient,bar,empty,row,fields,readTargetInput,targetInputValue} from './ui.mjs'
 import {maxMealDescription} from './photo-limits.mjs'
 import {guideContent,guideTitle,nutrientExplanation} from './nutrient-guide.mjs'
 import {goalFocus,goalProgress,goalSuggestion,reviewDay,reviewMeals} from './daily-review.mjs'
@@ -121,7 +121,7 @@ function summary(rows){
 function nutrientList(rows,keys,scope){
   return `<div class="nutrient-list">${keys.map(k=>{
     const n=N[k], v=total(rows,k), ref=reference(k)
-    const partial=v!=null&&rows.some(e=>e.nutrients[k]==null)
+    const partial=v!=null&&!completeNutrient(rows,k)
     const ordinary=ref!=null&&!n.kind
     let detail=''
     if(ref!=null){
@@ -178,7 +178,7 @@ function daily(){
     <div class="split"><section class="card meals"><div class="caption"><h2>${icon('Utensils')}Meal timeline <span class="badge">${rows.length} ${rows.length===1?'meal':'meals'}</span></h2>${btn('log','View log','ChevronRight','link after')}</div>
     ${rows.length?rows.map(e=>row(e)).join(''):`<div class="blank">${empty('No meals logged yet')}
     <div class="actions">${state.owner?btn('photo','Describe or add photos','Camera','outline'):''}${btn('manual','Add manually','Pencil','outline')}</div></div>`}
-    ${rows.some(e=>Object.keys(N).slice(0,4).some(k=>e.nutrients[k]==null))?'<p>Some values are missing. Totals include only recorded nutrients.</p>':''}
+    ${rows.some(e=>e.needsEstimate||Object.keys(N).slice(0,4).some(k=>e.nutrients[k]==null))?'<p>Some values are missing. Totals include only recorded nutrients.</p>':''}
     </section><section class="card other"><div class="caption"><h2>${icon('Leaf')}More nutrients</h2>${btn('all','View all','ChevronRight','link after')}</div>
     ${btn('guide','Nutrient guide','CircleHelp','guide-entry')}
     ${nutrientList(rows,['fiber','sodium','potassium','calcium','iron','vitaminC'],'overview')}

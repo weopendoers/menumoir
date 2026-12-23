@@ -1,5 +1,5 @@
 import {nutrients as N} from './nutrients.mjs'
-import {icon,num,addDays,short,esc,total,groupOptions,groupByDay,dayName} from './ui.mjs'
+import {icon,num,addDays,short,esc,total,completeNutrient,groupOptions,groupByDay,dayName} from './ui.mjs'
 
 const ranges=[[7,'7D'],[30,'30D'],[90,'90D'],[180,'6M'],[365,'1Y'],[0,'All']]
 const span=(a,b)=>(Date.parse(b)-Date.parse(a))/86400000+1
@@ -23,7 +23,7 @@ function firstDay(end,range){
 
 function daysWithEntries(entries,key){
   return Object.entries(groupByDay(entries)).sort(([a],[b])=>a.localeCompare(b))
-    .map(([date,rows])=>({date,rows,value:total(rows,key),complete:key==='count'||rows.every(row=>row.nutrients[key]!=null)}))
+    .map(([date,rows])=>({date,rows,value:total(rows,key),complete:key==='count'||completeNutrient(rows,key)}))
 }
 
 // Only occupied dates are stored. Even a sparse history spanning centuries
@@ -128,7 +128,7 @@ export function charts(entries,end,range,key){
     <section class="card chart"><div class="caption"><h2>${icon('ChartColumn')}${key==='count'?'Meal count':'Daily intake'}</h2>
     <select id="metric" aria-label="Metric"><option value="count" ${key==='count'?'selected':''}>Meal count</option>${groupOptions(key)}</select></div>
     <div class="stats"><div>Daily average<b>${num(average)} <small>${unitFor(metric,average)}</small></b></div><div>Daily high<b>${num(high)} <small>${unitFor(metric,high)}</small></b></div><div>Days logged<b>${recorded.length} <small>/ ${num(days)}</small></b></div></div>
-    ${key==='count'?'<p class="coverage">Average uses logged days.</p>':`<p class="coverage">Average uses ${plural(known.length,'day')} with values · ${complete} with values for every logged meal. ${complete<known.length?'Striped bars include partial totals.':''}</p>`}
+    ${key==='count'?'<p class="coverage">Average uses logged days.</p>':`<p class="coverage">Average uses ${plural(known.length,'day')} with values · ${complete} complete with no pending estimates. ${complete<known.length?'Striped bars include partial totals.':''}</p>`}
     ${graph()}<p>${unit==='day'?'':'Each bar shows the daily average for '+(unit.endsWith('s')?unit:'one '+unit)+'. '}Select a column for details.</p></section>
     <section class="card chart"><div class="caption"><h2>${icon('Clock3')}Meal timing</h2><span>${plural(recorded.length,'day')} · ${plural(count,'meal')}</span></div>
     <p>${density?'Darker marks indicate more meals in the same local hour within each period.':'Each dot marks a meal in local time.'}${count?' Average of '+plural(count/recorded.length,'meal')+' per logged day.':''}</p>

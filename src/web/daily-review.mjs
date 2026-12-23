@@ -1,6 +1,6 @@
 import {nutrients} from './nutrients.mjs'
 import {guide} from './nutrient-guide.mjs'
-import {total} from './ui.mjs'
+import {total,completeNutrient} from './ui.mjs'
 
 const priority = ['fiber','protein','kcal','potassium','calcium','iron','magnesium','vitaminD','vitaminC']
 const foodSuggestions = {
@@ -40,7 +40,7 @@ export function reviewMeals(rows, goals, limit=3) {
     if(goal==null || nutrient.kind==='flexible') return []
     const value = total(rows,key)
     const recorded = rows.filter(meal=>meal.nutrients[key]!=null)
-    const partial = recorded.length!==rows.length
+    const partial = !completeNutrient(rows,key)
     const [low,high] = Array.isArray(goal) ? goal : [goal,goal]
     const ceiling = nutrient.limit || nutrient.kind==='minimize'
     const customEnergy = key==='kcal' && Object.hasOwn(goals,key)
@@ -140,7 +140,7 @@ export function reviewDay(rows, goals) {
   const hours=rows.map(row=>row.local.slice(11,16)).sort()
   return {
     count:rows.length,first:hours[0],last:hours.at(-1),habits:mealHabits(rows),values,gaps,
-    complete:Object.keys(values).filter(key=>rows.every(row=>row.nutrients[key]!=null)),
+    complete:Object.keys(values).filter(key=>completeNutrient(rows,key)),
     flags:findings.map(({meal,...flag})=>({...flag,meal:meal?.name})),
   }
 }

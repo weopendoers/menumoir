@@ -12,6 +12,8 @@ const monthFormat=new Intl.DateTimeFormat('en-US',{timeZone:'UTC',month:'long',d
 export const monthDay=date=>monthFormat.format(new Date(date))
 export const short=date=>+date.slice(5,7)+'/'+Number(date.slice(8))
 export const groupByDay=rows=>Object.groupBy(rows,e=>e.local.slice(0,10))
+// A known zero counts. A pending estimate can add to the recorded total.
+export const completeNutrient=(rows,key)=>rows.length>0&&rows.every(row=>!row.needsEstimate&&row.nutrients[key]!=null)
 export function total(rows,key) {
   if(key==='count') return rows.length || null
   const vals=rows.map(r=>r.nutrients[key]).filter(v=>v!=null)

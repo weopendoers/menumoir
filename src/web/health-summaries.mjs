@@ -73,10 +73,11 @@ export function reportContent(report){
   const timing=first===last?`Average logged meal time: ${first} local time.`:
     `Average first and last meals: ${first} and ${last} local time.`
   // Keep local cards short even when the analysis has dozens of findings.
-  const highlights=[...findings.filter(f=>f.direction==='high').slice(0,3),
-    ...findings.filter(f=>f.direction==='low').slice(0,2)]
-  const priorityTip=findings[0]?.tip
-  const tips=[...new Set([priorityTip,goalTip,...findings.map(flag=>flag.tip)].filter(Boolean))].slice(0,2)
+  const eligible=pendingMeals?findings.filter(f=>f.direction!=='low'):findings
+  const highlights=[...eligible.filter(f=>f.direction==='high').slice(0,3),
+    ...eligible.filter(f=>f.direction==='low').slice(0,2)]
+  const priorityTip=eligible[0]?.tip
+  const tips=[...new Set([priorityTip,goalTip,...eligible.map(flag=>flag.tip)].filter(Boolean))].slice(0,2)
   if(!tips.length)tips.push(coverageGap?'Add portions or label values for meals with missing nutrient estimates.':'Keep logging consistently to see whether this pattern continues.')
   const targets=Object.entries(targetSnapshot??{}).map(([key,value])=>
     nutrients[key]?`<li>${nutrients[key].name} · ${Array.isArray(value)?value.map(num).join('–'):num(value)} ${nutrients[key].unit}</li>`:'').join('')
