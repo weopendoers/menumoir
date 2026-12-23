@@ -39,6 +39,8 @@ The main and VIP routes use a single client. Build the client, Pages Functions a
 | Pages secrets | `GOOGLE_CLIENT_SECRET` and `MEMBERSHIP_SECRET` |
 | Invitation Worker | Existing D1 binding `DB`, rate limiter `LIMIT`, and the secrets `MEMBERSHIP_SECRET` and `OPENAI_API_KEY` |
 
+Older Workers may also have the encrypted `VIP_ACCESS` secret. Leave it in Cloudflare. New installations do not need it. The release check rejects duplicate names, unknown bindings and plaintext substitutes for secrets.
+
 Keep deployment variables and binding identifiers outside Git. Set the runtime variables before deploying the Pages package. Preserve existing secrets, OAuth project, callback, database and rate limiter. The Worker and Pages share the membership secret. Never pass server secrets into the browser build. Do not initialize a new database for an upgrade.
 
 For a dashboard upload, start in a clean checkout with the public ID exported and Wrangler 4.176.0 on PATH. Run the verification commands in the [README](../README.md) first. Build the standalone Pages handler and Worker separately.

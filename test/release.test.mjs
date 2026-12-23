@@ -15,9 +15,25 @@ const settings={compatibility_date:'2026-01-15',bindings:[
   {name:'MEMBERSHIP_SECRET',type:'secret_text'}
 ]}
 
+const legacySecret={name:'VIP_ACCESS',type:'secret_text'}
+const withLegacySecret={...settings,bindings:[legacySecret,...settings.bindings]}
+
+test('the optional legacy Worker secret stays in Cloudflare and out of the release package',()=>{
+  const config=s=>workerConfig('sample',s,{enabled:true,previews_enabled:false})
+  assert.deepEqual(config(withLegacySecret),config(settings))
+  assert.throws(()=>config({...withLegacySecret,compatibility_date:null}),/compatibility date/)
+  for(const domain of [{enabled:false},{enabled:true,previews_enabled:true}]){
+    assert.throws(()=>workerConfig('sample',withLegacySecret,domain),/workers.dev/)
+  }
+  for(const extra of [{...legacySecret,type:'plain_text'},{name:'UNKNOWN',type:'kv_namespace'},
+    {name:'UNKNOWN',type:'secret_text'},settings.bindings[0]]){
+    assert.throws(()=>config({...settings,bindings:[...settings.bindings,extra]}),/binding/)
+  }
+})
+
 test('missing production bindings and split traffic block upgrades',()=>{
   for(const missing of settings.bindings){
-    const bindings=settings.bindings.filter(b=>b!==missing)
+    const bindings=withLegacySecret.bindings.filter(b=>b!==missing)
     assert.throws(()=>workerConfig('sample',{...settings,bindings},{enabled:true}),/Missing/)
   }
   assert.throws(()=>activeVersion({deployments:[{versions:[{percentage:50},{percentage:50}]}]}),/active Worker/)
@@ -52,9 +68,9 @@ for(const mode of ['success','stale main','worker failure','pages failure']){
       }else{
         assert.match(args.at(-1),/old-pages.*old-worker/)
         assert.ok(args.at(-1).length<=120)
-        if(mode===step+' failure')throw Error('private diagnostics')
+        if(mode===step+' failure')throw Object.assign(Error('private diagnostics'),{stderr:'private [code: 10000]'})
       }
-      return 'Current Version ID: '+version
+      return 'Current Version ID: \x1b[32m'+version+'\x1b[0m'
     }
     const send=async(url,options)=>{
       const {hostname,pathname}=new URL(url)
@@ -69,14 +85,18 @@ for(const mode of ['success','stale main','worker failure','pages failure']){
           canonical_deployment:{id:steps.includes('pages')?'new-pages':'old-pages',deployment_trigger:{metadata:{commit_hash:sha}}},
           deployment_configs:{production:{env_vars:{GOOGLE_CLIENT_ID:{value:'example'},GOOGLE_CLIENT_SECRET:{},
             MEMBERSHIP_SERVICE:{value:'https://sample.example.org'},MEMBERSHIP_SECRET:{}}}}},
-        settings,subdomain:{enabled:true,previews_enabled:false},
+        settings:withLegacySecret,subdomain:{enabled:true,previews_enabled:false},
         deployments:{deployments:[{versions:[{percentage:100,version_id:steps.includes('worker')?version:'old-worker'}]}]}
       }
       return Response.json({success:true,result:data[pathname.split('/').at(-1)]})
     }
     const run=release(env,send,exec)
     if(mode==='success')await run
-    else await assert.rejects(run,mode==='stale main'?/no longer main/:/Inspect both Cloudflare histories/)
+    else await assert.rejects(run,mode==='stale main'?/no longer main/:error=>{
+      assert.match(error.message,/Cloudflare code 10000.*Inspect both Cloudflare histories/)
+      assert.doesNotMatch(error.message,/private/)
+      return true
+    })
     assert.deepEqual(steps,mode==='stale main'?['dry']:mode==='worker failure'?['dry','worker']:['dry','worker','pages'])
     assert.ok(!existsSync(join(dir,'vip.json')))
   })

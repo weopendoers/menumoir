@@ -2,20 +2,30 @@ import {execFileSync} from 'node:child_process'
 import {readFileSync,writeFileSync,rmSync} from 'node:fs'
 import {join,resolve} from 'node:path'
 import {setTimeout as delay} from 'node:timers/promises'
+import {stripVTControlCharacters} from 'node:util'
 
 const check=(ok,message)=>{if(!ok)throw Error(message)}
 const site='https://menumoir.weopendoers.org'
 
 export function workerConfig(name,settings,domain){
   const {bindings,compatibility_date,compatibility_flags,observability}=settings
-  const db=bindings.find(b=>b.name==='DB'&&b.type==='d1')
-  const rate=bindings.find(b=>b.name==='LIMIT'&&b.type==='ratelimit')
+  const byName=new Map(bindings.map(binding=>[binding.name,binding]))
+  check(byName.size===bindings.length,'Duplicate Worker binding')
+  const db=byName.get('DB')
+  const rate=byName.get('LIMIT')
   const id=db?.id??db?.database_id
-  check(id&&rate?.namespace_id&&rate.simple?.limit>0&&rate.simple.period>0,'Missing DB or LIMIT binding')
-  for(const key of ['OPENAI_API_KEY','MEMBERSHIP_SECRET'])
-    check(bindings.some(b=>b.type==='secret_text'&&b.name===key),'Missing Worker secret '+key)
-  check(bindings.length===4&&compatibility_date&&domain.enabled&&!domain.previews_enabled,
-    'Unexpected Worker configuration. Review bindings and routes before publishing.')
+  check(db?.type==='d1'&&id,'Missing or invalid DB binding')
+  check(rate?.type==='ratelimit'&&rate.namespace_id&&rate.simple?.limit>0&&rate.simple.period>0,
+    'Missing or invalid LIMIT binding')
+  const requiredSecrets=['OPENAI_API_KEY','MEMBERSHIP_SECRET']
+  for(const key of requiredSecrets)
+    check(byName.get(key)?.type==='secret_text','Missing Worker secret '+key)
+  // Wrangler retains encrypted secrets. Older installations can still have VIP_ACCESS.
+  const known=new Set(['DB','LIMIT',...requiredSecrets])
+  check(bindings.every(b=>known.has(b.name)||(b.name==='VIP_ACCESS'&&b.type==='secret_text')),
+    'Unexpected Worker binding. Review production settings before publishing.')
+  check(compatibility_date,'Missing Worker compatibility date')
+  check(domain.enabled&&!domain.previews_enabled,'Expected workers.dev enabled and preview URLs disabled')
   return {name,compatibility_date,compatibility_flags,workers_dev:true,preview_urls:false,
     observability:{enabled:observability?.enabled??false},
     d1_databases:[{binding:'DB',database_id:id}],
@@ -95,8 +105,10 @@ export async function release(env,send=fetch,exec=execFileSync){
     console.log(label)
     try{
       return exec(wrangler,args,{cwd,encoding:'utf8',stdio:'pipe',timeout:180000})
-    }catch{
-      throw Error(label+' failed. Inspect both Cloudflare histories before retrying.')
+    }catch(error){
+      // Wrangler output can contain private settings. Only report numeric API errors.
+      const code=stripVTControlCharacters(String(error.stdout)+' '+String(error.stderr)).match(/\[code: (\d+)\]/i)?.[1]
+      throw Error(label+' failed'+(code?' (Cloudflare code '+code+')':'')+'. Inspect both Cloudflare histories before retrying.')
     }
   }
   writeFileSync(configPath,JSON.stringify(config),{mode:0o600,flag:'wx'})
@@ -106,7 +118,7 @@ export async function release(env,send=fetch,exec=execFileSync){
     const git=(...args)=>exec('git',args,{encoding:'utf8',timeout:20000}).trim()
     checkRevision(sha,git('rev-parse','HEAD'),git('ls-remote','origin','refs/heads/main').split(/\s/)[0])
     const output=run('Publish Worker',[...args,'--message',message])
-    const version=output.match(/Current Version ID:\s*([0-9a-f-]{36})/i)?.[1]
+    const version=stripVTControlCharacters(output).match(/Current Version ID:\s*([0-9a-f-]{36})/i)?.[1]
     check(version&&version!==previous,'Check the Worker version in Cloudflare before continuing')
     await waitForUpdate(async()=>check(activeVersion(await api(script+'/deployments'))===version,'Worker version not active'))
     run('Publish Pages and Functions',['pages','deploy','site','--no-bundle','--project-name',project,
