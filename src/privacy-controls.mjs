@@ -28,7 +28,7 @@ export function lockDue(left,minutes,now){
 
 const $=id=>document.getElementById(id)
 const error=(panel,message='')=>panel.querySelector('.error').textContent=message
-export function privacyControls({session,changed,lock,checkTab}){
+export function privacyControls({session,changed,lock,checkTab,summary,manageHistory,openSettings}){
   const panel=$('privacyPanel'),setup=$('devicePanel'),screen=$('screenLock')
   let pending,left=null,timer,expiry,verifying=false
   const setting=name=>session().slot+':'+name
@@ -50,6 +50,24 @@ export function privacyControls({session,changed,lock,checkTab}){
     if(ready)$('lockDelay').value=String(delay())
     $('hidePreview').checked=preview()
     $('lockNote').textContent=ready?'Face ID stays on.':remembered?'Locking clears device trust. You’ll need your passphrase next time.':'You’ll need your passphrase to reopen.'
+  }
+  const details=$('dataRoutes')
+  function refreshSummary(){
+    if(panel.open&&details.open)summary()
+  }
+  details.ontoggle=refreshSummary
+  panel.onclose=()=>{
+    details.open=false
+    $('routeList').replaceChildren()
+    $('privacyError').textContent=''
+  }
+  $('privacyAI').onclick=()=>openSettings('provider')
+  $('privacyPhotos').onclick=()=>openSettings('photoTitle')
+  $('privacyPass').onclick=()=>openSettings('security')
+  $('privacyChats').onclick=async()=>{
+    $('privacyError').textContent=''
+    try{await manageHistory(()=>panel.open&&!screen.open&&!document.hidden,refreshSummary)}
+    catch(e){$('privacyError').textContent=e.message}
   }
   function show(){
     render()
@@ -245,5 +263,5 @@ export function privacyControls({session,changed,lock,checkTab}){
     if(session().record)mask()
     else if(screen.open){screen.close();cover(false)}
   }
-  return {show,reset,leave,mask,refreshProtection,prompt}
+  return {show,reset,leave,mask,refreshProtection,prompt,refreshSummary}
 }

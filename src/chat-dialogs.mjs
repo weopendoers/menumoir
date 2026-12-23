@@ -116,11 +116,11 @@ export function historyDialog(dialog,history,save,select,{drive,local,status}){
       <button class="outline">Save</button></div>
     <p>Set the count to 0 to turn off saving. Reducing the limit removes older conversations.</p></form>
     <p role="alert" class="chat-error"></p>
-    <div class="chat-list">${chats.map((c,i)=>`<div class="chat-row">
+    <div class="chat-list">${!select?'':chats.map((c,i)=>`<div class="chat-row">
       <button class="chat-title" data-index="${i}">${esc(c.title)}</button>
       <button class="ib" data-rename="${i}" aria-label="Rename conversation">${icon('Pencil',16)}</button>
       <button class="ib" data-remove="${i}" aria-label="Delete conversation">${icon('Trash2',16)}</button></div>`).join('')||'<p>No saved chats.</p>'}</div>
-    ${chats.length?'<button class="link clear-history">Clear all conversations</button>':''}`)
+    ${select&&chats.length?'<button class="link clear-history">Clear all conversations</button>':''}`)
   const form=find('form'),{policy,count}=form.elements
   form.oninput=()=>{form.dataset.edited='true'}
   if(drive)form.elements.sync.onchange=()=>{
@@ -146,6 +146,7 @@ export function historyDialog(dialog,history,save,select,{drive,local,status}){
       void commit({limit:n,chats:keep})
     }catch(e){report(e)}
   }
+  if(!select)return
   find('.chat-list').onclick=e=>{
     const b=e.target.closest('button')
     if(!b||b.disabled)return

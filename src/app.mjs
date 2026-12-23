@@ -16,6 +16,7 @@ import {connect} from './authorize.mjs'
 import {setupInstall} from './install.mjs'
 import {verifyDevice} from './passkey.mjs'
 import {readAIPrivacy,checkAIPrivacy,saveAIPrivacy} from './ai-privacy.mjs'
+import {dataRoutes,cacheLocation,chatLocation} from './privacy-summary.mjs'
 import {privacyControls} from './privacy-controls.mjs'
 import {deviceKey} from './device.mjs'
 import {journalLimit,defaultModel,availableModels,providerFor,efforts} from './api.mjs'
@@ -102,7 +103,15 @@ const retries=syncRetries(()=>void requestSync())
 let events=[],keys,mode='local',snapshot='',provider='none',sample=false,busy=false
 let trusted,verified,metadata,previousModel,deviceRecord,passFallback=false,savedSalt
 const privacy=privacyControls({
-  checkTab,
+  checkTab,summary:showDataRoutes,
+  manageHistory:(visible,changed)=>chat.manageHistory(visible,changed),
+  openSettings(id){
+    $('privacyPanel').close()
+    if(!$('options').open)preferences()
+    $(id).focus({preventScroll:true})
+    $(id).scrollIntoView({block:'center'})
+    if(id==='security')$('security').click()
+  },
   session:()=>({slot,keys,record:deviceRecord,remembered}),
   changed:record=>{
     deviceRecord=record
@@ -660,6 +669,7 @@ window.addEventListener('storage',event=>{
   if(event.key===slot+':logout'&&event.newValue)endSession()
   if(event.key===slot+':ai-privacy'&&keys){
     restoreAIPrivacy()
+    privacy.refreshSummary()
     void refresh.update()
   }
   if(event.key===slot+':lock'&&event.newValue&&keys&&deviceRecord)privacy.mask()
@@ -743,6 +753,7 @@ async function synchronize(pass){
   try{await readKeys()}catch{notify('Journal synced. API keys could not sync. Try Sync now.')}
   displayProof()
   chat.sync()
+  privacy.refreshSummary()
 }
 async function safeSync(){
   try{await synchronize()}catch(error){syncFailed(error)}
@@ -875,6 +886,31 @@ $('clearPhotos').onclick=async()=>{
     showUsage(state)
     chat.refreshPhotos()
   }catch{$('photoUsage').textContent='Could not clear the photo cache. Try again.'}
+}
+function showDataRoutes(){
+  const {drive,state}=status(),schedule=store.scheduleNow()
+  const providers={}
+  for(const [id,client] of Object.entries(clients)){
+    const api=apiFor(id)
+    providers[id]={ready:api.ready(),vip:!!api.managed,key:client.ready(),synced:synced.has(id)}
+  }
+  const model=chat.model()??store.modelSettings().model
+  const rows=dataRoutes({drive,synced:state==='synced',providers,primary:selectedAI(),
+    chat:model&&providerFor(model),
+    schedule:{...schedule,provider:providerFor(schedule.model)},...aiPrivacy})
+  const list=$('routeList')
+  list.replaceChildren()
+  function row(label,value){
+    const text=node('dd',value)
+    list.append(node('dt',label),text)
+    return text
+  }
+  row(...rows[0])
+  // Each async update owns just its original node, even after switching journals.
+  const cache=row('Photo cache','Checking…'),history=row('Chat history','Checking…')
+  void photos().inspect().catch(()=>null).then(value=>cache.textContent=cacheLocation(value))
+  void chat.privacy().catch(()=>null).then(value=>history.textContent=chatLocation(value,drive))
+  for(const pair of rows.slice(1))row(...pair)
 }
 function preferences(setup=false){
   if(sample)return
@@ -1283,6 +1319,7 @@ const background=journalSync({
     driveControls()
     refresh.sync(status())
     if(connected)chat.sync()
+    privacy.refreshSummary()
     void refresh.update()
   }
 })
@@ -1384,7 +1421,7 @@ function pull(){
   if(canSync()&&!background.running())void requestSync()
 }
 window.addEventListener('online',pull)
-window.addEventListener('offline',()=>refresh.sync(status()))
+window.addEventListener('offline',()=>{refresh.sync(status());privacy.refreshSummary()})
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)void pull()})
 setInterval(()=>{if(!document.hidden)void pull()},120000)
 try{

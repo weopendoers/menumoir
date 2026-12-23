@@ -181,7 +181,7 @@
   </details>
   </section>
   <section class="storage-area" aria-labelledby="photoTitle">
-    <h3 id="photoTitle">Photo cache</h3>
+    <h3 id="photoTitle" tabindex="-1">Photo cache</h3>
     <label class="trust"><input type="checkbox" id="mealCache"> Keep recent meal photos</label>
     <p class="hint">Up to 24 hours, 10 meals or 20 MB, whichever comes first.</p>
     <label class="trust"><input type="checkbox" id="chatCache"> Keep chat photos</label>
@@ -247,6 +247,12 @@
 </dialog>
 <dialog id="privacyPanel" class="device-panel" aria-labelledby="privacyTitle">
   <div class="caption"><h2 id="privacyTitle">Privacy &amp; Security</h2><button type="button" class="outline" data-close aria-label="Close privacy settings">Close</button></div>
+  <details id="dataRoutes">
+    <summary>Where your data goes<i data-icon="ChevronDown"></i></summary>
+    <p>Current settings for this journal. Unsaved changes are excluded.</p>
+    <dl id="routeList"></dl>
+    <a class="link" href="./privacy.html" target="_blank" rel="noopener noreferrer">Privacy and data use ↗</a>
+  </details>
   <section>
     <h3>Face ID <span id="deviceState"></span></h3>
     <p id="deviceInfo"></p>
@@ -265,6 +271,13 @@
   <p class="error" role="alert"></p>
   <button type="button" class="primary wide" id="lockNow"><i data-icon="LockKeyhole"></i> Lock now</button>
   <p id="lockNote"></p>
+  <div class="privacy-links">
+    <button type="button" id="privacyAI"><i data-icon="Sparkles"></i>Storage and AI<i data-icon="ChevronRight"></i></button>
+    <button type="button" id="privacyPhotos"><i data-icon="Camera"></i>Photo cache<i data-icon="ChevronRight"></i></button>
+    <button type="button" id="privacyChats" aria-haspopup="dialog"><i data-icon="ListFilter"></i>Chat history<i data-icon="ChevronRight"></i></button>
+    <button type="button" id="privacyPass"><i data-icon="KeyRound"></i>Passphrase and recovery<i data-icon="ChevronRight"></i></button>
+  </div>
+  <p id="privacyError" class="error" role="alert"></p>
 </dialog>
 <dialog id="devicePanel" class="device-panel" aria-labelledby="deviceTitle">
   <form id="deviceForm">

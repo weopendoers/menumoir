@@ -36,6 +36,8 @@ The browser can log meals and display local charts offline after installation. S
 
 ### Privacy & Security
 
+Open **Privacy & Security** from the sync menu or **Storage and AI**. Expand **Where your data goes** to check the current journal, photo cache, chat history, AI destinations and key storage. Unsaved changes in Storage and AI are excluded. The panel links to the existing storage, photo and passphrase controls. **Chat history** here changes retention and sync without listing conversation titles. Open Chat to manage individual conversations.
+
 Open **Storage and AI → Privacy & Security → Set up Face ID**. Confirm the journal passphrase once, create a passkey and verify it. This also enables trust in this browser. A compatible platform authenticator and WebAuthn PRF support are required. If setup fails, the previous setting remains in effect. A browser that was already trusted will still open automatically.
 
 - Menumoir requests Face ID automatically when opening a locked journal. If the browser requires a tap or you cancel, choose **Unlock with Face ID** to retry. The system may allow a passcode or another screen lock. Use your journal passphrase if the passkey is unavailable. That fallback leaves device protection in place.

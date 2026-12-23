@@ -175,3 +175,22 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
 html.covered body>:not(#screenLock),html.covered body>:not(#screenLock) *{visibility:hidden!important}
 html.covered dialog:not(#screenLock)::backdrop{background:transparent}
 html.covered{overflow:hidden}
+
+#privacyPanel>.caption{position:sticky;top:-25px;margin-top:-25px;padding:20px 0 12px;margin-bottom:0;background:var(--dialog-bg);z-index:1}
+#privacyPanel{scroll-padding-top:80px}
+#dataRoutes summary{color:var(--green);font-size:15px;font-weight:600;gap:8px}
+#dataRoutes dl{margin:12px 0 4px;font-size:14px;line-height:1.45;background:white;border-radius:14px;padding:4px 14px}
+#dataRoutes dt{font-weight:600;padding-top:9px}
+#dataRoutes dd{margin:2px 0 0;color:#4d6055;white-space:pre-line;padding-bottom:9px}
+#dataRoutes dd:not(:last-child){border-bottom:1px solid var(--line)}
+#dataRoutes .link{padding:10px 0 14px;width:fit-content}
+#privacyPanel .trust{margin-top:0}
+#autoLock:not([hidden]){margin-bottom:16px}
+.privacy-links{margin-top:15px}
+.privacy-links button{width:100%;min-height:46px;border-top:1px solid var(--line);font-size:14px;font-weight:600;color:var(--green);text-align:left;gap:10px}
+.privacy-links button:hover,#dataRoutes summary:hover{color:var(--ink);background:#e9f1e5}
+.privacy-links .icon:last-child{margin-left:auto;width:16px}
+@media(max-width:780px){
+  #privacyPanel>.caption{top:-18px;margin-top:-18px;padding-top:14px}
+  #privacyPanel h2{font-size:18px;line-height:1.2}
+}

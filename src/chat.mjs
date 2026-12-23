@@ -6,7 +6,7 @@ import {maxPhotos} from './web/photo-limits.mjs'
 import {defaults,sharedJournal,priorWithPhotos,priorTurns} from './chat-context.mjs'
 import {maxContext,maxMessage} from './chat-stream.mjs'
 import {mergeChats,revise} from './chat-merge.mjs'
-import {historyStore,updated} from './chat-history.mjs'
+import {historyStore,updated,browserOnly} from './chat-history.mjs'
 import {contextDialog,historyDialog,photoDialog} from './chat-dialogs.mjs'
 import {historySwipe} from './chat-swipe.mjs'
 
@@ -23,6 +23,14 @@ export function chatView({profile,provider,read,check,drive=()=>false,syncHistor
     },
     sync(){if(drive())current().sync()},
     refreshPhotos(items){session?.refreshPhotos(items)},
+    model:()=>session?.model(),
+    async privacy(){
+      if(session)return session.privacy()
+      const {slot,keys}=profile()
+      const {initial}=await historyStore(slot,keys)
+      return {limit:initial.limit,local:browserOnly(initial)}
+    },
+    manageHistory:(visible,changed)=>current().manageHistory(visible,changed),
     reset(){session?.dispose();session=encode=null}
   }
 }
@@ -226,8 +234,9 @@ function createChat({slot,keys,cache},provider,read,check,photoJpeg,drive,syncHi
     void sync()
   }
   // Never replace a thread during a send or while its settings are being edited.
+  let policy
   function editing(){
-    return dialog.open&&(!dialog.classList.contains('chat-drawer')||dialog.querySelector('form')?.dataset.edited)
+    return policy?.open||dialog.open&&(!dialog.classList.contains('chat-drawer')||dialog.querySelector('form')?.dataset.edited)
   }
   async function sync(){
     if(disposed||!store||local||!drive())return
@@ -454,24 +463,42 @@ function createChat({slot,keys,cache},provider,read,check,photoJpeg,drive,syncHi
     resume()
   }
   render()
-  historyStore(slot,keys).then(value=>{
+  const loaded=historyStore(slot,keys).then(value=>{
     if(disposed)return
     store=value
     const old=value.initial
-    // Honor the browser-only promise made to users of the previous release.
-    local=old.deviceOnly??(old.changed==null&&(old.chats.length>0||old.limit!==5))
+    local=browserOnly(old)
     history=mergeChats(old)
     void purgeDeleted(history)
   }).catch(()=>{error.textContent='History unavailable. Chats are temporary until you reopen the journal.'})
     .finally(()=>{loading=false;refresh();void sync()})
-  return {root,refresh,refreshPhotos,sync,dispose(){
-    gallery.reset()
-    disposed=true
-    request?.abort()
-    dialog.close()
-    images=[]
-    history=store=chat=null
-    root.replaceChildren()
-    root.remove()
-  }}
+  return {root,refresh,refreshPhotos,sync,
+    model:()=>selection.current().model,
+    async privacy(){
+      await loaded
+      return history&&{limit:history.limit,local}
+    },
+    async manageHistory(visible,changed){
+      await loaded
+      if(disposed||!visible()||policy)return
+      if(!store||!history||busy())throw Error('Chat is busy or unavailable. Try again shortly.')
+      policy=document.createElement('dialog')
+      policy.className='chat-dialog chat-policy'
+      policy.setAttribute('aria-label','Chat history settings')
+      document.body.append(policy)
+      policy.onclose=()=>{policy.remove();policy=null;resume();changed()}
+      historyDialog(policy,history,saveHistory,null,{drive:drive(),local,status:location()})
+    },
+    dispose(){
+      policy?.close()
+      gallery.reset()
+      disposed=true
+      request?.abort()
+      dialog.close()
+      images=[]
+      history=store=chat=null
+      root.replaceChildren()
+      root.remove()
+    }
+  }
 }

@@ -3,6 +3,8 @@ import {openReplica} from './protection.mjs'
 import {retain} from './chat-merge.mjs'
 
 export {retain}
+// Older browser histories require explicit consent before their first sync.
+export const browserOnly=history=>history.deviceOnly??(history.changed==null&&(history.chats.length>0||history.limit!==5))
 export function updated(history,chat){
   if(chat.temporary||!history.limit)return history
   const {id,title,turns,choice}=chat

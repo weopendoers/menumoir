@@ -1,0 +1,42 @@
+// Only describe settings and routes. Never put content, identifiers or key values in the panel.
+export function dataRoutes({drive,synced,manual,providers,primary,chat,schedule,background}){
+  const rows=[]
+  rows.push(['Journal',drive?
+    'Encrypted in this browser. Google Drive sync '+(synced?'complete.':'pending.'):
+    'Encrypted in this browser. Switching off sync leaves earlier Drive copies in place.'])
+  const route=id=>providers[id]?.vip?'OpenDoers → OpenAI (VIP)':id==='gemini'?'Direct to Google Gemini':'Direct to OpenAI'
+  const destination=id=>providers[id]?.ready?route(id):'Not connected'
+  const names={openai:'OpenAI',gemini:'Gemini'}
+  const keys=[]
+  for(const [id,p] of Object.entries(providers)){
+    if(p.key)keys.push(names[id]+(p.synced?' · encrypted copy in Drive':' · this tab only'))
+    if(p.vip)keys.push('VIP · managed by OpenDoers')
+  }
+  const enabled=!manual&&Object.values(providers).some(p=>p.ready)
+  if(enabled){
+    rows.push(['Estimates',destination(primary)],['Chat',destination(chat)])
+    const reports=schedule.autoAI===false?'Off':!schedule.autoAI||!schedule.dailyFoods?'Ask before first use':destination(schedule.provider)
+    rows.push(['Auto Yummary',reports])
+    if(providers.openai.ready&&!providers.openai.vip)
+      rows.push(['OpenAI background processing',background?'On · OpenAI stores requests and replies for recovery. Temporary chats are excluded.':'Off for personal requests.'])
+    rows.push(['Shared with AI','The selected provider receives text, photos and context. Chat can include earlier messages and photos.'+
+      (providers.openai.vip?' OpenDoers also processes VIP requests.':'')])
+  }else rows.push(['AI requests',manual?'Off · Manual only':'No AI connected'])
+  rows.push(['API keys',keys.join('\n')||'No personal key loaded'])
+  if(drive)rows.push(['Drive services','OpenDoers handles sign-in, checks membership and reserves automatic reports using a hash.'])
+  rows.push(['Usage analytics','No activity tracking in the app. Hosting and AI services may keep operational logs.'])
+  return rows
+}
+
+export function cacheLocation(cache){
+  if(!cache)return 'Could not check this browser’s photo settings.'
+  if(!cache.meal&&!cache.chat)return 'Both caches are off.'
+  return 'Encrypted in this browser. Meals '+(cache.meal?'up to 24 hours':'off')+' · Chat '+(cache.chat?'up to 30 days':'off')+'.'
+}
+
+export function chatLocation(settings,drive){
+  if(!settings)return 'Could not check chat settings.'
+  if(settings.limit===0)return 'Saving is off.'
+  const limit=settings.limit==='all'?'All chats':'Latest '+settings.limit
+  return limit+' · encrypted in this browser'+(drive&&!settings.local?' with Drive sync.':'.')
+}

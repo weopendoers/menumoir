@@ -321,7 +321,7 @@ export function journal({history,save,sync,status,analyze,model,connectedModels=
       await save([change(history(),item.id,selected.value)])
     })
   }
-  return {modelSettings,setModel,automatic,autoChoice,prepareAuto:report=>prepare(report,true),
+  return {modelSettings,setModel,scheduleNow,automatic,autoChoice,prepareAuto:report=>prepare(report,true),
     release:()=>{session++;inFlight.clear();previous=cache=index=checked=null;archiveWarning=''},api:request,resolveConflict,readDraft,writeDraft:(...args)=>serial(()=>writeDraft(...args)),
     clearDraft:draft=>serial(()=>clearDraft(draft)),serial,working:()=>pending>0}
 }

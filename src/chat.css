@@ -37,6 +37,8 @@ main:has(>.chat){padding-top:22px;padding-bottom:16px}
 .chat-head .attention:after{content:"";position:absolute;right:3px;top:3px;width:7px;height:7px;border-radius:50%;background:#c87823}
 .chat-dialog.chat-drawer{inset:0 auto 0 0;margin:0;height:100dvh;max-height:100dvh;width:min(420px,calc(100vw - 44px));border-radius:0 18px 18px 0;padding-top:calc(22px + env(safe-area-inset-top));padding-bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(calc((var(--reveal,1) - 1)*100%))}
 .chat-drawer{--dialog-bg:#f0f4ec}
+.chat-dialog.chat-policy{inset:0;margin:auto;height:fit-content;max-height:90dvh;width:min(450px,94vw);border-radius:22px;transform:none}
+.chat-policy .chat-list:empty{display:none}
 .chat-drawer::backdrop{opacity:var(--reveal,1)}
 @media(prefers-reduced-motion:no-preference){
   .chat-drawer[data-settling]{transition:transform .18s ease-out}

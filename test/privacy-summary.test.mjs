@@ -1,0 +1,63 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {dataRoutes,cacheLocation,chatLocation} from '../src/privacy-summary.mjs'
+import {browserOnly} from '../src/chat-history.mjs'
+import {bundle} from '../build.mjs'
+
+const providers={openai:{ready:true,key:true,synced:true},gemini:{ready:true,key:true}}
+const base={drive:true,synced:true,primary:'openai',chat:'gemini',background:true,providers,
+  schedule:{provider:'openai',autoAI:true,dailyFoods:true}}
+const describe=(options={})=>Object.fromEntries(dataRoutes({...base,...options}))
+
+test('the panel distinguishes personal, VIP, chat overrides, scheduled and disabled routes',()=>{
+  const direct=describe()
+  assert.equal(direct.Estimates,'Direct to OpenAI')
+  assert.equal(direct.Chat,'Direct to Google Gemini')
+  assert.doesNotMatch(direct['Shared with AI'],/VIP/)
+  assert.match(direct['API keys'],/OpenAI · encrypted copy in Drive\nGemini · this tab only/)
+  assert.match(direct['OpenAI background processing'],/^On/)
+  assert.match(describe({background:false})['OpenAI background processing'],/^Off/)
+  const vip=describe({providers:{...providers,openai:{ready:true,vip:true}}})
+  assert.equal(vip.Estimates,'OpenDoers → OpenAI (VIP)')
+  assert.equal(vip['Auto Yummary'],vip.Estimates)
+  assert.equal(vip.Chat,direct.Chat)
+  assert.match(vip['Shared with AI'],/OpenDoers also processes VIP/)
+  assert.equal(vip['OpenAI background processing'],undefined)
+  assert.equal(describe({manual:true})['AI requests'],'Off · Manual only')
+  assert.equal(describe({providers:{openai:{},gemini:{}}})['AI requests'],'No AI connected')
+  assert.equal(describe({chat:''}).Chat,'Not connected')
+  assert.equal(describe({schedule:{autoAI:false}})['Auto Yummary'],'Off')
+  assert.match(describe({schedule:{autoAI:true}})['Auto Yummary'],/Ask/)
+  assert.match(describe({synced:false}).Journal,/pending/)
+  assert.equal(describe({drive:false})['Drive services'],undefined)
+})
+
+test('privacy summaries expose settings only, including legacy browser-only and unavailable storage',()=>{
+  const marker='private-test-data'
+  const old={limit:5,chats:[{title:marker}]}
+  assert.equal(browserOnly(old),true)
+  assert.equal(browserOnly({...old,deviceOnly:false}),false)
+  assert.equal(browserOnly({limit:5,chats:[]}),false)
+  assert.doesNotMatch(chatLocation({local:browserOnly(old),...old},true),/Drive|private-test-data/)
+  assert.match(chatLocation({local:false,limit:'all'},true),/Drive/)
+  assert.match(chatLocation({limit:0},true),/off/)
+  assert.match(chatLocation(null,true),/Could not check/)
+  assert.match(cacheLocation(null),/Could not check/)
+  assert.match(cacheLocation({meal:false,chat:false}),/off/)
+  assert.match(cacheLocation({meal:true,chat:false}),/24 hours.*Chat off/)
+  assert.match(cacheLocation({meal:false,chat:true}),/Meals off.*30 days/)
+  const rows=describe({email:marker,providers:{...providers,openai:{ready:true,key:marker}},schedule:{goal:marker}})
+  assert.ok(!JSON.stringify(rows).includes(marker))
+})
+
+test('both app routes keep privacy controls offline and restrict network access',()=>{
+  const files=bundle()
+  for(const name of ['index.html','vip/index.html']){
+    assert.match(files[name],/Where your data goes/)
+    assert.match(files[name],/connect-src 'self' https:\/\/www.googleapis.com https:\/\/api.openai.com https:\/\/generativelanguage.googleapis.com;/)
+  }
+  for(const name of ['ai-privacy.mjs','privacy-summary.mjs','privacy-controls.mjs']){
+    assert.ok(files['sw.js'].includes(name))
+    assert.doesNotMatch(files[name],/\b(fetch|sendBeacon|XMLHttpRequest|WebSocket)\b/)
+  }
+})
