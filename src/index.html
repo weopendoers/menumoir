@@ -51,6 +51,11 @@
     <button type="button" id="logoutHome" class="link" hidden>Log out</button>
     <button type="button" id="previousHome" class="link" hidden>Back to saved journal</button>
     <p class="hint" id="linkStatus" role="status"></p>
+    <div id="deviceEntry" hidden>
+      <button type="button" id="deviceOpen" class="primary wide">Unlock with device</button>
+      <p class="hint">Use Face ID, a fingerprint or your device screen lock.</p>
+      <button type="button" class="link" id="usePass">Use journal passphrase instead</button>
+    </div>
     <div id="secretFields"><label for="password">Journal passphrase</label>
     <input id="password" type="password" autocomplete="current-password" required minlength="6" placeholder="At least 6 characters">
     <div id="repeat"><label for="confirmPass">Confirm new passphrase</label><input id="confirmPass" type="password" autocomplete="new-password"></div>
@@ -58,7 +63,7 @@
     <button type="button" class="link" id="recover" hidden>Forgot passphrase?</button>
     <p class="hint" id="recoveryHint" hidden></p>
     <label class="trust"><input type="checkbox" id="trust"> Trust this device</label>
-    <p class="hint" id="trustNote">Reopen automatically and keep Google Drive connected on this device. Anyone using this browser can open your journal until you lock it.</p>
+    <p class="hint" id="trustNote">Reopen automatically and keep Google Drive connected on this device. Anyone using this browser can open your journal until you lock it. For Face ID or fingerprint verification, turn on Device unlock in Privacy &amp; Security.</p>
     <p role="alert" class="error"></p>
     <button id="open" disabled class="primary wide">Open journal <i data-icon="ArrowRight"></i></button>
     <button type="button" id="adminLogin" class="link" hidden>Manage invitations</button>
@@ -185,11 +190,12 @@
     <p class="hint" role="status" id="photoUsage"></p>
     <button type="button" class="outline" id="clearPhotos">Clear photo cache</button>
   </section>
+  <button type="button" id="privacySettings" class="outline wide"><i data-icon="ShieldCheck"></i> Privacy &amp; Security</button>
   <button type="button" id="security" class="outline wide">Passphrase and recovery</button>
   <p id="securityStatus" class="hint" role="status"></p>
   <div class="session-actions"><button type="button" id="lockHere" class="link">Lock journal</button>
     <button type="button" id="logout" class="outline">Log out</button></div>
-  <p class="hint">Log out removes device trust and the Drive connection for this journal in this browser. Your encrypted records stay here. Google stays signed in.</p>
+  <p class="hint">Log out removes the saved journal key and Drive connection in this browser. Your encrypted records stay here. Restoring device unlock requires your original passkey. Google stays signed in.</p>
   <p role="alert" class="error"></p>
   <a class="link privacyLink" href="./privacy.html" target="_blank" rel="noopener noreferrer">Privacy and data use</a>
   <div class="footer"><button type="button" class="link" id="skipAI" data-close>Skip for now</button><button class="primary" type="submit">Save settings</button></div>
@@ -238,6 +244,49 @@
     <p class="error" role="alert"></p>
     <button type="button" id="finishInvites" class="link" data-close>Done</button>
   </form>
+</dialog>
+<dialog id="privacyPanel" class="device-panel" aria-labelledby="privacyTitle">
+  <div class="caption"><h2 id="privacyTitle">Privacy &amp; Security</h2><button type="button" class="outline" data-close aria-label="Close privacy settings">Close</button></div>
+  <section>
+    <h3>Device unlock <span id="deviceState"></span></h3>
+    <p id="deviceInfo"></p>
+    <button type="button" class="outline wide" id="configureDevice">Set up device unlock</button>
+    <button type="button" class="link wide" id="disableDevice" hidden>Turn off device unlock</button>
+  </section>
+  <section>
+    <label for="lockDelay">Auto-lock</label>
+    <select id="lockDelay"><option value="0">Immediately</option><option value="1">After 1 minute</option><option value="5">After 5 minutes</option></select>
+    <p id="delayHint"></p>
+    <label class="trust"><input type="checkbox" id="hidePreview"> Hide app preview</label>
+    <p>Cover the journal when you leave. Your system may capture a preview before the cover appears.</p>
+  </section>
+  <p class="error" role="alert"></p>
+  <button type="button" class="primary wide" id="lockNow"><i data-icon="LockKeyhole"></i> Lock now</button>
+  <p id="lockNote"></p>
+</dialog>
+<dialog id="devicePanel" class="device-panel" aria-labelledby="deviceTitle">
+  <form id="deviceForm">
+    <div class="caption"><h2 id="deviceTitle"></h2><button type="button" class="outline" data-close>Cancel</button></div>
+    <p id="deviceSteps"></p>
+    <div id="deviceSecret">
+      <label for="devicePass">Journal passphrase</label>
+      <input id="devicePass" type="password" autocomplete="current-password" required minlength="6">
+    </div>
+    <p class="error" role="alert"></p>
+    <button class="primary wide" type="submit" id="deviceNext">Confirm passphrase</button>
+  </form>
+</dialog>
+<dialog id="screenLock" class="device-panel" aria-labelledby="screenTitle">
+  <h2 id="screenTitle"><i data-icon="ShieldCheck"></i> Journal locked</h2>
+  <p>Verify with Face ID, a fingerprint or your device screen lock to continue.</p>
+  <button type="button" id="resumeDevice" class="primary wide">Unlock with device</button>
+  <button type="button" id="resumePass" class="link wide">Use journal passphrase instead</button>
+  <form id="resumeForm" hidden>
+    <label for="resumeSecret">Journal passphrase</label>
+    <input id="resumeSecret" type="password" autocomplete="current-password" required minlength="6">
+    <button class="primary wide" type="submit">Unlock</button>
+  </form>
+  <p role="alert" class="error"></p>
 </dialog>
 <dialog id="protect" aria-labelledby="protectionTitle">
   <form id="protection">

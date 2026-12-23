@@ -6,7 +6,7 @@ import {guideContent,guideTitle,nutrientExplanation} from './nutrient-guide.mjs'
 import {goalFocus,goalProgress,goalSuggestion,reviewDay,reviewMeals} from './daily-review.mjs'
 import {openReports,summaryCards} from './health-summaries.mjs'
 
-export function mount({api,chat,photos,autoCheck,preferences,aiEnabled,lock,install,download,exportReadable,readDraft,writeDraft,clearDraft}){
+export function mount({api,chat,photos,autoCheck,preferences,privacy,aiEnabled,lock,install,download,exportReadable,readDraft,writeDraft,clearDraft}){
 let unlocked=false
 const main=$('main'), header=$('header'), dialog=$('dialog')
 const brand=`<div class="brand">
@@ -605,9 +605,11 @@ const actions={
     ${state.sync.folder?`<a class="drive-link" target="_blank" rel="noopener noreferrer" href="${esc(state.sync.folder)}">Open in Google Drive ↗</a>`:''}
     <div class="actions sync-actions">${state.sync.drive?btn('resync','Sync now','RefreshCw','outline'):''}
     ${state.sync.sample?'':btn('providers','Storage and AI','Settings2','outline')}
+    ${state.sync.sample?'':btn('privacy','Privacy &amp; Security','ShieldCheck','outline')}
     ${btn('install','Install and offline access','Download','link')}
     ${btn('logout',state.sync.sample?'Exit sample':'Lock journal','LockKeyhole','link')}
     ${state.sync.sample?'':btn('signout','Log out','ArrowRight','link')}</div>`),
+  privacy:()=>{dialog.close();privacy()},
   install:()=>{dialog.close();install()},
   providers:()=>{if(dialog.open)dialog.close();preferences()},
   backup:download,

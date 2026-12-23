@@ -30,9 +30,23 @@ Open [the local app](http://127.0.0.1:47931/). Choose **This browser only**, set
 - **This browser only** keeps an encrypted journal in this browser profile. Clearing site data can erase it. Download an encrypted backup first.
 - **Google Drive** synchronizes encrypted files between devices. Go to **Storage and AI → Your data → Open in Google Drive**. Look for the Menumoir folder, journal snapshots, a README and a Backups folder. Keep the folder private. Moving or deleting a journal file can interrupt sync.
 - **Export encrypted backup** saves your revision history. **Import** merges it using the original backup passphrase. **Export readable data** downloads plaintext JSON or CSV. Keep those files private. Synced provider credentials stay in separate private app storage.
-- **Trust this device** lets someone using the same browser profile open your journal. Lock or log out on a shared device. Keep your passphrase safe. Google recovery is optional.
+- **Trust this device** reopens your journal automatically in this browser profile. You can add **Device unlock** to require verification each time. Avoid trusting a shared device. Keep your passphrase safe. Google recovery is optional.
 
 The browser can log meals and display local charts offline after installation. Sync, sign-in and AI require a connection. A closed app cannot guarantee scheduled work. Estimates vary with lighting, portions and ingredients. Review them before saving. The journal does not retain photos. Selected photos or text go to the chosen provider when you request an estimate. Provider charges may apply.
+
+### Privacy & Security
+
+Open **Storage and AI → Privacy & Security → Set up device unlock**. Confirm the journal passphrase once, create a passkey and verify it. This also enables trust in this browser. A compatible platform authenticator and WebAuthn PRF support are required. If setup fails, the previous setting remains in effect. A browser that was already trusted will still open automatically.
+
+- Choose **Unlock with device** when you reopen. The system chooses Face ID, fingerprint verification or another screen lock. Use your journal passphrase if the passkey is unavailable. That fallback leaves device protection in place.
+- **Auto-lock** covers a running session when you switch apps or tabs, immediately by default or after one or five minutes. The tab keeps its work and keys in memory. **Hide app preview** covers content during the delay when the browser reports that the app is hidden. Operating system previews can appear sooner.
+- **Lock now** ends the open session. With device unlock on, the protected key and encrypted Drive grant stay available for verified reopening. With ordinary trust, locking removes trust.
+- **Turn off device unlock** needs both the current journal passphrase and fresh verification with the enrolled passkey. Ordinary automatic reopening resumes. Menumoir cannot delete the passkey from your password manager.
+- **Log out** removes the saved journal key and Drive session. A local credential identifier and verifier remain. After logout or a passphrase change, use **Restore device unlock** with the current passphrase and original passkey.
+
+Each browser profile enrolls separately, even if a password manager syncs passkeys. Device unlock protects only the local copy of the key. Drive journals and backups keep their existing encryption. On another device, connect the same Google account and unlock with the journal passphrase or previously enabled Google recovery. Choose trust and device unlock independently there. Browser-only journals require a backup transfer or Drive sync.
+
+Run `node --test test/passkey.test.mjs test/cloud.test.mjs` for mocked credentials, failure paths, offline edits and cross-device synchronization. Before release, test real passkeys on supported devices with fictional journals, including cancellation, offline reopening, backgrounding and both entry routes.
 
 ### Reloading and saving with Drive
 

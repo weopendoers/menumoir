@@ -14,6 +14,8 @@ import {drive} from './drive.mjs'
 import {openAI} from './openai.mjs'
 import {connect} from './authorize.mjs'
 import {setupInstall} from './install.mjs'
+import {verifyDevice} from './passkey.mjs'
+import {privacyControls} from './privacy-controls.mjs'
 import {deviceKey} from './device.mjs'
 import {journalLimit,defaultModel,availableModels,providerFor,efforts} from './api.mjs'
 import {mount} from './web/app.mjs'
@@ -82,8 +84,8 @@ async function rememberDrive(){
     }
   }catch{notify('Could not keep Drive connected on this device. Reconnect after reopening.')}
 }
-function forgetDrive(){
-  try{sessionStorage.removeItem(slot+':grant');localStorage.removeItem(slot+':grant')}catch{}
+function forgetDrive(keepGrant=false){
+  if(!keepGrant)try{sessionStorage.removeItem(slot+':grant');localStorage.removeItem(slot+':grant')}catch{}
   continueMerge=false
   cloud.disconnect()
 }
@@ -92,7 +94,22 @@ let connected=false,invalidated=false,message=''
 let syncRequested=false,firstSync=false,syncError=''
 const retries=syncRetries(()=>void requestSync())
 let events=[],keys,mode='local',snapshot='',provider='none',sample=false,busy=false
-let trusted,verified,metadata,previousModel
+let trusted,verified,metadata,previousModel,deviceRecord,passFallback=false,savedSalt
+const privacy=privacyControls({
+  checkTab,
+  session:()=>({slot,keys,record:deviceRecord,remembered}),
+  changed:record=>{
+    deviceRecord=record
+    remembered=true
+    void rememberDrive()
+    try{localStorage.setItem(slot+':device-change',crypto.randomUUID())}catch{}
+  },
+  lock:()=>{lock();refresh.reset()}
+})
+function canUseDevice(){
+  return !!(deviceRecord?.wrapped&&!localStorage.getItem(slot+':logout')&&deviceRecord.journalSalt===savedSalt&&
+    ($('storage').value!=='drive'||!metadata?.protection?.salt||metadata.protection.salt===deviceRecord.journalSalt))
+}
 let welcomeSetup=false,continueMerge=false
 const proofSlot=()=>slot+':verification'
 if(ai.managed)$('provider').querySelector('[value=gemini]').remove()
@@ -169,9 +186,14 @@ function driveControls(){
   }
   if(home&&ready&&membership()?.state.active)$('linkStatus').textContent+=' VIP active.'
   if(home&&ready&&membership()?.state.unavailable&&viaInvite)$('linkStatus').textContent+=' VIP unavailable. Reconnect to try again.'
-  $('secretFields').hidden=needsLink||!!(trusted&&$('trust').checked)
+  const device=!needsLink&&canUseDevice()
+  $('deviceEntry').hidden=!device
+  $('usePass').hidden=passFallback
+  if(device&&!passFallback)$('open').hidden=true
+  $('secretFields').hidden=needsLink||device&&!passFallback||!!(trusted&&$('trust').checked)
   $('password').required=!$('secretFields').hidden
-  $('trust').closest('label').hidden=$('trustNote').hidden=needsLink
+  $('trust').closest('label').hidden=$('trustNote').hidden=needsLink||!!deviceRecord
+  if(deviceRecord&&!device&&!needsLink)$('storageHint').textContent='Enter your passphrase, then restore device unlock in Privacy & Security.'
   if(trusted&&$('trust').checked)$('open').firstChild.textContent='Open journal '
   else if(snapshot)$('open').firstChild.textContent='Unlock '
   displayProof()
@@ -206,14 +228,13 @@ function linkDrive(form,switching=false,callback=null){
       cloud=next;metadata=info
       startScreen(true)
       const device=await deviceKey(slot,'get').catch(()=>null)
-      if(!device){
+      if(!device||device.verifier||localStorage.getItem(slot+':logout')){
+        if(device?.verifier)deviceRecord=device
         continueMerge=true
         $('storageHint').textContent='Drive connected. Unlock the local journal to review the merge.'
         return
       }
-      trusted=device
-      $('trust').checked=true
-      await openJournal(true)
+      await resumeTrusted(device)
       preferences()
       $('target').value='drive'
       switchInfo()
@@ -259,7 +280,6 @@ $('previousHome').onclick=()=>{
 }
 $('lockHere').onclick=()=>{
   if(busy||store.working())return
-  $('options').close()
   lock()
   refresh.reset()
 }
@@ -323,6 +343,17 @@ async function cache(next,newKeys=keys,target=mode,link=anchor,access){
   }
   const prior=keys
   events=next;keys=newKeys;mode=target;anchor=link
+  savedSalt=keys.salt
+  if(deviceRecord&&deviceRecord.journalSalt!==newKeys.salt){
+    remembered=false
+    if(deviceRecord.wrapped){
+      try{
+        await deviceKey(slot,'delete',null,deviceRecord.revision)
+        deviceRecord=await deviceKey(slot,'get')
+        alert('The journal key changed. Restore device unlock in Privacy & Security with your new passphrase and existing passkey.')
+      }catch{alert('The journal key changed. Reopen with your new passphrase and check device protection.')}
+    }
+  }
   if(!sample&&(access?.history||prior&&prior.salt!==keys.salt)){
     chat.reset()
     void trimPhotos()
@@ -338,11 +369,13 @@ function startScreen(skipTrust=false,selected=false){
   $('recoveryHint').hidden=true
   snapshot=readCache()
   const saved=snapshot?JSON.parse(snapshot):{}
+  savedSalt=saved.blob&&JSON.parse(saved.blob).salt
   const preferred=selected?'drive':saved.mode
   account=saved.account||metadata?.id||''
   remembered=false
   anchor=saved.anchor||''
-  verified=trusted=null
+  verified=trusted=deviceRecord=null
+  passFallback=false
   $('backupStatus').textContent=''
   $('trust').checked=false
   try{
@@ -356,28 +389,41 @@ function startScreen(skipTrust=false,selected=false){
   $('open').disabled=false
   storageInfo()
   $('sample').disabled=false
-  if(snapshot&&!skipTrust&&!localStorage.getItem(slot+':logout')){
-    if(selected&&metadata?.protection?.salt&&metadata.protection.salt!==JSON.parse(saved.blob).salt)return
+  if(snapshot){
     const current=snapshot,source=slot
-    deviceKey(slot,'get').then(async record=>{
-      if(source!==slot)return
-      if(!record||current!==snapshot||keys||busy||sample||$('password').value||record.salt!==JSON.parse(saved.blob).salt)return
-      let grant
-      if(!selected&&preferred==='drive'&&!cloud.available()){
-        try{grant=await takeGrant(localStorage,source,record)||await takeGrant(sessionStorage,source,record)}catch{}
+    deviceKey(slot,'get').then(record=>{
+      if(source!==slot||!record||current!==snapshot||keys||busy||sample)return
+      if(record.verifier){
+        deviceRecord=record
+        passFallback=!!$('password').value
+        driveControls()
+        return
       }
-      if(source!==slot||current!==snapshot||keys||busy||sample||$('password').value)return
-      if(grant?.visibleDrive){
-        cloud.resume(grant)
-        metadata={id:account,label:grant.label,count:verified?.count,visibleCount:verified?.folder?verified.count:0}
-      }
-      trusted=record
-      $('trust').checked=true
-      driveControls()
-      task($('login'),()=>openJournal(true))
+      if(skipTrust||localStorage.getItem(slot+':logout')||$('password').value||record.salt!==savedSalt)return
+      if(selected&&metadata?.protection?.salt&&metadata.protection.salt!==record.salt)return
+      task($('login'),()=>resumeTrusted(record))
     }).catch(()=>{})
   }
 }
+async function resumeTrusted(record){
+  trusted=record
+  $('trust').checked=true
+  try{await openJournal(true)}
+  finally{trusted=null;driveControls()}
+}
+$('usePass').onclick=()=>{
+  passFallback=true
+  driveControls()
+  $('password').focus()
+}
+$('deviceOpen').onclick=()=>task($('login'),async()=>{
+  const record=deviceRecord
+  if(!canUseDevice())throw Error('Use your passphrase to reopen.')
+  const unlocked=await verifyDevice(slot,record)
+  if(document.hidden||record!==deviceRecord||(await deviceKey(slot,'get'))?.revision!==record.revision)
+    throw Error('Reopen and verify again.')
+  await resumeTrusted(unlocked)
+})
 function storageInfo(){
   const use=$('storage').value==='drive'
   $('storageHint').textContent=use?
@@ -394,6 +440,10 @@ $('storage').onchange=storageInfo
 async function openJournal(resuming=false,recover=false){
   const reopening=!!snapshot
   const pass=$('password').value
+  if(!resuming&&!deviceRecord&&snapshot){
+    const current=await deviceKey(slot,'get').catch(()=>null)
+    if(current?.verifier)deviceRecord=current
+  }
   const target=$('storage').value
   let state,rekeyed=false
   if(target==='drive'&&!resuming&&cloud.available()&&(recover||metadata?.protection?.salt)){
@@ -427,17 +477,25 @@ async function openJournal(resuming=false,recover=false){
   else {events=state.events;keys=state.keys;mode=target}
   localStorage.removeItem(slot+':logout')
   try{accounts.remember(slot)}catch{notify('This browser could not remember your last account.')}
-  const remember=$('trust').checked
+  const remember=deviceRecord?canUseDevice():$('trust').checked
   const wasTrusted=!!trusted
   trusted=null
   let trustWarning=''
-  if(remember||wasTrusted||rekeyed){
+  if(!deviceRecord&&(remember||wasTrusted||rekeyed)){
     try{await deviceKey(slot,remember?'put':'delete',keys)}
     catch{trustWarning='Could not change device trust. Keep your passphrase and check site storage.'}
   }
   remembered=remember&&!trustWarning
-  if(mode==='drive')await rememberDrive()
   if(mode==='drive'){
+    if(remembered&&!cloud.available()){
+      let grant
+      try{grant=await takeGrant(localStorage,slot,keys)||await takeGrant(sessionStorage,slot,keys)}catch{}
+      if(grant?.visibleDrive){
+        cloud.resume(grant)
+        metadata={id:account,label:grant.label,count:verified?.count,visibleCount:verified?.folder?verified.count:0}
+      }
+    }
+    await rememberDrive()
     connected=false
     notify(cloud.available()?'Checking Google Drive…':'Local copy unlocked. Connect Drive under Storage and AI to sync.',cloud.available())
   }else notify('Saved in this browser.',true)
@@ -490,7 +548,7 @@ async function securityDialog(recovered=false){
   $('protection').querySelector('.error').textContent=''
   $('googleRecovery').hidden=!drive
   $('enableRecovery').checked=protectionEnabled
-  $('currentBox').hidden=recovered||!drive&&remembered
+  $('currentBox').hidden=recovered||!drive&&remembered&&!deviceRecord
   $('currentPass').required=!$('currentBox').hidden
   $('newPass').required=!drive||recovered
   $('protectionInfo').textContent=!drive?'This journal is stored in this browser. Google recovery requires Drive sync.':
@@ -526,7 +584,7 @@ $('protection').onsubmit=e=>{
       next=await derive(newPass)
     }
     await cache(events,next)
-    if(remembered)await deviceKey(slot,'put',keys)
+    if(remembered&&!deviceRecord)await deviceKey(slot,'put',keys)
     await rememberDrive()
     $('protect').close()
     $('securityStatus').textContent=(newPass?'Passphrase updated. ':'')+(mode==='drive'?'Google recovery is '+(enabled?'on.':'off.'):'')
@@ -552,6 +610,8 @@ async function trimPhotos(){
 setInterval(()=>{if(!document.hidden)void trimPhotos()},60000)
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)void trimPhotos()})
 function enter(resuming=false){
+  if(document.hidden)privacy.leave()
+  void refreshDevice()
   void trimPhotos()
   $('password').value=$('confirmPass').value=''
   $('welcome').hidden=true
@@ -581,19 +641,41 @@ $('logoutHome').onclick=$('logout').onclick=()=>task(keys?$('preferences'):$('lo
 })
 window.addEventListener('storage',event=>{
   if(event.key===slot+':logout'&&event.newValue)endSession()
+  if(event.key===slot+':lock'&&event.newValue&&keys&&deviceRecord)privacy.mask()
+  if(event.key===slot+':device-change'&&event.newValue){
+    if(!keys&&!busy)startScreen()
+    else void refreshDevice()
+  }
 })
+// Keep in-progress edits in other tabs, but require fresh verification
+// when this browser has just enrolled a passkey.
+async function refreshDevice(){
+  const current=slot
+  try{
+    const latest=await deviceKey(current,'get')
+    if(slot!==current||!keys||deviceRecord?.revision===latest?.revision)return
+    deviceRecord=latest?.verifier?latest:null
+    remembered=!!latest?.key||canUseDevice()
+    privacy.refreshProtection()
+  }catch{notify('Could not check device settings. Lock and reopen this journal.')}
+}
 window.addEventListener('pageshow',event=>{
   if(event.persisted&&localStorage.getItem(slot+':logout'))endSession()
+  else if(event.persisted&&keys)void refreshDevice()
 })
 function lock(){
   if(busy||store.working())throw Error('Please wait for the current action to finish.')
-  if(!sample){
+  if(!sample&&!deviceRecord){
     void deviceKey(slot,'delete').catch(()=>alert('Could not clear device trust. Export a backup before clearing site data.'))
   }
-  resetJournal()
+  $('options').close()
+  if(deviceRecord)try{localStorage.setItem(slot+':lock',crypto.randomUUID())}catch{}
+  resetJournal(!!deviceRecord&&remembered)
   startScreen(true)
 }
-function resetJournal(){
+function resetJournal(keepGrant=false){
+  privacy.reset()
+  deviceRecord=null
   stopSync()
   chat.reset()
   autoSession++
@@ -604,7 +686,7 @@ function resetJournal(){
   clearTransfer()
   trusted=metadata=null
   remembered=false
-  forgetDrive();ai.clear();clients.gemini.clear();synced.clear();manual=false;store.release();provider='none'
+  forgetDrive(keepGrant);ai.clear();clients.gemini.clear();synced.clear();manual=false;store.release();provider='none'
   $('lastUsage').textContent=$('checkResult').textContent=''
   keys=null;events=[];sample=connected=invalidated=false
   notify();mode='local';$('preferences').reset()
@@ -901,7 +983,7 @@ $('preferences').onsubmit=e=>{
         account=metadata.id
         try{await synchronize($('drivePass').value)}
         catch(error){if(mode==='local')account=old;throw error}
-        if(remembered)await deviceKey(slot,'put',keys)
+        if(remembered&&!deviceRecord)await deviceKey(slot,'put',keys)
       }
       else {await cache(events,keys,'local');connected=false;notify('Drive sync paused. Changes stay in this browser.',true)}
     }
@@ -1260,7 +1342,7 @@ const chat=chatView({
     return {...store.modelSettings(),names:connectedModels(),clientFor:model=>apiFor(providerFor(model))}
   }
 })
-const refresh=mount({...store,chat,photos,autoCheck,preferences,lock,install,exportReadable,aiEnabled:()=>!manual&&apiFor(selectedAI()).ready(),download:()=>{
+const refresh=mount({...store,chat,photos,autoCheck,preferences,privacy:privacy.show,lock,install,exportReadable,aiEnabled:()=>!manual&&apiFor(selectedAI()).ready(),download:()=>{
   if(sample)throw Error('Backups are disabled in sample mode.')
   $('download').click()
 }})
