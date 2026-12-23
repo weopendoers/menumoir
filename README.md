@@ -70,6 +70,16 @@ Read [Setup and verification](docs/setup.md) for isolated account tests, self-ho
 
 The [MIT license](LICENSE) covers the code and technical documentation. OpenDoers and Menumoir names, logos, original illustrations, Yummary artwork and original editorial content are outside that grant. Replace brand artwork for independent distributions. Third-party materials retain their own terms, including [DM Sans](assets/DM-Sans-LICENSE.txt) and [Lucide](assets/lucide-license.txt).
 
+### Food guide and food profiles
+
+Open **Overview → More nutrients → Food guide** next to **Nutrient guide**. Search in English or Chinese, switch between the last 30 days, recent matches and the full catalog, or open a food from a profile. Each card shows a specific example and links to its source. Change the serving to 100 g or enter a custom weight. For a separate personal comparison, log a single food with its weight at the start of its name (for example, “100 g chicken”) and nutrient values. **My entry** uses the latest qualifying record. The guide works offline, with no model requests. Following a source link requires a connection.
+
+The 80 reference examples use rounded [FDA raw produce servings](https://www.fda.gov/food/nutrition-food-labeling-and-critical-foods/nutrition-information-raw-fruits-vegetables-and-fish) and [USDA FoodData Central](https://fdc.nal.usda.gov/) amounts per 100 g as displayed by [MyFoodData](https://tools.myfooddata.com/). They cover specific preparations. Match the recipe or product label before applying them. Scaling a rounded value does not increase its precision.
+
+Choose **Yummary → Weekly, Monthly, Quarterly or Yearly → Food Profile**. Use the arrows for earlier or later available periods. Daily reports only show nutrition. Food counts use the current journal, even after edits. A notice identifies an outdated archived report. Changing views never generates a new AI report.
+
+The local catalog matches names in English and Chinese. It can miss ingredients or count a mention incorrectly. A food counts once per logged day. Combinations count entries that name the same set of foods together. New foods need earlier recognized history. Pending entries do not count as matches. Source percentages divide amounts in identifiable single-food entries by all recorded amounts for that nutrient, including mixed meals. Unassigned amounts mean percentages can add up to less than 100%. Missing amounts remain unknown.
+
 ### Automatic Yummary
 
 Local summaries catch up while the journal is open. Automatic AI is preselected for personal keys and VIP access. Review the cost and provider once when reports are due or save your choice under **Yummary → Schedule**. First activation covers periods due in the last seven days. After that, the app catches up from that starting point. Closed apps do not run. The goal informs analysis but is omitted from report cards. A completed AI version skips the period, even after meal edits. Use Archive for intentional updates.

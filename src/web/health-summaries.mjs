@@ -1,8 +1,10 @@
+import {profileView} from './profile-view.mjs'
+import {reportKinds} from './reports.mjs'
 import {comparisons,hasMealLabels} from './report-context.mjs'
 import {esc,icon,monthDay,num,today,addDays} from './ui.mjs'
 import {nutrients} from './nutrients.mjs'
 
-export const reportLabels={daily:'Daily',weekly:'Weekly',monthly:'Monthly',quarterly:'Quarterly','half-year':'Half-year',annual:'Annual'}
+export const reportLabels={daily:'Daily',weekly:'Weekly',monthly:'Monthly',quarterly:'Quarterly','half-year':'Half-year',annual:'Yearly'}
 const timestampLabel=value=>new Date(value).toLocaleString('en-US',{dateStyle:'medium',timeStyle:'short'})
 export const quotaTiming=(value,unknown=false)=>[
   unknown?'OpenAI did not provide a reset time for every limit.':'',
@@ -63,7 +65,7 @@ function briefView({analysis,sources=[]}){
     ${sources.length?`<p class="foot">Based on ${ai} shorter AI ${ai===1?'summary':'summaries'} and ${local} local ${local===1?'summary':'summaries'}.${skipped?' Unlogged periods skipped · '+skipped+'.':''}</p>`:''}`
 }
 
-export function reportContent(report){
+export function reportContent(report,showOverview=true){
   if(!report)return '<p>No summary for this period yet. Summaries appear after the scheduled time when the period has logged meals.</p>'
   const {kind,from,to,loggedDays,calendarDays,meals,first,last,loggedFoods,findings,coverageGap,goalTip,generatedAt,targetSnapshot,analysis,model,effort,coverage,pendingMeals}=report
   const daily=kind==='daily'
@@ -88,8 +90,8 @@ export function reportContent(report){
       <p class="foot">Generated ${esc(timestampLabel(generatedAt))} by ${esc(report.provider??'OpenAI')} · ${esc(model)} · ${esc(effort)} reasoning</p>
       ${targets?`<details><summary>Daily targets at generation</summary><ul>${targets}</ul></details>`:''}
       ${hasMealLabels(analysis)?'<p class="report-stale">This report names a meal type that the summary data cannot confirm. The count reflects journal entries only.</p>':''}
-      <h3>Overview</h3><p>${esc(analysis.overview)}</p>
-      ${analysis.foodProfile&&!daily?'<h3>Food profile</h3><p>'+esc(analysis.foodProfile)+'</p>':''}
+      ${showOverview?'<h3>Overview</h3><p>'+esc(analysis.overview)+'</p>':''}
+      ${showOverview&&analysis.foodProfile&&!daily?'<h3>Food profile</h3><p>'+esc(analysis.foodProfile)+'</p>':''}
       ${comparisonView(report)}
       ${analysis.patterns.length?'<h3>Patterns</h3>'+list(analysis.patterns):''}
       <h3>Risk analysis</h3>
@@ -125,7 +127,7 @@ export function reportContent(report){
   </article>`
 }
 
-export function openReports({api,modal,owner}) {
+export function openReports({api,modal,owner,selected}) {
   modal('Yummary archive',`<section id="health-summaries">
     <div class="report-filters">
       <label>Frequency<select name="kind">${Object.entries(reportLabels).map(([id,label])=>`<option value="${id}">${label}</option>`).join('')}</select></label>
@@ -210,5 +212,49 @@ export function openReports({api,modal,owner}) {
   month.onchange=()=>void load({month:month.value})
   from.onchange=()=>void load({from:from.value})
   version.onchange=()=>void load({from:from.value,version:version.value})
-  void load()
+  if(selected)kind.value=selected.kind
+  void load(selected?.report?{from:selected.report.from}:{})
+}
+
+function periodTitle({kind,from,to}){
+  const year=from.slice(0,4)
+  if(kind==='annual')return year
+  if(kind==='quarterly')return 'Q'+Math.ceil(Number(from.slice(5,7))/3)+' · '+year
+  if(kind==='monthly')return new Date(from).toLocaleString('en-US',{month:'long',year:'numeric',timeZone:'UTC'})
+  if(kind==='daily')return dateLabel(from)
+  const fmt=date=>new Date(date).toLocaleString('en-US',{month:'short',day:'numeric',timeZone:'UTC'})
+  return fmt(from)+(to.startsWith(year)?'':', '+year)+' – '+fmt(to)+', '+to.slice(0,4)
+}
+
+export function yummaryView({kind,report,older,newer,stale,profile},showProfile=false,sourceKey){
+  const choice=(key,value,label,active)=>`<button type="button" class="${active?'active':''}" data-${key}="${value}" aria-pressed="${active}">${label}</button>`
+  const periods=`<div class="seg report-periods" role="group" aria-label="Report period">
+    ${reportKinds.map(k=>choice('report-kind',k,reportLabels[k],kind===k)).join('')}</div>`
+  if(!report)return periods+`<section class="card">
+    <h2>${icon('CalendarRange')}No ${reportLabels[kind].toLowerCase()} summary yet</h2>
+    <p>After the scheduled time, open your journal to see completed periods with logged meals.</p>
+    <a class="link review-reports" href="#daily">Go to Overview ${icon('ChevronRight',14)}</a></section>`
+  const arrow=(date,label,iconName)=>`<button type="button" class="ib" aria-label="${label} report"
+    data-report-date="${date||''}" ${date?'':'disabled'}>${icon(iconName)}</button>`
+  const navigation=`<div class="report-picker">${arrow(older,'Previous','ChevronLeft')}
+    <strong aria-live="polite">${periodTitle(report)}</strong>${arrow(newer,'Next','ChevronRight')}</div>`
+  if(kind==='daily')return periods+navigation+`<section class="card">
+    <h2>${icon('CalendarRange')}${report.from===addDays(today(),-1)?'Yesterday':'Daily summary'}</h2>
+    ${stale?staleNotice:''}${reportContent(report)}</section>`
+  const note=stale?staleNotice+'<p>Food counts use your latest log. Nutrition reflects the archived report.</p>':''
+  const {loggedDays,meals,foods}=profile
+  const overview=!stale&&report.analysis?.overview
+  const display=showProfile?profileView(profile,stale?null:report.analysis,sourceKey):
+    `<section class="card">${reportContent(report,false)}</section>`
+  return periods+navigation+`<section class="report-overview">
+    <h2>${icon('Yummary')}${reportLabels[kind]} overview</h2>
+    ${note}${overview?'<p>'+esc(overview)+'</p>':''}
+    <dl><div><dt>Days logged</dt><dd>${loggedDays}/${report.calendarDays}</dd></div>
+    <div><dt>Entries</dt><dd>${meals}</dd></div>
+    <div><dt>Foods matched</dt><dd>${foods.length}</dd></div></dl>
+    </section>
+    <div class="seg report-views" role="group" aria-label="Report view">
+      ${choice('report-view','nutrition','Nutrition Summary',!showProfile)}
+      ${choice('report-view','profile','Food Profile',showProfile)}
+    </div>`+display
 }

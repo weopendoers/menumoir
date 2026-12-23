@@ -4,7 +4,9 @@ import {nutrients as N} from './nutrients.mjs'
 import {$,icon,esc,num,zone,local,today,addDays,dayName,monthDay,groupByDay,total,completeNutrient,bar,empty,row,fields,readTargetInput,targetInputValue} from './ui.mjs'
 import {guideContent,guideTitle,nutrientExplanation} from './nutrient-guide.mjs'
 import {goalFocus,goalProgress,goalSuggestion,reviewDay,reviewMeals} from './daily-review.mjs'
-import {openReports,summaryCards} from './health-summaries.mjs'
+import {sourcesView} from './profile-view.mjs'
+import {openFoodGuide} from './food-guide.mjs'
+import {openReports,yummaryView} from './health-summaries.mjs'
 
 export function mount({api,chat,photos,autoCheck,preferences,aiEnabled,lock,install,download,exportReadable,readDraft,writeDraft,clearDraft}){
 let unlocked=false
@@ -27,6 +29,25 @@ let savingTargets=false,targetError=''
 const tabs={daily:['House','Overview'],log:['NotebookText','Food log'],trends:['ChartNoAxesCombined','Trends'],
   summaries:['Yummary','Yummary'],goal:['Target','Goal'],chat:['Sparkles','Chat']}
 let guideLanguage='en'
+let reportKind='daily',reportFrom='',showProfile=false,sourceKey='protein'
+const reportView=()=>yummaryView(state.selected,showProfile,sourceKey)
+async function foodGuide(id){
+  const view=state
+  const entries=await api('guide-entries')
+  if(!unlocked||view!==state)return
+  openFoodGuide({modal,dialog,entries,language:guideLanguage,setLanguage:lang=>{guideLanguage=lang},
+    onDay:date=>{day=date;go('daily')},id})
+}
+function repaintReport(button,paint=true){
+  const panel=$('#summary-cards')
+  const key=Object.keys(button?.dataset??{}).find(k=>['reportKind','reportView','sourceKey','reportDate'].includes(k))
+  if(paint)panel.innerHTML=reportView()
+  if(!key)return
+  const target=[...panel.querySelectorAll('button')].find(b=>!b.disabled&&(key==='reportDate'?
+    b.hasAttribute('data-report-date')&&b.ariaLabel===button.ariaLabel:b.dataset[key]===button.dataset[key]))
+  const focus=target||panel.querySelector('.report-periods .active')
+  focus?.focus({preventScroll:true})
+}
 function toast(text){
   $('#toast').textContent=text
   clearTimeout(toastTimer)
@@ -59,11 +80,11 @@ async function refresh(force=false){
         return
       }
     }
-    const next=await api('state?'+new URLSearchParams({view,day:view==='summaries'?lastDay:day,range,metric}))
+    const next=await api('state?'+new URLSearchParams({view,day:view==='summaries'?lastDay:day,range,metric,...(view==='summaries'?{kind:reportKind,from:reportFrom}:{})}))
     if(req!==seq)return
     page=view
     const changed=state?.revision!==next.revision
-    const summariesChanged=view==='summaries'&&JSON.stringify(state?.summaries)!==JSON.stringify(next.summaries)
+    const summariesChanged=view==='summaries'&&JSON.stringify(state?.selected)!==JSON.stringify(next.selected)
     state=next
     const warning=$('#archiveWarning')
     warning.hidden=!state.archiveWarning
@@ -71,7 +92,7 @@ async function refresh(force=false){
     if(force||view==='daily'||view==='trends')render()
     else if(view==='summaries'){
       syncLabel()
-      if(summariesChanged)$('#summary-cards').innerHTML=summaryCards(state.summaries)
+      if(summariesChanged)repaintReport(document.activeElement)
       $('[data-do="summary-archive"]').hidden=!state.hasSummaryArchive
     }else if(view==='chat'){syncLabel();chat.show(main,photoJpeg)}
     else syncLabel()
@@ -182,7 +203,7 @@ function daily(){
     <div class="actions">${state.owner?btn('photo','Describe or add photos','Camera','outline'):''}${btn('manual','Add manually','Pencil','outline')}</div></div>`}
     ${rows.some(e=>e.needsEstimate||Object.keys(N).slice(0,4).some(k=>e.nutrients[k]==null))?'<p>Some values are missing. Totals include only recorded nutrients.</p>':''}
     </section><section class="card other"><div class="caption"><h2>${icon('Leaf')}More nutrients</h2>${btn('all','View all','ChevronRight','link after')}</div>
-    ${btn('guide','Nutrient guide','CircleHelp','guide-entry')}
+    <div class="guide-pair">${btn('guide','Nutrient guide','CircleHelp','guide-entry')}${btn('food-guide','Food guide','Apple','guide-entry')}</div>
     ${nutrientList(rows,['fiber','sodium','potassium','calcium','iron','vitaminC'],'overview')}
     <p class="foot">— Unlogged${rows.length?' · * Partial total':''}</p></section></div>
     ${dailyReview()}`
@@ -247,12 +268,12 @@ function render(){
 }
 function summariesPage(){
   return `<div class="heading summaries-heading"><div><h1>Yummary</h1>
-    <p>Nutrition summaries from your logged meals</p></div>
+    <p>Nutrition and food patterns from your journal</p></div>
     <div class="summary-tools">
       <button type="button" class="link" data-do="summary-archive"${state.hasSummaryArchive?'':' hidden'}>${icon('CalendarRange',17)}Archive</button>
       ${state.owner?btn('report-schedule','Schedule','Clock3','link'):''}</div></div>
     <p id="autoStatus" role="status" class="foot" hidden></p>
-    <div id="summary-cards" class="summary-cards">${summaryCards(state.summaries)}</div>`
+    <div id="summary-cards" class="summary-cards">${reportView()}</div>`
 }
 function goalPage(){
   return `<div class="heading"><h1>Goal</h1></div><div class="goal-grid">
@@ -338,7 +359,8 @@ function bindGoalNote(){
 }
 function openGuide(fromAll=false){
   const back=fromAll?btn('all','Back to all nutrients','ArrowLeft','link guide-back'):''
-  modal(guideTitle(guideLanguage),back+guideContent(guideLanguage))
+  modal(guideTitle(guideLanguage),back+guideContent(guideLanguage)+
+    btn('food-guide',guideLanguage==='zh'?'食物指南':'Food guide','Apple','guide-entry'))
   $('dialog h2').lang=guideLanguage==='zh'?'zh-Hans':'en'
 }
 function explainNutrient(button){
@@ -595,9 +617,9 @@ const actions={
     btn('guide-from-all','Nutrient guide','CircleHelp','guide-entry')+
     '<p class="guide-hint">Select a nutrient to see what it does.</p>'+
     nutrientList(state.entries.filter(e=>e.local.startsWith(day)),Object.keys(N),'all')),
-  guide:openGuide,
+  guide:openGuide,'food-guide':()=>foodGuide(),
   'guide-from-all':()=>openGuide(true),
-  'summary-archive':()=>openReports({api,modal,owner:state.owner}),
+  'summary-archive':()=>openReports({api,modal,owner:state.owner,selected:state.selected}),
   'report-schedule':reportSchedule,
 
   sync:()=>state.sync.sample?modal('Privacy and sync',`<p id="sync-message">${esc(state.sync.message)}</p>
@@ -619,6 +641,23 @@ document.addEventListener('click',async event=>{
   if(!d)return
   try{
     if(d.do&&Object.hasOwn(actions,d.do))await actions[d.do]()
+    if(d.food)await foodGuide(d.food)
+    if(d.reportKind||d.reportDate){
+      reportKind=d.reportKind||state.selected.kind
+      reportFrom=d.reportDate||''
+      if(reportKind==='daily')showProfile=false
+      await refresh(true)
+      if(page==='summaries'&&state?.selected)repaintReport(button,false)
+    }
+    if(d.reportView){
+      showProfile=d.reportView==='profile'
+      repaintReport(button)
+    }
+    if(d.sourceKey){
+      sourceKey=d.sourceKey
+      button.closest('.food-sources').outerHTML=sourcesView(state.selected.profile,sourceKey)
+      repaintReport(button,false)
+    }
     if(d.explain)explainNutrient(button)
     if(d.language){
       guideLanguage=d.language
@@ -659,6 +698,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&state)ref
 setInterval(()=>{if(!document.hidden&&state)refresh()},8000)
 
 function resetView(){
+    reportKind='daily';reportFrom='';showProfile=false;sourceKey='protein'
     loading=0
     unlocked=false;seq++;logSeq++;clearTimeout(logTimer);targetChanges.clear();targetExpected.clear()
     query=fromDate=toDate=targetError='';logEntries=[];logBefore=null;state=null

@@ -303,6 +303,7 @@ export function openFoodGuide({modal,dialog,entries,language='en',setLanguage,on
         </label>
         ${choices('mode',modes,mode,zh?'浏览食物':'Browse foods')}
         <p>${zh?'根据记录名称识别食物，可能有遗漏或误判。':'Matches come from entry names and may miss or misidentify foods.'}</p>
+        <button type="button" class="link fg-cross" data-do="guide">${icon('CircleHelp',16)}${zh?'营养素指南':'Nutrient guide'}</button>
         <div data-fg-list>${list()}</div>`}
     </section>`)
     dialog.querySelector('h2').lang=zh?'zh-Hans':'en'

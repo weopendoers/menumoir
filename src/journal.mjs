@@ -1,5 +1,6 @@
 import {usableSetting} from './journal-settings.mjs'
 import {reportEvents,sourceIndex} from './report-archive.mjs'
+import {foodProfile} from './web/food-profile.mjs'
 import {childSummaries} from './web/report-context.mjs'
 import {initialStart,candidates,periodId} from './automatic.mjs'
 import {isStale} from './yummary-transfer.mjs'
@@ -58,9 +59,10 @@ export function view(events){
 }
 export function journal({history,save,sync,status,analyze,model,connectedModels=()=>({...modelNames,...geminiNames}),reserve=async()=>true,deferReports=()=>false}){
   let previous,cache,index,checked,archiveWarning=''
+  let profileCache
   function read(){
     const events=history()
-    if(events!==previous){cache=view(events);previous=events;index=sourceIndex(cache.entries);checked=null;archiveWarning=''}
+    if(events!==previous){profileCache=null;cache=view(events);previous=events;index=sourceIndex(cache.entries);checked=null;archiveWarning=''}
     return cache
   }
   const defaults={model:model()||defaultModel,effort:defaultEffort}
@@ -215,11 +217,29 @@ export function journal({history,save,sync,status,analyze,model,connectedModels=
         switch(p.get('view')){
           case 'daily':result.entries=entries.filter(e=>[day,addDays(day,-1)].includes(date(e)));break
           case 'trends':result.chart=charts(entries,day,Number(p.get('range')||7),metric);break
-          case 'summaries':result.summaries=await Promise.all(reportKinds.map(k=>versionsOf(k)[0]).filter(Boolean).map(async report=>({report,stale:await stale(report)})));break
+          case 'summaries':{
+            const kind=p.get('kind')
+            if(!kind){
+              result.summaries=await Promise.all(reportKinds.map(k=>versionsOf(k)[0]).filter(Boolean).map(async report=>({report,stale:await stale(report)})))
+              break
+            }
+            const list=reportKinds.includes(kind)?versionsOf(kind):[]
+            const dates=unique(list.map(r=>r.from))
+            const report=list.find(r=>r.from===from)||list[0]
+            const i=dates.indexOf(report?.from)
+            const selected={kind,report,older:dates[i+1],newer:dates[i-1],stale:await stale(report)}
+            if(report&&kind!=='daily'){
+              if(profileCache?.report!==report)profileCache={report,profile:foodProfile(entries,report)}
+              selected.profile=profileCache.profile
+            }
+            result.selected=selected
+            break
+          }
           case null:result.entries=entries
         }
         return structuredClone(result)
       }
+      case 'guide-entries':return entries.map(({local,name,nutrients,needsEstimate})=>({local,name,nutrients:{...nutrients},needsEstimate}))
       case 'log':{
         const q=(p.get('q')||'').toLowerCase().trim(),before=p.get('before')
         const filtered=entries.filter(e=>(!from||date(e)>=from)&&(!to||date(e)<=to)&&(!before||date(e)<before)&&
@@ -324,6 +344,6 @@ export function journal({history,save,sync,status,analyze,model,connectedModels=
     })
   }
   return {modelSettings,setModel,scheduleNow,automatic,autoChoice,prepareAuto:report=>prepare(report,true),
-    release:()=>{session++;inFlight.clear();previous=cache=index=checked=null;archiveWarning=''},api:request,resolveConflict,readDraft,writeDraft:(...args)=>serial(()=>writeDraft(...args)),
+    release:()=>{session++;inFlight.clear();profileCache=previous=cache=index=checked=null;archiveWarning=''},api:request,resolveConflict,readDraft,writeDraft:(...args)=>serial(()=>writeDraft(...args)),
     clearDraft:draft=>serial(()=>clearDraft(draft)),serial,working:()=>pending>0}
 }
