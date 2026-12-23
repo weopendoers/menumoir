@@ -166,22 +166,28 @@ test('daily requests count exact names on the local date and exclude notes and a
   await assert.rejects(analyzeHealthReport(day,{run:()=>assert.fail('No paid call')}),/incomplete/)
 })
 
-test('one request covers both views using only catalog aggregates in longer reports',async()=>{
+test('weekly names generate grounded bilingual cards and a profile in one summary request',async()=>{
   let calls=0
   const report=await analyzeHealthReport(week,{entries,settings:{},run:args=>{
     calls++
     const data=facts(args.prompt)
-    assert.equal(data.foodProfileFacts.recognizedMeals,7)
-    assert(data.foodProfileFacts.frequent.some(item=>item.name==='Oats'&&item.days===7))
-    assert.equal(data.foodProfileFacts.together[0].records,7)
-    assert(!args.prompt.includes(entries[0].name))
+    assert.deepEqual(data.weeklyFoods,[{ref:0,name:entries[0].name,days:[1,1,1,1,1,1,1]}])
+    assert.equal(data.foodProfileFacts,undefined)
+    assert.equal(args.weeklyFoods,true)
     assert(!args.prompt.includes('Private example'))
     const input={...args,summary:true}
     assert(requestBody(input).text.format.schema.required.includes('foodProfile'))
     assert(geminiBody({...input,model:'gemini-3.8-flash'}).generationConfig.responseJsonSchema.required.includes('foodProfile'))
-    return {...reply,foodProfile:'Oats appeared in <seven> records.'}
+    for(const schema of [requestBody(input).text.format.schema,
+      geminiBody({...input,model:'gemini-3.8-flash'}).generationConfig.responseJsonSchema]){
+      assert(schema.required.includes('foodCards'))
+      assert(schema.properties.foodCards.items.required.includes('refs'))
+    }
+    return {...reply,foodProfile:'Oats appeared in <seven> records.',
+      foodCards:[{name:'Oats',zh:'燕麦',group:'Grains',tip:'Check fiber.',tipZh:'查看纤维含量。',refs:[0]}]}
   }})
   assert.equal(calls,1)
+  assert.equal(report.analysis.foodCards[0].name,'Oats')
   assert.match(reportContent({...week,...report}),/&#60;seven&#62;/)
   await analyzeHealthReport(build()['daily/2026-12-14'],{entries,settings:{},run:args=>{
     assert.equal(facts(args.prompt).foodProfileFacts,undefined)

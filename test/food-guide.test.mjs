@@ -5,24 +5,37 @@ import {guide} from '../src/web/nutrient-guide.mjs'
 
 const row=(name,day,nutrients={})=>({name,local:day+'T12:00:00',nutrients,notes:'private note'})
 const end='2028-03-01'
-test('Frequent counts distinct local dates in a 30-day window and Recent keeps older matches',()=>{
-  const index=guideIndex([
+const card=(id,name,zh,logs)=>({id:'ai-'+id,name,zh,logs,group:'Other',tip:'Check the example label.',tipZh:'请查看示例标签。'})
+test('Frequent counts distinct dates in AI-linked rows and Recent keeps older cards',()=>{
+  const entries=[
     row('Milk','2028-01-31'),row('Milk','2028-02-01'),row('Milk + Eggs','2028-02-01'),
     row('鸡蛋','2028-02-29'),row('Banana',end),row('Oats','2027-09-30'),
     row('Eggs','2028-03-02'),{...row('Chicken',end),needsEstimate:true},
-  ],end)
+  ]
+  const index=guideIndex(entries,end,[
+    card(0,'Milk','牛奶',entries.slice(0,3)),
+    card(1,'Eggs','鸡蛋',[entries[2],entries[3],entries[6]]),
+    card(2,'Bananas','香蕉',[entries[4]]),
+    card(3,'Oats','燕麦',[entries[5]]),
+    card(4,'Chicken','鸡肉',[entries[7]]),
+  ])
   const frequent=foodList(index,'frequent','',false)
   assert.match(frequent,/Eggs[\s\S]*2 days/)
   assert.match(frequent,/Milk[\s\S]*1 day ·/)
   assert.doesNotMatch(frequent,/Oats|Chicken/)
-  assert.equal(index.get('egg').logs.length,2)
+  assert.equal(index.get('ai-1').logs.length,2)
+  assert.equal(index.get('egg').logs.length,1)
+  assert.equal(index.has('ai-4'),false)
+  assert.match(foodList(guideIndex(entries,end,[]),'frequent','',false),/Yummary → Archive → Weekly/)
+  assert.doesNotMatch(foodList(guideIndex(entries,end,[]),'recent','',false),/data-fg-id/)
+  assert.match(foodList(guideIndex(entries,end,[card(3,'Oats','燕麦',[entries[5]])]),'frequent','',false),/Choose Recent/)
   const recent=foodList(index,'recent','',true)
   assert(recent.indexOf('香蕉')<recent.indexOf('鸡蛋'))
   assert.match(recent,/燕麦[\s\S]*2027-09-30/)
   assert.match(foodList(index,'all','西红柿',false),/Tomatoes/)
   assert.match(foodList(index,'all','oatmeal',true),/燕麦/)
   assert.match(foodList(index,'all','unmatched <script>',false),/No matches/)
-  assert.match(foodList(guideIndex([],end),'frequent','',true),/未找到/)
+  assert.match(foodList(guideIndex([],end),'frequent','',true),/生成或更新 AI 周报/)
 })
 
 test('reference scaling uses published denominators and validates custom grams',()=>{
@@ -35,19 +48,19 @@ test('reference scaling uses published denominators and validates custom grams',
   assert.deepEqual(scalePortion(apple,121),[65,0.5,17,0,2.5,0])
   assert.match(apple.title,/苹果/)
   for(const value of [NaN,'123',Infinity,-1,0,10001])assert.equal(scalePortion(egg,value),null)
-  assert.match(foodDetail(index.get('egg'),index,false,'custom',''),/role="alert"/)
-  const english=foodDetail(index.get('egg'),index,false,'custom','150')
+  assert.match(foodDetail(index.get('egg'),false,'custom',''),/role="alert"/)
+  const english=foodDetail(index.get('egg'),false,'custom','150')
   assert.match(english,/232.5 kcal/)
   assert.match(english,/food-details\/173424\/nutrients/)
   assert(english.includes(guide.protein[1]))
-  assert(foodDetail(index.get('egg'),index,true).includes(guide.protein[2]))
+  assert(foodDetail(index.get('egg'),true).includes(guide.protein[2]))
 })
 
 test('all catalog entries render in both languages with verified data or explicit gaps',()=>{
   const index=guideIndex([],end)
   let count=0
   for(const food of index.values()){
-    const english=foodDetail(food,index,false),chinese=foodDetail(food,index,true)
+    const english=foodDetail(food,false),chinese=foodDetail(food,true)
     assert(!/undefined|NaN/.test(english+chinese))
     assert(english.includes(food.name)&&chinese.includes(food.zh))
     const ref=referenceFor(food,true)
@@ -75,10 +88,11 @@ test('personal estimates use explicit grams on a single food, with known zeros a
   const ref=personalReference(food,false)
   assert.equal(ref.grams,50)
   assert.deepEqual(scalePortion(ref,100),[500,null,null,null,null,0])
-  assert.match(foodDetail(food,index,false),/My entry/)
-  const html=foodDetail(food,index,false,'serving','','personal')
+  assert.match(foodDetail(food,false),/My entry/)
+  const html=foodDetail(food,false,'serving','','personal')
   assert.match(html,/Median weight in single-food entries · 75 g/)
-  assert.match(html,/Milk \(1\)/)
+  assert.doesNotMatch(html,/almonds \+ milk|Milk \(1\)/)
+  assert.equal(food.logs.length,3)
   assert.match(html,/Journal entry · 2028-02-29/)
   assert.match(html,/data-fg-day="2028-03-01"/)
   assert.match(html,/0 mg/)
@@ -164,8 +178,58 @@ test('Overview navigation restores categories and separates actual entries from 
   assert.match(html,/Oats[\s\S]*Dish 10/)
   assert.doesNotMatch(html,/Dish 0<|future|pending|private note|苹果/)
   click({fgSort:'recent'})
-  assert.match(html,/data-fg-id="oats"/)
+  assert.doesNotMatch(html,/data-fg-id=/)
+  assert.match(html,/AI 周报/)
   root.oninput({target:{hasAttribute:key=>key==='data-fg-search',value:'HOUSE'}})
   assert.match(control.innerHTML,/open>[\s\S]*House special &#60;img&#62;/)
   assert.doesNotMatch(control.innerHTML,/<img|Oats|private note|未找到/)
+})
+
+test('Chocolate Protein links only to its weekly AI card and never to chocolate reference values',()=>{
+  const entries=[row('30 g Chocolate Protein',end,{protein:20}),row('Custom powder #2','2028-02-20'),
+    row('Chocolate protein shake','2028-02-25'),row('Apple cinnamon protein bar',end)]
+  const protein={...card(1,'Chocolate protein powder','巧克力味蛋白粉',entries.slice(0,2)),
+    group:'Supplements',tip:'Compare protein per scoop.',tipZh:'查看每勺的蛋白质含量。'}
+  const index=guideIndex(entries,end,[protein])
+  assert.equal(index.get('chocolate').logs.length,0)
+  assert.equal(index.get('apple').logs.length,0)
+  assert.equal(personalReference(index.get('chocolate'),false),undefined)
+  const common=foodList(index,'all','chocolate',false)
+  assert.match(common,/data-fg-id="chocolate"/)
+  assert.doesNotMatch(common,/ai-1|powder/)
+  for(const query of ['','powder','巧克力','营养补充剂','custom powder #2']){
+    const mine=foodList(index,'frequent',query,false)
+    assert.match(mine,/data-fg-id="ai-1"[\s\S]*Chocolate protein powder[\s\S]*2 days/)
+    assert.doesNotMatch(mine,/data-fg-id="chocolate"|data-fg-id="apple"/)
+  }
+  const food=index.get('ai-1')
+  const english=foodDetail(food,false)
+  assert.match(english,/Supplements[\s\S]*Weekly Yummary[\s\S]*Compare protein per scoop/)
+  assert.match(english,/data-fg-day="2028-03-01"[\s\S]*30 g Chocolate Protein/)
+  assert.doesNotMatch(english,/dark chocolate|shake|private note|data-fg-grid|USDA/)
+  assert.match(foodDetail(food,true),/巧克力味蛋白粉[\s\S]*营养补充剂[\s\S]*查看每勺的蛋白质含量/)
+})
+
+test('AI deep links open the linked entries, escape text and restore My foods on return',()=>{
+  const control={focus(){},scrollIntoView(){}}
+  const root={querySelector:()=>control}
+  const dialog={querySelector:selector=>selector==='.food-guide'?root:control,scrollTop:0}
+  const entries=[row('QA blend <svg>','2020-01-01')]
+  const foods=[{...card(1,'QA protein <img>','测试蛋白粉',entries),tip:'Check <script>',tipZh:'核实 <svg>'}]
+  let html='',date=''
+  openFoodGuide({dialog,entries,foods,id:'ai-1',modal:(title,markup)=>{html=markup},
+    setLanguage(){},onDay:value=>date=value})
+  const click=dataset=>root.onclick({target:{closest:()=>({dataset})}})
+  assert.match(html,/QA protein &#60;img&#62;[\s\S]*Check &#60;script&#62;[\s\S]*QA blend &#60;svg&#62;/)
+  assert.doesNotMatch(html,/<img|<script|<svg>/)
+  click({fgLang:'zh'})
+  assert.match(html,/核实 &#60;svg&#62;/)
+  click({fgDay:'2020-01-01'})
+  assert.equal(date,'2020-01-01')
+  click({fgBack:''})
+  assert.match(html,/data-fg-mode="mine" aria-pressed="true"/)
+  assert.match(html,/data-fg-sort="recent" aria-pressed="true"/)
+  assert.match(html,/data-fg-id="ai-1"/)
+  click({fgLang:'en'})
+  assert.doesNotMatch(html,/<img|<script|<svg>/)
 })

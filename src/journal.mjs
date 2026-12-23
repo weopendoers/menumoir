@@ -1,5 +1,7 @@
 import {usableSetting} from './journal-settings.mjs'
 import {reportEvents,sourceIndex} from './report-archive.mjs'
+import {foodIndex,guideData,foodRevision,validWeek} from './food-cards.mjs'
+import {autoApproved} from './privacy-summary.mjs'
 import {foodProfile} from './web/food-profile.mjs'
 import {childSummaries} from './web/report-context.mjs'
 import {initialStart,candidates,periodId} from './automatic.mjs'
@@ -72,7 +74,7 @@ export function journal({history,save,sync,status,analyze,model,connectedModels=
   async function autoChoice(enabled,previous){
     check(same(previous,scheduleNow()))
     const schedule=read().values.schedule||{time:previous.time,zone:previous.zone}
-    await setting('schedule',{...schedule,autoAI:enabled,dailyFoods:enabled,foodProfile:enabled,
+    await setting('schedule',{...schedule,autoAI:enabled,dailyFoods:enabled,foodProfile:enabled,weeklyFoods:enabled,
       quarterlyFrom:schedule.quarterlyFrom||initialStart(previous),autoFrom:schedule.autoFrom||initialStart(previous)})
   }
   function validateModel(model,effort){
@@ -122,6 +124,16 @@ export function journal({history,save,sync,status,analyze,model,connectedModels=
   }
   const revision=()=>history().length
   const stamp=(_,r)=>index(r)
+  function foods(){
+    const snapshot=read(),stampAtRead=index
+    return snapshot.foods??=foodIndex(snapshot.entries,snapshot.reports,
+      report=>{
+        // Comparison edits invalidate the narrative but only edits within this
+        // week invalidate its name references.
+        const week=report.analysis.foodStamp?{...report,previous:undefined,stamp:report.analysis.foodStamp}:report
+        return isStale(snapshot.entries,week,(_,r)=>stampAtRead(r))
+      })
+  }
   function archive(entries,reports,goals,goalNote,schedule,replace){
     const now=new Date()
     const local=clock(schedule.zone,now).local
@@ -143,16 +155,24 @@ export function journal({history,save,sync,status,analyze,model,connectedModels=
   let session=0
   async function prepare(report,automaticRun){
     const id=periodId(report),schedule=scheduleNow()
+    if(report.kind==='weekly'&&!validWeek(report))throw Error('Check the weekly report dates before generating Yummary.')
     if(inFlight.has(id))throw Error('This report is already in progress.')
     const {entries,reports,values,conflicts}=read()
     if(read().unusable.size)throw Error('Review incompatible records before generating Yummary.')
     if(conflicts.size)throw Error('Resolve journal conflicts before generating Yummary.')
-    if(automaticRun&&(!schedule.autoAI||!schedule.dailyFoods||!schedule.foodProfile||!automatic().reports.some(r=>periodId(r)===id)))return
+    if(automaticRun&&(!autoApproved(schedule)||!automatic().reports.some(r=>periodId(r)===id)))return
     const [updated]=archive(entries,reports,values.goals||{},values.goal||'',schedule,report)
     if(!updated.meals)throw Error('No meals remain in this period.')
     const {model,effort}=schedule
     const token=session
     const before=history()
+    const context={}
+    const foodStamp=updated.kind==='weekly'?stamp(entries,{from:updated.from,to:updated.to}):undefined
+    if(!['daily','weekly'].includes(updated.kind)){
+      const cards=await foods()
+      context.profile=foodProfile(entries,updated,cards)
+      context.foodRevision=foodRevision(cards,updated)
+    }
     const children=await childSummaries(updated,entries,reports,child=>isStale(entries,child,stamp))
     check(token===session&&before===history()&&!inFlight.has(id))
     inFlight.add(id)
@@ -171,7 +191,9 @@ export function journal({history,save,sync,status,analyze,model,connectedModels=
     return async()=>{
       try{
         check(token===session&&before===history())
-        const output=await analyzeHealthReport(updated,{entries,children,settings:{model,effort},run:({prompt,includeProfile})=>analyze({summary:true,prompt,includeProfile,model,effort})})
+        const output=await analyzeHealthReport(updated,{entries,children,...context,settings:{model,effort},
+          run:({prompt,includeProfile,weeklyFoods})=>analyze({summary:true,prompt,includeProfile,weeklyFoods,model,effort})})
+        if(output.analysis.foodCards)output.analysis.foodStamp=foodStamp
         const commit=async()=>{
           check(token===session)
           const current=read()
@@ -229,8 +251,11 @@ export function journal({history,save,sync,status,analyze,model,connectedModels=
             const i=dates.indexOf(report?.from)
             const selected={kind,report,older:dates[i+1],newer:dates[i-1],stale:await stale(report)}
             if(report&&kind!=='daily'){
-              if(profileCache?.report!==report)profileCache={report,profile:foodProfile(entries,report)}
+              const cards=await foods()
+              if(profileCache?.report!==report)profileCache={report,profile:foodProfile(entries,report,cards)}
               selected.profile=profileCache.profile
+              selected.outdatedFoods=report.analysis?.foodRevision!==undefined&&
+                report.analysis.foodRevision!==foodRevision(cards,report)
             }
             result.selected=selected
             break
@@ -239,7 +264,7 @@ export function journal({history,save,sync,status,analyze,model,connectedModels=
         }
         return structuredClone(result)
       }
-      case 'guide-entries':return entries.map(({local,name,nutrients,needsEstimate})=>({local,name,nutrients:{...nutrients},needsEstimate}))
+      case 'guide-entries':return {...guideData(entries,await foods()),revision:revision()}
       case 'log':{
         const q=(p.get('q')||'').toLowerCase().trim(),before=p.get('before')
         const filtered=entries.filter(e=>(!from||date(e)>=from)&&(!to||date(e)<=to)&&(!before||date(e)<before)&&
@@ -282,6 +307,7 @@ export function journal({history,save,sync,status,analyze,model,connectedModels=
         const autoAI=data.autoAI??schedule.autoAI
         const autoFrom=schedule.autoAI&&schedule.autoFrom||initialStart({zone})
         await setting('schedule',{time,zone,model,effort,autoAI,autoFrom,dailyFoods:autoAI===true,foodProfile:autoAI===true,
+          weeklyFoods:data.autoAI===true||autoApproved(schedule)&&autoAI===true,
           quarterlyFrom:schedule.autoAI&&schedule.quarterlyFrom||initialStart({zone})})
         return {reportSchedule:read().values.schedule}
       }
@@ -315,8 +341,10 @@ export function journal({history,save,sync,status,analyze,model,connectedModels=
           return {ok:true}
         }
         const changed=await stale(report)
+        const outdatedFoods=report?.analysis?.foodRevision!==undefined&&
+          report.analysis.foodRevision!==foodRevision(await foods(),report)
         return {dates,months,month,report,from:report?.from,versions:versions.map(r=>r.generatedAt),stale:changed,
-          versionKinds:versions.map(r=>r.analysis?'AI':'Local'),canRefresh:reportCanRefresh(report,changed)}
+          outdatedFoods,versionKinds:versions.map(r=>r.analysis?'AI':'Local'),canRefresh:reportCanRefresh(report,changed||outdatedFoods)}
       }
       default:throw Error('Unknown journal action.')
     }

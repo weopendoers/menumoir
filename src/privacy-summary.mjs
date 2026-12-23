@@ -1,3 +1,8 @@
+export const autoApproved=schedule=>schedule.autoAI===true&&schedule.dailyFoods===true&&
+  schedule.foodProfile===true&&schedule.weeklyFoods===true
+
+export const autoDisclosure='The scheduled provider receives your full goal, current and previous nutrient statistics and shorter summaries. Daily reports include meal names and categories. Weekly reports send a limited list of meal names with days and counts to create Food Profile and My foods in one request. Longer reports use AI food labels and counts. Notes and photos are excluded. Each request can use API credits or VIP quota. Longer requests can cost more.'
+
 // Only describe settings and routes. Never put content, identifiers or key values in the panel.
 export function dataRoutes({drive,synced,manual,providers,primary,chat,schedule,background}){
   const rows=[]
@@ -15,11 +20,11 @@ export function dataRoutes({drive,synced,manual,providers,primary,chat,schedule,
   const enabled=!manual&&Object.values(providers).some(p=>p.ready)
   if(enabled){
     rows.push(['Estimates',destination(primary)],['Chat',destination(chat)])
-    const reports=schedule.autoAI===false?'Off':!schedule.autoAI||!schedule.dailyFoods||!schedule.foodProfile?'Ask before first use':destination(schedule.provider)
+    const reports=schedule.autoAI===false?'Off':!autoApproved(schedule)?'Ask before sending meal names':destination(schedule.provider)
     rows.push(['Auto Yummary',reports])
     if(providers.openai.ready&&!providers.openai.vip)
       rows.push(['OpenAI background processing',background?'On · OpenAI stores requests and replies for recovery. Temporary chats are excluded.':'Off for personal requests.'])
-    rows.push(['Shared with AI','The selected provider receives text, photos and context. Chat can include earlier messages and photos.'+
+    rows.push(['Shared with AI','The selected provider receives text, photos and context. Daily and weekly AI summaries include meal names. Chat can include earlier messages and photos.'+
       (providers.openai.vip?' OpenDoers also processes VIP requests.':'')])
   }else rows.push(['AI requests',manual?'Off · Manual only':'No AI connected'])
   rows.push(['API keys',keys.join('\n')||'No personal key loaded'])

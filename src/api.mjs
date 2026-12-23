@@ -1,4 +1,5 @@
 import {mealContext} from './meal-follow-up.mjs'
+import {cardSchema} from './food-cards.mjs'
 import { nutrients } from './web/nutrients.mjs'
 export const endpoint = 'https://api.openai.com/v1/responses'
 export const defaultModel = 'gpt-6.2-sol'
@@ -45,11 +46,12 @@ export function requestBody(input,model=defaultModel) {
     const brief=obj({highlights:list,concerns:list,patterns:list,actions:list})
     const report=obj({
       ...(input.includeProfile===true?{foodProfile:{type:'string'}}:{}),
+      ...(input.weeklyFoods===true?{foodCards:cardSchema}:{}),
       overview:{type:'string',description:'One sentence stating the main logged observation.'},
       riskAction:{type:'string',description:'One sentence connecting the main risk or uncertainty to a practical action.'},
       patterns:list,riskAnalysis:{...list,minItems:1,maxItems:2},nextSteps:list,changes:list,brief,
     })
-    return {...options,input:input.prompt,text:{format:{type:'json_schema',name:'summary',strict:true,schema:report}}}
+    return {...options,max_output_tokens:input.weeklyFoods===true?6000:options.max_output_tokens,input:input.prompt,text:{format:{type:'json_schema',name:'summary',strict:true,schema:report}}}
   }
   if(typeof description!=='string'||description.length>2000||!Array.isArray(images)||images.length>8||
     (!images.length&&!description.trim())||images.some(v=>typeof v!=='string'||v.length>5600000||!/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+=*$/.test(v)))
@@ -89,7 +91,7 @@ export function estimate(status,body,summary=false,targets=false,update=false) {
     }
     return {note:out.note,targets:out.targets.map(({key,value,reason})=>({key,value,reason}))}
   }
-  if(summary)return {...(typeof out.foodProfile==='string'?{foodProfile:out.foodProfile}:{}),overview:out.overview,riskAction:out.riskAction,patterns:out.patterns,riskAnalysis:out.riskAnalysis,nextSteps:out.nextSteps,changes:out.changes,brief:out.brief}
+  if(summary)return {...(Array.isArray(out.foodCards)?{foodCards:out.foodCards}:{}),...(typeof out.foodProfile==='string'?{foodProfile:out.foodProfile}:{}),overview:out.overview,riskAction:out.riskAction,patterns:out.patterns,riskAnalysis:out.riskAnalysis,nextSteps:out.nextSteps,changes:out.changes,brief:out.brief}
   if(update){
     if(!['add','revise','clarify'].includes(out?.mode)||typeof out.change!=='string'||!out.change.trim()||
       out.change.length>500)throw Error('Incomplete meal update.')

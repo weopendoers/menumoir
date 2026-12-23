@@ -112,20 +112,25 @@ const label=(food,zh)=>zh?food.zh:food.name
 const daysText=(n,zh)=>zh?n+' 天':n+(n===1?' day':' days')
 const countText=(n,zh)=>zh?n+' 条记录':n+(n===1?' entry':' entries')
 
-export function guideIndex(entries,end=today()){
+const eligible=(row,end)=>!row.needsEstimate&&row.local.slice(0,10)<=end
+const newest=(a,b)=>b.local.localeCompare(a.local)
+
+export function guideIndex(entries,end=today(),foods=[]){
   const start=addDays(end,-29)
-  const index=new Map(foodCatalog.map(food=>[food.id,{...food,logs:[],days:new Set()}]))
+  const index=new Map(foodCatalog.map(food=>[food.id,{...food,logs:[]}]))
+  // Common food comparisons require an entire single-food name. Only the
+  // AI cards from saved weekly reports can populate My foods.
   for(const row of entries){
-    const day=row.local.slice(0,10)
-    if(row.needsEstimate||day>end)continue
-    const ids=recognizeFoods(row.name)
-    for(const id of ids){
-      const food=index.get(id)
-      food.logs.push({row,ids})
-      if(day>=start)food.days.add(day)
-    }
+    if(eligible(row,end))index.get(singleFood(row.name))?.logs.push(row)
   }
-  for(const food of index.values())food.logs.sort((a,b)=>b.row.local.localeCompare(a.row.local))
+  for(const {id,name,zh,group,tip,tipZh,logs} of foods){
+    const rows=logs.filter(row=>eligible(row,end))
+    if(rows.length&&/^ai-\d+$/.test(id))index.set(id,{id,name,zh,group,tip,tipZh,ai:true,logs:rows})
+  }
+  for(const food of index.values()){
+    food.logs.sort(newest)
+    food.days=new Set(food.logs.map(row=>row.local.slice(0,10)).filter(day=>day>=start))
+  }
   return index
 }
 
@@ -151,33 +156,45 @@ function categoryGrid(zh){
       <span>${zh?cn:en}<small>${groups[key].length}${zh?' 种':' foods'}</small></span>${icon('ChevronRight',15)}</button>`
   ).join('')}</div>`
 }
+const groupZh=new Map(Object.entries(categories).map(([key,[,cn]])=>[key,cn]))
+groupZh.set('Meat, seafood & eggs','肉类、海鲜与蛋类')
+groupZh.set('Mixed dishes','混合菜肴')
+groupZh.set('Supplements','营养补充剂')
+const groupLabel=(food,zh)=>zh?groupZh.get(food.group)??food.group:food.group
 const normalize=text=>text.normalize('NFKC').trim().toLowerCase()
 export function foodList(index,mode,search,zh,category='',hasEntries=false){
   const query=normalize(search)
   const common=mode==='all'
   if(common&&!query&&!category)return categoryGrid(zh)
-  const aliases=recognizeFoods(query)
+  const aliases=common?recognizeFoods(query):[]
   const foods=[...index.values()].filter(food=>{
-    if(mode==='frequent'&&!food.days.size||mode==='recent'&&!food.logs.length)return false
-    const group=categoryOf(food)
-    if(common&&category&&category!==group)return false
-    return food.name.toLowerCase().includes(query)||food.zh.includes(query)||aliases.includes(food.id)||
-      categories[group].slice(0,2).some(title=>normalize(title)===query||!aliases.length&&normalize(title).includes(query))
+    if(common?food.ai:!food.ai)return false
+    if(mode==='frequent'&&!food.days.size)return false
+    if(common&&category&&category!==categoryOf(food))return false
+    if(!query||normalize(food.name).includes(query)||normalize(food.zh).includes(query))return true
+    if(food.ai)return [food.group,groupLabel(food,true)].some(title=>normalize(title).includes(query))||
+      food.logs.some(row=>normalize(row.name).includes(query))
+    return aliases.includes(food.id)||categories[categoryOf(food)].slice(0,2).some(title=>
+      normalize(title)===query||!aliases.length&&normalize(title).includes(query))
   })
-  const latest=food=>food.logs[0].row.local.slice(0,10)
+  const latest=food=>food.logs[0].local.slice(0,10)
   foods.sort((a,b)=>(mode==='frequent'?b.days.size-a.days.size:mode==='recent'?latest(b).localeCompare(latest(a)):0)||
     label(a,zh).localeCompare(label(b,zh),zh?'zh':'en'))
   if(!foods.length){
     if(hasEntries&&query)return ''
-    const message=query?(zh?'指南中未找到匹配的食物，请换个关键词。':'No matches in the guide. Try another food name.'):
-      (zh?'未找到匹配的食物。可在常见食物中按分类查找。':'No foods matched. Browse Common foods to explore the guide.')
+    let message
+    if(query)message=zh?'指南中未找到匹配的食物，请换个关键词。':'No matches in the guide. Try another food name.'
+    else if(mode==='frequent'&&[...index.values()].some(food=>food.ai))
+      message=zh?'近 30 天内没有 AI 食物卡片。选择“最近”查看更早的记录。':'No AI foods in the last 30 days. Choose Recent for earlier entries.'
+    else message=zh?'还没有 AI 食物卡片。可在 Yummary → Archive → Weekly 中生成或更新 AI 周报。可能会消耗 API 额度或 VIP 配额。':
+      'No AI food cards yet. Generate or update a weekly AI report in Yummary → Archive → Weekly. API charges or VIP quota may apply.'
     return '<p class="fg-empty" role="status">'+message+'</p>'
   }
   return foods.map(food=>{
     const subtitle=common?referenceFor(food,zh).title:mode==='recent'?latest(food)+' · '+countText(food.logs.length,zh):
       daysText(food.days.size,zh)+(zh?' · 近 30 天':' · Last 30 days')
-    return `<button type="button" class="fg-item" data-fg-id="${food.id}"><span><b>${label(food,zh)}</b>
-      <small>${esc(subtitle)}</small></span>${icon('ChevronRight',17)}</button>`
+    return `<button type="button" class="fg-item" data-fg-id="${esc(food.id)}"><span><b>${esc(label(food,zh))}</b>
+      <small>${food.ai?esc(groupLabel(food,zh))+' · ':''}${esc(subtitle)}</small></span>${icon('ChevronRight',17)}</button>`
   }).join('')
 }
 
@@ -205,7 +222,7 @@ export function referenceFor(food,zh){
 }
 
 export function personalReference(food,zh){
-  for(const {row} of food.logs){
+  for(const row of food.logs){
     const grams=weighed(row,food.id)
     if(grams&&keys.some(key=>row.nutrients[key]!=null))return {grams,title:row.name,
       values:keys.map(key=>row.nutrients[key]),citation:(zh?'个人记录 · ':'Journal entry · ')+row.local.slice(0,10)}
@@ -248,13 +265,6 @@ function portions(ref,zh,portion,custom){
   </div>`
 }
 
-function pairings(food,index,zh){
-  const counts=new Map()
-  for(const {ids} of food.logs)for(const id of ids)if(id!==food.id)counts.set(id,(counts.get(id)??0)+1)
-  return [...counts].sort((a,b)=>b[1]-a[1]).slice(0,3).map(([id,n])=>
-    label(index.get(id),zh)+' ('+n+')').join(zh?'、':', ')
-}
-
 function entryLink(row){
   return `<button type="button" class="fg-item" data-fg-day="${esc(row.local.slice(0,10))}">
     <span>${esc(row.name)}<small>${esc(row.local.slice(0,16).replace('T',' '))}</small></span>${icon('ChevronRight',16)}</button>`
@@ -272,17 +282,17 @@ function journalMatches(entries,search,zh){
     ${rows.map(entryLink).join('')}</details>`
 }
 
-function history(food,index,zh){
-  if(!food.logs.length)return `<p>${zh?'还没有匹配的饮食记录。':'No matching entries yet.'}</p>`
-  const pairs=pairings(food,index,zh)
-  const weights=food.logs.map(({row})=>weighed(row,food.id)).filter(Boolean).sort((a,b)=>a-b)
+function history(food,zh){
+  if(!food.logs.length)return `<p>${zh?'还没有单独记录该食物。':'No standalone entries for this food yet.'}</p>`
+  const weights=food.ai?[]:food.logs.map(row=>weighed(row,food.id)).filter(Boolean).sort((a,b)=>a-b)
   const mid=Math.floor(weights.length/2)
   const median=weights.length?(weights[mid]+weights[weights.length-1-mid])/2:null
-  return `<p>${zh?'近 30 天记录了 ':'Last 30 days · '}${daysText(food.days.size,zh)} · ${zh?'累计 ':'All time · '}${countText(food.logs.length,zh)}</p>
+  const rows=food.logs.slice(0,10).map(entryLink).join('')
+  const frequency=zh?'近 30 天记录了 '+daysText(food.days.size,true):daysText(food.days.size,false)+' in the last 30 days'
+  return `<p>${frequency} · ${zh?'共关联 ':''}${countText(food.logs.length,zh)}${zh?'':' linked'}</p>
     ${weights.length?`<p>${zh?'单项记录重量中位数':'Median weight in single-food entries'} · ${num(median)} g (${countText(weights.length,zh)})</p>`:''}
-    ${pairs?`<p>${zh?'同条记录出现的食物及次数':'In the same entries'} · ${pairs}</p>`:''}
-    <details><summary>${zh?'最近的相关记录':'Recent matching entries'}${icon('ChevronDown',16)}</summary>
-      ${food.logs.slice(0,10).map(({row})=>entryLink(row)).join('')}
+    <details${food.ai?' open':''}><summary>${zh?'最近的相关记录':'Recent matching entries'}${icon('ChevronDown',16)}</summary>
+      ${rows}
     </details>`
 }
 
@@ -312,13 +322,23 @@ function missingPortion(food,zh){
     `To scale an entry, log this food separately with the weight first (e.g. “100 g ${food.name.toLowerCase()}”) and include its nutrient amounts.`)
 }
 
-export function foodDetail(food,index,zh,portion='serving',custom='',basis='reference'){
+export function foodDetail(food,zh,portion='serving',custom='',basis='reference'){
+  const title=`<h3 class="fg-title">${esc(label(food,zh))}${zh?' <small lang="en">'+esc(food.name)+'</small>':''}</h3>`
+  if(food.ai)return `${title}
+    <p class="fg-source">${esc(groupLabel(food,zh))} · ${zh?'Yummary AI 周报':'Weekly Yummary · AI'}</p>
+    <section class="fg-panel">
+      <h3>${zh?'营养提示':'Nutrition tip'}</h3>
+      <p>${esc(zh?food.tipZh:food.tip)}</p>
+      <p class="foot">${zh?'AI 可能出错。请对照原始记录与食品标签核实。':'AI can make mistakes. Check the original entries and product label.'}</p>
+    </section>
+    <h3>${zh?'你的饮食记录':'In your journal'}</h3>${history(food,zh)}`
+
   const tip=tips[food.group]
   const personal=personalReference(food,zh)
   const ref=basis==='personal'?personal:referenceFor(food,zh)
   const explain=tip.slice(4).map(key=>`<details><summary>${zh?guide[key][0]:nutrients[key].name}${icon('ChevronDown',15)}</summary>
     <p>${guide[key][zh?2:1]}</p></details>`).join('')
-  return `<h3 class="fg-title">${label(food,zh)}${zh?' <small lang="en">'+food.name+'</small>':''}</h3>
+  return `${title}
     <p>${zh?'比较不同做法时，可留意':'When comparing preparations, check '}${zh?tip[1]+'。':tip[0].toLowerCase()+'.'}</p>
     <h3>${zh?'营养成分与份量':'Nutrition and portions'}</h3>
     ${personal?choices('basis',zh?{reference:'参考数据',personal:'我的记录'}:{reference:'Reference',personal:'My entry'},basis,zh?'数据来源':'Data source'):''}
@@ -326,15 +346,16 @@ export function foodDetail(food,index,zh,portion='serving',custom='',basis='refe
     <h3>${zh?'如何估算':'How to estimate'}</h3><p>${estimateExample(ref,zh)}</p>
     <h3>${zh?'烹调与配料':'Preparation matters'}</h3><p>${tip[zh?3:2]}</p>
     <h3>${zh?'营养素指南':'Nutrient guide'}</h3>${explain}
-    <h3>${zh?'你的饮食记录':'In your journal'}</h3>${history(food,index,zh)}
+    <h3>${zh?'你的饮食记录':'In your journal'}</h3>${history(food,zh)}
     <p class="guide-sources foot">${zh?'资料来源':'Sources'} · ${sources(ref,zh)}</p>`
 }
 
-export function openFoodGuide({modal,dialog,entries,language='en',setLanguage,onDay,id}){
+export function openFoodGuide({modal,dialog,entries,foods=[],language='en',setLanguage,onDay,id}){
   const end=today()
-  const index=guideIndex(entries,end)
+  const index=guideIndex(entries,end,foods)
   let logged
-  let mode=id?'mine':'all',sort=id&&!index.get(id)?.days.size?'recent':'frequent'
+  let mode=index.get(id)?.ai?'mine':'all'
+  let sort=id&&!index.get(id)?.days.size?'recent':'frequent'
   let category='',categoryScroll=0
   let search='',portion='serving',custom='',basis='reference',scroll
   function render(focus){
@@ -348,7 +369,7 @@ export function openFoodGuide({modal,dialog,entries,language='en',setLanguage,on
     const modes=zh?{all:'常见食物',mine:'我的食物'}:{all:'Common foods',mine:'My foods'}
     function list(){
       if(common)return foodList(index,'all',search,zh,category)
-      logged??=entries.filter(row=>!row.needsEstimate&&row.local.slice(0,10)<=end).sort((a,b)=>b.local.localeCompare(a.local))
+      logged??=entries.filter(row=>eligible(row,end)).sort(newest)
       const matches=journalMatches(logged,search,zh)
       return matches+foodList(index,sort,search,zh,'',Boolean(matches))
     }
@@ -356,7 +377,7 @@ export function openFoodGuide({modal,dialog,entries,language='en',setLanguage,on
       <div class="fg-toolbar">${food?`<button type="button" class="link" data-fg-back>${icon('ArrowLeft',16)}${section||(zh?'食物列表':'Food list')}</button>`:
         `<button type="button" class="link" data-do="guide">${icon('CircleHelp',16)}${zh?'营养素指南':'Nutrient guide'}</button>`}
         ${choices('lang',{en:'English',zh:'中文'},language,'Language / 语言')}</div>
-      ${food?foodDetail(food,index,zh,portion,custom,basis):`
+      ${food?foodDetail(food,zh,portion,custom,basis):`
         ${choices('mode',modes,mode,zh?'浏览食物':'Browse foods')}
         ${section?`<div class="fg-section"><button type="button" class="link" data-fg-up>${icon('ArrowLeft',16)}${zh?'所有分类':'All categories'}</button>
           <h3>${section}</h3></div>`:''}
@@ -364,7 +385,7 @@ export function openFoodGuide({modal,dialog,entries,language='en',setLanguage,on
           <input type="search" placeholder="${!section&&!zh?'Food or category':searchTitle}" aria-label="${searchTitle}" data-fg-search value="${esc(search)}">
         </label>
         ${common?'':`${choices('sort',zh?{frequent:'常吃',recent:'最近'}:{frequent:'Frequent',recent:'Recent'},sort,zh?'排序':'Sort foods')}
-          <p>${zh?'根据日记中的食物名称匹配，可能有遗漏或误判。':'Matched by name from your journal. Some ingredients may be missed or misidentified.'}</p>`}
+          <p class="fg-source">${zh?'AI 在生成周报时整理食物卡片。仅统计关联的饮食记录。':'Weekly Yummary creates these cards with AI. Counts cover linked entries only.'}</p>`}
         <div data-fg-list>${list()}</div>`}
     </section>`)
     dialog.querySelector('h2').lang=zh?'zh-Hans':'en'

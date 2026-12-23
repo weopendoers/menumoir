@@ -1,5 +1,6 @@
 import {reviewHistory,historyView,changeView} from './meal-review.mjs'
 import {photoJpeg,estimateDialog,mealPhoto,descriptionOf} from './meal-estimate.mjs'
+import {autoApproved,autoDisclosure} from '../privacy-summary.mjs'
 import {suggestTargets} from './target-review.mjs'
 import {nutrients as N} from './nutrients.mjs'
 import {$,icon,esc,num,zone,local,today,addDays,dayName,monthDay,groupByDay,total,completeNutrient,bar,empty,row,fields,readTargetInput,targetInputValue} from './ui.mjs'
@@ -34,9 +35,13 @@ let reportKind='daily',reportFrom='',showProfile=false,sourceKey='protein'
 const reportView=()=>yummaryView(state.selected,showProfile,sourceKey)
 async function foodGuide(id){
   const view=state
-  const entries=await api('guide-entries')
+  const {entries,foods,revision}=await api('guide-entries')
   if(!unlocked||view!==state)return
-  openFoodGuide({modal,dialog,entries,language:guideLanguage,setLanguage:lang=>{guideLanguage=lang},
+  if(id&&view.revision!==revision){
+    await refresh(true)
+    return toast('Your journal changed. Select the food again.')
+  }
+  openFoodGuide({modal,dialog,entries,foods,language:guideLanguage,setLanguage:lang=>{guideLanguage=lang},
     onDay:date=>{day=date;go('daily')},id})
 }
 function repaintReport(button,paint=true){
@@ -296,8 +301,8 @@ function reportSchedule(current=state){
   const connected=current.reportModels.includes(model)
   modal('Yummary schedule',`<p>When your journal is open, Menumoir prepares local summaries after the start time.</p>
     <form class="report-settings">
-      <label class="trust"><input type="checkbox" name="autoAI" ${previous.autoAI===false?'':'checked'}> Auto-generate AI summaries</label>
-      <p class="foot">Send current and previous nutrient statistics, shorter summaries, daily meal names and categories, recognized food counts and combinations for weekly and longer reports, and your full goal to the scheduled provider when you open the app. Each summary can use API credits or VIP quota. Enabling starts with periods due in the past seven days.</p>
+      <label class="trust"><input type="checkbox" name="autoAI" aria-describedby="schedule-disclosure" ${previous.autoAI===undefined||autoApproved(previous)?'checked':''}> Auto-generate AI summaries</label>
+      <p class="foot" id="schedule-disclosure">${previous.autoAI&&!autoApproved(previous)?'Weekly reports now include meal names. Check the box to resume automatic AI. ':''}${esc(autoDisclosure)} First use covers periods due in the past seven days.</p>
       <div class="pair">
       <label>Start time<input type="time" name="time" value="${esc(time)}" required></label>
       <label>Time zone<input name="zone" list="schedule-zones" value="${esc(scheduleZone)}" required></label>

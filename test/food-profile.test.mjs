@@ -2,6 +2,14 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {foodCatalog,foodProfile,recognizeFoods,singleFood} from '../src/web/food-profile.mjs'
 
+// Explicit provider assignments keep the counting tests independent of the
+// vocabulary used for searching the generic reference catalog.
+function cards(rows,assignments){
+  const byId=new Map(foodCatalog.map(f=>[f.id,f]))
+  const byRow=new Map(rows.map((r,i)=>[r,assignments[i]??[]]))
+  return {byId,byRow}
+}
+
 const period={from:'2024-03-01',to:'2024-03-31',previous:{from:'2024-02-01',to:'2024-02-29'}}
 const meal=(day,name,nutrients={})=>({name,local:day+'T23:55:00',offset:'-08:00',nutrients})
 
@@ -43,8 +51,10 @@ test('local dates, repeated records, groups, combinations and first sightings us
     meal('2024-03-31','Rolled oats'),
     meal('2024-04-01','Eggs'),
   ]
-  const result=foodProfile(rows,period)
-  assert.deepEqual(result,foodProfile(rows.toReversed(),period))
+  const index=cards(rows,[['blueberry'],['milk'],['oats','milk','banana'],['blueberry','oats'],
+    ['blueberry','oats'],['blueberry','walnut','strawberry'],['oats'],['egg']])
+  const result=foodProfile(rows,period,index)
+  assert.deepEqual(result,foodProfile(rows.toReversed(),period,index))
   assert.equal(result.loggedDays,3)
   assert.equal(result.previousLoggedDays,2)
   assert.equal(result.meals,4)
@@ -71,7 +81,7 @@ test('nutrient shares use only isolated matches over known amounts, including un
     {...meal(day,'Eggs',{protein:3}),needsEstimate:true},
     {...meal(day,'private place',{protein:null}),notes:'private notes include pizza'},
   ]
-  const result=foodProfile(rows,period)
+  const result=foodProfile(rows,period,cards(rows,[['egg'],['egg'],['milk'],['milk','oats'],['milk'],['egg']]))
   assert.equal(result.recognizedMeals,5)
   assert.equal(result.meals,7)
   assert.deepEqual(result.sources.protein,{known:6,attributed:3,total:40,items:[
@@ -89,7 +99,7 @@ test('nutrient shares use only isolated matches over known amounts, including un
 test('a recognized ingredient or dish does not assign mixed preparation totals to one food',()=>{
   const rows=['炒饭','2个茶叶蛋','ramen','salad','fried rice','烤鱼','煎蛋','tomato soup']
     .map(name=>meal('2024-03-01',name,{kcal:400}))
-  const result=foodProfile(rows,period)
+  const result=foodProfile(rows,period,cards(rows,[['rice'],['egg'],['noodles'],['salad'],['rice'],['fish'],['egg'],['tomato']]))
   assert.equal(result.recognizedMeals,rows.length)
   assert.deepEqual(result.sources.kcal,{known:8,attributed:0,total:3200,items:[]})
 })
@@ -97,7 +107,7 @@ test('a recognized ingredient or dish does not assign mixed preparation totals t
 test('absent and unrecognized periods never imply disappearance of all prior foods',()=>{
   const before=meal('2024-02-29','Banana')
   for(const rows of [[],[before],[before,meal('2024-03-01','Other')]]){
-    const result=foodProfile(rows,period)
+    const result=foodProfile(rows,period,cards(rows,[['banana']]))
     assert.deepEqual(result.changes,[])
     assert.deepEqual(result.foods,[])
     assert.deepEqual(result.newFoods,[])

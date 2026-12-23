@@ -120,6 +120,7 @@ test('an older automatic schedule needs review before sending meal names and ret
   await seed.autoChoice(true,before.schedule)
   assert.equal(seed.automatic().schedule.dailyFoods,true)
   assert.equal(seed.automatic().schedule.foodProfile,true)
+  assert.equal(seed.automatic().schedule.weeklyFoods,true)
   assert.match(seed.automatic().schedule.quarterlyFrom,/^\d{4}-\d\d-\d\d$/)
   assert.equal(seed.automatic().schedule.autoFrom,before.schedule.autoFrom)
 })
@@ -135,4 +136,20 @@ test('daily-only authorization cannot silently enable longer food profiles',asyn
   assert.equal(await seed.prepareAuto(week),undefined)
   await seed.autoChoice(true,before.schedule)
   assert.equal(seed.automatic().schedule.foodProfile,true)
+  assert.equal(seed.automatic().schedule.weeklyFoods,true)
+})
+
+test('legacy keyword-based profiles do not authorize weekly names, even after a schedule-only edit',async()=>{
+  const schedule=change([],'00000000-0000-4000-8000-000000000003',{type:'setting',kind:'schedule',
+    data:{autoAI:true,dailyFoods:true,foodProfile:true,autoFrom:'2026-01-01',zone:'UTC',time:'00:00'}})
+  const seed=device([meal,schedule],()=>assert.fail('No request without new consent'))
+  await seed.api('state')
+  const {schedule:previous,reports}=seed.automatic()
+  const week=reports.find(r=>r.kind==='weekly')
+  assert(week)
+  assert.equal(await seed.prepareAuto(week),undefined)
+  await seed.api('report-schedule',{previous,time:'00:01',zone:previous.zone,model:previous.model,effort:previous.effort})
+  assert.equal(await seed.prepareAuto(week),undefined)
+  await seed.autoChoice(false,seed.automatic().schedule)
+  assert.equal(seed.automatic().reports.length,0)
 })

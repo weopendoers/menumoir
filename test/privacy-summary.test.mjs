@@ -1,12 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {dataRoutes,cacheLocation,chatLocation} from '../src/privacy-summary.mjs'
+import {dataRoutes,cacheLocation,chatLocation,autoApproved,autoDisclosure} from '../src/privacy-summary.mjs'
 import {browserOnly} from '../src/chat-history.mjs'
 import {bundle} from '../build.mjs'
 
 const providers={openai:{ready:true,key:true,synced:true},gemini:{ready:true,key:true}}
 const base={drive:true,synced:true,primary:'openai',chat:'gemini',background:true,providers,
-  schedule:{provider:'openai',autoAI:true,dailyFoods:true,foodProfile:true}}
+  schedule:{provider:'openai',autoAI:true,dailyFoods:true,foodProfile:true,weeklyFoods:true}}
 const describe=(options={})=>Object.fromEntries(dataRoutes({...base,...options}))
 
 test('the panel distinguishes personal, VIP, chat overrides, scheduled and disabled routes',()=>{
@@ -33,6 +33,21 @@ test('the panel distinguishes personal, VIP, chat overrides, scheduled and disab
   assert.equal(describe({drive:false})['Drive services'],undefined)
 })
 
+test('automatic AI approval requires explicit weekly sharing alongside earlier consent',()=>{
+  assert.equal(autoApproved(base.schedule),true)
+  for(const flag of ['dailyFoods','foodProfile','weeklyFoods']){
+    for(const value of [undefined,false,'true']){
+      const schedule={...base.schedule,[flag]:value}
+      assert.equal(autoApproved(schedule),false)
+      assert.match(describe({schedule})['Auto Yummary'],/Ask/)
+    }
+  }
+  assert.equal(autoApproved({...base.schedule,autoAI:false}),false)
+  assert.match(autoDisclosure,/Weekly reports.*meal names.*one request/)
+  assert.match(autoDisclosure,/API credits or VIP quota/)
+  assert.match(describe()['Shared with AI'],/weekly AI summaries include meal names/)
+})
+
 test('privacy summaries expose settings only, including legacy browser-only and unavailable storage',()=>{
   const marker='private-test-data'
   const old={limit:5,chats:[{title:marker}]}
@@ -55,6 +70,8 @@ test('both app routes keep privacy controls offline and restrict network access'
   const files=bundle()
   for(const name of ['index.html','vip/index.html']){
     assert.match(files[name],/Where your data goes/)
+    assert.match(files[name],/aria-describedby="autoDisclosure"/)
+    assert.match(files[name],/id="autoDisclosure"/)
     assert.match(files[name],/connect-src 'self' https:\/\/www.googleapis.com https:\/\/api.openai.com https:\/\/generativelanguage.googleapis.com;/)
   }
   for(const name of ['ai-privacy.mjs','privacy-summary.mjs','privacy-controls.mjs']){

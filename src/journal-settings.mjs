@@ -1,3 +1,4 @@
+import {validCards} from './food-cards.mjs'
 import {nutrients} from './web/nutrients.mjs'
 import {clock} from './web/time.mjs'
 
@@ -22,11 +23,12 @@ function schedule(v){
   if(v.zone!==undefined)clock(v.zone)
   return optional(v.time,t=>text(t)&&/^([01]\d|2[0-3]):[0-5]\d$/.test(t))&&
     optional(v.autoFrom,date)&&optional(v.quarterlyFrom,date)&&optional(v.model,model)&&optional(v.effort,model)&&
-    [v.autoAI,v.dailyFoods,v.foodProfile].every(flag=>optional(flag,x=>typeof x==='boolean'))
+    [v.autoAI,v.dailyFoods,v.foodProfile,v.weeklyFoods].every(flag=>optional(flag,x=>typeof x==='boolean'))
 }
 function analysis(v){
   return object(v)&&text(v.overview)&&strings(v.patterns)&&strings(v.nextSteps)&&
     optional(v.riskAnalysis,strings)&&optional(v.changes,strings)&&optional(v.foodProfile,text)&&
+    optional(v.foodCards,validCards)&&optional(v.foodStamp,text)&&optional(v.foodRevision,text)&&
     optional(v.brief,b=>object(b)&&Object.values(b).every(strings))
 }
 function report(v){

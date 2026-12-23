@@ -40,6 +40,9 @@ dialog:has(>.food-guide)>.caption{position:sticky;top:-25px;z-index:1;background
 .fg-empty{padding:22px 8px}
 .fg-panel{padding:16px;border-radius:16px;border:1px solid var(--line);background:white}
 .fg-panel .seg{background:var(--dialog-bg)}
+.fg-panel h3:first-child{margin-top:0}
+.fg-panel p:last-child{margin-bottom:0}
+.fg-source{margin:10px 0 14px;font-size:14px;color:var(--muted)}
 .fg-weight{display:block;margin:12px 0;font-size:13px}
 .fg-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:16px 0 0}
 .fg-grid dt{font-size:13px;color:var(--muted)}

@@ -105,7 +105,6 @@ export const foodCatalog=Object.entries(groups).flatMap(([group,items])=>items.m
   for(const alias of [name.toLowerCase(),zh,...other])aliases.set(alias,id)
   return {id,name,zh,group}
 }))
-const byId=new Map(foodCatalog.map(food=>[food.id,food]))
 // Some familiar names contain unrelated food words. Prefer the longest match.
 for(const phrase of ['egg roll','egg rolls','egg noodles','egg whites','egg white','egg substitute',
   'rice milk','coconut milk','milk tea','coffee beans','cocoa butter','apple juice','apple sauce',
@@ -148,7 +147,7 @@ function countDay(counts,key,day){
 }
 const byDays=(a,b)=>b.days-a.days||(b.records??0)-(a.records??0)||a.name.localeCompare(b.name,'en')
 
-export function foodProfile(entries,{from,to,previous}){
+export function foodProfile(entries,{from,to,previous},{byId,byRow}){
   const current=new Map(),prior=new Map(),earlier=new Set(),groupDays=new Map()
   const counts=new Map(),combos=new Map(),dates=new Set(),priorDates=new Set()
   const sources=Object.fromEntries(sourceKeys.map(key=>[key,{known:0,attributed:0,total:0,items:[]}]))
@@ -157,7 +156,7 @@ export function foodProfile(entries,{from,to,previous}){
   for(const entry of entries){
     const day=entry.local.slice(0,10)
     if(day>to)continue
-    const ids=entry.needsEstimate?[]:recognizeFoods(entry.name)
+    const ids=entry.needsEstimate?[]:byRow.get(entry)??[]
     if(day<from){
       for(const id of ids)earlier.add(id)
       if(previous&&day>=previous.from&&day<=previous.to){
@@ -178,7 +177,10 @@ export function foodProfile(entries,{from,to,previous}){
       const key=ids.sort().join(',')
       combos.set(key,(combos.get(key)??0)+1)
     }
-    const food=ids.length===1&&singleFood(entry.name)===ids[0]?ids[0]:null
+    // Attribute totals only to an isolated food, never to a component of a meal.
+    const item=ids.length===1&&byId.get(ids[0])
+    const isolated=singleFood(entry.name)
+    const food=item&&isolated&&singleFood(item.name)===isolated?item.id:null
     if(food&&!amounts.has(food))amounts.set(food,{})
     for(const key of sourceKeys){
       const amount=entry.nutrients?.[key]

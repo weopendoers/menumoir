@@ -17,7 +17,7 @@ import {setupInstall} from './install.mjs'
 import {updateReference,takeUpdate} from './update-session.mjs'
 import {verifyDevice} from './passkey.mjs'
 import {readAIPrivacy,checkAIPrivacy,saveAIPrivacy} from './ai-privacy.mjs'
-import {dataRoutes,cacheLocation,chatLocation} from './privacy-summary.mjs'
+import {dataRoutes,cacheLocation,chatLocation,autoApproved,autoDisclosure} from './privacy-summary.mjs'
 import {settingsNavigation} from './settings.mjs'
 import {faceIDReady,privacyControls} from './privacy-controls.mjs'
 import {deviceKey} from './device.mjs'
@@ -1458,11 +1458,15 @@ async function catchUp(session){
   if(mode==='drive'&&(!connected||!cloud.available()))return autoStatus('Waiting for Google Drive sync before requesting AI summaries.')
   if(!readyForAI(schedule))return autoStatus(navigator.onLine?'Local summaries available. Connect the scheduled AI provider in Settings → AI.':'Offline. AI summaries will wait for a connection.')
   if(Date.now()<nextCheck)return
-  if(schedule.autoAI===undefined||!schedule.dailyFoods||!schedule.foodProfile){
+  if(!autoApproved(schedule)){
     const dialog=$('autoNotice')
     const via=apiFor(providerFor(schedule.model)).managed?'VIP OpenAI quota':providerFor(schedule.model)==='gemini'?'your Gemini key':'your OpenAI key'
-    $('autoAccept').checked=true
-    $('autoInfo').textContent=reports.length+' due now using '+via+' ('+schedule.model+').'
+    const review=schedule.autoAI===true
+    $('autoAccept').checked=!review
+    $('autoInfo').textContent=reports.length+' due now using '+via+' ('+schedule.model+'). '+
+      (review?'Weekly reports now include meal names. Check the box to resume automatic AI, or leave it unchecked to keep only local summaries.':
+        'First use covers periods due in the past seven days.')
+    $('autoDisclosure').textContent=autoDisclosure
     dialog.returnValue='cancel'
     const closed=new Promise(resolve=>dialog.onclose=resolve)
     dialog.showModal()

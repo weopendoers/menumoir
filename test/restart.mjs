@@ -33,8 +33,8 @@ if(rehearsal){
   for(const profile of ['guest','second']){
     const keys=await derive('Test only journal')
     const sunday=addDays(today(),-((new Date(today()).getUTCDay()+6)%7+1))
-    const events=[change([],crypto.randomUUID(),{source:'manual',local:sunday+'T12:00',zone:zone(),name:'QA oats',notes:'',amounts:{kcal:200}}),
-      change([],crypto.randomUUID(),{source:'manual',local:addDays(sunday,-7)+'T12:00',zone:zone(),name:'QA oats',notes:'',amounts:{kcal:170}}),
+    const events=[change([],crypto.randomUUID(),{source:'manual',local:sunday+'T12:00',zone:zone(),name:'Chocolate Protein',notes:'',amounts:{kcal:200}}),
+      change([],crypto.randomUUID(),{source:'manual',local:addDays(sunday,-7)+'T12:00',zone:zone(),name:'Chocolate Protein',notes:'',amounts:{kcal:170}}),
       change([],'00000000-0000-4000-8000-000000000001',{type:'setting',kind:'goal',data:'Synthetic goal'}),
       change([],'00000000-0000-4000-8000-000000000003',{type:'setting',kind:'schedule',data:{time:'00:00',zone:zone()}})]
     const hidden=(id,name,contents)=>stores.get(profile).set(id,{id,version:'1',parents:['appDataFolder'],name,contents})
@@ -46,11 +46,12 @@ function synthetic(route,body){
   if(!rehearsal)throw Error('Provider disabled')
   const input=JSON.parse(body)
   if(input.text.format.name!=='summary'||!input.input.includes('Synthetic goal'))throw Error('Unexpected test request')
-  const {kind,childSummaries,comparisons,dailyFoods}=JSON.parse(input.input.split('\nFacts: ')[1])
-  if(kind==='daily'&&dailyFoods?.[0]?.name!=='QA oats')throw Error('Missing daily foods')
+  const {kind,childSummaries,comparisons,dailyFoods,weeklyFoods}=JSON.parse(input.input.split('\nFacts: ')[1])
+  if(kind==='daily'&&dailyFoods?.[0]?.name!=='Chocolate Protein')throw Error('Missing daily foods')
   if(kind==='weekly'){
     if(!input.text.format.schema.required.includes('foodProfile'))throw Error('Missing weekly profile schema')
-    if(dailyFoods||input.input.includes('QA oats'))throw Error('Unexpected daily foods in weekly report')
+    if(dailyFoods||weeklyFoods?.[0]?.name!=='Chocolate Protein'||!input.text.format.schema.required.includes('foodCards'))
+      throw Error('Missing weekly evidence or card schema')
     const carried=childSummaries.some(c=>c.source==='AI'&&c.brief.highlights.includes('Synthetic '+route+' daily'))
     const compared=comparisons.some(c=>c.nutrient==='Calories'&&c.delta===30)
     if(!carried||!compared)throw Error('Daily brief or previous week missing from '+route)
@@ -58,7 +59,8 @@ function synthetic(route,body){
   const brief={highlights:['Synthetic '+route+' '+kind],concerns:[],patterns:['Example pattern'],actions:[]}
   const changes=kind==='weekly'?['Recorded energy was higher.']:[]
   console.log('Mock AI request',route,kind)
-  return {status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({...(kind==='daily'?{}:{foodProfile:'Oats appeared on one logged day.'}),brief,changes,overview:'Test '+route+' '+kind+'.',riskAction:'Review missing estimates before drawing conclusions.',patterns:['Sample pattern.'],riskAnalysis:['Example concern from fictional data.'],nextSteps:['Sample action.']})}]}]}
+  return {status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({...(kind==='daily'?{}:{foodProfile:'Chocolate-flavored protein appeared on one logged day.',
+    foodCards:[{name:'Chocolate-flavored protein',zh:'巧克力味蛋白',group:'Supplements',tip:'Compare protein per serving on the label.',tipZh:'按每份比较标签上的蛋白质含量。',refs:[0]}]}),brief,changes,overview:'Test '+route+' '+kind+'.',riskAction:'Review missing estimates before drawing conclusions.',patterns:['Sample pattern.'],riskAnalysis:['Example concern from fictional data.'],nextSteps:['Sample action.']})}]}]}
 }
 let renewals=0
 createServer(async(req,res)=>{

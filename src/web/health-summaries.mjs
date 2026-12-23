@@ -15,6 +15,7 @@ const jobLabels={queued:'Queued in this tab.',running:'Menumoir is preparing thi
 const dateLabel=date=>monthDay(date)+', '+date.slice(0,4)
 const summaryTitles={daily:'Yesterday',weekly:'Latest weekly summary',monthly:'Latest monthly summary',
   quarterly:'Latest quarterly summary','half-year':'Latest half-year summary',annual:'Latest annual summary'}
+const foodNotice='<p class="report-stale">Weekly food cards changed. Update this report in Archive to refresh the AI interpretation.</p>'
 const staleNotice='<p class="report-stale">Meal records used in this report or its comparison have changed.</p>'
 
 export function summaryCards(summaries,day=today()){
@@ -91,7 +92,9 @@ export function reportContent(report,showOverview=true){
       ${targets?`<details><summary>Daily targets at generation</summary><ul>${targets}</ul></details>`:''}
       ${hasMealLabels(analysis)?'<p class="report-stale">This report names a meal type that the summary data cannot confirm. The count reflects journal entries only.</p>':''}
       ${showOverview?'<h3>Overview</h3><p>'+esc(analysis.overview)+'</p>':''}
-      ${showOverview&&analysis.foodProfile&&!daily?'<h3>Food profile</h3><p>'+esc(analysis.foodProfile)+'</p>':''}
+      ${showOverview&&analysis.foodProfile&&!daily?'<h3>Food profile</h3>'+
+        (!analysis.foodCards&&analysis.foodRevision===undefined?'<p class="foot">Earlier version based on keyword matches. Food names may be incorrect.</p>':'')+
+        '<p>'+esc(analysis.foodProfile)+'</p>':''}
       ${comparisonView(report)}
       ${analysis.patterns.length?'<h3>Patterns</h3>'+list(analysis.patterns):''}
       <h3>Risk analysis</h3>
@@ -170,7 +173,7 @@ export function openReports({api,modal,owner,selected}) {
         ${owner&&kind.value!=='half-year'&&job.canRetry?'<button type="button" class="outline" id="retry-report">Retry summary</button>':''}</div>`:''
       const refresh=owner&&!job&&kind.value!=='half-year'&&canRefresh
       const button=refresh?`<button type="button" class="outline" id="revise-report">${report.analysis?'Update with AI · paid':'Generate with AI · paid'}</button>`:''
-      const body=queue+(stale?staleNotice:'')+
+      const body=queue+(stale?staleNotice:'')+(data.outdatedFoods?foodNotice:'')+
         button+(!report&&job?'':reportContent(report))+'<p class="report-error" role="alert"></p>'
       const markup=JSON.stringify([dates,months,selectedMonth,selected,versions,filters.version,body])
       if(markup!==lastMarkup){
@@ -184,7 +187,11 @@ export function openReports({api,modal,owner,selected}) {
         result.innerHTML=body
         const action=result.querySelector('#revise-report,#retry-report')
         if(action)action.onclick=async()=>{
-          if(!confirm('Send aggregated nutrition facts for this and the previous period, shorter summaries, daily meal names and categories, recognized food counts and combinations for weekly and longer reports, and the full goal to the AI provider selected in Schedule for a paid summary? If you previously tried this period, sync and check usage before retrying. A new request may be charged again.'))return
+          const context=kind.value==='daily'?'This includes meal names, categories and counts for the day.':
+            kind.value==='weekly'?'This includes shorter summaries and a limited list of meal names with days and counts. The same request creates Food Profile and My foods.':
+            'This includes shorter summaries, AI food labels and counts.'
+          if(!confirm('Send your full goal and current and previous nutrient statistics to the provider selected in Schedule? '+context+
+            ' Notes and photos are excluded. This can use API credits or VIP quota. Sync and check usage before retrying. A new request may be charged again.'))return
           clearTimeout(poll)
           action.disabled=true
           try{
@@ -226,7 +233,7 @@ function periodTitle({kind,from,to}){
   return fmt(from)+(to.startsWith(year)?'':', '+year)+' – '+fmt(to)+', '+to.slice(0,4)
 }
 
-export function yummaryView({kind,report,older,newer,stale,profile},showProfile=false,sourceKey){
+export function yummaryView({kind,report,older,newer,stale,profile,outdatedFoods},showProfile=false,sourceKey){
   const choice=(key,value,label,active)=>`<button type="button" class="${active?'active':''}" data-${key}="${value}" aria-pressed="${active}">${label}</button>`
   const periods=`<div class="seg report-periods" role="group" aria-label="Report period">
     ${reportKinds.map(k=>choice('report-kind',k,reportLabels[k],kind===k)).join('')}</div>`
@@ -241,17 +248,18 @@ export function yummaryView({kind,report,older,newer,stale,profile},showProfile=
   if(kind==='daily')return periods+navigation+`<section class="card">
     <h2>${icon('CalendarRange')}${report.from===addDays(today(),-1)?'Yesterday':'Daily summary'}</h2>
     ${stale?staleNotice:''}${reportContent(report)}</section>`
-  const note=stale?staleNotice+'<p>Food counts use your latest log. Nutrition reflects the archived report.</p>':''
+  const note=stale?staleNotice+'<p>Edited weeks are excluded from food counts. Update them in Archive to restore their AI cards.</p>':''
   const {loggedDays,meals,foods}=profile
   const overview=!stale&&report.analysis?.overview
-  const display=showProfile?profileView(profile,stale?null:report.analysis,sourceKey):
+  const current=kind==='weekly'?report.analysis?.foodCards?.length:report.analysis?.foodRevision!==undefined
+  const display=showProfile?profileView(profile,stale||outdatedFoods||!current?null:report.analysis,sourceKey):
     `<section class="card">${reportContent(report,false)}</section>`
   return periods+navigation+`<section class="report-overview">
     <h2>${icon('Yummary')}${reportLabels[kind]} overview</h2>
-    ${note}${overview?'<p>'+esc(overview)+'</p>':''}
+    ${note}${outdatedFoods?foodNotice:''}${overview?'<p>'+esc(overview)+'</p>':''}
     <dl><div><dt>Days logged</dt><dd>${loggedDays}/${report.calendarDays}</dd></div>
     <div><dt>Entries</dt><dd>${meals}</dd></div>
-    <div><dt>Foods matched</dt><dd>${foods.length}</dd></div></dl>
+    <div><dt>AI foods</dt><dd>${foods.length}</dd></div></dl>
     </section>
     <div class="seg report-views" role="group" aria-label="Report view">
       ${choice('report-view','nutrition','Nutrition Summary',!showProfile)}

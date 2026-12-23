@@ -5,17 +5,28 @@ import {journal} from '../src/journal.mjs'
 import {combine,change} from '../src/core.mjs'
 import {yummaryView} from '../src/web/health-summaries.mjs'
 
-function fixture(){
+async function fixture(){
   let events=['2023-12-31','2024-01-01','2024-02-10','2024-02-11','2024-02-12'].map((day,i)=>
     change([],crypto.randomUUID(),{local:day+'T09:00',zone:'UTC',name:['Rice','Apple','Eggs','Eggs and milk','Milk and eggs'][i],
       notes:'Private note',source:'manual',amounts:{protein:6}}))
+  let calls=0
   const store=journal({history:()=>events,save:updates=>{events=combine(events,updates)},model:()=>null,status:()=>({}),
-    analyze:()=>assert.fail('Browsing must not use AI')})
-  return {api:store.api,select:async(kind,from='')=>(await store.api('state?view=summaries&kind='+kind+'&from='+from)).selected}
+    analyze:({prompt})=>{
+      calls++
+      const {weeklyFoods}=JSON.parse(prompt.split('\nFacts: ')[1])
+      const card=(name,zh,group)=>({name,zh,group,tip:'Check the label.',tipZh:'查看标签。',
+        refs:weeklyFoods.filter(f=>f.name.toLowerCase().includes(name.toLowerCase())).map(f=>f.ref)})
+      return {foodCards:[card('Eggs','鸡蛋','Meat, seafood & eggs'),card('Milk','牛奶','Dairy')],
+        foodProfile:'Eggs and milk appeared together.',overview:'Example.',riskAction:'Check coverage.',
+        patterns:[],riskAnalysis:['Limited data.'],nextSteps:[]}
+    }})
+  await store.api('state')
+  for(const from of ['2024-02-05','2024-02-12'])await store.api('health-reports',{kind:'weekly',from})
+  return {calls:()=>calls,api:store.api,select:async(kind,from='')=>(await store.api('state?view=summaries&kind='+kind+'&from='+from)).selected}
 }
 
 test('report navigation shows the selected period and keeps food profiles out of daily reports',async()=>{
-  const {select}=fixture()
+  const {select,calls}=await fixture()
   const daily=await select('daily','2024-02-10')
   assert.equal(daily.profile,undefined)
   assert.doesNotMatch(yummaryView(daily,true),/Food Profile|Latest daily|Half-year/)
@@ -28,27 +39,32 @@ test('report navigation shows the selected period and keeps food profiles out of
   assert.match(html,/February 2024/)
   assert.match(html,/33.33%/)
   assert.match(html,/Common combinations/)
-  assert.match(html,/data-food="milk"/)
+  assert.match(html,/data-food="ai-1"/)
+  assert.equal(calls(),2)
   assert.doesNotMatch(html,/Private note|NaN|undefined|Half-year/)
   assert.match(yummaryView(await select('quarterly')),/Q1 · 2024/)
   assert.match(yummaryView(await select('annual')),/Yearly overview/)
   assert.match(yummaryView({kind:'weekly'}),/No weekly summary yet/)
 })
-test('edits refresh local profiles, mark the archive stale and suppress outdated AI profile text',async()=>{
-  const {select,api}=fixture()
+test('edits invalidate weekly cards, mark the archive stale and suppress outdated AI profile text',async()=>{
+  const {select,api}=await fixture()
   const month=await select('monthly')
-  const rows=await api('guide-entries')
+  const {entries:rows,foods}=await api('guide-entries')
+  assert.equal(foods.length,2)
   assert.equal(rows.length,5)
   assert(!rows.some(r=>'notes' in r||'version' in r))
   const entry=(await api('log?from=2024-02-10&to=2024-02-10')).entries[0]
   await api('remove',entry)
   const next=await select('monthly')
-  assert.equal(next.profile.foods[0].days,2)
+  assert.equal(next.profile.foods[0].days,1)
+  assert.equal(next.profile.recognizedMeals,1)
+  assert.equal((await api('guide-entries')).foods[0].logs[0].local.slice(0,10),'2024-02-12')
+  assert.match(yummaryView(await select('weekly','2024-02-05'),true),/No current AI food cards/)
   assert.equal(month.profile.foods[0].days,3)
   assert(next.stale)
-  next.report.analysis={foodProfile:'Stale <script>'}
+  next.report.analysis={foodRevision:'',foodProfile:'Stale <script>'}
   assert.doesNotMatch(yummaryView(next,true),/Stale/)
-  assert.match(yummaryView({...next,stale:false},true),/Stale &#60;script&#62;/)
+  assert.match(yummaryView({...month,report:next.report,outdatedFoods:false,stale:false},true),/Stale &#60;script&#62;/)
 })
 test('both guides and report views ship in the offline bundle',()=>{
   const files=bundle()
