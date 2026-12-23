@@ -2,7 +2,7 @@ import {comparisons,hasMealLabels} from './report-context.mjs'
 import {esc,icon,monthDay,num,today,addDays} from './ui.mjs'
 import {nutrients} from './nutrients.mjs'
 
-export const reportLabels={daily:'Daily',weekly:'Weekly',monthly:'Monthly','half-year':'Half-year',annual:'Annual'}
+export const reportLabels={daily:'Daily',weekly:'Weekly',monthly:'Monthly',quarterly:'Quarterly','half-year':'Half-year',annual:'Annual'}
 const timestampLabel=value=>new Date(value).toLocaleString('en-US',{dateStyle:'medium',timeStyle:'short'})
 export const quotaTiming=(value,unknown=false)=>[
   unknown?'OpenAI did not provide a reset time for every limit.':'',
@@ -12,7 +12,7 @@ const jobLabels={queued:'Queued in this tab.',running:'Menumoir is preparing thi
   retrying:'Summary generation will retry.',paused:'Summary generation needs a manual retry.'}
 const dateLabel=date=>monthDay(date)+', '+date.slice(0,4)
 const summaryTitles={daily:'Yesterday',weekly:'Latest weekly summary',monthly:'Latest monthly summary',
-  'half-year':'Latest half-year summary',annual:'Latest annual summary'}
+  quarterly:'Latest quarterly summary','half-year':'Latest half-year summary',annual:'Latest annual summary'}
 const staleNotice='<p class="report-stale">Meal records used in this report or its comparison have changed.</p>'
 
 export function summaryCards(summaries,day=today()){
@@ -27,7 +27,7 @@ export function summaryCards(summaries,day=today()){
   </section>`).join('')
 }
 
-const previousLabels={daily:'day',weekly:'week',monthly:'month','half-year':'half-year',annual:'year'}
+const previousLabels={daily:'day',weekly:'week',monthly:'month',quarterly:'quarter','half-year':'half-year',annual:'year'}
 function comparisonView(report){
   const {previous,analysis,loggedDays,calendarDays,kind}=report
   if(!previous)return ''

@@ -1,19 +1,14 @@
-import {previousPeriod,baseline,measures,comparisons,compact,withoutMealType,hasMealLabels} from './report-context.mjs'
+import {shiftMonth,previousPeriod,baseline,measures,comparisons,compact,withoutMealType,hasMealLabels} from './report-context.mjs'
 import {addDays} from '../web/ui.mjs'
 import {nutrients} from '../web/nutrients.mjs'
 import {goalFocus,goalProgress,goalSuggestion,reviewDay} from '../web/daily-review.mjs'
 
-export const reportKinds = ['daily','weekly','monthly','half-year','annual']
+export const reportKinds = ['daily','weekly','monthly','quarterly','annual']
 export const defaultSchedule = (zone=Intl.DateTimeFormat().resolvedOptions().timeZone) => ({time:'06:00',zone})
-const iso = date => date.toISOString().slice(0,10)
 const weekday = date => new Date(date).getUTCDay()
 const monday = date => addDays(date,-((weekday(date)+6)%7))
 const monthStart = date => date.slice(0,7)+'-01'
-const nextMonth = date => {
-  const next=new Date(monthStart(date))
-  next.setUTCMonth(next.getUTCMonth()+1)
-  return iso(next)
-}
+const nextMonth = date => shiftMonth(date,1)
 const earlier = (a,b) => a<b?a:b
 const later = (a,b) => a>b?a:b
 const minutes = time => Number(time.slice(0,2))*60+Number(time.slice(3,5))
@@ -25,7 +20,8 @@ function periods(day){
   const week=monday(day)
   const year=day.slice(0,4)
   const january=year+'-01-01'
-  const july=year+'-07-01'
+  const quarter=shiftMonth(month,-((Number(month.slice(5,7))-1)%3))
+  const quarterDue=shiftMonth(quarter,3)
   const newYear=String(Number(year)+1).padStart(4,'0')+'-01-01'
   const dailyDue=addDays(day,1)
   const monthDue=nextMonth(day)
@@ -34,7 +30,7 @@ function periods(day){
     ['daily',day,day,dailyDue],
     ['weekly',week,addDays(weekDue,-1),weekDue],
     ['monthly',month,addDays(monthDue,-1),monthDue],
-    day<july?['half-year',january,addDays(july,-1),july]:['half-year',july,addDays(newYear,-1),newYear],
+    ['quarterly',quarter,addDays(quarterDue,-1),quarterDue],
     ['annual',january,addDays(newYear,-1),newYear],
   ]
 }
@@ -128,7 +124,7 @@ export function reportIsStale(report, mealChanges = {}) {
 }
 
 export function reportCanRefresh(report,stale){
-  if(!report)return false
+  if(!report||!reportKinds.includes(report.kind))return false
   const {analysis}=report
   return Boolean(stale||!analysis?.brief||!analysis.riskAnalysis?.length||hasMealLabels(analysis))
 }
@@ -150,6 +146,7 @@ export function dueReportPeriods(state,scheduleTime,startTime) {
 }
 
 export function buildHealthReports(state,now,scheduleTime,startTime,replacement) {
+  if(replacement&&!reportKinds.includes(replacement.kind))throw Error('This report is available in Archive only.')
   const pending=replacement?new Map([[replacement.kind+'/'+replacement.from,replacement]]):
     dueReportPeriods(state,scheduleTime,startTime)
   if(!pending.size)return {}

@@ -21,19 +21,19 @@ function schedule(v){
   if(!object(v))return false
   if(v.zone!==undefined)clock(v.zone)
   return optional(v.time,t=>text(t)&&/^([01]\d|2[0-3]):[0-5]\d$/.test(t))&&
-    optional(v.autoFrom,date)&&optional(v.model,model)&&optional(v.effort,model)&&
-    [v.autoAI,v.dailyFoods].every(flag=>optional(flag,x=>typeof x==='boolean'))
+    optional(v.autoFrom,date)&&optional(v.quarterlyFrom,date)&&optional(v.model,model)&&optional(v.effort,model)&&
+    [v.autoAI,v.dailyFoods,v.foodProfile].every(flag=>optional(flag,x=>typeof x==='boolean'))
 }
 function analysis(v){
   return object(v)&&text(v.overview)&&strings(v.patterns)&&strings(v.nextSteps)&&
-    optional(v.riskAnalysis,strings)&&optional(v.changes,strings)&&
+    optional(v.riskAnalysis,strings)&&optional(v.changes,strings)&&optional(v.foodProfile,text)&&
     optional(v.brief,b=>object(b)&&Object.values(b).every(strings))
 }
 function report(v){
   if(!object(v)||!text(v.generatedAt)||!Number.isFinite(Date.parse(v.generatedAt)))return false
   // Early exports included report headers without a period or body.
   if(v.kind===undefined)return Number.isSafeInteger(v.days)&&v.days>=0&&v.from===undefined
-  return ['daily','weekly','monthly','half-year','annual'].includes(v.kind)&&date(v.from)&&date(v.to)&&v.from<=v.to&&
+  return ['daily','weekly','monthly','quarterly','half-year','annual'].includes(v.kind)&&date(v.from)&&date(v.to)&&v.from<=v.to&&
     [v.first,v.last].every(t=>t==null||text(t))&&optional(v.goal,text)&&
     optional(v.sources,rows=>Array.isArray(rows)&&rows.every(row=>object(row)&&text(row.source)))&&
     optional(v.due,date)&&optional(v.targetSnapshot,targets)&&optional(v.analysis,analysis)&&

@@ -1,4 +1,5 @@
 import {fingerprint} from './yummary-transfer.mjs'
+import {reportKinds} from './web/reports.mjs'
 import {addDays} from './web/ui.mjs'
 import {clock} from './web/time.mjs'
 
@@ -16,12 +17,13 @@ export function candidates({reports,entries,conflicts},schedule,now=new Date()){
   const due=new Map()
   for(const r of reports){
     const id=periodId(r)
-    if(!r.due||r.due<start||r.due>cutoff||done.has(id)||due.has(id))continue
+    if(!reportKinds.includes(r.kind)||!r.due||r.due<start||r.due>cutoff||done.has(id)||due.has(id))continue
+    // Newly introduced quarters must not silently bill for the entire journal.
+    if(r.kind==='quarterly'&&r.due<(schedule.quarterlyFrom||initialStart(schedule,now)))continue
     if(entries.some(e=>e.local.slice(0,10)>=r.from&&e.local.slice(0,10)<=r.to))due.set(id,r)
   }
   // Resolve earlier dates first, and children before parents on the same day.
-  const order=['daily','weekly','monthly','half-year','annual']
-  return [...due.values()].sort((a,b)=>a.due.localeCompare(b.due)||order.indexOf(a.kind)-order.indexOf(b.kind))
+  return [...due.values()].sort((a,b)=>a.due.localeCompare(b.due)||reportKinds.indexOf(a.kind)-reportKinds.indexOf(b.kind))
 }
 
 // Send only an opaque period identifier. The Worker derives the account from

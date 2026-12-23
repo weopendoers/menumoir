@@ -5,6 +5,7 @@ import {buildHealthReports,summaryPrompt} from '../src/web/reports.mjs'
 import {reportContent} from '../src/web/health-summaries.mjs'
 import {change,combine} from '../src/core.mjs'
 import {journal} from '../src/journal.mjs'
+import {usableSetting} from '../src/journal-settings.mjs'
 import {candidates} from '../src/automatic.mjs'
 
 const meal=(day,nutrients={fiber:10})=>({local:day+'T12:00:00',name:'Fictional oats',notes:'Example',nutrients})
@@ -13,26 +14,63 @@ const build=entries=>buildHealthReports({entries,goals:{},goalNote:''},
 const brief={highlights:['Short observation'],concerns:[],patterns:[],actions:[]}
 const analysis={brief,overview:'Long observation.',riskAction:'Review missing values.',patterns:[],nextSteps:[],riskAnalysis:['Limited coverage.'],changes:['Higher <fiber>.']}
 
-test('calendar boundaries, leap years and both half-years are covered',()=>{
+test('calendar boundaries, leap years and all four quarters are covered',()=>{
   assert.deepEqual(previousPeriod('monthly','2024-03-01'),{from:'2024-02-01',to:'2024-02-29',calendarDays:29})
   assert.equal(previousPeriod('annual','2025-01-01').calendarDays,366)
   assert.equal(previousPeriod('half-year','2026-01-01').from,'2025-07-01')
+  assert.deepEqual(previousPeriod('quarterly','2024-04-01'),{from:'2024-01-01',to:'2024-03-31',calendarDays:91})
+  assert.equal(previousPeriod('quarterly','2026-01-01').from,'2025-10-01')
   assert.equal(previousPeriod('daily','2027-01-01').from,'2026-12-31')
-  const entries=[meal('2026-01-02'),meal('2026-12-31')]
+  const entries=['01-02','06-30','07-01','12-31'].map(day=>meal('2026-'+day))
   const reports=build(entries)
-  for(const start of ['2026-01-01','2026-07-01']){
-    const half=reports['half-year/'+start]
-    assert.equal(half.loggedDays,1)
-    assert.equal(segments(half).length,6)
-  }
+  assert(!Object.values(reports).some(report=>report.kind==='half-year'))
   const year=reports['annual/2026-01-01']
   assert.deepEqual(segments(year),[
-    {kind:'half-year',from:'2026-01-01',to:'2026-06-30',clipped:false},
-    {kind:'half-year',from:'2026-07-01',to:'2026-12-31',clipped:false},
+    {kind:'quarterly',from:'2026-01-01',to:'2026-03-31',clipped:false},
+    {kind:'quarterly',from:'2026-04-01',to:'2026-06-30',clipped:false},
+    {kind:'quarterly',from:'2026-07-01',to:'2026-09-30',clipped:false},
+    {kind:'quarterly',from:'2026-10-01',to:'2026-12-31',clipped:false},
   ])
+  for(const {from,to} of segments(year)){
+    const report=reports['quarterly/'+from]
+    assert.equal(report.to,to)
+    assert.equal(report.loggedDays,1)
+    assert.equal(segments(report).length,3)
+    assert.equal(usableSetting({kind:'report',data:report}),true)
+  }
   const pending=candidates({entries,reports:Object.values(reports).reverse(),conflicts:new Set()},
     {time:'06:00',zone:'UTC',autoFrom:'2027-01-01'},new Date('2027-01-01T15:00Z'))
-  assert.deepEqual(pending.map(r=>r.kind),['daily','monthly','half-year','annual'])
+  assert.deepEqual(pending.map(r=>r.kind),['daily','monthly','quarterly','annual'])
+})
+
+test('quarterly billing starts at review, catches up after that and respects the local cutoff',()=>{
+  const entries=[meal('2026-06-30'),meal('2026-09-30')]
+  const reports=Object.values(build(entries)).filter(r=>r.kind==='quarterly')
+  const state={entries,reports,conflicts:new Set()}
+  const schedule={zone:'America/Los_Angeles',time:'06:00',autoFrom:'2026-01-01'}
+  const when=new Date('2026-10-01T13:00:00Z')
+  assert.deepEqual(candidates(state,schedule,new Date(when-1)),[])
+  assert.deepEqual(candidates(state,schedule,when).map(r=>r.due),['2026-10-01'])
+  const later=new Date('2027-01-01T16:00:00Z')
+  assert.deepEqual(candidates(state,schedule,later),[])
+  assert.deepEqual(candidates(state,{...schedule,quarterlyFrom:'2026-09-25'},later).map(r=>r.due),['2026-10-01'])
+  assert.equal(usableSetting({kind:'schedule',data:{...schedule,quarterlyFrom:'2026-09-31'}}),false)
+})
+
+test('saved half-years remain available in Archive but cannot be billed, regenerated or used as quarters',async()=>{
+  const entries=[meal('2026-12-31')]
+  const reports=build(entries)
+  const archived={...reports['quarterly/2026-10-01'],kind:'half-year',from:'2026-07-01',calendarDays:184}
+  const events=[change([],crypto.randomUUID(),{type:'setting',kind:'report',data:archived})]
+  const app=journal({history:()=>events,model:()=>null,status:()=>({})})
+  const result=await app.api('health-reports?kind=half-year&from=2026-07-01')
+  assert.deepEqual(result.report,archived)
+  assert.equal(result.canRefresh,false)
+  await assert.rejects(app.api('health-reports',{kind:'half-year',from:archived.from}),/Archive only/)
+  assert.deepEqual(candidates({entries,reports:[archived],conflicts:new Set()},
+    {zone:'UTC',time:'06:00'},new Date('2027-01-01T16:00Z')),[])
+  const parts=await childSummaries(reports['annual/2026-01-01'],entries,[{...archived,analysis}],()=>false)
+  assert.equal(parts.at(-1).source,'local')
 })
 
 test('averages use daily totals, including known zeros and excluding missing or partial days from differences',()=>{
@@ -118,7 +156,7 @@ test('each longer request uses only its direct child briefs and excludes daily f
   const saved=Object.values(reports).map(r=>({...r,analysis:{...analysis,
     brief:{...brief,highlights:['From '+r.kind]}}}))
   for(const [id,kind] of [['weekly/2026-12-14','daily'],['monthly/2026-12-01','weekly'],
-    ['half-year/2026-07-01','monthly'],['annual/2026-01-01','half-year']]){
+    ['quarterly/2026-10-01','monthly'],['annual/2026-01-01','quarterly']]){
     const parent=reports[id]
     for(const stale of [false,true]){
       const children=await childSummaries(parent,rows,saved,()=>stale)

@@ -2,7 +2,7 @@ import {addDays} from './ui.mjs'
 import {nutrients} from './nutrients.mjs'
 import {reviewMeals} from './daily-review.mjs'
 
-const shiftMonth=(date,n)=>{
+export const shiftMonth=(date,n)=>{
   const d=new Date(date.slice(0,7)+'-01')
   d.setUTCMonth(d.getUTCMonth()+n)
   return d.toISOString().slice(0,10)
@@ -11,17 +11,17 @@ export const dayCount=(from,to)=>Math.round((Date.parse(to)-Date.parse(from))/86
 export function previousPeriod(kind,from){
   const to=addDays(from,-1)
   const start=kind==='daily'?to:kind==='weekly'?addDays(from,-7):
-    shiftMonth(from,-({monthly:1,'half-year':6,annual:12}[kind]))
+    shiftMonth(from,-({monthly:1,quarterly:3,'half-year':6,annual:12}[kind]))
   return {from:start,to,calendarDays:dayCount(start,to)}
 }
 
 export function segments({kind,from,to}){
   if(kind==='daily')return []
-  const child={weekly:'daily',monthly:'weekly','half-year':'monthly',annual:'half-year'}[kind]
+  const child={weekly:'daily',monthly:'weekly',quarterly:'monthly','half-year':'monthly',annual:'quarterly'}[kind]
   const result=[]
   for(let start=from;start<=to;){
     const end=child==='daily'?start:child==='weekly'?addDays(start,(7-new Date(start).getUTCDay())%7):
-      addDays(shiftMonth(start,child==='half-year'?6:1),-1)
+      addDays(shiftMonth(start,child==='quarterly'?3:1),-1)
     const last=end>to?to:end
     result.push({kind:child,from:start,to:last,clipped:child==='weekly'&&dayCount(start,last)!==7})
     start=addDays(last,1)
