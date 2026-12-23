@@ -66,15 +66,8 @@ function briefView({analysis,sources=[]}){
     ${sources.length?`<p class="foot">Based on ${ai} shorter AI ${ai===1?'summary':'summaries'} and ${local} local ${local===1?'summary':'summaries'}.${skipped?' Unlogged periods skipped · '+skipped+'.':''}</p>`:''}`
 }
 
-export function reportContent(report,showOverview=true){
-  if(!report)return '<p>No summary for this period yet. Summaries appear after the scheduled time when the period has logged meals.</p>'
-  const {kind,from,to,loggedDays,calendarDays,meals,first,last,loggedFoods,findings,coverageGap,goalTip,generatedAt,targetSnapshot,analysis,model,effort,coverage,pendingMeals}=report
+function localHighlights({kind,findings,pendingMeals,goalTip,coverageGap,loggedDays}){
   const daily=kind==='daily'
-  const period=from===to?dateLabel(from):monthDay(from)+' – '+dateLabel(to)
-  const foodPattern=loggedFoods.map(([food,count])=>daily?food.toLowerCase():food.toLowerCase()+' on '+count+' '+(count===1?'day':'days')).join(', ')
-  const perDay=num(loggedDays?meals/loggedDays:0)
-  const timing=first===last?`Average logged meal time: ${first} local time.`:
-    `Average first and last meals: ${first} and ${last} local time.`
   // Keep local cards short even when the analysis has dozens of findings.
   const eligible=pendingMeals?findings.filter(f=>f.direction!=='low'):findings
   const highlights=[...eligible.filter(f=>f.direction==='high').slice(0,3),
@@ -82,6 +75,25 @@ export function reportContent(report,showOverview=true){
   const priorityTip=eligible[0]?.tip
   const tips=[...new Set([priorityTip,goalTip,...eligible.map(flag=>flag.tip)].filter(Boolean))].slice(0,2)
   if(!tips.length)tips.push(coverageGap?'Add portions or label values for meals with missing nutrient estimates.':'Keep logging consistently to see whether this pattern continues.')
+  return `<h3>Potential risks</h3>
+    ${highlights.length?`<ul>${highlights.map(({key,value,bound,partial,comparison,days,meal,mealValue})=>{
+      const {name,unit}=nutrients[key]
+      const amount=Number.isFinite(mealValue)?' ('+num(mealValue)+' '+unit+')':''
+      return daily?`<li><strong>${name}</strong> ${partial?'at least ':''}${num(value)} ${unit}, ${esc(comparison)} (${num(bound)} ${unit}).${meal?' Top logged source · '+esc(meal)+amount+'.':''}</li>`:
+        `<li><strong>${name}</strong> ${esc(comparison)} on ${loggedDays===1?'the only logged day':days+' of '+loggedDays+' logged days'}.</li>`
+    }).join('')}</ul>`:'<p>No priority flags in the recorded values.</p>'}
+    <h3>Suggestions</h3><ul>${tips.map(tip=>`<li>${esc(tip)}</li>`).join('')}</ul>`
+}
+
+export function reportContent(report,showOverview=true){
+  if(!report)return '<p>No summary for this period yet. Summaries appear after the scheduled time when the period has logged meals.</p>'
+  const {kind,from,to,loggedDays,calendarDays,meals,first,last,loggedFoods,coverageGap,generatedAt,targetSnapshot,analysis,model,effort,coverage,pendingMeals}=report
+  const daily=kind==='daily'
+  const period=from===to?dateLabel(from):monthDay(from)+' – '+dateLabel(to)
+  const foodPattern=loggedFoods.map(([food,count])=>daily?food.toLowerCase():food.toLowerCase()+' on '+count+' '+(count===1?'day':'days')).join(', ')
+  const perDay=num(loggedDays?meals/loggedDays:0)
+  const timing=first===last?`Average logged meal time: ${first} local time.`:
+    `Average first and last meals: ${first} and ${last} local time.`
   const targets=Object.entries(targetSnapshot??{}).map(([key,value])=>
     nutrients[key]?`<li>${nutrients[key].name} · ${Array.isArray(value)?value.map(num).join('–'):num(value)} ${nutrients[key].unit}</li>`:'').join('')
   if(analysis){
@@ -101,6 +113,7 @@ export function reportContent(report,showOverview=true){
       ${analysis.riskAnalysis?.length?list(analysis.riskAnalysis):'<p>This version did not include a risk assessment. You can request an update in Archive.</p>'}
       ${analysis.nextSteps.length?'<h3>Suggestions</h3>'+list(analysis.nextSteps):''}
       ${briefView(report)}
+      ${daily&&loggedDays?`<details><summary>Local nutrient review</summary>${localHighlights(report)}</details>`:''}
       ${first?`<p class="foot">${esc(timing)}</p>`:''}
       ${pendingMeals?`<p class="foot">${pendingMeals} ${pendingMeals===1?'meal still needs':'meals still need'} an estimate.</p>`:''}
       ${coverageGap?'<p class="foot">Some nutrient values are missing from the logged meals.</p>':''}
@@ -118,13 +131,7 @@ export function reportContent(report,showOverview=true){
     <p>${daily?`Logged ${first===last?'at '+first:'between '+first+' and '+last}.`:
       `${perDay} ${perDay==='1'?'meal':'meals'} per logged day. ${timing}`}
       ${foodPattern?`Food descriptions mentioned ${esc(foodPattern)}.`:''}</p>
-    <h3>Potential risks</h3>
-    ${highlights.length?`<ul>${highlights.map(({key,value,bound,partial,comparison,days,meal})=>{
-      const {name,unit}=nutrients[key]
-      return daily?`<li><strong>${name}</strong> ${partial?'at least ':''}${num(value)} ${unit}, ${esc(comparison)} (${num(bound)} ${unit}).${meal?' Top logged source: '+esc(meal)+'.':''}</li>`:
-        `<li><strong>${name}</strong> ${esc(comparison)} on ${loggedDays===1?'the only logged day':days+' of '+loggedDays+' logged days'}.</li>`
-    }).join('')}</ul>`:'<p>No priority flags in the recorded values.</p>'}
-    <h3>Suggestions</h3><ul>${tips.map(tip=>`<li>${esc(tip)}</li>`).join('')}</ul>
+    ${localHighlights(report)}
     ${coverageGap?'<p class="foot">Some nutrient values are missing. Treat shortfalls as prompts to check the log and look for repeated patterns.</p>':''}`:
       '<p>All logged meals in this period have been removed.</p>'}
   </article>`

@@ -51,6 +51,8 @@ Under **Overview → More nutrients**, open either guide in English or Chinese.
 
 ## Reading Yummary
 
+Open **Yummary → Daily** to review a previous day. Local reports include nutrient flags, suggestions and the top logged source when available. In an AI daily report, expand **Local nutrient review** for the same checks. Opening the review uses saved data and makes no AI request.
+
 **Nutrition Summary** draws on the journal's local calculations. For comparisons with the previous period, a day qualifies for a nutrient when every logged meal has a value for it and no estimates are pending. Check the number of qualifying days on both sides. Even a complete day can miss a snack you forgot to log. Optional AI analysis considers your goal, recurring patterns, uncertainties and practical next steps.
 
 **Food Profile** appears beside **Nutrition Summary** in **Yummary → Weekly, Monthly, Quarterly or Yearly**. Daily reports cover nutrition only. Explore frequent foods, variety, common combinations, changes since the previous period and foods first seen in your available history.
