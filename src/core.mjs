@@ -1,3 +1,4 @@
+import {validateSetting} from './journal-settings.mjs'
 import { nutrients } from './web/nutrients.mjs'
 
 const encoder = new TextEncoder()
@@ -59,7 +60,7 @@ export function meal(input) {
 function record(value){
   if(value===null)return null
   if(value.type!=='setting')return meal(value)
-  if(!['goal','goals','schedule','photo','draft','report'].includes(value.kind)||value.data==null)throw Error('Invalid journal setting.')
+  validateSetting(value.kind,value.data)
   return {type:'setting',kind:value.kind,data:value.data}
 }
 export function change(events,id,value) {
