@@ -8,6 +8,7 @@ import {maxContext,maxMessage} from './chat-stream.mjs'
 import {mergeChats,revise} from './chat-merge.mjs'
 import {historyStore,updated} from './chat-history.mjs'
 import {contextDialog,historyDialog,photoDialog} from './chat-dialogs.mjs'
+import {historySwipe} from './chat-swipe.mjs'
 
 const fresh=temporary=>({id:crypto.randomUUID(),title:'',temporary,turns:[],choice:defaults()})
 export function chatView({profile,provider,read,check,drive=()=>false,syncHistory}){
@@ -293,10 +294,10 @@ function createChat({slot,keys,cache},provider,read,check,photoJpeg,drive,syncHi
     historyDialog(dialog,history,saveHistory,pick,{drive:drive(),local,status:location()})
     refresh()
   }
-  find('.history').onclick=()=>{
-    showHistory()
-    if(!syncing)void sync()
-  }
+  const historyButton=find('.history')
+  const syncOnOpen=()=>{if(!syncing)void sync()}
+  historyButton.onclick=()=>{showHistory();syncOnOpen()}
+  historySwipe(root,dialog,historyButton,showHistory,syncOnOpen)
   function thumbnails(){
     const box=find('.chat-attachments')
     box.replaceChildren()

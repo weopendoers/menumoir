@@ -35,7 +35,12 @@ main:has(>.chat){padding-top:22px;padding-bottom:16px}
 .chat-dialog.chat-drawer :is(select,input[type=number]){width:100%;margin:5px 0 0;font-size:16px;font-weight:400;border:1px solid #dce2d8;border-radius:10px;padding-inline:9px}
 .chat-head .history{position:relative;margin:0;padding:0;color:var(--green);width:42px;height:42px}
 .chat-head .attention:after{content:"";position:absolute;right:3px;top:3px;width:7px;height:7px;border-radius:50%;background:#c87823}
-.chat-dialog.chat-drawer{inset:0 auto 0 0;margin:0;height:100dvh;max-height:100dvh;width:min(420px,94vw);border-radius:0 18px 18px 0;padding-top:calc(22px + env(safe-area-inset-top));padding-bottom:calc(24px + env(safe-area-inset-bottom))}
+.chat-dialog.chat-drawer{inset:0 auto 0 0;margin:0;height:100dvh;max-height:100dvh;width:min(420px,calc(100vw - 44px));border-radius:0 18px 18px 0;padding-top:calc(22px + env(safe-area-inset-top));padding-bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(calc((var(--reveal,1) - 1)*100%))}
+.chat-drawer::backdrop{opacity:var(--reveal,1)}
+@media(prefers-reduced-motion:no-preference){
+  .chat-drawer[data-settling]{transition:transform .18s ease-out}
+  .chat-drawer[data-settling]::backdrop{transition:opacity .18s ease-out}
+}
 .chat-dialog.chat-drawer .chat-list{max-height:none}
 .chat-dialog.chat-drawer form .chat-row{align-items:flex-end;gap:8px}
 .chat-drawer form .chat-row label:first-child{flex:2;min-width:138px}

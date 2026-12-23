@@ -2,6 +2,8 @@
 
 Use **Chat** to ask about a meal or compare labels. Open **Storage and AI** to choose an existing OpenAI or Gemini configuration. Eligible accounts can select VIP OpenAI.
 
+Swipe right across the conversation or tap **Chat history** to open the sidebar. Swipe left, tap outside it, choose **Close** or press Escape to dismiss it. Start swipes away from the screen edges. Tables and code blocks keep their horizontal scrolling.
+
 Choose the model and reasoning effort beside **Send** under your message. These choices apply to Chat in this tab until you choose **Use defaults** in **Chat history**, change the underlying model settings, lock or reload. They leave estimates, targets and Yummary unchanged.
 
 Chat, meal analysis and Yummary offer models from connected providers only. With both keys connected, choose a GPT or Gemini model in Chat to select the destination for the next message, its context and prior turns. Removing a key does not redirect scheduled reports to another provider. Each send can use credits. Stopping cancels the client request but cannot guarantee that billing stops immediately. There is no automatic paid retry.
@@ -39,6 +41,7 @@ Use Node 24 and run `node --test test/*.test.mjs`. The synthetic chat tests cove
 Run `node test/chat-preview.mjs` on a disposable local origin. Open [the regular entry](http://127.0.0.1:47966/#chat) or [VIP entry](http://127.0.0.1:47966/vip/#chat) in the in-app browser. Use the fictional passphrase `Fictional chat`. This rehearsal replaces OpenAI with a local stream and blocks external connections. Use invented text and images only.
 
 1. Check the model and effort controls beside Send at desktop and phone widths. Type a draft, change each control and open Chat history. Confirm the drawer omits both selectors and the Storage and AI link. The main header still opens Storage and AI. Choose Use defaults and verify the button disappears and the draft is intact.
+   On touch screens, swipe right to open and left to close. Verify short drags spring back, a tap outside closes the drawer and vertical scrolling, text selection and wide code scrolling still work.
 2. Send a question. Check that the simulated reply reports oats, the goal and targets. Attach two pictures, send again and verify one prior turn and two photos.
 3. Choose No context and apply. Expect zero prior turns and no oats, goal or targets. Send “slow” and stop partway through. Check that no retry starts.
 4. Switch to Yummary and back. Reopen a saved chat in History. Send in a temporary chat and verify it is absent after reload. Check the limit and clear history.
