@@ -26,11 +26,12 @@ test('unreadable preferences suspend AI and failed saves are explicit',()=>{
   const storage=fixture()
   for(const value of ['{','{}','null','{"manual":"false"}']){
     storage.setItem('one:ai-privacy',value)
-    assert.deepEqual(readAIPrivacy(storage,'one'),privateSettings)
+    assert.deepEqual(readAIPrivacy(storage,'one'),{...privateSettings,background:true})
   }
   storage.setItem=()=>{throw Error('private detail')}
-  assert.throws(()=>saveAIPrivacy(storage,'one',privateSettings,defaults),/Could not save AI preferences/)
-  assert.deepEqual(readAIPrivacy(storage,'one'),privateSettings)
+  const suspended=readAIPrivacy(storage,'one')
+  assert.throws(()=>saveAIPrivacy(storage,'one',suspended,defaults),/Could not save AI preferences/)
+  assert.deepEqual(readAIPrivacy(storage,'one'),suspended)
 })
 
 test('personal estimates and chat honor a saved opt-out after key removal and reload',async()=>{

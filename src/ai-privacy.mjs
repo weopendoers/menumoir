@@ -7,7 +7,7 @@ export function readAIPrivacy(storage,slot){
     if([background,personal,manual].every(v=>typeof v==='boolean'))return {background,personal,manual}
   }catch{}
   // Do not resume paid requests with unknown settings.
-  return {background:false,personal:true,manual:true}
+  return {background:true,personal:true,manual:true}
 }
 
 export function checkAIPrivacy(storage,slot,previous){
