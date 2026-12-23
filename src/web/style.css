@@ -148,7 +148,9 @@ details[open] summary svg{transform:rotate(180deg)}
 .footer{position:sticky;bottom:-25px;background:var(--dialog-bg);border-top:1px solid var(--line);padding:16px 0 22px;margin:10px 0 -22px;gap:14px}
 .footer .primary{margin-left:auto}
 .danger,[role=alert]{color:#b13e2c;font-size:14px}
-.photoOption{background:#edf5e8;width:100%;padding:14px;margin-bottom:6px;border:0}
+.photoOption{background:#edf5e8;min-height:46px;padding:10px 6px;border-color:#d8e5d3}
+.photoOption:hover{background:#e2eedc}
+.photoOption:active{background:#d5e6cd}
 .upload{gap:14px;text-align:center;padding:24px 0 6px}
 .upload label{position:relative;cursor:pointer;margin:0}
 .upload input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer}
@@ -382,8 +384,7 @@ dialog .nutrient .bar{margin-right:4px}
 .report-queue-status{background:#eef4e9;border-radius:12px;padding:12px}
 
 /* Meal review and follow-ups */
-.meal-actions{display:flex;align-items:center;gap:16px}
-.meal-actions .link{flex:none;min-height:44px}
+.meal-actions{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:10px;margin-bottom:10px}
 .meal-context+.upload{padding-top:0;gap:10px}
 .meal-context+.upload .actions{position:sticky;bottom:-25px;background:var(--dialog-bg);padding:10px 0;width:100%}
 .meal-context+.upload .meal-question{color:var(--green);font-weight:600;overflow-wrap:anywhere}
@@ -402,5 +403,5 @@ dialog .nutrient .bar{margin-right:4px}
   #meal-diff div{grid-template-columns:1fr minmax(0,auto) minmax(35px,auto);gap:5px;font-size:12px}
   .meal-context+.upload .actions{bottom:-18px}
   .meal-context+.upload .meal-description textarea{min-height:70px;height:72px}
-  .meal-actions{gap:10px}
+  .meal-actions .photoOption{font-size:13px;gap:6px}
 }

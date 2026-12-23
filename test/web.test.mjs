@@ -21,6 +21,15 @@ test('the single page includes the five views, bilingual guide and inline assets
   assert(!/\/api\/backup|\/offline-worker|\/icons.svg#|src="\/harvest.svg|src="\/opendoers.svg|localhost|127\.0\.0\.1/.test(html))
   assert.notEqual(guideContent('en'),guideContent('zh'))
 })
+test('meal actions share one button style and divide the available width evenly',()=>{
+  const files=bundle()
+  const actions=files['web/app.mjs'].split('<div class="meal-actions">')[1].split('</div>')[0]
+  for(const id of ['follow-up','estimate-entry']){
+    const line=actions.split('\n').find(line=>line.includes("btn('"+id+"'"))
+    assert.match(line, /,'photoOption'\)/)
+  }
+  assert.match(files['style.css'],/\.meal-actions\{[^}]*grid-auto-columns:minmax\(0,1fr\)/)
+})
 test('dialogs and sticky actions share a background, with a separate tint for Chat history',()=>{
   const css=bundle()['style.css']
   assert.match(css,/dialog\{[^}]*--dialog-bg:#f5f7f0/)

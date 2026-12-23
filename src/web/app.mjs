@@ -529,13 +529,14 @@ function editor(e={}){
   const pending=Boolean(e.needsEstimate)
   const canFollow=state.owner&&!pending
   const canEstimate=review||edit&&state.owner&&(pending||e.source==='photo'||e.source==='text')
+  const editEstimate=review&&!e.previous&&!pending
   modal(e.previous?'Review changes':edit?'Edit entry':pending?'Save pending estimate':e.source==='photo'?'Review photo estimate':e.source==='text'?'Review text estimate':'Log food',`
     ${e.previous?`<section class="meal-update"><strong>${esc(e.followUp.turns.at(-1).change)}</strong>
       <div id="meal-diff" aria-live="polite">${changeView(e.previous.nutrients,e.nutrients)}</div>
       ${btn('undo-update','Undo follow-up','ArrowLeft','link')}</section>`:''}
     <div class="meal-actions">
       ${canFollow?btn('follow-up','Follow up','Sparkles','photoOption'):''}
-      ${canEstimate?btn('estimate-entry',pending?'Estimate this entry':review&&!e.previous?'Edit':'Reanalyze','Pencil',canFollow?'link':'photoOption'):''}
+      ${canEstimate?btn('estimate-entry',pending?'Estimate this entry':editEstimate?'Edit':'Reanalyze',pending?'Sparkles':editEstimate?'Pencil':'RefreshCw','photoOption'):''}
     </div>
     ${historyView(e.followUp)}
     ${e.usage?'<p class="foot">'+esc(e.usage)+'</p>':''}<form>${pending?'<p class="foot">Unknown nutrients can be filled in later. Keep the original meal time.</p>':''}<label>Food<input name="name" placeholder="Salmon and avocado bowl" value="${esc(e.name)}" required maxlength="200"></label>
