@@ -1,0 +1,45 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {journal} from '../src/journal.mjs'
+import {combine} from '../src/core.mjs'
+import {today,addDays} from '../src/web/ui.mjs'
+import {reviewDay} from '../src/web/daily-review.mjs'
+import {trendData} from '../src/web/charts.mjs'
+import {summaryCards} from '../src/web/health-summaries.mjs'
+import {sharedJournal} from '../src/chat-context.mjs'
+
+const day=addDays(today(),-4)
+const time={local:day+'T10:00:00',zone:'UTC'}
+const meal={...time,id:crypto.randomUUID(),version:0,source:'manual',name:'Oats',notes:'',needsEstimate:true,nutrients:{fiber:0,sodium:3000}}
+function device(seed=[]){
+  let events=seed
+  const store=journal({model:()=>null,status:()=>({}),history:()=>events,save:async rows=>{events=combine(events,rows)}})
+  return {...store,events:()=>events,merge:other=>{events=combine(events,other.events())}}
+}
+test('a stale editor cannot replace, clear or consume a newer draft',async()=>{
+  const a=device()
+  const draft=await a.writeDraft('oats',time)
+  const b=device(a.events())
+  await b.writeDraft('oats and milk',time,draft)
+  a.merge(b)
+  await assert.rejects(a.clearDraft(draft),{status:409})
+  await assert.rejects(a.writeDraft('old edit',time,draft),{status:409})
+  await assert.rejects(a.api('entry',{...meal,draft}),{status:409})
+  assert.equal(a.readDraft().text,'oats and milk')
+  assert.equal((await a.api('log')).entries.length,0)
+})
+test('a resumed estimate edits its original meal and clears only the matching draft in one save',async()=>{
+  const a=device()
+  await a.api('entry',meal)
+  const original=(await a.api('log')).entries[0]
+  const draft=await a.writeDraft('new estimate',original,null,original)
+  const b=device(a.events())
+  const saved=await b.api('draft-entry',b.readDraft())
+  assert.equal(saved.id,original.id)
+  assert.equal(saved.version,original.version)
+  await b.api('entry',{...saved,draft,needsEstimate:false})
+  assert.equal(b.readDraft(),undefined)
+  assert.equal((await b.api('log')).entries.length,1)
+  await a.api('entry',{...original,notes:'changed'})
+  await assert.rejects(a.api('draft-entry',draft),{status:409})
+})

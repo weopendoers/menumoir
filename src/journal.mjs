@@ -82,13 +82,38 @@ export function journal({history,save,sync,status,analyze,model,connectedModels=
     check(!read().conflicts.has(id))
     await save([change(history(),id,data==null?null:{type:'setting',kind,data})])
   }
-  const readDraft=()=>read().values.draft
-  async function writeDraft(text,time,id=crypto.randomUUID()){
-    const draft={text,time,id:id||crypto.randomUUID()}
-    await setting('draft',draft)
-    return draft
+  const draftKey=idOf('draft')
+  function readDraft(){
+    const draft=read().values.draft
+    if(!draft)return
+    // Older clients stored the full pending entry as the draft's time.
+    const entry=draft.entry||(draft.time?.version?{id:draft.time.id,version:draft.time.version}:undefined)
+    return {...draft,entry,revision:read().current.get(draftKey)?.rev}
   }
-  async function clearDraft(id){if(id===readDraft()?.id)await setting('draft',null)}
+  function checkDraft(expected){
+    const current=readDraft()
+    check(!read().conflicts.has(draftKey)&&current?.revision===expected?.revision&&current?.id===expected?.id)
+    if(expected)check(current&&expected.revision)
+  }
+  function draftEntry(draft){
+    checkDraft(draft)
+    if(!draft.entry)return null
+    const entry=read().entries.find(e=>e.id===draft.entry.id)
+    check(entry&&entry.version===draft.entry.version)
+    return entry
+  }
+  async function writeDraft(text,time,previous,entry){
+    checkDraft(previous)
+    const when=typeof time==='string'?time:{local:time.local,zone:time.zone,...(time.offset?{offset:time.offset}:{})}
+    const draft={text,time:when,id:previous?.id||crypto.randomUUID()}
+    if(entry)draft.entry={id:entry.id,version:entry.version}
+    await setting('draft',draft)
+    return readDraft()
+  }
+  async function clearDraft(draft){
+    checkDraft(draft)
+    if(draft)await setting('draft',null)
+  }
   const revision=()=>history().length
   const stamp=(entries,r)=>entries.filter(e=>date(e)>=(r.previous?.from??r.from)&&date(e)<=r.to).map(e=>e.version).sort().join(',')
   function archive(entries,reports,goals,goalNote,schedule,replace){
@@ -192,13 +217,20 @@ export function journal({history,save,sync,status,analyze,model,connectedModels=
         return {entries:filtered.filter(e=>visible.has(date(e))),before:dates.length>30?dates[29]:null}
       }
       case 'period':return {detail:periodDetail(entries,from,to,metric)}
+      case 'draft-entry':return draftEntry(data)
       case 'entry':
       case 'remove':{
         const {id,version}=data
         check(!conflicts.has(id)&&(current.get(id)?.rev||0)===version)
         if(name==='remove'){await save([change(history(),id,null)]);return {ok:true}}
         const entry=change(history(),id,{...data,...resolveTime(data),amounts:data.nutrients})
-        await save([entry])
+        const changes=[entry]
+        if(data.draft){
+          const original=draftEntry(data.draft)
+          if(original)check(original.id===id&&original.version===version)
+          changes.push(change(history(),draftKey,null))
+        }
+        await save(changes)
         return entry.value
       }
       case 'goal':
@@ -281,5 +313,5 @@ export function journal({history,save,sync,status,analyze,model,connectedModels=
   }
   return {modelSettings,setModel,automatic,autoChoice,prepareAuto:report=>prepare(report,true),
     release:()=>{session++;inFlight.clear();previous=cache=null},api:request,resolveConflict,readDraft,writeDraft:(...args)=>serial(()=>writeDraft(...args)),
-    clearDraft:id=>serial(()=>clearDraft(id)),serial,working:()=>pending>0}
+    clearDraft:draft=>serial(()=>clearDraft(draft)),serial,working:()=>pending>0}
 }

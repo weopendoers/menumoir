@@ -55,7 +55,7 @@ test('encrypted history preserves goals, settings, drafts and time zones on a ne
   assert.equal(state.reportSchedule.time,'10:00')
   assert.equal((await b.api('photo-settings')).settings.effort,'high')
   assert.deepEqual(b.readDraft(),draft)
-  await b.clearDraft(draft.id)
+  await b.clearDraft(draft)
   assert(!b.readDraft())
   await assert.rejects(b.api('goal',{note:'Unrelated',previous:''}),/Journal changed/)
 })
