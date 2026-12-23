@@ -1,0 +1,78 @@
+# Menumoir product overview
+
+**A lifetime of meals, one day at a time.**
+
+Menumoir is an installable food journal for phones and computers, maintained by [OpenDoers](https://weopendoers.org/). Record a meal, see how it fits your goals and look back over weeks or years to see what has changed. You can keep an encrypted journal, log meals by hand and explore your records without a Google account or an AI key.
+
+[Open Menumoir](https://menumoir.weopendoers.org/) · [Explore fictional meals](https://weopendoers.org/demos/menumoir/demo) · [Run the app locally](../README.md#run-locally)
+
+## From one breakfast to a pattern
+
+Suppose you want to eat more fiber. In **Overview → Log food**, choose **Enter manually** to record breakfast yourself. If you use AI, choose **Estimate from text or photos**, describe “oats with blueberries and milk” or add a photo, and check the estimated portions. If you remember that you ate only half the oats, choose **Follow up** and describe the correction. Review the changes and save. The breakfast stays together as one entry at its original time.
+
+After a few weeks, check **Trends** for days with higher or lower fiber totals. Select a column to see what you logged. In **Yummary**, compare weeks and, if you have weekly AI reports, check how often oats appeared. In **Chat**, select the breakfasts you want to share and ask, “Which of these had the most fiber, and what could I try with the ingredients I already use?”
+
+## Six ways to use the journal
+
+| Area | What you can do |
+| --- | --- |
+| **Overview** | Choose a date, review the meal timeline, compare daily totals with targets and see highlights from the previous day. |
+| **Food log** | Search by text or date, edit a saved meal, add missing nutrient values or revisit an entry waiting for an estimate. |
+| **Trends** | Explore nutrient intake, meal counts and meal timing from seven days to your full history. Check days logged, daily averages and highs. Striped bars include partial totals. |
+| **Yummary** | Read daily, weekly, monthly, quarterly and yearly reports. Compare periods and revisit saved versions in **Archive**. |
+| **Goal** | Write a personal goal and set daily amounts, ranges or upper limits. You can ask AI to suggest targets based on your goal and review them before applying them. |
+| **Chat** | Ask follow-up questions, compare label photos or discuss selected records. Chat can read what you share but cannot edit your journal. |
+
+## What a meal can tell you
+
+Enter values manually or request an AI estimate from text, photos or both. You can save a pending entry and fill it in later. **Follow up** lets you add food or correct an estimate before or after saving. Review the differences, undo the last update or continue with another question. **Reanalyze** starts over and clears the prior follow-ups when you save.
+
+For a new estimate, reanalysis or follow-up, Menumoir asks AI to consider **all 44 measures** and estimate as many as the evidence supports. Measurements and label values take priority. For other values, the model can use typical food composition, portions and preparation.
+
+When you add food to a meal with known calories, AI estimates the extra food and the app adds the amounts. If either part lacks a value, the combined amount stays unknown. For a correction or a meal with unknown calories, AI revises the whole meal. The app protects marked manual values by default.
+
+| Group | Measures and units |
+| --- | --- |
+| Energy and macros | Calories (kcal), Protein (g), Carbs (g), Fat (g) |
+| Fiber and sugars | Fiber (g), Soluble fiber (g), Total sugars (g), Added sugars (g) |
+| Fats and cholesterol | Saturated fat (g), Trans fat (g), Cholesterol (mg), Monounsaturated fat (g), Polyunsaturated fat (g) |
+| Fatty acids | Omega-3 (total) (g), Omega-3 (ALA) (g), Omega-3 (EPA + DHA) (mg), Omega-6 (linoleic acid) (g) |
+| Water and caffeine | Water in food (g), Caffeine (mg) |
+| Minerals | Sodium (mg), Potassium (mg), Calcium (mg), Iron (mg), Magnesium (mg), Zinc (mg), Phosphorus (mg), Iodine (mcg), Selenium (mcg), Copper (mg), Manganese (mg) |
+| Vitamins and choline | Vitamin A (mcg RAE), Vitamin C (mg), Vitamin D (mcg), Vitamin E (mg), Vitamin K (mcg), Vitamin B1 (mg), Vitamin B2 (mg), Niacin (mg NE), Pantothenic acid (mg), Vitamin B6 (mg), Vitamin B12 (mcg), Folate (mcg DFE), Choline (mg), Biotin (mcg) |
+
+**Unknown and zero have different meanings.** If the evidence is too weak, the model should return `null`. A zero means the amount is known to be zero. Overview marks unlogged values with a dash and partial totals with an asterisk. A photo can hide cooking oil, ingredients or how much you ate. Check the estimate against the recipe or label before saving. Use Menumoir for general tracking and discuss medical needs with a clinician.
+
+Under **Overview → More nutrients**, open either guide in English or Chinese.
+
+- **Nutrient guide** explains what each measure means and why too little or too much can matter.
+- **Food guide → Common foods** covers 80 foods in ten categories. Check the preparation and source, compare a serving with 100 g or a custom weight, or see a matching standalone entry with a recorded weight. You can browse offline.
+- **Food guide → My foods** shows personal food cards with tips and links to the original entries. **Frequent** counts distinct days in the last 30 days. You can search recent journal entries even before you have cards.
+
+## Reading Yummary
+
+**Nutrition Summary** draws on the journal's local calculations. For comparisons with the previous period, a day qualifies for a nutrient when every logged meal has a value for it and no estimates are pending. Check the number of qualifying days on both sides. Even a complete day can miss a snack you forgot to log. Optional AI analysis considers your goal, recurring patterns, uncertainties and practical next steps.
+
+**Food Profile** appears beside **Nutrition Summary** in **Yummary → Weekly, Monthly, Quarterly or Yearly**. Daily reports cover nutrition only. Explore frequent foods, variety, common combinations, changes since the previous period and foods first seen in your available history.
+
+The weekly AI report groups meal names into food cards. The app checks the linked entries and counts each food once per logged day. Longer periods reuse those cards. A profile might show oats on four of six logged days, even if you ate oats twice on one day. Nutrient source percentages use matching single-food entries. Mixed dishes contribute to recorded totals without assigning amounts to individual ingredients.
+
+Check how many entries the cards cover. AI can miss or misclassify foods. Missing weeks and weeks edited since the report can leave gaps. To refresh the cards, generate or update a completed week under **Yummary → Archive → Weekly**. Browsing saved reports makes no AI request.
+
+In **Yummary → Schedule**, choose local summaries or review the provider and cost before enabling automatic AI reports. The app catches up while open and unlocked. It skips periods that already have an AI report. Manual updates can cost extra, and earlier versions remain in Archive.
+
+## What stays on your device and what you share
+
+- **Journal.** Choose **This browser only** or sync encrypted files through your own **Google Drive**. After installation you can log meals and view charts offline. Reconnect to sync and wait for **Synced** before switching devices. Conflicting edits stay out of totals until you choose a version.
+- **Access and backups.** Keep your passphrase safe. Supported devices offer Face ID and automatic locking. Clearing site data can erase local records. Export an encrypted backup for recovery. Readable JSON and CSV downloads are plaintext. [Storage and recovery](../STORAGE.md) explains how to restore your journal.
+- **Photos.** Journal files exclude original photos. By default, the browser caches encrypted, compressed copies locally for a limited time. Clear or disable them in **Settings → Photo cache**. They stay out of Drive and backups.
+- **AI.** Personal requests go directly to OpenAI or Google Gemini. Invited users can use VIP quota through Menumoir's service and OpenAI. Requests can use paid credits, and provider retention policies apply. Personal OpenAI background processing stores requests and replies for recovery by default. You can turn it off under **Settings → AI**.
+- **Meal estimates.** The provider receives the description and photos you submit. Follow-ups also share the current meal, including notes, nutrient amounts, marked fields, the original description when available and up to 12 recent updates. You choose whether to include earlier meal photos.
+- **Reports.** AI reports share the full saved goal and nutrient statistics. Daily and weekly requests include meal names. Longer periods use food labels and counts. Reports exclude meal notes and photos.
+- **Chat.** By default, messages share your goal, daily targets, today's meals with notes and up to five prior exchanges, including available photos. Preview **Context** to choose entries, dates or nutrient totals. **No context** excludes journal data and earlier messages. A temporary chat skips saved history. [Chat controls](../CHAT.md) explain retention and encrypted sync.
+
+Check **Settings → Privacy & Security → Where your data goes** for your current choices. See [Privacy and data use](https://menumoir.weopendoers.org/privacy) for details.
+
+## Explore the project
+
+Menumoir is a progressive web app (PWA). You can [run it locally with fictional data](../README.md#run-locally) or follow the [setup guide](setup.md) to host your own version. The [MIT license](../LICENSE) covers the code and technical documentation. See the [reuse terms](../README.md#license) for artwork, branding and third-party materials.

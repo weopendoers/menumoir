@@ -1,10 +1,10 @@
 # Menumoir
 
-[Chat and privacy controls](CHAT.md) · Ask about selected meals, compare photos and manage encrypted conversations in your browser or Google Drive.
-
 **A lifetime of meals, one day at a time.**
 
 Keep a food journal on your phone or computer. Log a meal by hand or review an AI estimate from a photo or a few words. Track nutrients over time and revisit your meals in Yummary reports.
+
+[Product overview](docs/product-overview.md) · [Chat and privacy controls](CHAT.md) · [Storage and recovery](STORAGE.md)
 
 [Open Menumoir](https://menumoir.weopendoers.org/) · [Try sample meals](https://weopendoers.org/demos/menumoir/demo) · [Privacy and data use](https://menumoir.weopendoers.org/privacy) · [About the project](https://weopendoers.org/everyday-ai/meet-menumoir/)
 

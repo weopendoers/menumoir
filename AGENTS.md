@@ -4,6 +4,10 @@ Start with the [README](README.md) and [setup guide](docs/setup.md). Use English
 
 Use Node 24.13+ on the 24 line. Run `npm test`, `npm run build` and `(cd dist && shasum -a 256 -c checksums.txt)` in order. Add regression tests for changed behavior. Check affected UI on phones and desktop, including keyboard access and failures. Exercise both entry routes after auth or offline cache changes. Code publication does not authorize deployment.
 
+## Keep the product overview current
+
+Review the [English product overview](docs/product-overview.md) whenever you add, change or remove a user-facing feature. Update affected descriptions, examples, navigation, AI behavior, data sharing, costs and limitations in the same change. Check nutrient names and units against [the app's nutrient list](src/web/nutrients.mjs). Verify links and keep the overview linked from the README.
+
 ## One source tree
 
 Maintain the browser client, both entry routes, Pages Functions and the optional invitation Worker in this checkout. Build every deployment from one reviewed revision. Never maintain a second operator copy, edit generated bundles by hand or build from archives. Use the [deployment configuration](docs/setup.md#deployment-configuration) for host-specific values.
