@@ -4,6 +4,7 @@ import {readableJournal} from './exports.mjs'
 import {planArchive} from './yummary-transfer.mjs'
 import {activeMeals,digest,receiver,replacement} from './transfer.mjs'
 import {checkMembership,manage} from './membership.mjs'
+import {exportBackup,planRestore} from './journal-backup.mjs'
 import {openLocal,saveLocal} from './local-journal.mjs'
 import {gemini} from './gemini.mjs'
 import {sameTab,begin,returning,exchange} from './offline-auth.mjs'
@@ -21,7 +22,7 @@ import {rotateChats} from './chat-history.mjs'
 import {journal,view} from './journal.mjs'
 import {journalSync,syncRetries} from './journal-sync.mjs'
 import { nutrients } from './web/nutrients.mjs'
-import { derive, seal, openJournalFile, mergeHistory, change, summary } from './core.mjs'
+import { derive, seal, mergeHistory, change, summary } from './core.mjs'
 const $=id=>document.getElementById(id)
 const icon=id=>'<svg class="icon" aria-hidden="true"><use href="#'+id+'"/></svg>'
 document.querySelectorAll('[data-icon]').forEach(el=>el.outerHTML=icon(el.dataset.icon))
@@ -871,8 +872,7 @@ function downloadFile(data,type,extension){
 }
 $('download').onclick=()=>task($('preferences'),async()=>{
   if(!keys)throw Error('Unlock the journal first.')
-  const saved=JSON.parse(snapshot)
-  const blob=saved.segmented?await seal(events,keys):saved.blob
+  const blob=await exportBackup(snapshot,events,keys)
   downloadFile(blob,'application/octet-stream','enc')
 })
 function exportReadable(format){
@@ -903,9 +903,10 @@ $('backup').onchange=()=>task($('preferences'),async()=>{
   if(file.size>journalLimit)throw Error('File too large.')
   const pass=prompt('Enter the backup passphrase.')
   if(!pass)return
-  const restored=await openJournalFile(await file.text(),pass)
-  const next=mergeHistory(events,restored.events)
-  if(!confirm('Merge '+(next.length-events.length)+' new revisions, including edits and deletions?'))return
+  const {next,added,message}=await planRestore(events,await file.text(),pass)
+  checkTab()
+  if(!added){$('backupStatus').textContent=message;return}
+  if(!confirm(message))return
   await cache(next)
   showConflicts()
   $('options').close()
