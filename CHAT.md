@@ -38,7 +38,7 @@ Use Node 24 and run `node --test test/*.test.mjs`. The synthetic chat tests cove
 
 Run `node test/chat-preview.mjs` on a disposable local origin. Open [the regular entry](http://127.0.0.1:47966/#chat) or [VIP entry](http://127.0.0.1:47966/vip/#chat) in the in-app browser. Use the fictional passphrase `Fictional chat`. This rehearsal replaces OpenAI with a local stream and blocks external connections. Use invented text and images only.
 
-1. Check the model and effort controls beside Send at desktop and phone widths. Type a draft, change each control and open Chat history. Confirm neither selector appears there. Choose Use defaults and verify the draft is intact.
+1. Check the model and effort controls beside Send at desktop and phone widths. Type a draft, change each control and open Chat history. Confirm the drawer omits both selectors and the Storage and AI link. The main header still opens Storage and AI. Choose Use defaults and verify the button disappears and the draft is intact.
 2. Send a question. Check that the simulated reply reports oats, the goal and targets. Attach two pictures, send again and verify one prior turn and two photos.
 3. Choose No context and apply. Expect zero prior turns and no oats, goal or targets. Send “slow” and stop partway through. Check that no retry starts.
 4. Switch to Yummary and back. Reopen a saved chat in History. Send in a temporary chat and verify it is absent after reload. Check the limit and clear history.

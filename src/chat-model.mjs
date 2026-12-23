@@ -35,12 +35,7 @@ export const quickControls=`
   <button class="link chat-connect" data-do="providers">Connect AI</button>`
 
 export const drawerControls=`
-  <section class="chat-settings" aria-label="Chat settings">
-    <div class="chat-settings-links">
-      <button type="button" class="link chat-defaults">Use defaults</button>
-      <button type="button" class="link chat-provider" data-do="providers">Storage and AI ${icon('ChevronRight',14)}</button>
-    </div>
-  </section>`
+  <button type="button" class="link chat-defaults" hidden>Use defaults</button>`
 
 const levels=Object.fromEntries(efforts.map(e=>[e,e[0].toUpperCase()+e.slice(1)]))
 function fill(select,options,value){
@@ -65,12 +60,10 @@ export function showModels(root,selection,connection,disabled,refresh){
   const connected=Object.keys(names).length>0
   controls.querySelector('.chat-quick').hidden=!connected
   controls.querySelector('.chat-connect').hidden=connected
-  const drawer=root.querySelector('.chat-drawer[open] .chat-settings')
-  if(drawer){
-    const reset=drawer.querySelector('.chat-defaults')
+  const reset=root.querySelector('.chat-drawer[open] .chat-defaults')
+  if(reset){
     reset.hidden=!custom
     reset.onclick=()=>{selection.reset();refresh()}
-    drawer.querySelector('.chat-provider').onclick=()=>drawer.closest('dialog').close()
   }
   controls.querySelector('.chat-model').parentElement.querySelector('span').textContent=label
   controls.querySelector('.chat-effort').parentElement.querySelector('span').textContent=levels[effort]
