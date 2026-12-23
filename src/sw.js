@@ -31,6 +31,8 @@ self.addEventListener('fetch',event=>{
   if(r.method!=='GET'||r.headers.has('Authorization'))return
   const url=new URL(r.url)
   if(url.origin!==self.location.origin||url.search)return
+  // Routes like #daily select a view within the same cached document.
+  url.hash=''
   const path=url.href===self.registration.scope?absolute('index.html'):
     url.href===absolute('vip/')?absolute('vip/index.html'):
     url.href===absolute('privacy')?absolute('privacy.html'):url.href

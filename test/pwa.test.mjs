@@ -57,11 +57,15 @@ test('offline worker precaches all local dependencies, never handles API or cred
     return result
   }
   assert.equal((await serve(scope)).cached,scope+'index.html')
+  assert.equal((await serve(scope+'#daily'))?.cached,scope+'index.html')
+  assert.equal((await serve(scope+'vip/#daily'))?.cached,scope+'vip/index.html')
   assert.equal((await serve(scope+'privacy')).cached,scope+'privacy.html')
   assert.equal(await serve(scope+'app.mjs',{headers:{Authorization:'Bearer test'}}),undefined)
   assert.equal(await serve('https://api.openai.com/v1/responses',{method:'POST'}),undefined)
   assert.equal(await serve('https://www.googleapis.com/drive/v3/files'),undefined)
   assert.equal(await serve(scope+'?secret=example'),undefined)
+  assert.equal(await serve(scope+'?secret=example#daily'),undefined)
+  assert.equal(await serve(scope+'oauth-return.html#code'),undefined)
   assert.equal(await serve(scope+'connect.html'),undefined)
   activated=false
   env.fetch=async()=>{throw Error('Integrity mismatch')}
