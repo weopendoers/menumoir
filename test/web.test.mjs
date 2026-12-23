@@ -21,6 +21,15 @@ test('the single page includes the five views, bilingual guide and inline assets
   assert(!/\/api\/backup|\/offline-worker|\/icons.svg#|src="\/harvest.svg|src="\/opendoers.svg|localhost|127\.0\.0\.1/.test(html))
   assert.notEqual(guideContent('en'),guideContent('zh'))
 })
+test('dialogs and sticky actions share a background, with a separate tint for Chat history',()=>{
+  const css=bundle()['style.css']
+  assert.match(css,/dialog\{[^}]*--dialog-bg:#f5f7f0/)
+  assert.match(css,/\.chat-drawer\{[^}]*--dialog-bg:#f0f4ec/)
+  for(const selector of ['dialog','.footer','.target-feedback','dialog:has(>.nutrient-list)>.caption']){
+    const rule=css.split('\n').find(line=>line.startsWith(selector+'{'))
+    assert.ok(rule?.includes('background:var(--dialog-bg)'),selector)
+  }
+})
 test('editing the same revision twice fails, searches and charts use the updated meal',async()=>{
   const {api}=fixture()
   await api('entry',entry())
