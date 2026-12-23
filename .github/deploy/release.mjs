@@ -8,7 +8,7 @@ const check=(ok,message)=>{if(!ok)throw Error(message)}
 const site='https://menumoir.weopendoers.org'
 
 export function workerConfig(name,settings,domain){
-  const {bindings,compatibility_date,compatibility_flags,observability}=settings
+  const {bindings,compatibility_date,compatibility_flags}=settings
   const byName=new Map(bindings.map(binding=>[binding.name,binding]))
   check(byName.size===bindings.length,'Duplicate Worker binding')
   const db=byName.get('DB')
@@ -27,7 +27,8 @@ export function workerConfig(name,settings,domain){
   check(compatibility_date,'Missing Worker compatibility date')
   check(domain.enabled&&!domain.previews_enabled,'Expected workers.dev enabled and preview URLs disabled')
   return {name,compatibility_date,compatibility_flags,workers_dev:true,preview_urls:false,
-    observability:{enabled:observability?.enabled??false},
+    // VIP handles private content. Do not inherit logging or tracing from the last release.
+    observability:{enabled:false},
     d1_databases:[{binding:'DB',database_id:id}],
     ratelimits:[{name:'LIMIT',namespace_id:String(rate.namespace_id),simple:rate.simple}]}
 }

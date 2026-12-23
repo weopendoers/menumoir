@@ -21,6 +21,7 @@ const withLegacySecret={...settings,bindings:[legacySecret,...settings.bindings]
 test('the optional legacy Worker secret stays in Cloudflare and out of the release package',()=>{
   const config=s=>workerConfig('sample',s,{enabled:true,previews_enabled:false})
   assert.deepEqual(config(withLegacySecret),config(settings))
+  assert.deepEqual(config({...settings,observability:{enabled:true,logs:{enabled:true},traces:{enabled:true}}}).observability,{enabled:false})
   assert.throws(()=>config({...withLegacySecret,compatibility_date:null}),/compatibility date/)
   for(const domain of [{enabled:false},{enabled:true,previews_enabled:true}]){
     assert.throws(()=>workerConfig('sample',withLegacySecret,domain),/workers.dev/)

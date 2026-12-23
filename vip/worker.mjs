@@ -99,8 +99,10 @@ export async function handle(req,env,provider=fetch){
       // Workerd rejects the browser's redirect mode. Never follow redirects with the key.
       const upstream=await provider(url,{...options,redirect:'manual'})
       if(!upstream.ok){
-        const body=await upstream.clone().json().catch(()=>null)
+        // Discard provider diagnostics here. They can echo private input.
+        const body=await upstream.json().catch(()=>null)
         failure=providerError(body?.error?.code,upstream)
+        throw Error('Provider rejected request.')
       }
       return upstream
     })
@@ -111,7 +113,7 @@ export async function handle(req,env,provider=fetch){
   }catch(error){
     const safe=['Check the OpenAI key and model access.','OpenAI quota or rate limit reached. You can still save manually.',
       'No food identified. Add portions or try another photo.','OpenAI returned invalid daily targets. No changes were made.']
-    return reply({error:failure||(safe.includes(error.message)?error.message:'VIP estimate failed. Check usage before retrying.')},422)
+    return reply({error:failure||(safe.includes(error?.message)?error.message:'VIP estimate failed. Check usage before retrying.')},422)
   }
 }
 export default {fetch:(request,env)=>handle(request,env).catch(()=>reply({error:'Request unavailable.'},503))}

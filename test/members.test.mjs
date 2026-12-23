@@ -8,13 +8,14 @@ const site='https://menumoir.weopendoers.org'
 const service='https://vip.example.org'
 const env={ADMIN_EMAIL:'admin@example.org',MEMBERSHIP_SERVICE:service,GOOGLE_CLIENT_ID:'123-test.apps.googleusercontent.com',DB:fixtureDB(),MEMBERSHIP_SECRET:'a'.repeat(64),GOOGLE_CLIENT_SECRET:'only-a-fixture',OPENAI_API_KEY:'sk-'+'k'.repeat(30)}
 const post=(path,data)=>new Request(site+'/oauth/'+path,{method:'POST',headers:{Origin:site,'Content-Type':'application/json'},body:JSON.stringify(data)})
-async function fixture(id,admin=false){
+async function fixture(id,admin=false,worker){
   const send=async(url,options)=>{
     if(url==='https://oauth2.googleapis.com/token')return Response.json({access_token:'fake-google',scope:'https://www.googleapis.com/auth/drive.appdata https://www.googleapis.com/auth/drive.file',refresh_token:'fake-refresh',expires_in:3600})
     if(url.includes('googleapis.com/drive/v3/about'))return Response.json({user:{permissionId:id,emailAddress:admin?'admin@example.org':'other@example.org'}})
     assert.equal(new URL(url).origin,service)
     assert(!options.body.includes('fake-google'))
     assert(!options.body.includes('fake-refresh'))
+    if(worker)return worker(url,options)
     return handle(new Request(url,options),env,()=>{throw Error('No live calls')})
   }
   const {ticket}=await (await session(post('session',{code:'mock',verifier:'a'.repeat(64)}),env,send)).json()
@@ -74,4 +75,24 @@ test('one deployment uses runtime bindings and never falls back to operator cred
   }
   const other={...env,GOOGLE_CLIENT_ID:'999-other.apps.googleusercontent.com'}
   assert.equal((await session(sessionRequest(),other,send)).status,401)
+})
+
+test('Pages omits identity, bypasses caches and discards upstream server diagnostics',async t=>{
+  const marker='synthetic-private-message'
+  const logs=['log','warn','error','debug','info','trace'].map(name=>t.mock.method(console,name,()=>{}))
+  const calls=[]
+  const client=await fixture('fictional-member-42',false,(url,options)=>{
+    calls.push({url,options})
+    return Response.json({error:marker},{status:500})
+  })
+  const response=await client('chat',{text:marker})
+  assert.equal(response.status,503)
+  assert.equal(response.headers.get('Cache-Control'),'no-store')
+  assert.ok(!(await response.text()).includes(marker))
+  assert.equal(calls.length,1)
+  const [{url,options}]=calls
+  assert.equal(url,service+'/api/chat')
+  assert.equal(options.cache,'no-store')
+  assert.doesNotMatch(JSON.stringify(calls),/other@example|fictional-member-42|fake-refresh|fake-google/)
+  for(const log of logs)assert.equal(log.mock.callCount(),0)
 })

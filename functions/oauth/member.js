@@ -29,13 +29,14 @@ export async function membership(request,env,send=fetch){
   if(action==='issue'&&!admin)return error('Administrator access required.')
   const digest=await crypto.subtle.digest('SHA-256',encoder.encode('Menumoir:vip:account:v1:'+user.permissionId))
   const id=Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join('')
-  const result=await send(service+'/api/'+action,{method:'POST',redirect:'manual',
+  const result=await send(service+'/api/'+action,{method:'POST',cache:'no-store',redirect:'manual',
     headers:{'Content-Type':'application/json','X-Member':id,'X-Admin':admin?'1':'0',
       Authorization:'Bearer '+env.MEMBERSHIP_SECRET},body:JSON.stringify(input??{}),
     signal:action==='chat'?AbortSignal.any([request.signal,AbortSignal.timeout(107000)]):AbortSignal.timeout(action==='estimate'?107000:12000)})
   if(action==='chat'&&result.ok&&result.headers.get('Content-Type')?.startsWith('text/event-stream'))
     return new Response(result.body,{headers:{'Content-Type':'text/event-stream','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}})
-  if(!result.headers.get('Content-Type')?.includes('application/json'))return unavailable()
+  // Never relay a platform failure page or diagnostic body to the client.
+  if(result.status>=500||!result.headers.get('Content-Type')?.includes('application/json'))return unavailable()
   return Response.json(await result.json(),{status:result.status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}})
 }
 export const onRequest=({request,env})=>membership(request,env).catch(unavailable)

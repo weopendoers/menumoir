@@ -87,3 +87,36 @@ test('VIP access check lists only compatible model names without sending a promp
   const invalid=await handle(request('models',{},cookie),env,async()=>Response.json({error:{code:'invalid_api_key',message:env.OPENAI_API_KEY}},{status:401}))
   assert.deepEqual(await invalid.json(),{error:'OpenAI rejected the configured project key.'})
 })
+
+test('VIP processing keeps requests and provider diagnostics out of logs and D1',async t=>{
+  const marker='PRIVATE_FIXTURE_742'
+  const logs=['log','info','warn','error','debug','trace'].map(name=>t.mock.method(console,name,()=>{}))
+  const reads=[]
+  const guarded={...env,DB:{prepare(sql){
+    reads.push(sql)
+    return env.DB.prepare(sql)
+  }}}
+  for(const action of ['estimate','chat']){
+    const input={model:'gpt-6.2-sol',effort:'medium',images:['data:image/jpeg;base64,/9j/AAAA'],
+      text:marker,history:[],context:marker,description:marker,store:true,background:true}
+    for(const failure of ['rejection','transport','invalid body']){
+      let payload
+      const res=await handle(request(action,input,env.MEMBERSHIP_SECRET),guarded,async(url,opts)=>{
+        payload=JSON.parse(opts.body)
+        if(failure==='transport')throw Error(marker)
+        if(failure==='invalid body')return new Response('data: '+marker+'\n')
+        return Response.json({error:{code:marker,message:marker}},{status:400})
+      })
+      assert.equal(payload.store,false)
+      assert.equal(payload.background,undefined)
+      assert.ok(JSON.stringify(payload.input).includes(marker))
+      assert.equal(res.headers.get('Cache-Control'),'no-store')
+      const body=await res.text()
+      assert.ok(!body.includes(marker)&&!body.includes(env.OPENAI_API_KEY))
+      assert.ok(!res.ok||body.includes('response.failed'))
+    }
+  }
+  assert.equal(reads.length,6)
+  assert.ok(reads.every(sql=>/^SELECT 1 FROM invitations WHERE account_hash=\?$/.test(sql)))
+  for(const log of logs)assert.equal(log.mock.callCount(),0)
+})

@@ -28,6 +28,12 @@ The app identifies its own files by private properties. A same-named folder cann
 
 The Pages membership endpoint is inactive without configuration. Drive AI summaries require this endpoint for cross-device reservations even when using a personal key. Local summaries and direct meal estimates work independently. For managed OpenAI access, provision a separate Cloudflare Worker using `vip/worker.mjs`, bind a D1 database as `DB` and initialize it with [schema.sql](../vip/schema.sql) and [yummary.sql](../vip/yummary.sql). Use a dedicated high-entropy `MEMBERSHIP_SECRET` in both environments. Store `OPENAI_API_KEY` only as a Worker secret. Configure `MEMBERSHIP_SERVICE` as the Worker HTTPS origin without a trailing slash and `ADMIN_EMAIL` as the designated administrator in Pages. Use a dedicated budget and monitor usage. Invitations are single use. Keep them private. The service receives selected requests and associates membership with an account hash. Run the synthetic membership tests before granting access.
 
+### VIP request privacy
+
+Keep Worker observability disabled (`"observability":{"enabled":false}` in the external Wrangler config). The GitHub release config sets this explicitly. Check the active Worker and Pages settings separately after release. Do not attach request capture, trace exports or log drains that record bodies, credentials, account identifiers or query strings. Diagnose failures with synthetic requests, status codes and aggregate metrics. Never paste live payloads into logs or support tickets. Provider and platform retention policies still apply.
+
+Run `node --test test/vip.test.mjs test/members.test.mjs test/chat.test.mjs test/release.test.mjs` to check the proxy, error handling and generated config with synthetic data.
+
 ## Deployment configuration
 
 The main and VIP routes use a single client. Build the client, Pages Functions and invitation Worker from the same revision. The standalone VIP client is retired. Do not maintain a separate operator checkout.
