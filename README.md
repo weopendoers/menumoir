@@ -48,6 +48,8 @@ Each browser profile enrolls separately, even if a password manager syncs passke
 
 Run `node --test test/passkey.test.mjs test/cloud.test.mjs` for mocked credentials, failure paths, offline edits and cross-device synchronization. Before release, test real passkeys on supported devices with fictional journals, including cancellation, offline reopening, backgrounding and both entry routes.
 
+**Storage and AI** remembers Manual only, the VIP quota choice and personal OpenAI background processing per journal in this browser. Save settings to keep changes. Use key applies the chosen key immediately. Locking still forgets session keys. A saved preference never grants VIP access or syncs a key. Other devices have separate choices. If the saved preferences cannot be read, AI stays off until you review and save them.
+
 ### Reloading and saving with Drive
 
 After unlocking a saved journal, you can browse and log meals while Drive checks for updates. Each save writes an encrypted copy to this browser first. **Syncing…** means the cloud copy may still be behind. Wait for **Synced** before changing devices. A new device, recovery or a passphrase change may require an online check.

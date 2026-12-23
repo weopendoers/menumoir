@@ -1,7 +1,7 @@
 import {streamChat} from './chat-stream.mjs'
 const $=id=>document.getElementById(id)
 export function membership(cloud,info,send=fetch){
-  const state={active:false,admin:false,unavailable:false,personal:false}
+  const state={active:false,admin:false,unavailable:false}
   let usage=''
   async function request(action,input={}){
     const ticket=cloud.grant()?.ticket

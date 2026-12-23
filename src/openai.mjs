@@ -3,12 +3,14 @@ import {streamChat} from './chat-stream.mjs'
 import {endpoint,requestBody,estimate,validateKey} from './api.mjs'
 
 // The key lives only in this closure and is never part of journal state.
-export function openAI(request=fetch,{backgroundByDefault=false}={}){
+export function openAI(request=fetch,{backgroundByDefault=false,backgroundSetting}={}){
   let key='',usage='',background=backgroundByDefault
+  // A configured journal owns its preference independently of key rotation.
+  const useRecovery=()=>backgroundSetting?.()??background
   function clear(){key='';usage='';background=backgroundByDefault}
   function configure(value){key=validateKey(value);usage=''}
-  const chat=(input,options)=>streamChat(request,key,input,{...options,background:background&&!options.temporary},'openai')
-  async function run(input,{useBackground=background}={}){
+  const chat=(input,options)=>streamChat(request,key,input,{...options,background:useRecovery()&&!options.temporary},'openai')
+  async function run(input,{useBackground=useRecovery()}={}){
     if(!key)throw Error('Add a dedicated project key under Storage and AI.')
     const payload=requestBody(input),credential=key
     if(useBackground)Object.assign(payload,{background:true,store:true})
@@ -31,5 +33,5 @@ export function openAI(request=fetch,{backgroundByDefault=false}={}){
       (u.output_tokens_details?.reasoning_tokens?' (including '+u.output_tokens_details.reasoning_tokens+' reasoning)':''):''
     return {...estimate(response.status,body,input.summary===true,input.targets===true),usage}
   }
-  return {chat,run,configure,clear,setBackground:on=>background=on===true,background:()=>background,ready:()=>!!key,usage:()=>usage}
+  return {chat,run,configure,clear,setBackground:on=>background=on===true,background:useRecovery,ready:()=>!!key,usage:()=>usage}
 }

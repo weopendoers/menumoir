@@ -15,6 +15,7 @@ import {openAI} from './openai.mjs'
 import {connect} from './authorize.mjs'
 import {setupInstall} from './install.mjs'
 import {verifyDevice} from './passkey.mjs'
+import {readAIPrivacy,checkAIPrivacy,saveAIPrivacy} from './ai-privacy.mjs'
 import {privacyControls} from './privacy-controls.mjs'
 import {deviceKey} from './device.mjs'
 import {journalLimit,defaultModel,availableModels,providerFor,efforts} from './api.mjs'
@@ -40,23 +41,28 @@ const accounts=profiles(root,localStorage)
 let slot=accounts.previous(),account='',remembered=false
 const newDrive=()=>drive(fetch,ticket=>exchange({ticket}))
 let cloud=newDrive()
-// The personal tab follows the checkbox default. Managed requests stay in the foreground.
-const ai=openAI(fetch,{backgroundByDefault:$('backgroundAI').defaultChecked}),install=setupInstall()
+let aiPrivacy,editingPrivacy
+const ai=openAI(fetch,{backgroundSetting:()=>aiPrivacy?.background??false}),install=setupInstall()
 const clients={openai:ai,gemini:gemini()}
 const synced=new Set()
 const viaInvite=location.pathname==='/vip/'
 const membership=()=>cloud.available()&&metadata&&metadata.id===account?metadata.membership:null
 const activePlan=()=>mode==='drive'&&membership()?.state.active
 const apiFor=(id,preview=false)=>{
-  if(id==='openai'&&activePlan()&&(preview?$('useBenefit').checked:!membership().state.personal))return membership().managed
+  if(id==='openai'&&activePlan()&&(preview?$('useBenefit').checked:!aiPrivacy?.personal))return membership().managed
   return clients[id]
 }
 $('adminLogin').onclick=$('adminSettings').onclick=()=>manage(membership())
 $('useBenefit').onchange=()=>{$('sessionKey').checked=true;$('apiKey').value='';keyInfo()}
-let manual=false
+function restoreAIPrivacy(){
+  aiPrivacy=readAIPrivacy(localStorage,slot)
+  if($('options').open){
+    $('preferences').querySelector('.error').textContent='AI settings changed in another tab. Close and reopen settings to review them.'
+  }
+}
 const editingAI=()=>$('provider').value
 const selectedAI=()=>providerFor(store.modelSettings().model)
-const connectedModels=()=>manual||sample?{}:availableModels(apiFor('openai').ready(),apiFor('gemini').ready())
+const connectedModels=()=>aiPrivacy?.manual||sample?{}:availableModels(apiFor('openai').ready(),apiFor('gemini').ready())
 function restoreKeys(values){
   if(ai.managed)return
   for(const [id,client] of Object.entries(clients)){
@@ -64,7 +70,7 @@ function restoreKeys(values){
       if(!client.ready()||synced.has(id)){client.configure(values[id]);synced.add(id)}
     }else if(synced.delete(id))client.clear()
   }
-  if(!manual)provider=apiFor(selectedAI()).ready()?selectedAI():'none'
+  if(!aiPrivacy.manual)provider=apiFor(selectedAI()).ready()?selectedAI():'none'
   if($('options').open&&!$('apiKey').value)keyInfo()
 }
 async function readKeys(){
@@ -292,7 +298,7 @@ $('linkDrive').onclick=()=>linkDrive($('login'))
 $('linkSettings').onclick=()=>linkDrive($('preferences'))
 async function analyze(input){
   const id=providerFor(input.model)
-  if(sample||manual||!apiFor(id).ready())throw Error('Enable '+(id==='gemini'?'Gemini':'OpenAI')+' in Storage and AI for this model.')
+  if(sample||aiPrivacy.manual||!apiFor(id).ready())throw Error('Enable '+(id==='gemini'?'Gemini':'OpenAI')+' in Storage and AI for this model.')
   if(!navigator.onLine)throw Error('Offline. Save as pending and estimate when you reconnect.')
   return apiFor(id).run(input)
 }
@@ -485,6 +491,7 @@ async function openJournal(resuming=false,recover=false){
   checkTab()
   if(rekeyed||!snapshot||target!==JSON.parse(snapshot).mode)await cache(state.events,state.keys,target,anchor,rekeyed?state:undefined)
   else {events=state.events;keys=state.keys;mode=target}
+  restoreAIPrivacy()
   localStorage.removeItem(slot+':logout')
   try{accounts.remember(slot)}catch{notify('This browser could not remember your last account.')}
   const remember=deviceRecord?canUseDevice():$('trust').checked
@@ -626,10 +633,10 @@ function enter(resuming=false){
   $('password').value=$('confirmPass').value=''
   $('welcome').hidden=true
   $('journal').hidden=false
-  provider=!sample&&apiFor(selectedAI()).ready()?selectedAI():'none'
+  provider=!sample&&!aiPrivacy.manual&&apiFor(selectedAI()).ready()?selectedAI():'none'
   showConflicts()
   void refresh().then(()=>{
-    if(!ai.managed&&!resuming&&!sample&&keys&&provider==='none'&&!document.querySelector('dialog[open]'))preferences(true)
+    if(!ai.managed&&!resuming&&!sample&&keys&&!aiPrivacy.manual&&provider==='none'&&!document.querySelector('dialog[open]'))preferences(true)
   })
 }
 $('sample').onclick=()=>location.assign('https://weopendoers.org/demos/menumoir/demo')
@@ -651,6 +658,10 @@ $('logoutHome').onclick=$('logout').onclick=()=>task(keys?$('preferences'):$('lo
 })
 window.addEventListener('storage',event=>{
   if(event.key===slot+':logout'&&event.newValue)endSession()
+  if(event.key===slot+':ai-privacy'&&keys){
+    restoreAIPrivacy()
+    void refresh.update()
+  }
   if(event.key===slot+':lock'&&event.newValue&&keys&&deviceRecord)privacy.mask()
   if(event.key===slot+':device-change'&&event.newValue){
     if(!keys&&!busy)startScreen()
@@ -696,7 +707,7 @@ function resetJournal(keepGrant=false){
   clearTransfer()
   trusted=metadata=null
   remembered=false
-  forgetDrive(keepGrant);ai.clear();clients.gemini.clear();synced.clear();manual=false;store.release();provider='none'
+  forgetDrive(keepGrant);ai.clear();clients.gemini.clear();synced.clear();aiPrivacy=editingPrivacy=null;store.release();provider='none'
   $('lastUsage').textContent=$('checkResult').textContent=''
   keys=null;events=[];sample=connected=invalidated=false
   notify();mode='local';$('preferences').reset()
@@ -876,8 +887,9 @@ function preferences(setup=false){
   form.insertBefore($('yourData'),welcomeSetup?$('security'):$('adminSettings'))
   $('setupIntro').hidden=$('skipAI').hidden=!welcomeSetup
   previousModel=store.modelSettings()
-  $('useBenefit').checked=!membership()?.state.personal
-  $('provider').value=manual?'none':ai.managed?'openai':selectedAI()
+  editingPrivacy=aiPrivacy
+  $('useBenefit').checked=!aiPrivacy.personal
+  $('provider').value=aiPrivacy.manual?'none':ai.managed?'openai':selectedAI()
   $('aiModel').replaceChildren()
   $('aiEffort').value=previousModel.effort
   $('target').value=mode
@@ -957,7 +969,6 @@ async function applyKey(remove){
   else{
     api.configure(value)
     if(sync)synced.add(id)
-    manual=false
     modelOptions()
     await saveModel()
   }
@@ -976,13 +987,24 @@ function changeKey(remove){
     return
   }
   if(remove&&!confirm(synced.has(editingAI())?'Remove this encrypted key from Drive? Other devices forget it on their next sync. Revoke it with the provider to invalidate all copies.':'Forget this key in this tab?'))return
-  task($('preferences'),async()=>applyKey(remove))
+  task($('preferences'),async()=>{
+    checkAIPrivacy(localStorage,slot,editingPrivacy)
+    await applyKey(remove)
+    if(!remove){
+      // Use key takes effect immediately, even if the dialog is later dismissed.
+      aiPrivacy=editingPrivacy=saveAIPrivacy(localStorage,slot,editingPrivacy,{
+        ...editingPrivacy,manual:false,personal:editingAI()==='openai'?!$('useBenefit').checked:editingPrivacy.personal,
+        background:editingAI()==='openai'?$('backgroundAI').checked:editingPrivacy.background
+      })
+    }
+  })
 }
 $('connectKey').onclick=()=>changeKey(false)
 $('forget').onclick=()=>changeKey(true)
 $('preferences').onsubmit=e=>{
   e.preventDefault()
   task($('preferences'),async()=>{
+    checkAIPrivacy(localStorage,slot,editingPrivacy)
     if(!ai.managed&&$('apiKey').value)await applyKey(false)
     await saveModel()
     const next=$('target').value
@@ -1001,10 +1023,12 @@ $('preferences').onsubmit=e=>{
       const {state}=await photos().configure($('mealCache').checked,$('chatCache').checked)
       chat.refreshPhotos(state.items)
     }
-    if(activePlan())membership().state.personal=!$('useBenefit').checked
-    if(!$('backgroundBox').hidden)ai.setBackground($('backgroundAI').checked)
+    aiPrivacy=saveAIPrivacy(localStorage,slot,editingPrivacy,{
+      background:$('backgroundAI').checked,
+      personal:!$('useBenefit').checked,
+      manual:editingAI()==='none'
+    })
     provider=editingAI()
-    manual=provider==='none'
     if(next==='local'){
       stopSync()
       forgetDrive();metadata=null
@@ -1202,7 +1226,7 @@ function autoStatus(message){
   if(label){label.hidden=!message;label.textContent=message}
 }
 function readyForAI(schedule){
-  return !manual&&!sample&&navigator.onLine&&apiFor(providerFor(schedule.model)).ready()
+  return !aiPrivacy?.manual&&!sample&&navigator.onLine&&apiFor(providerFor(schedule.model)).ready()
 }
 async function reserve(report,schedule,retry){
   if(mode==='drive'&&(!metadata?.membership||metadata.membership.state.unavailable))throw Error('Reconnect Google Drive to verify your AI settings.')
@@ -1352,7 +1376,7 @@ const chat=chatView({
     return {...store.modelSettings(),names:connectedModels(),clientFor:model=>apiFor(providerFor(model))}
   }
 })
-const refresh=mount({...store,chat,photos,autoCheck,preferences,privacy:privacy.show,lock,install,exportReadable,aiEnabled:()=>!manual&&apiFor(selectedAI()).ready(),download:()=>{
+const refresh=mount({...store,chat,photos,autoCheck,preferences,privacy:privacy.show,lock,install,exportReadable,aiEnabled:()=>!aiPrivacy?.manual&&apiFor(selectedAI()).ready(),download:()=>{
   if(sample)throw Error('Backups are disabled in sample mode.')
   $('download').click()
 }})
