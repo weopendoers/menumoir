@@ -19,7 +19,7 @@ npm run verify
 node server.mjs
 ```
 
-`npm run verify` runs the synthetic tests, builds the app and checks the generated manifest with `shasum` on macOS or Linux. CI runs this command on pull requests and pushes to `main` without secrets or deployment access. A passing run has zero failed tests and all listed files pass checksum verification.
+`npm run verify` runs the synthetic tests, builds the app and checks the generated manifest with `shasum` on macOS or Linux. CI runs this command on pull requests and pushes to `main` without secrets or deployment access. A separate [production job](docs/setup.md#approved-github-releases) waits for approval after checks pass on `main`. A passing run has zero failed tests and all listed files pass checksum verification.
 
 Open [the local app](http://127.0.0.1:47931/). Choose **This browser only**, set a disposable passphrase and skip AI setup. Use fictional data while testing. Stop the server with Ctrl+C.
 
