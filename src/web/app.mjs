@@ -1,13 +1,12 @@
-import {photoJpeg,estimateDialog} from './meal-estimate.mjs'
+import {photoJpeg,estimateDialog,mealPhoto,descriptionOf} from './meal-estimate.mjs'
 import {suggestTargets} from './target-review.mjs'
 import {nutrients as N} from './nutrients.mjs'
 import {$,icon,esc,num,zone,local,today,addDays,dayName,monthDay,groupByDay,total,completeNutrient,bar,empty,row,fields,readTargetInput,targetInputValue} from './ui.mjs'
-import {maxMealDescription} from './photo-limits.mjs'
 import {guideContent,guideTitle,nutrientExplanation} from './nutrient-guide.mjs'
 import {goalFocus,goalProgress,goalSuggestion,reviewDay,reviewMeals} from './daily-review.mjs'
 import {openReports,summaryCards} from './health-summaries.mjs'
 
-export function mount({api,chat,autoCheck,preferences,aiEnabled,lock,install,download,exportReadable,readDraft,writeDraft,clearDraft}){
+export function mount({api,chat,photos,autoCheck,preferences,aiEnabled,lock,install,download,exportReadable,readDraft,writeDraft,clearDraft}){
 let unlocked=false
 const main=$('main'), header=$('header'), dialog=$('dialog')
 const brand=`<div class="brand">
@@ -377,10 +376,10 @@ function submitForm(label,onSave,left=''){
     submit.disabled=true
     try{
       submit.textContent='Saving…'
-      await onSave(data,values)
+      const warning=await onSave(data,values)
       dialog.close()
       const info=(await api('status')).sync
-      toast(info.state==='syncing'?'Saved locally.':info.message)
+      toast(typeof warning==='string'?warning:info.state==='syncing'?'Saved locally.':info.message)
       await refresh(true)
     }catch(e){
       const alert=f.querySelector('[role=alert]')
@@ -497,11 +496,13 @@ function openLogChoices(){
     ${btn('manual','Enter manually','Pencil','outline')}
     ${recent?`<h3>Log again</h3>${recent}`:''}</div>`)
 }
+dialog.addEventListener('close',()=>{if(!dialog.open)dialog.replaceChildren()})
 function editor(e={}){
+  const cache=photos(),review=e.photoDraft
   const edit=!!e.version, id=e.id||crypto.randomUUID(), t=e.local?e:timestamp(page==='daily'?day:today())
   const pending=Boolean(e.needsEstimate)
   modal(edit?'Edit entry':pending?'Save pending estimate':e.source==='photo'?'Review photo estimate':e.source==='text'?'Review text estimate':'Log food',`
-    ${edit&&pending&&state.owner?btn('estimate-entry','Estimate this entry','Sparkles','photoOption'):''}
+    ${review?btn('edit-estimate','Edit','Pencil','photoOption'):edit&&state.owner&&(pending||e.source==='photo'||e.source==='text')?btn('estimate-entry',pending?'Estimate this entry':'Reanalyze','Sparkles','photoOption'):''}
     ${e.usage?'<p class="foot">'+esc(e.usage)+'</p>':''}<form>${pending?'<p class="foot">Unknown nutrients can be filled in later. Keep the original meal time.</p>':''}<label>Food<input name="name" placeholder="Salmon and avocado bowl" value="${esc(e.name)}" required maxlength="200"></label>
     <div class="pair"><label>Local date and time<input type="datetime-local" name="local" value="${esc(t.local)}" step="1" required></label>
     </div>
@@ -518,17 +519,45 @@ function editor(e={}){
       name:d.name,notes:d.notes,nutrients,draft:e.draft,needsEstimate:pending&&(!edit||d.needsEstimate==='on')})
     day=saved.local.slice(0,10)
     query=''
+    if(review){
+      try{
+        const files=[]
+        for(const file of review.files)files.push(await photoJpeg(file))
+        const cached=await cache.put('meal',id,id,files)
+        if(cached===false&&(await cache.inspect()).meal)return 'Meal saved. Photos expired or exceeded the cache limit.'
+      }catch{return 'Meal saved. Photos could not be cached.'}
+    }
   },edit?btn('remove','Delete','Trash2','danger')+btn('copy','Log again','Copy','link'):'')
+  const estimate=$('[data-do=edit-estimate]')||$('[data-do=estimate-entry]')
+  if(estimate)estimate.onclick=async()=>{
+    const form=$('dialog form'),data=new FormData(form)
+    const overrides={...review?.overrides}
+    for(const input of form.querySelectorAll('input[name^="n."]')){
+      if(input.value!==input.defaultValue)overrides[input.name.slice(2)]=input.value===''?null:Number(input.value)
+    }
+    const local=data.get('local')||t.local,zone=data.get('zone')||t.zone
+    const time={local,zone,offset:local===t.local&&zone===t.zone?t.offset:undefined}
+    let files=review?.files
+    if(!files){
+      estimate.disabled=true
+      try{files=(await cache.get('meal',id,id)).map(mealPhoto)}
+      catch{files=[]}
+      if(!dialog.open||!form.isConnected)return
+    }
+    photoDialog(files,time,review?.description??descriptionOf(e,files.length>0),e.draft,review?review.entry:e,overrides,id)
+    if(!files.length&&e.source==='photo')$('dialog [role=status]').textContent='No photo available on this device. Use the description or add photos.'
+  }
   if(edit){
     $('[data-do=remove]').onclick=async event=>{
       const b=event.currentTarget
       if(!b.dataset.confirm){b.dataset.confirm='yes';b.textContent='Confirm?';return}
-      try{b.disabled=true;b.textContent='Deleting…';await api('remove',{id,version:e.version});dialog.close();toast('Entry deleted');await refresh(true)}
+      try{b.disabled=true;b.textContent='Deleting…';await api('remove',{id,version:e.version});dialog.close()
+        try{await cache.remove('meal',new Set([id]));toast('Entry deleted')}
+        catch{toast('Entry deleted. Photo cleanup pending.')}
+        await refresh(true)}
       catch(err){b.disabled=false;b.textContent='Confirm?';$('dialog [role=alert]').textContent=err.message}
     }
-    $('[data-do=copy]').onclick=()=>editor({...e,...timestamp(),id:null,version:0,draft:null})
-    const estimate=$('[data-do=estimate-entry]')
-    if(estimate)estimate.onclick=()=>photoDialog([],e,e.notes.slice(0,maxMealDescription),null,e)
+    $('[data-do=copy]').onclick=()=>editor({...e,...timestamp(),id:null,version:0,draft:null,photoDraft:null})
   }
 }
 const photoDialog=estimateDialog({api,dialog,modal,editor,toast,writeDraft,clearDraft,

@@ -154,3 +154,4 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
 .comparison th:first-child{text-align:left;width:32%}
 .comparison small{display:block;font-weight:400;color:var(--muted);font-size:12px}
 @media(max-width:480px){.health-report .comparison{padding:9px 6px}.comparison table{font-size:12px;table-layout:fixed}.comparison td,.comparison th{padding:6px 1px}}
+.photo-list img{width:52px;height:52px;object-fit:cover;border-radius:9px}

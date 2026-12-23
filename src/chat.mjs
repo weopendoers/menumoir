@@ -1,21 +1,15 @@
+import {chatPhotos,dataURL} from './chat-photos.mjs'
 import {renderAnswer,copyCode} from './chat-answer.mjs'
 import {chatSelection,quickControls,showModels} from './chat-model.mjs'
 import {icon,esc} from './web/ui.mjs'
 import {maxPhotos} from './web/photo-limits.mjs'
-import {defaults,sharedJournal,recentMessages,priorTurns} from './chat-context.mjs'
+import {defaults,sharedJournal,priorWithPhotos,priorTurns} from './chat-context.mjs'
 import {maxContext,maxMessage} from './chat-stream.mjs'
 import {mergeChats,revise} from './chat-merge.mjs'
 import {historyStore,updated} from './chat-history.mjs'
 import {contextDialog,historyDialog,photoDialog} from './chat-dialogs.mjs'
 
 const fresh=temporary=>({id:crypto.randomUUID(),title:'',temporary,turns:[],choice:defaults()})
-const dataURL=blob=>new Promise((resolve,reject)=>{
-  const reader=new FileReader()
-  reader.onload=()=>resolve(reader.result)
-  reader.onerror=()=>reject(Error('Cannot read photo.'))
-  reader.readAsDataURL(blob)
-})
-
 export function chatView({profile,provider,read,check,drive=()=>false,syncHistory}){
   let session,encode
   const current=()=>session??=createChat(profile(),provider,read,check,file=>encode(file),drive,syncHistory)
@@ -27,10 +21,12 @@ export function chatView({profile,provider,read,check,drive=()=>false,syncHistor
       view.refresh()
     },
     sync(){if(drive())current().sync()},
+    refreshPhotos(items){session?.refreshPhotos(items)},
     reset(){session?.dispose();session=encode=null}
   }
 }
-function createChat({slot,keys},provider,read,check,photoJpeg,drive,syncHistory){
+function createChat({slot,keys,cache},provider,read,check,photoJpeg,drive,syncHistory){
+  const gallery=chatPhotos(cache)
   const selection=chatSelection(provider)
   const root=document.createElement('section')
   root.className='chat'
@@ -100,14 +96,68 @@ function createChat({slot,keys},provider,read,check,photoJpeg,drive,syncHistory)
     const button=event.target.closest('.chat-copy')
     if(button)void copyCode(button)
   }
-  function bubble(turn){
+  async function preview(button,id,index){
+    const list=await gallery.read(chat.id,id,temporary())
+    if(!button.isConnected||dialog.open)return
+    if(!list[index]){
+      const box=button.closest('.chat-photos')
+      box.textContent=box.dataset.missing
+      return
+    }
+    dialog.classList.remove('chat-drawer')
+    dialog.innerHTML='<div class="caption"><h2>Photo '+(index+1)+'</h2><button class="outline">Close</button></div><img class="chat-zoom" alt="Attached photo">'
+    const url=URL.createObjectURL(list[index])
+    dialog.querySelector('img').src=url
+    dialog.querySelector('img').dataset.id=id
+    dialog.querySelector('button').onclick=()=>dialog.close()
+    dialog.addEventListener('close',()=>{
+      URL.revokeObjectURL(url)
+      if(!dialog.open)dialog.replaceChildren()
+    },{once:true})
+    dialog.showModal()
+  }
+  function refreshPhotos(items){
+    if(disposed)return
+    const keep=new Set(items?.filter(row=>row.owner===chat.id).map(row=>row.id))
+    const zoom=dialog.querySelector('.chat-zoom')
+    if(zoom&&!temporary()&&!keep.has(zoom.dataset.id))dialog.close()
+    for(const box of feed.querySelectorAll('.chat-photos')){
+      if(!box.dataset.id)continue
+      if(temporary()?gallery.has(box.dataset.id):keep.has(box.dataset.id))continue
+      box.textContent=box.dataset.missing
+    }
+  }
+  async function showPhotos(box,turn){
+    box.dataset.id=turn.id
+    box.dataset.missing=turn.photos+' photo'+(turn.photos===1?'':'s')+' · unavailable on this device'
+    const thumbs=await gallery.read(chat.id,turn.id,temporary(),true)
+    const urls=await Promise.all(thumbs.map(dataURL))
+    if(disposed||!feed.contains(box)||box.textContent===box.dataset.missing)return
+    const follow=atEnd()
+    box.replaceChildren()
+    if(!urls.length)box.textContent=box.dataset.missing
+    urls.forEach((url,i)=>{
+      const button=document.createElement('button')
+      button.innerHTML='<img alt="View photo '+(i+1)+'">'
+      button.querySelector('img').src=url
+      button.onclick=()=>preview(button,turn.id,i)
+      box.append(button)
+    })
+    if(follow)bottom()
+  }
+  function bubble(turn,live=false){
     const row=document.createElement('div')
     row.className='chat-turn'
-    row.innerHTML=`<div class="chat-question">${esc(turn.text)}${turn.photos?`<small>${turn.photos} photo(s) · not saved</small>`:''}</div>
+    row.innerHTML=`<div class="chat-question">${esc(turn.text)}${turn.photos?`<small class="chat-photos"></small>`:''}</div>
       <div class="chat-answer">${icon('Sparkles',19)}<div><div class="chat-body" dir="auto"></div>${turn.stopped?'<small>Stopped</small>':''}</div></div>`
     const body=row.querySelector('.chat-body')
     if(turn.answer)renderAnswer(body,turn.answer)
     feed.append(row)
+    if(turn.photos){
+      const box=row.querySelector('.chat-photos')
+      if(live)box.textContent=turn.photos+' photo'+(turn.photos===1?'':'s')
+      else void showPhotos(box,turn)
+    }
     return body
   }
   function render(){
@@ -125,6 +175,7 @@ function createChat({slot,keys},provider,read,check,photoJpeg,drive,syncHistory)
   function pick(next){
     if(busy())return false
     if((input.value||images.length||temporary()&&chat.turns.length)&&!confirm('Leave this chat and discard unsaved messages and photos?'))return false
+    gallery.reset()
     chat=structuredClone(next)
     input.value=status.textContent=error.textContent=''
     images=[]
@@ -154,6 +205,11 @@ function createChat({slot,keys},provider,read,check,photoJpeg,drive,syncHistory)
     const label=find('.history-state')
     if(label)label.textContent=location()
   }
+  async function purgeDeleted(value){
+    if(disposed||!value.deleted.length)return
+    try{await cache.remove('chat',new Set(value.deleted))}
+    catch{if(!disposed)error.textContent='Photo cleanup pending. Check browser storage.'}
+  }
   async function persist(next,deviceOnly=local){
     saving=true
     refresh()
@@ -162,6 +218,7 @@ function createChat({slot,keys},provider,read,check,photoJpeg,drive,syncHistory)
       const value=revise(history,next)
       await store.save({...value,deviceOnly})
       history=value
+      await purgeDeleted(value)
       local=deviceOnly
       state('')
     }finally{saving=false;refresh()}
@@ -194,6 +251,8 @@ function createChat({slot,keys},provider,read,check,photoJpeg,drive,syncHistory)
           await store.save({...merged,deviceOnly:false})
           guard()
           history=merged
+          await purgeDeleted(merged)
+          if(disposed)return
           const current=merged.chats.find(c=>c.id===chat.id)
           if(current||before.chats.some(c=>c.id===chat.id)){
             const changed=!current||JSON.stringify(current.choice)!==JSON.stringify(chat.choice)
@@ -241,7 +300,7 @@ function createChat({slot,keys},provider,read,check,photoJpeg,drive,syncHistory)
   function thumbnails(){
     const box=find('.chat-attachments')
     box.replaceChildren()
-    images.forEach((src,i)=>{
+    images.forEach(({src},i)=>{
       const remove=document.createElement('button')
       remove.setAttribute('aria-label','Remove photo '+(i+1))
       remove.innerHTML=`<img alt="">${icon('X',15)}`
@@ -261,9 +320,9 @@ function createChat({slot,keys},provider,read,check,photoJpeg,drive,syncHistory)
     refresh()
     try{
       for(const file of list){
-        const src=await dataURL(await photoJpeg(file))
+        const blob=await photoJpeg(file),src=await dataURL(blob)
         if(disposed)return
-        images.push(src)
+        images.push({src,blob})
         thumbnails()
       }
     }catch{error.textContent='Unable to prepare a photo. Try a smaller JPEG.'}
@@ -318,7 +377,6 @@ function createChat({slot,keys},provider,read,check,photoJpeg,drive,syncHistory)
       check()
       const {context}=sharedJournal(read(),chat.choice)
       if(context.length>maxContext)throw Error('Choose fewer meals or switch to a nutrient summary.')
-      const prior=recentMessages(chat.turns,priorTurns(chat.choice))
       // A later change to the shared retention policy must never save an
       // exchange started while saving was disabled.
       if(temporary())chat.temporary=true
@@ -329,10 +387,17 @@ function createChat({slot,keys},provider,read,check,photoJpeg,drive,syncHistory)
       thumbnails()
       refresh()
       if(!chat.turns.length)feed.replaceChildren()
-      out=bubble(turn)
+      out=bubble(turn,true)
       bottom()
       status.textContent='Waiting for '+label+'…'
-      await client.chat({model,effort,text,images:photos,context,history:prior},{signal,temporary:temporary(),append:delta=>{
+      const prior=await priorWithPhotos(chat.turns,priorTurns(chat.choice),maxPhotos-photos.length,async id=>{
+        signal.throwIfAborted()
+        const files=await gallery.read(chat.id,id,temporary())
+        return Promise.all(files.map(dataURL))
+      })
+      signal.throwIfAborted()
+      check()
+      await client.chat({model,effort,text,images:photos.map(p=>p.src),context,history:prior},{signal,temporary:temporary(),append:delta=>{
         if(disposed||signal.aborted)return
         if(!turn.answer)status.textContent='Replying…'
         turn.answer+=delta
@@ -367,9 +432,22 @@ function createChat({slot,keys},provider,read,check,photoJpeg,drive,syncHistory)
     request=null
     chat.turns.push(turn)
     chat.title||=text.slice(0,70)||'Photo question'
+    let saved=false
     if(!temporary()){
-      try{await persist(updated(history,chat))}
+      try{await persist(updated(history,chat));saved=true}
       catch(e){error.textContent='This reply was not saved. '+e.message}
+    }
+    if(disposed)return
+    if(photos.length){
+      saving=true
+      refresh()
+      try{
+        if(saved||temporary())await gallery.save(chat.id,turn.id,photos.map(p=>p.blob),temporary())
+        if(disposed)return
+        refreshPhotos(temporary()?[]:(await cache.inspect()).items)
+        if(!disposed)await showPhotos(out.closest('.chat-turn').querySelector('.chat-photos'),turn)
+      }catch{error.textContent='Photos could not be cached. Check browser storage.'}
+      finally{saving=false}
     }
     refresh()
     resume()
@@ -382,9 +460,11 @@ function createChat({slot,keys},provider,read,check,photoJpeg,drive,syncHistory)
     // Honor the browser-only promise made to users of the previous release.
     local=old.deviceOnly??(old.changed==null&&(old.chats.length>0||old.limit!==5))
     history=mergeChats(old)
+    void purgeDeleted(history)
   }).catch(()=>{error.textContent='History unavailable. Chats are temporary until you reopen the journal.'})
     .finally(()=>{loading=false;refresh();void sync()})
-  return {root,refresh,sync,dispose(){
+  return {root,refresh,refreshPhotos,sync,dispose(){
+    gallery.reset()
     disposed=true
     request?.abort()
     dialog.close()

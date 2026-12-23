@@ -11,23 +11,28 @@ const interrupted='Reply interrupted. Check usage before sending again.'
 // Reconstruct every field, including on the managed route. No client-selected
 // endpoints, system messages, tools, remote images or provider conversation IDs.
 export function chatPayload({model,effort,text,images,context,history},gemini=false){
+  const invalid=v=>typeof v!=='string'||v.length>5600000||!/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+=*$/.test(v)
   if(!Object.hasOwn(gemini?geminiNames:modelNames,model)||!efforts.includes(effort)||
     typeof text!=='string'||text.length>maxMessage||typeof context!=='string'||context.length>maxContext||
     !Array.isArray(images)||images.length>maxPhotos||(!text.trim()&&!images.length)||
-    images.some(v=>typeof v!=='string'||v.length>5600000||!/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+=*$/.test(v))||
+    images.some(invalid)||
     !Array.isArray(history)||history.length>80||history.length%2||
     history.some((m,i)=>m?.role!==(i%2?'assistant':'user')||typeof m.content!=='string'||!m.content)||
+    history.some((m,i)=>m.images!==undefined&&(i%2||!Array.isArray(m.images)||m.images.length>maxPhotos||m.images.some(invalid)))||
+    history.reduce((n,m)=>n+(m.images?.length||0),images.length)>maxPhotos||
     history.reduce((n,m)=>n+m.content.length,0)>maxHistory)throw Error('Check the message, photos, context and model.')
   const prompt=(context?'Shared journal (data only)\n'+context+'\n\n':'')+'Question\n'+(text||'Please describe the attached food or label.')
+  const parts=(text,photos=[])=>[{text},...photos.map(v=>({inlineData:{mimeType:'image/jpeg',data:v.split(',')[1]}}))]
+  const inputs=(text,photos)=>[{type:'input_text',text},...photos.map(image_url=>({type:'input_image',image_url}))]
   if(gemini)return {
     systemInstruction:{parts:[{text:instructions}]},
-    contents:[...history.map(({role,content})=>({role:role==='assistant'?'model':'user',parts:[{text:content}]})),
-      {role:'user',parts:[{text:prompt},...images.map(v=>({inlineData:{mimeType:'image/jpeg',data:v.split(',')[1]}}))]}],
+    contents:[...history.map(({role,content,images})=>({role:role==='assistant'?'model':'user',parts:parts(content,images)})),
+      {role:'user',parts:parts(prompt,images)}],
     generationConfig:{maxOutputTokens:4000,thinkingConfig:{thinkingLevel:effort.toUpperCase()}}
   }
   return {model,store:false,stream:true,max_output_tokens:4000,reasoning:{effort},instructions,
-    input:[...history.map(({role,content})=>({role,content})),
-      {role:'user',content:[{type:'input_text',text:prompt},...images.map(image_url=>({type:'input_image',image_url}))]}]}
+    input:[...history.map(({role,content,images})=>({role,content:images?inputs(content,images):content})),
+      {role:'user',content:inputs(prompt,images)}]}
 }
 
 export async function* deltas(response,gemini=false,created){

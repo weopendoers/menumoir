@@ -17,6 +17,7 @@ import {setupInstall} from './install.mjs'
 import {deviceKey} from './device.mjs'
 import {journalLimit,defaultModel,availableModels,providerFor,efforts} from './api.mjs'
 import {mount} from './web/app.mjs'
+import {photoCache} from './photo-cache.mjs'
 import {chatView} from './chat.mjs'
 import {rotateChats} from './chat-history.mjs'
 import {journal,view} from './journal.mjs'
@@ -324,6 +325,7 @@ async function cache(next,newKeys=keys,target=mode,link=anchor,access){
   events=next;keys=newKeys;mode=target;anchor=link
   if(!sample&&(access?.history||prior&&prior.salt!==keys.salt)){
     chat.reset()
+    void trimPhotos()
     try{await rotateChats(slot,prior,keys,access)}
     catch{alert('Journal protection changed. Local chat history could not be re-encrypted. The original encrypted history was left in place.')}
   }
@@ -533,7 +535,24 @@ $('protection').onsubmit=e=>{
 }
 
 $('login').onsubmit=e=>{e.preventDefault();task($('login'),openJournal)}
+async function trimPhotos(){
+  if(!keys||sample||invalidated)return
+  const current=keys
+  try{
+    const cache=photos(),{items}=await cache.inspect()
+    if(current!==keys)return
+    const ids=new Set(items.filter(row=>row.kind==='meal').map(row=>row.owner))
+    if(ids.size){
+      for(const meal of view(events).entries)ids.delete(meal.id)
+      if(ids.size)await cache.remove('meal',ids)
+    }
+    chat.refreshPhotos(items)
+  }catch{} // A missing cache must never prevent opening the journal.
+}
+setInterval(()=>{if(!document.hidden)void trimPhotos()},60000)
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)void trimPhotos()})
 function enter(resuming=false){
+  void trimPhotos()
   $('password').value=$('confirmPass').value=''
   $('welcome').hidden=true
   $('journal').hidden=false
@@ -719,8 +738,44 @@ function switchInfo(){
     'Keep an encrypted copy in this browser. Any previous Drive file stays intact.'
 }
 $('target').onchange=switchInfo
+function photos(){
+  const current=slot,salt=keys.salt
+  return photoCache(slot,keys,undefined,Date.now,()=>{
+    if(slot!==current||keys?.salt!==salt||invalidated)throw Error('Journal changed. Reopen before using cached photos.')
+  })
+}
+let photoSettings
+async function showPhotoSettings(){
+  const current=keys
+  photoSettings=null
+  $('mealCache').disabled=$('chatCache').disabled=$('clearPhotos').disabled=true
+  $('photoUsage').textContent='Checking storage…'
+  try{
+    const state=await photos().inspect()
+    if(current!==keys)return
+    photoSettings=state
+    $('mealCache').checked=state.meal
+    $('chatCache').checked=state.chat
+    $('mealCache').disabled=$('chatCache').disabled=false
+    showUsage(state)
+  }catch{$('photoUsage').textContent='Photo cache unavailable. Check browser storage.'}
+}
+function showUsage({items}){
+  const bytes=items.reduce((sum,item)=>sum+item.size,0)
+  $('photoUsage').textContent='Storage used · '+(bytes?Math.max(0.01,bytes/1e6).toFixed(2):'0')+' / 70 MB'
+  $('clearPhotos').disabled=!bytes
+}
+$('clearPhotos').onclick=async()=>{
+  if(!confirm('Clear cached photos for this journal on this device? Meals and messages will stay.'))return
+  try{
+    const {state}=await photos().clear()
+    showUsage(state)
+    chat.refreshPhotos()
+  }catch{$('photoUsage').textContent='Could not clear the photo cache. Try again.'}
+}
 function preferences(setup=false){
   if(sample)return
+  void showPhotoSettings()
   $('securityStatus').textContent=''
   welcomeSetup=setup===true
   $('backupStatus').textContent=''
@@ -849,6 +904,10 @@ $('preferences').onsubmit=e=>{
         if(remembered)await deviceKey(slot,'put',keys)
       }
       else {await cache(events,keys,'local');connected=false;notify('Drive sync paused. Changes stay in this browser.',true)}
+    }
+    if(photoSettings&&(photoSettings.meal!==$('mealCache').checked||photoSettings.chat!==$('chatCache').checked)){
+      const {state}=await photos().configure($('mealCache').checked,$('chatCache').checked)
+      chat.refreshPhotos(state.items)
     }
     if(activePlan())membership().state.personal=!$('useBenefit').checked
     if(!$('backgroundBox').hidden)ai.setBackground($('backgroundAI').checked)
@@ -1179,7 +1238,7 @@ async function catchUp(session){
     missing.includes('reserved')?'A summary was already requested. Sync for results or check usage before retrying in Archive.':'')
 }
 const chat=chatView({
-  profile:()=>({slot,keys}),
+  profile:()=>({slot,keys,cache:photos()}),
   drive:()=>!sample&&mode==='drive',
   async syncHistory(history,guard){
     const current={slot,account,anchor,keys,writer,folder:verified?.folder,cloud}
@@ -1201,7 +1260,7 @@ const chat=chatView({
     return {...store.modelSettings(),names:connectedModels(),clientFor:model=>apiFor(providerFor(model))}
   }
 })
-const refresh=mount({...store,chat,autoCheck,preferences,lock,install,exportReadable,aiEnabled:()=>!manual&&apiFor(selectedAI()).ready(),download:()=>{
+const refresh=mount({...store,chat,photos,autoCheck,preferences,lock,install,exportReadable,aiEnabled:()=>!manual&&apiFor(selectedAI()).ready(),download:()=>{
   if(sample)throw Error('Backups are disabled in sample mode.')
   $('download').click()
 }})

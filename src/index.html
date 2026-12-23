@@ -175,6 +175,16 @@
     </div>
   </details>
   </section>
+  <section class="storage-area" aria-labelledby="photoTitle">
+    <h3 id="photoTitle">Photo cache</h3>
+    <label class="trust"><input type="checkbox" id="mealCache"> Keep recent meal photos</label>
+    <p class="hint">Up to 24 hours, 10 meals or 20 MB, whichever comes first.</p>
+    <label class="trust"><input type="checkbox" id="chatCache"> Keep chat photos</label>
+    <p class="hint">Up to 30 days or 50 MB. Removing a chat removes its photos.</p>
+    <p class="hint">Compressed photos are encrypted in this browser only. They stay out of Google Drive and backups. Turning a cache off clears it when you save.</p>
+    <p class="hint" role="status" id="photoUsage"></p>
+    <button type="button" class="outline" id="clearPhotos">Clear photo cache</button>
+  </section>
   <button type="button" id="security" class="outline wide">Passphrase and recovery</button>
   <p id="securityStatus" class="hint" role="status"></p>
   <div class="session-actions"><button type="button" id="lockHere" class="link">Lock journal</button>

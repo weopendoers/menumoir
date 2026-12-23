@@ -168,3 +168,9 @@ main:has(>.chat){padding-top:22px;padding-bottom:16px}
   .chat-quick label:first-child{padding-inline:3px;font-size:11.5px}
 }
 @media(max-height:670px){.chat-welcome img{display:none}}
+.chat-photos{display:flex;flex-wrap:wrap;gap:6px;color:var(--green)}
+.chat-photos:not(:empty){margin-block:4px}
+.chat-photos button{padding:0;border-radius:10px;overflow:hidden}
+.chat-photos img{display:block;width:72px;height:72px;object-fit:cover}
+.chat-dialog:has(.chat-zoom){width:min(960px,96vw)}
+.chat-zoom{display:block;width:100%;max-height:72dvh;object-fit:contain}

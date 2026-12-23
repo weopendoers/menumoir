@@ -1,11 +1,29 @@
 import {maxPhotos,maxJpegBytes,maxMealDescription} from './photo-limits.mjs'
 import {$,esc,icon} from './ui.mjs'
 
-export async function photoJpeg(file){
+const compressed=new WeakSet()
+export function mealPhoto(blob,index){
+  const file=new File([blob],'Photo '+(index+1)+'.jpg',{type:'image/jpeg',lastModified:blob.lastModified??Date.now()})
+  compressed.add(file)
+  return file
+}
+export function descriptionOf(entry,hasPhotos=false){
+  const notes=entry.notes||''
+  const prefix='Meal description: '
+  if(notes.startsWith(prefix)){
+    const text=notes.slice(prefix.length)
+    return text.split(text.includes('\n\n')?'\n\n':'\n')[0].slice(0,maxMealDescription)
+  }
+  // Don't turn an earlier AI guess into a user-reported description.
+  if(hasPhotos&&entry.source==='photo'&&!entry.needsEstimate)return ''
+  return (entry.needsEstimate?notes:[entry.name,notes].filter(Boolean).join('\n')).slice(0,maxMealDescription)
+}
+export async function photoJpeg(file,edge=1600){
+  if(edge===1600&&compressed.has(file))return file
   const bitmap=await createImageBitmap(file)
   const canvas=document.createElement('canvas')
   try{
-    const ratio=Math.min(1,1600/Math.max(bitmap.width,bitmap.height))
+    const ratio=Math.min(1,edge/Math.max(bitmap.width,bitmap.height))
     canvas.width=Math.max(1,Math.round(bitmap.width*ratio))
     canvas.height=Math.max(1,Math.round(bitmap.height*ratio))
     canvas.getContext('2d').drawImage(bitmap,0,0,canvas.width,canvas.height)
@@ -16,14 +34,15 @@ export async function photoJpeg(file){
   return jpeg
 }
 export function estimateDialog({api,dialog,modal,editor,toast,writeDraft,clearDraft,keyHint,timestamp}){
-function photoDialog(files=[],time=null,description='',draft=null,entry=null){
-  const pendingId=entry?.id??crypto.randomUUID()
+function photoDialog(files=[],time=null,description='',draft=null,entry=null,overrides={},pendingId=entry?.id??crypto.randomUUID()){
+  files=[...files]
   let failed=false
   modal('Estimate a meal',`<form class="upload">
   <label class="meal-description">Meal description<textarea name="description" rows="3" maxlength="${maxMealDescription}" placeholder="What did you eat? Include amounts, sauces, or what you left.">${esc(description)}</textarea></label>
   <label class="outline">Choose photos<input type="file" accept="image/*" multiple aria-label="Choose photos"></label>
   <ul class="photo-list" aria-label="Selected photos" hidden></ul>
   <p>Describe the meal, add up to ${maxPhotos} photos, or do both. Estimating sends these details to your selected AI provider for a paid estimate. Review the estimate before saving.</p>
+  ${entry&&!entry.needsEstimate?'<p>Review the new name, notes and nutrients before saving changes to this meal.</p>':''}
   <p role="status" aria-live="polite"></p><p role="alert" hidden></p>
   <div class="actions"><button type="submit" class="primary" disabled>${icon('Sparkles')}Analyze</button>
   <button type="button" class="outline" id="save-draft">Save text draft</button>
@@ -43,14 +62,22 @@ function photoDialog(files=[],time=null,description='',draft=null,entry=null){
   if(savePending)savePending.onclick=()=>{
     const text=notes.value.trim()
     editor({...(time??timestamp()),id:pendingId,draft,
-      name:text.split(/[.!?\n]/)[0].slice(0,120),notes:text,needsEstimate:true})
+      photoDraft:{files,description:text,entry,overrides},name:text.split(/[.!?\n]/)[0].slice(0,120),notes:text,needsEstimate:true})
   }
   const list=form.querySelector('ul')
   const status=form.querySelector('[role=status]')
   const alert=form.querySelector('[role=alert]')
   const showError=message=>{alert.textContent=message;alert.hidden=!message}
-  const update=()=>{
-    list.innerHTML=files.map((file,index)=>`<li><span>${esc(file.name)}</span><button type="button" class="link" data-index="${index}" aria-label="Remove ${esc(file.name)}">Remove</button></li>`).join('')
+  const update=(photosChanged=true)=>{
+    if(photosChanged)list.innerHTML=files.map((file,index)=>`<li><span>${esc(file.name)}</span><button type="button" class="link" data-index="${index}" aria-label="Remove ${esc(file.name)}">Remove</button></li>`).join('')
+    if(photosChanged)for(const [i,file] of files.entries()){
+      if(!compressed.has(file))continue
+      const image=document.createElement('img'),url=URL.createObjectURL(file)
+      image.alt=''
+      image.onload=image.onerror=()=>URL.revokeObjectURL(url)
+      image.src=url
+      list.children[i].prepend(image)
+    }
     list.hidden=!files.length
     analyze.disabled=!files.length&&!notes.value.trim()
     saveDraft.disabled=!notes.value.trim()
@@ -61,7 +88,7 @@ function photoDialog(files=[],time=null,description='',draft=null,entry=null){
   update()
   notes.oninput=()=>{
     if(notes.value.trim())time??=timestamp()
-    update()
+    update(false)
   }
   input.onchange=()=>{
     const selected=Array.from(input.files)
@@ -108,7 +135,7 @@ function photoDialog(files=[],time=null,description='',draft=null,entry=null){
   }
   settingsButton.onclick=()=>{
     const description=notes.value
-    photoSettings(()=>photoDialog(files,time,description,draft,entry))
+    photoSettings(()=>photoDialog(files,time,description,draft,entry,overrides,pendingId))
   }
   form.onsubmit=async event=>{
     event.preventDefault()
@@ -121,8 +148,10 @@ function photoDialog(files=[],time=null,description='',draft=null,entry=null){
       const upload=new FormData()
       const description=notes.value.trim()
       if(description)upload.append('description',description)
+      const prepared=[]
       for(const file of files){
         const jpeg=await photoJpeg(file)
+        prepared.push(mealPhoto(jpeg,prepared.length))
         if(!dialog.open||!form.isConnected)return
         upload.append('photos',jpeg,'food.jpg')
       }
@@ -130,12 +159,13 @@ function photoDialog(files=[],time=null,description='',draft=null,entry=null){
       const result=await api('photo',upload)
       if(dialog.open&&form.isConnected){
         if(result.provider)toast('Estimated with '+result.provider)
-        const reported=description?'Meal description: '+description+'\n':''
-        const original=entry?.notes?entry.notes+'\n\n':''
+        const reported=description?'Meal description: '+description+'\n\n':''
+        const original=entry?.needsEstimate&&entry.notes&&entry.notes!==description?entry.notes+'\n\n':''
         const {local,zone,offset}=time??timestamp()
         editor({local,zone,offset,usage:result.usage,name:result.name,id:pendingId,version:entry?.version,
-          draft,needsEstimate:false,nutrients:{...result.nutrients,...entry?.nutrients},
-          notes:original?(original+result.notes).slice(0,4000):reported+result.notes.slice(0,4000-reported.length),
+          draft,needsEstimate:false,photoDraft:{files:prepared,description,entry,overrides},
+          nutrients:{...result.nutrients,...(entry?.needsEstimate?entry.nutrients:{}),...overrides},
+          notes:(reported+original+result.notes).slice(0,4000),
           source:files.length?'photo':'text'})
       }
     }catch(err){

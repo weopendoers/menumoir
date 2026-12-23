@@ -84,7 +84,7 @@ export function sharedJournal({values,entries},choice,day=today()){
 // Send only recent complete pairs from this conversation. Older photos and
 // journal attachments never become part of the text transcript.
 export const priorTurns=choice=>choice.previous===false?0:choice.prior??5
-export function recentMessages(turns,prior=5){
+export function recentMessages(turns,prior=5,selected=[]){
   if(!Number.isInteger(prior)||prior<0||prior>40)throw Error('Choose 0 to 40 prior turns.')
   const messages=[]
   let size=0
@@ -94,7 +94,24 @@ export function recentMessages(turns,prior=5){
     const content=text+(photos?' [Earlier photos unavailable]':'')
     size+=content.length+answer.length
     if(size>maxHistory||messages.length>=prior*2)break
+    selected.unshift(turns[i])
     messages.unshift({role:'user',content},{role:'assistant',content:answer})
   }
   return messages
+}
+
+// Use exactly the complete turns within the chosen context and text budget.
+// Newly attached photos take priority, then the newest whole photo groups.
+export async function priorWithPhotos(turns,prior,remaining,load){
+  const selected=[]
+  const history=recentMessages(turns,prior,selected)
+  for(let i=selected.length-1;i>=0&&remaining;i--){
+    const {photos,id,text}=selected[i]
+    if(!photos||photos>remaining)continue
+    const images=await load(id)
+    if(images.length!==photos)continue
+    history[i*2]={role:'user',content:text||'[Photos]',images}
+    remaining-=images.length
+  }
+  return history
 }
