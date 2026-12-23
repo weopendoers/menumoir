@@ -6,7 +6,7 @@ import {bundle} from '../build.mjs'
 
 const providers={openai:{ready:true,key:true,synced:true},gemini:{ready:true,key:true}}
 const base={drive:true,synced:true,primary:'openai',chat:'gemini',background:true,providers,
-  schedule:{provider:'openai',autoAI:true,dailyFoods:true}}
+  schedule:{provider:'openai',autoAI:true,dailyFoods:true,foodProfile:true}}
 const describe=(options={})=>Object.fromEntries(dataRoutes({...base,...options}))
 
 test('the panel distinguishes personal, VIP, chat overrides, scheduled and disabled routes',()=>{
@@ -28,6 +28,7 @@ test('the panel distinguishes personal, VIP, chat overrides, scheduled and disab
   assert.equal(describe({chat:''}).Chat,'Not connected')
   assert.equal(describe({schedule:{autoAI:false}})['Auto Yummary'],'Off')
   assert.match(describe({schedule:{autoAI:true}})['Auto Yummary'],/Ask/)
+  assert.match(describe({schedule:{autoAI:true,dailyFoods:true}})['Auto Yummary'],/Ask/)
   assert.match(describe({synced:false}).Journal,/pending/)
   assert.equal(describe({drive:false})['Drive services'],undefined)
 })

@@ -1,3 +1,4 @@
+import {foodProfile} from './food-profile.mjs'
 import {shiftMonth,previousPeriod,baseline,measures,comparisons,compact,withoutMealType,hasMealLabels} from './report-context.mjs'
 import {addDays} from '../web/ui.mjs'
 import {nutrients} from '../web/nutrients.mjs'
@@ -126,7 +127,7 @@ export function reportIsStale(report, mealChanges = {}) {
 export function reportCanRefresh(report,stale){
   if(!report||!reportKinds.includes(report.kind))return false
   const {analysis}=report
-  return Boolean(stale||!analysis?.brief||!analysis.riskAnalysis?.length||hasMealLabels(analysis))
+  return Boolean(stale||(report.kind!=='daily'&&!analysis?.foodProfile)||!analysis?.brief||!analysis.riskAnalysis?.length||hasMealLabels(analysis))
 }
 
 export function dueReportPeriods(state,scheduleTime,startTime) {
@@ -213,7 +214,21 @@ function dailyFoods(report,entries){
   return Array.from(counts,([name,records])=>({name,records}))
 }
 
-export function summaryPrompt(report,childSummaries=[],entries=[]){
+// Build a bounded projection of catalog matches. Never send raw journal labels,
+// free text or individual dates to the provider for longer intervals.
+function profileFacts(entries,report){
+  const {foods,combinations,changes,recognizedMeals,previousLoggedDays}=foodProfile(entries,report)
+  const names=new Map(foods.map(f=>[f.id,f.name]))
+  return {
+    recognizedMeals,previousLoggedDays,distinctFoods:foods.length,
+    frequent:foods.slice(0,12).map(({name,days,records})=>({name,days,records})),
+    together:combinations.filter(c=>c.records>1).slice(0,4).map(c=>({foods:c.ids.map(id=>names.get(id)),records:c.records})),
+    changes:changes.slice(0,6).map(({name,days,previousDays})=>({name,days,previousDays})),
+  }
+}
+const profileInstructions=`Write foodProfile separately in at most two short sentences. Use only the recognized food names and counts in foodProfileFacts. Describe repeated mentions, combinations or changes in logged days. These are partial name matches, not portions or confirmed intake. Never infer preferences, nutrient sources, meal types or missing foods. If fewer than two days are logged or matches are scarce, explain the limitation. Account for different logging coverage. Include a supported pattern in brief.patterns if useful.`
+
+export function summaryPrompt(report,childSummaries=[],entries=[],includeProfile=false){
   const {kind,from,to,loggedDays,calendarDays,meals,first,last,goal,targetSnapshot,loggedFoods,findings,
     shortfalls=[],coverage,coverageGap,pendingMeals}=report
   const flagFacts=({key,days,bound,comparison,partial})=>({
@@ -222,6 +237,7 @@ export function summaryPrompt(report,childSummaries=[],entries=[]){
   const data={
     kind,from,to,loggedDays,calendarDays,meals,first,last,goal,coverageGap,pendingMeals,
     ...(kind==='daily'?{loggedFoods,dailyFoods:dailyFoods(report,entries)}:{childSummaries}),
+    ...(includeProfile&&kind!=='daily'?{foodProfileFacts:profileFacts(entries,report)}:{}),
     dailyTargets:Object.entries(targetSnapshot).filter(([k])=>Object.hasOwn(nutrients,k)).map(([k,target])=>({
       nutrient:nutrients[k].name,unit:nutrients[k].unit,target,
     })),
@@ -240,11 +256,12 @@ export function summaryPrompt(report,childSummaries=[],entries=[]){
       nutrient:nutrients[key].name,unit:nutrients[key].unit,...evidence,
     })),
   }
-  return instructions+'\nFacts: '+JSON.stringify(data)
+  return instructions+(data.foodProfileFacts?'\n'+profileInstructions:'')+'\nFacts: '+JSON.stringify(data)
 }
 
 export async function analyzeHealthReport(report,{signal,run,settings,children=[],entries=[]}={}){
-  const result=await run({prompt:summaryPrompt(report,children,entries),signal,timeout:65000,...settings})
+  const includeProfile=report.kind!=='daily'
+  const result=await run({prompt:summaryPrompt(report,children,entries,includeProfile),includeProfile,signal,timeout:65000,...settings})
   const line=value=>typeof value==='string'&&value.trim().length>0&&value.length<=600
   const list=(value,max)=>Array.isArray(value)&&value.length<=max&&value.every(line)
   if(!line(result?.overview)||!list(result.patterns,3)||!list(result.nextSteps,2)||
@@ -263,8 +280,9 @@ export async function analyzeHealthReport(report,{signal,run,settings,children=[
   if(!action||!withoutMealType(observation)||!withoutMealType(action)||!riskAnalysis.length)
     throw Error('Invalid AI summary. A grounded risk assessment and action are required.')
   const overview=observation+' '+action
+  const profile=includeProfile&&line(result.foodProfile)&&withoutMealType(result.foodProfile)?{foodProfile:result.foodProfile.trim()}:{}
   return {
-    sources,analysis:{overview,brief,changes,patterns:clean(result.patterns),riskAnalysis,nextSteps:clean(result.nextSteps)},
+    sources,analysis:{overview,brief,changes,...profile,patterns:clean(result.patterns),riskAnalysis,nextSteps:clean(result.nextSteps)},
     model:settings.model,effort:settings.effort,
   }
 }

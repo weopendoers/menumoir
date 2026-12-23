@@ -15,7 +15,7 @@ export function dataRoutes({drive,synced,manual,providers,primary,chat,schedule,
   const enabled=!manual&&Object.values(providers).some(p=>p.ready)
   if(enabled){
     rows.push(['Estimates',destination(primary)],['Chat',destination(chat)])
-    const reports=schedule.autoAI===false?'Off':!schedule.autoAI||!schedule.dailyFoods?'Ask before first use':destination(schedule.provider)
+    const reports=schedule.autoAI===false?'Off':!schedule.autoAI||!schedule.dailyFoods||!schedule.foodProfile?'Ask before first use':destination(schedule.provider)
     rows.push(['Auto Yummary',reports])
     if(providers.openai.ready&&!providers.openai.vip)
       rows.push(['OpenAI background processing',background?'On · OpenAI stores requests and replies for recovery. Temporary chats are excluded.':'Off for personal requests.'])

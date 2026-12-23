@@ -89,6 +89,7 @@ export function reportContent(report){
       ${targets?`<details><summary>Daily targets at generation</summary><ul>${targets}</ul></details>`:''}
       ${hasMealLabels(analysis)?'<p class="report-stale">This report names a meal type that the summary data cannot confirm. The count reflects journal entries only.</p>':''}
       <h3>Overview</h3><p>${esc(analysis.overview)}</p>
+      ${analysis.foodProfile&&!daily?'<h3>Food profile</h3><p>'+esc(analysis.foodProfile)+'</p>':''}
       ${comparisonView(report)}
       ${analysis.patterns.length?'<h3>Patterns</h3>'+list(analysis.patterns):''}
       <h3>Risk analysis</h3>
@@ -164,8 +165,8 @@ export function openReports({api,modal,owner}) {
       runStatus.textContent=[last,pendingCount?pendingCount+' '+(pendingCount===1?'summary':'summaries')+' pending.':''].filter(Boolean).join(' ')
       const queue=job?`<div class="report-queue-status"><strong>${esc(jobLabels[job.state])}</strong>
         <p>${esc([job.message,quotaTiming(job.nextAt,job.resetUnknown)].filter(Boolean).join(' '))}</p>
-        ${owner&&job.canRetry?'<button type="button" class="outline" id="retry-report">Retry summary</button>':''}</div>`:''
-      const refresh=owner&&!job&&canRefresh
+        ${owner&&kind.value!=='half-year'&&job.canRetry?'<button type="button" class="outline" id="retry-report">Retry summary</button>':''}</div>`:''
+      const refresh=owner&&!job&&kind.value!=='half-year'&&canRefresh
       const button=refresh?`<button type="button" class="outline" id="revise-report">${report.analysis?'Update with AI · paid':'Generate with AI · paid'}</button>`:''
       const body=queue+(stale?staleNotice:'')+
         button+(!report&&job?'':reportContent(report))+'<p class="report-error" role="alert"></p>'
@@ -181,7 +182,7 @@ export function openReports({api,modal,owner}) {
         result.innerHTML=body
         const action=result.querySelector('#revise-report,#retry-report')
         if(action)action.onclick=async()=>{
-          if(!confirm('Send aggregated nutrition facts for this and the previous period, shorter summaries, meal names and food categories for daily reports and the full goal to the AI provider selected in Schedule for a paid summary? If you previously tried this period, sync and check usage before retrying. A new request may be charged again.'))return
+          if(!confirm('Send aggregated nutrition facts for this and the previous period, shorter summaries, daily meal names and categories, recognized food counts and combinations for weekly and longer reports, and the full goal to the AI provider selected in Schedule for a paid summary? If you previously tried this period, sync and check usage before retrying. A new request may be charged again.'))return
           clearTimeout(poll)
           action.disabled=true
           try{

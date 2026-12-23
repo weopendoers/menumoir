@@ -165,3 +165,27 @@ test('daily requests count exact names on the local date and exclude notes and a
   assert.deepEqual(facts(gemini.contents[0].parts[0].text).dailyFoods,expected)
   await assert.rejects(analyzeHealthReport(day,{run:()=>assert.fail('No paid call')}),/incomplete/)
 })
+
+test('one request covers both views using only catalog aggregates in longer reports',async()=>{
+  let calls=0
+  const report=await analyzeHealthReport(week,{entries,settings:{},run:args=>{
+    calls++
+    const data=facts(args.prompt)
+    assert.equal(data.foodProfileFacts.recognizedMeals,7)
+    assert(data.foodProfileFacts.frequent.some(item=>item.name==='Oats'&&item.days===7))
+    assert.equal(data.foodProfileFacts.together[0].records,7)
+    assert(!args.prompt.includes(entries[0].name))
+    assert(!args.prompt.includes('Private example'))
+    const input={...args,summary:true}
+    assert(requestBody(input).text.format.schema.required.includes('foodProfile'))
+    assert(geminiBody({...input,model:'gemini-3.8-flash'}).generationConfig.responseJsonSchema.required.includes('foodProfile'))
+    return {...reply,foodProfile:'Oats appeared in <seven> records.'}
+  }})
+  assert.equal(calls,1)
+  assert.match(reportContent({...week,...report}),/&#60;seven&#62;/)
+  await analyzeHealthReport(build()['daily/2026-12-14'],{entries,settings:{},run:args=>{
+    assert.equal(facts(args.prompt).foodProfileFacts,undefined)
+    assert(!requestBody({...args,summary:true}).text.format.schema.required.includes('foodProfile'))
+    return reply
+  }})
+})

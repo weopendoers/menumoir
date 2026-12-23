@@ -49,6 +49,7 @@ function synthetic(route,body){
   const {kind,childSummaries,comparisons,dailyFoods}=JSON.parse(input.input.split('\nFacts: ')[1])
   if(kind==='daily'&&dailyFoods?.[0]?.name!=='QA oats')throw Error('Missing daily foods')
   if(kind==='weekly'){
+    if(!input.text.format.schema.required.includes('foodProfile'))throw Error('Missing weekly profile schema')
     if(dailyFoods||input.input.includes('QA oats'))throw Error('Unexpected daily foods in weekly report')
     const carried=childSummaries.some(c=>c.source==='AI'&&c.brief.highlights.includes('Synthetic '+route+' daily'))
     const compared=comparisons.some(c=>c.nutrient==='Calories'&&c.delta===30)
@@ -57,7 +58,7 @@ function synthetic(route,body){
   const brief={highlights:['Synthetic '+route+' '+kind],concerns:[],patterns:['Example pattern'],actions:[]}
   const changes=kind==='weekly'?['Recorded energy was higher.']:[]
   console.log('Mock AI request',route,kind)
-  return {status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({brief,changes,overview:'Test '+route+' '+kind+'.',riskAction:'Review missing estimates before drawing conclusions.',patterns:['Sample pattern.'],riskAnalysis:['Example concern from fictional data.'],nextSteps:['Sample action.']})}]}]}
+  return {status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({...(kind==='daily'?{}:{foodProfile:'Oats appeared on one logged day.'}),brief,changes,overview:'Test '+route+' '+kind+'.',riskAction:'Review missing estimates before drawing conclusions.',patterns:['Sample pattern.'],riskAnalysis:['Example concern from fictional data.'],nextSteps:['Sample action.']})}]}]}
 }
 let renewals=0
 createServer(async(req,res)=>{

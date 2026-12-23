@@ -275,7 +275,7 @@ function reportSchedule(current=state){
   modal('Yummary schedule',`<p>When your journal is open, Menumoir prepares local summaries after the start time.</p>
     <form class="report-settings">
       <label class="trust"><input type="checkbox" name="autoAI" ${previous.autoAI===false?'':'checked'}> Auto-generate AI summaries</label>
-      <p class="foot">Send current and previous nutrient statistics, shorter summaries, meal names and food categories for daily reports and your full goal to the scheduled provider when you open the app. Each summary can use API credits or VIP quota. Enabling starts with periods due in the past seven days.</p>
+      <p class="foot">Send current and previous nutrient statistics, shorter summaries, daily meal names and categories, recognized food counts and combinations for weekly and longer reports, and your full goal to the scheduled provider when you open the app. Each summary can use API credits or VIP quota. Enabling starts with periods due in the past seven days.</p>
       <div class="pair">
       <label>Start time<input type="time" name="time" value="${esc(time)}" required></label>
       <label>Time zone<input name="zone" list="schedule-zones" value="${esc(scheduleZone)}" required></label>
@@ -289,8 +289,8 @@ function reportSchedule(current=state){
       <dt>Daily</dt><dd>Yesterday’s meals</dd>
       <dt>Monday</dt><dd>Previous Monday through Sunday</dd>
       <dt>1st of each month</dt><dd>Previous calendar month</dd>
-      <dt>July 1</dt><dd>January through June</dd>
-      <dt>January 1</dt><dd>July through December and the previous calendar year</dd>
+      <dt>January, April, July and October 1</dt><dd>Previous calendar quarter</dd>
+      <dt>January 1</dt><dd>Previous calendar year</dd>
     </dl></form>`)
   const fields=dialog.querySelector('.report-settings').elements
   fields.model.onchange=()=>{fields.effort.disabled=!fields.model.value}
