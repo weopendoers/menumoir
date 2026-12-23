@@ -896,23 +896,57 @@ $('driveBackup').onclick=()=>task($('preferences'),async()=>{
   }catch(error){$('backupStatus').textContent='Backup could not be verified.';throw error}
 }).finally(driveControls)
 $('import').onclick=()=>$('backup').click()
-$('backup').onchange=()=>task($('preferences'),async()=>{
-  const file=$('backup').files[0]
-  $('backup').value=''
-  if(!file)return
-  if(file.size>journalLimit)throw Error('File too large.')
-  const pass=prompt('Enter the backup passphrase.')
-  if(!pass)return
-  const {next,added,message}=await planRestore(events,await file.text(),pass)
-  checkTab()
-  if(!added){$('backupStatus').textContent=message;return}
-  if(!confirm(message))return
-  await cache(next)
-  showConflicts()
-  $('options').close()
-  if(mode==='drive')void requestSync()
-  else notify('Backup merged.',true)
-})
+let restorePlan
+$('backup').onchange=()=>{
+  if(!$('backup').files.length)return
+  $('restoreFields').hidden=false
+  $('restorePass').required=true
+  $('restoreSubmit').textContent='Review backup'
+  $('restorePreview').textContent=$('restoreForm').querySelector('.error').textContent=''
+  $('restore').showModal()
+}
+$('restore').oncancel=e=>{if(busy)e.preventDefault()}
+$('restore').onclose=()=>{
+  restorePlan=undefined
+  $('backup').value=$('restorePass').value=$('restorePreview').textContent=''
+}
+$('restoreForm').onsubmit=async e=>{
+  e.preventDefault()
+  if(busy)return
+  await task($('restoreForm'),async()=>{
+    checkTab()
+    if(!restorePlan){
+      const file=$('backup').files[0]
+      const pass=$('restorePass').value
+      $('restorePass').value=''
+      if(!file||file.size>journalLimit)throw Error('Choose a backup within the journal size limit.')
+      const plan=await planRestore(events,await file.text(),pass)
+      checkTab()
+      if(!plan.added){
+        $('backupStatus').textContent=plan.message
+        $('restore').close()
+        return
+      }
+      restorePlan={...plan,before:snapshot}
+      $('restorePass').required=false
+      $('restoreFields').hidden=true
+      $('restorePreview').textContent=plan.message
+      $('restoreSubmit').textContent='Merge backup'
+      return
+    }
+    if(restorePlan.before!==snapshot)throw Error('Journal changed. Cancel and review the backup again.')
+    await cache(restorePlan.next)
+    showConflicts()
+    $('restore').close()
+    $('options').close()
+    if(mode==='drive')void requestSync()
+    else notify('Backup merged.',true)
+  })
+  if($('restore').open){
+    if(restorePlan)$('restoreForm').querySelector('[data-close]').focus()
+    else $('restorePass').focus()
+  }
+}
 
 let recipient,proposal,archiveTransfer=false
 function clearTransfer(){

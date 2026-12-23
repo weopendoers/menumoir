@@ -196,6 +196,22 @@
     <button type="button" class="link" data-close>Continue without VIP</button>
   </form>
 </dialog>
+<dialog id="restore" aria-labelledby="restoreTitle">
+  <form id="restoreForm">
+    <h2 id="restoreTitle">Import encrypted backup</h2>
+    <div id="restoreFields">
+      <label for="restorePass">Backup passphrase</label>
+      <input id="restorePass" type="password" autocomplete="off" required autofocus>
+      <p>Use the original passphrase for this file. Review the changes before merging.</p>
+    </div>
+    <p id="restorePreview" role="status"></p>
+    <p class="error" role="alert"></p>
+    <div class="actions">
+      <button type="button" class="outline" data-close>Cancel</button>
+      <button id="restoreSubmit" class="primary" type="submit">Review backup</button>
+    </div>
+  </form>
+</dialog>
 <dialog id="invitations" class="member" aria-labelledby="invitationsTitle">
   <form id="issue">
     <h2 id="invitationsTitle">Manage invitations</h2>

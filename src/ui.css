@@ -78,6 +78,13 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
 #updateBanner button{margin-left:12px}
 
 #recover{margin:4px auto 10px}
+#restore{width:min(94%,460px)}
+#restore label{display:block;font-weight:600;margin:16px 0 6px}
+#restorePass{width:100%;font-size:16px}
+#restore p:not(:empty){line-height:1.5;margin:12px 0}
+#restorePreview{white-space:pre-line}
+#restore .error{color:#9e3d20}
+#restore .actions{flex-wrap:wrap}
 #protect{width:min(94%,480px)}
 #protect label{display:block;font-weight:600;margin-top:14px}
 #protect .hint{font-size:14px;line-height:1.5;color:var(--muted);margin:10px 0}

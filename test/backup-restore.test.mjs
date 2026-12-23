@@ -45,3 +45,17 @@ test('restore rejects incomplete or inconsistent backups and flags incompatible 
   assert.deepEqual(preview.next.at(-1),old)
   assert.deepEqual(original,[item,here,other])
 })
+
+test('both entry routes expose a separate password form and a review step before merging',async()=>{
+  const {bundle}=await import('../build.mjs')
+  const site=bundle('')
+  for(const file of ['index.html','vip/index.html']){
+    const html=site[file]
+    assert.match(html,/<input type="file" id="backup"/)
+    const dialog=html.match(/<dialog id="restore"[^]*?<\/dialog>/)?.[0]
+    assert.match(dialog,/<input id="restorePass" type="password"[^>]*required/)
+    assert.match(dialog,/id="restorePreview" role="status"/)
+    assert.match(dialog,/data-close>Cancel/)
+    assert.match(dialog,/type="submit">Review backup/)
+  }
+})
