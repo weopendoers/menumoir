@@ -7,7 +7,7 @@ import {requestChoice} from '../src/updates.mjs'
 // store. Real response streams and MessagePorts exercise the wire protocol.
 export const scope='https://example.org/preview/'
 const prefix='menumoir-pwa:'+scope+':'
-export function installation(site){
+export function installation(site,{onList}={}){
   const stores=new Map(),requests=[],windows=[],notifications=[]
   let now=Date.now(),listeners,offline=false,full=false,claimed=false
   const caches={
@@ -33,7 +33,13 @@ export function installation(site){
   function boot(build=site){
     listeners={}
     const self={location:new URL(scope),registration:{scope},clients:{
-      claim:async()=>{claimed=true},matchAll:async()=>windows.map((path,id)=>({id,url:scope+path,postMessage:value=>notifications.push(value)}))
+      claim:async()=>{claimed=true},
+      matchAll:async options=>{
+        onList?.(windows,options)
+        return windows.map((client,id)=>({
+          postMessage:value=>notifications.push(value),...(typeof client==='string'?{id,url:scope+client}:client)
+        }))
+      }
     },addEventListener:(type,fn)=>listeners[type]=fn}
     const fetch=async(url,options)=>{
       const path=url.split('?')[0].slice(scope.length)
@@ -55,7 +61,8 @@ export function installation(site){
   function serve(path,options={}){
     let response
     const url=new URL(path,scope).href
-    listeners.fetch({request:{url,method:options.method||'GET',headers:new Headers(options.headers),mode:options.mode||'navigate'},
+    listeners.fetch({clientId:options.clientId,replacesClientId:options.replacesClientId,resultingClientId:options.resultingClientId,
+      request:{url,method:options.method||'GET',headers:new Headers(options.headers),mode:options.mode||'navigate',destination:options.destination},
       respondWith:promise=>response=promise})
     return response
   }

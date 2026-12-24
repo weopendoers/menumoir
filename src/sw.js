@@ -17,6 +17,11 @@ const failures={
   network:'Could not reach the update service. Reconnect and try again.',
   storage:'Could not access offline storage. Check free space and site storage permissions.',
   stale:'The version or choice changed in another window. Review the latest details.',
+  windows:'Save your work and close other Menumoir tabs and app windows, including VIP, then try again.',
+  entry:'Open App updates from the main or VIP journal window and try again.',
+  expired:'This reload request expired or no longer matches this window. Review the update and try again.',
+  rollback:'Cancel the scheduled rollback before choosing an update.',
+  pending:'This download is no longer available. Check for updates and review the new build.',
   incompatible:'This version has a different storage format. Back up your journal and review the release instructions.'
 }
 function fail(code){throw Error(code)}
@@ -68,8 +73,9 @@ async function read(){
   return state
 }
 async function save(state){
-  state.revision++
-  await (await caches.open(catalog)).put(pointer,Response.json(state))
+  const revision=state.revision+1
+  await (await caches.open(catalog)).put(pointer,Response.json({...state,revision}))
+  state.revision=revision
 }
 async function collect(state){
   const keep=[state.current,state.previous,state.pending].filter(Boolean).map(cacheName)
@@ -121,11 +127,19 @@ async function checkFile(response,item){
   if(btoa(String.fromCharCode(...new Uint8Array(digest)))!==item.sha256)fail('integrity')
   return bytes
 }
-async function verify(release,install=false){
+// Only callers that opted in receive intermediate messages. Count completed
+// files, not started requests, even with several concurrent downloads.
+function counter(progress,phase,total){
+  let done=0
+  progress?.(phase,done,total)
+  return ()=>progress?.(phase,++done,total)
+}
+async function verify(release,install=false,progress,completed){
   const {hash,...manifest}=release
   if((await describe(manifest)).hash!==hash)fail('integrity')
   const cache=await caches.open(cacheName(release))
   const files=Object.entries(release.resources),signal=install&&AbortSignal.timeout(60000)
+  const tick=completed||counter(progress,install?'downloading':'verifying',files.length)
   // Limit concurrent downloads and finish outstanding writes before cleanup.
   let error
   async function run(){
@@ -136,11 +150,12 @@ async function verify(release,install=false){
         const response=install?await download(url+'?asset='+encodeURIComponent(integrity),integrity,signal):await cache.match(url)
         const bytes=await checkFile(response,item)
         if(entries.includes(name)&&!new TextDecoder().decode(bytes).includes('<meta name="app-build" content="'+release.build+'">'))fail('integrity')
-        if(!install)continue
+        if(!install){tick();continue}
         // Store a non-redirected response, including for canonical HTML routes.
         const headers=new Headers(response.headers)
         for(const key of ['content-encoding','content-length','vary'])headers.delete(key)
         await cache.put(url,new Response(bytes,{headers}))
+        tick()
       }catch(e){error=e}
     }
   }
@@ -168,12 +183,81 @@ function entry(url){
   return ({'':'index.html','vip/':'vip/index.html',privacy:'privacy.html',update:'update.html'})[path]||path
 }
 function inScope(url){return url.origin===self.location.origin&&url.href.startsWith(scope)}
-async function alone(event){
+// A reload never grants ongoing permission to switch on a later launch.
+// One in-memory ticket per worker is enough because only one journal window
+// may reload. A new request supersedes an earlier unused ticket.
+let ticket,reloadFailure,navigations=0,reloads=0
+function fresh(item){
+  const age=Date.now()-item.created
+  return age>=0&&age<15000
+}
+async function alone(event,owner){
   const windows=await self.clients.matchAll({type:'window',includeUncontrolled:true})
-  return !windows.some(client=>{
+  let found=false
+  for(const client of windows){
+    if(event?.resultingClientId&&client.id===event.resultingClientId)continue
     const url=new URL(client.url)
-    return client.id!==event.resultingClientId&&inScope(url)&&entries.includes(entry(url))
-  })
+    if(!inScope(url)||!entries.includes(entry(url)))continue
+    if(!owner||client.id!==owner.id||url.pathname!==owner.path)return false
+    found=true
+  }
+  if(owner&&event){
+    // Navigation clientId is often empty. If the browser supplies no
+    // replacement ID, require the original window to still be the sole app.
+    const from=event.replacesClientId||event.clientId
+    if(from?from!==owner.id:!found)fail('expired')
+  }
+  return true
+}
+async function prepareReload(state,source,hash,progress){
+  const url=new URL(source.url)
+  if(!source.id||!entries.includes(entry(url)))fail('entry')
+  if(state.planned==='previous')fail('rollback')
+  if(!state.pending||state.pending.hash!==hash)fail('pending')
+  if(state.pending.compatibility!==state.current.compatibility)fail('incompatible')
+  const owner={id:source.id,path:url.pathname}
+  if(navigations||!await alone(null,owner))fail('windows')
+  await verify(state.pending,false,progress)
+  if(!await alone(null,owner)||navigations)fail('windows')
+  ticket={...owner,revision:state.revision,hash,token:crypto.randomUUID(),created:Date.now()}
+  return {...state,reloadTicket:ticket.token}
+}
+async function activateSelection(state,next,rollback){
+  const previous=state.current
+  if(rollback){
+    state.mode='manual'
+    state.skipped=[...new Set([...state.skipped,previous.hash])]
+  }
+  Object.assign(state,{current:next,previous,pending:null,planned:null,approved:null,warning:'',later:0})
+  await save(state)
+  ticket=null
+  await collect(state).catch(()=>{})
+}
+async function reload(event,url,path){
+  const state=await read(),current=state.current
+  try{
+    const tokens=url.searchParams.getAll('mm-reload'),item=ticket
+    if(!item||tokens.length!==1||tokens[0]!==item.token)fail('expired')
+    ticket=null
+    if(!fresh(item)||url.pathname!==item.path||
+      (event.request.destination&&event.request.destination!=='document'))fail('expired')
+    const next=state.pending
+    if(state.revision!==item.revision||next?.hash!==item.hash||state.planned==='previous')fail('stale')
+    if(!await alone(event,item)||navigations!==1)fail('windows')
+    if(next.compatibility!==current.compatibility)fail('incompatible')
+    await verify(next)
+    // Prepare the exact response before committing. No post-commit cache
+    // lookup can fail and leave the old document using the new modules.
+    const response=await cachedResponse(next,path)
+    if(!await alone(event,item)||navigations!==1)fail('windows')
+    if(!fresh(item))fail('expired')
+    state.skipped=state.skipped.filter(hash=>hash!==item.hash)
+    await activateSelection(state,next,false)
+    return response
+  }catch(e){
+    if(event.resultingClientId)reloadFailure={id:event.resultingClientId,revision:state.revision,message:failures[e.message]||failures.storage}
+    return cachedResponse(current,path)
+  }
 }
 async function launch(event){
   const state=await read()
@@ -198,26 +282,41 @@ async function launch(event){
     return state.current
   }
   const previous=state.current
-  if(state.planned==='previous'){
-    state.mode='manual'
-    state.skipped=[...new Set([...state.skipped,previous.hash])]
-  }
-  Object.assign(state,{current:next,previous,pending:null,planned:null,approved:null,warning:'',later:0})
-  // A full disk must not strand a user at startup. The old pointer and
-  // both caches remain valid if the single metadata write fails.
-  try{await save(state)}catch{return previous}
-  await collect(state).catch(()=>{})
+  // A failed pointer write leaves both caches intact for a later retry.
+  try{await activateSelection(state,next,state.planned==='previous')}catch{return previous}
   return next
 }
-async function serve(event,path){
-  const state=await read()
-  const app=state.planned&&entries.includes(path)&&event.request.mode==='navigate'?
-    await serialize(()=>launch(event)):state.current
+async function cachedResponse(app,path){
   const item=app.resources[path]
   if(!item)fail('integrity')
   const cached=await (await caches.open(cacheName(app))).match(absolute(path))
   const bytes=await checkFile(cached,item)
   return new Response(bytes,{headers:cached.headers})
+}
+async function serve(event,url,path){
+  if(!entries.includes(path)||event.request.mode!=='navigate')
+    return cachedResponse((await read()).current,path)
+  const requested=url.searchParams.has('mm-reload')
+  const concurrent=reloads>0||(ticket&&fresh(ticket))
+  navigations++
+  if(requested)reloads++
+  try{
+    // Even an empty, expired or lost ticket must bypass normal scheduled
+    // activation. Serialize document selection with all version mutations.
+    if(requested)return await serialize(()=>reload(event,url,path))
+    // Keep an ordinary open responsive during a slow background download.
+    // A window racing a reload must not independently trigger a queued switch.
+    const state=await read()
+    const defer=concurrent||reloads>0
+    if(!state.planned&&!defer)return await cachedResponse(state.current,path)
+    return await serialize(async()=>{
+      const app=defer||reloads?(await read()).current:await launch(event)
+      return cachedResponse(app,path)
+    })
+  }finally{
+    navigations--
+    if(requested)reloads--
+  }
 }
 self.addEventListener('fetch',event=>{
   const request=event.request,url=new URL(request.url)
@@ -226,7 +325,7 @@ self.addEventListener('fetch',event=>{
   // Always use the pinned shell for app routes, even with query parameters.
   // OAuth, API, and session requests are never stored or intercepted.
   if(!Object.hasOwn(bootstrap.resources,path)&&!/\.(?:mjs|svg|png)$/.test(path))return
-  event.respondWith(serve(event,path).catch(()=>new Response(
+  event.respondWith(serve(event,url,path).catch(()=>new Response(
     'Saved app unavailable. Keep site data intact. Open '+absolute('update.html')+' to check the previous version.',
     {status:503,headers:{'Content-Type':'text/plain'}})))
 })
@@ -237,16 +336,25 @@ function automatic(state){
     pending.compatibility===current.compatibility&&version(pending)>version(current)&&
     pending.hash===state.highest.hash&&pending.hash!==previous?.hash
 }
-async function check(state,explicit){
+async function check(state,explicit,progress){
   if(state.planned||!explicit&&state.mode==='manual')return
+  const checked=counter(progress,'checking',1)
   const candidate=await latest()
+  checked()
   if(candidate.hash===state.current.hash)state.pending=null
   else{
     if(candidate.build===state.current.build)fail('invalid')
     if(candidate.hash!==state.pending?.hash)state.later=0
-    if(state.previous?.hash===candidate.hash)await verify(candidate)
+    if(state.previous?.hash===candidate.hash)await verify(candidate,false,progress)
     else{
-      try{await verify(candidate)}catch{await verify(candidate,true)}
+      let saved=false
+      if(state.pending?.hash===candidate.hash){
+        try{await verify(candidate,false,progress);saved=true}catch{}
+      }
+      if(!saved){
+        await verify(candidate,true,progress)
+        await verify(candidate,false,progress)
+      }
     }
     remember(state,candidate)
     state.pending=candidate
@@ -256,33 +364,35 @@ async function check(state,explicit){
   state.checked=Date.now()
   state.warning=''
 }
-async function command(data){
+async function command(data,source,progress){
   const state=await read()
   if(!state)fail('storage')
   const {action,revision,mode,hash}=data
   if(action==='status')return state
   if(action==='verify'){
-    await verify(state.current)
-    if(state.pending)await verify(state.pending)
-    if(state.previous)await verify(state.previous)
+    const releases=[state.current,state.pending,state.previous].filter(Boolean)
+    const total=releases.reduce((sum,item)=>sum+Object.keys(item.resources).length,0)
+    const tick=counter(progress,'verifying',total)
+    for(const release of releases)await verify(release,false,null,tick)
     return state
   }
   if(revision!==state.revision)fail('stale')
+  if(action==='reload')return prepareReload(state,source,hash,progress)
   try{
     if(action==='mode'&&modes.includes(mode)){
       state.mode=mode
       if(state.planned==='pending'&&mode!=='automatic')state.planned=state.approved=null
-      if(!state.planned&&automatic(state)){await verify(state.pending);state.planned='pending'}
+      if(!state.planned&&automatic(state)){await verify(state.pending,false,progress);state.planned='pending'}
     }else if(action==='cancel'){
       state.planned=state.approved=null
       if(state.mode==='automatic')state.mode='ask'
     }else if(state.planned)fail('stale')
     else if(action==='check'||action==='poll'){
       if(action==='poll'&&(state.mode==='manual'||Date.now()-state.checked<300000))return state
-      await check(state,action==='check')
+      await check(state,action==='check',progress)
     }else if(action==='rollback'&&state.previous&&state.previous.hash===hash){
       if(state.previous.compatibility!==state.current.compatibility)fail('incompatible')
-      await verify(state.previous)
+      await verify(state.previous,false,progress)
       state.approved=hash
       state.planned='previous'
     }else if(state.pending&&hash===state.pending.hash){
@@ -290,7 +400,7 @@ async function command(data){
       else if(action==='skip')state.skipped=[...new Set([...state.skipped,hash])]
       else if(action==='accept'){
         if(state.pending.compatibility!==state.current.compatibility)fail('incompatible')
-        await verify(state.pending)
+        await verify(state.pending,false,progress)
         state.approved=hash
         state.planned='pending'
         state.skipped=state.skipped.filter(value=>value!==hash)
@@ -307,16 +417,22 @@ self.addEventListener('message',event=>{
   const url=new URL(source.url)
   if(!inScope(url)||![...entries,'update.html'].includes(entry(url)))return
   const respond=async()=>{
+    let state
     try{
-      const state=await command(data)
-      reply.postMessage({state})
-      if(state.revision!==data.revision&&!['status','verify'].includes(data.action)){
-        for(const client of await self.clients.matchAll({type:'window'})){
-          if(client.id!==source.id)client.postMessage({type:'app-choice-changed'})
-        }
-      }
+      const progress=data.progress===true?(phase,done,total)=>reply.postMessage({progress:{phase,done,total}}):null
+      state=await command(data,source,progress)
     }catch(e){
       reply.postMessage({error:failures[e.message]||failures.storage})
+      return
+    }
+    if(reloadFailure&&reloadFailure.id===source.id&&reloadFailure.revision===state.revision)
+      state.warning=reloadFailure.message
+    reply.postMessage({state})
+    // A closed peer must not turn a committed change into a second reply.
+    if(state.revision!==data.revision&&!['status','verify','reload'].includes(data.action)){
+      for(const client of await self.clients.matchAll({type:'window'}).catch(()=>[])){
+        if(client.id!==source.id)try{client.postMessage({type:'app-choice-changed'})}catch{}
+      }
     }
   }
   // Reads can immediately show the last committed state during a download.
