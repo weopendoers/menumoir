@@ -50,6 +50,7 @@ test('sample loads the same UI and journal without account, storage or network c
   assert.match(html,/connect-src 'none'/)
   assert.match(html,/src="\.\/sample\.mjs"/)
   assert.doesNotMatch(html,/id="login"|src="\.\/app\.mjs"|BUILD_ID/)
+  assert.doesNotMatch(html,/sample-bar|Edits reset on reload|Exit sample/)
   assert.match(files['sample.mjs'],/import \{mountSample\} from '\.\/web\/app\.mjs'/)
   assert.match(files['web/app.mjs'],/export function mountSample\(store\)/)
   const dependencies=new Set()

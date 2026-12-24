@@ -1,30 +1,13 @@
 {
   "evidence": {
-    "base": "e6c234e6cb81b1b9d20f53782509034b14ff6835",
-    "digest": "2dcaeb85de54fa2e06b3263386e9ade39f26cf96bc44cd8df612e24e3efcc9d5",
+    "base": "8a156c4eb0ed8b8447638266d9511c952bd941fd",
+    "digest": "bd8d5e91b2fb4285a0c1b8fa96262275b723321354da958387d45169a16beb6c",
     "changes": [
       {
-        "path": "src/chat-context.mjs",
+        "path": "src/demo.html",
         "change": "modified",
         "categories": [
-          "aiPromptsAndFields",
-          "defaults"
-        ]
-      },
-      {
-        "path": "src/chat.css",
-        "change": "modified",
-        "categories": [
-          "aiPromptsAndFields"
-        ]
-      },
-      {
-        "path": "src/chat.mjs",
-        "change": "modified",
-        "categories": [
-          "storage",
-          "aiPromptsAndFields",
-          "defaults"
+          "other"
         ]
       },
       {
@@ -32,19 +15,24 @@
         "change": "modified",
         "categories": [
           "storage",
-          "aiPromptsAndFields",
-          "defaults",
           "costs",
           "release"
+        ]
+      },
+      {
+        "path": "src/ui.css",
+        "change": "modified",
+        "categories": [
+          "defaults"
         ]
       }
     ]
   },
   "disclosure": {
-    "aiPromptsAndFields": "The Chat composer now says that chat goes to the AI provider. It no longer lists individual context categories, prior turns or photos below the input. Users can tap Context to see their choices. The removed helper generated display text only. Prompts, attachments, fields and recipients are unchanged.",
-    "costs": "The notice makes no network requests. Provider billing, VIP quota and usage checks stay the same.",
-    "defaults": "The single-line notice is the same for all selections. The default goal, targets and five prior turns, optional meals, saved choices and Maximum Privacy behavior have not changed.",
-    "release": "Version 1.2.1 advances the internal sequence to 14 for a text and styling change. Update choices, data compatibility and release permissions stay the same.",
-    "storage": "The notice uses static text and no longer reads prior messages to format a list. The browser still stores preferences and saved conversations under the same encryption and retention rules."
+    "costs": "Removing the sample banner makes no network requests and leaves billing and AI usage unchanged.",
+    "defaults": "Only the unused banner styles were removed. No account settings or defaults have changed.",
+    "other": "The demo no longer displays a reset reminder and exit link below the header. The Sample button still opens the reminder, reset and exit controls.",
+    "release": "Version 1.2.2 advances the internal sequence to 15. Release permissions, compatibility and update behavior stay the same.",
+    "storage": "The release note describes existing behavior. Fictional edits still live only in page memory, disappear on reload and never reach the saved journal or Drive."
   }
 }

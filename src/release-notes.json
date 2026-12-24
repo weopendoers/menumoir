@@ -102,6 +102,14 @@
       "changes": "One line below the message box tells you that your AI provider receives your chat. Tap Context to see or change what you share.",
       "privacy": "The notice replaces the list of selected items. Your sharing choices, recipients and storage settings stay the same.",
       "cost": "No additional requests or fees."
+    },
+    {
+      "version": 15,
+      "displayVersion": "1.2.2",
+      "title": "More room for sample meals",
+      "changes": "The sample now opens without a banner below the header. Tap Sample to reset your changes or exit.",
+      "privacy": "Sample edits still stay in memory and disappear when you reload. Your saved journal stays separate.",
+      "cost": "No new fees or requests."
     }
   ]
 }

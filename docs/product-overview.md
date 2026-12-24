@@ -6,7 +6,7 @@ Menumoir is an installable food journal for phones and computers, maintained by 
 
 [Open Menumoir](https://menumoir.weopendoers.org/) · [Explore fictional meals](https://menumoir.weopendoers.org/demo) · [Run the app locally](../README.md#run-locally)
 
-Choose **Explore with sample meals** to open 90 days of fictional entries without an account or recovery key. Try logging a meal, changing a target or comparing local Yummary reports. Edits stay in this page’s memory. Reload to reset or choose **Exit sample** to open Menumoir. The sample does not open your journal, sync, export backups or use AI. Opening the sample requires a connection and version 1.1 or later.
+Choose **Explore with sample meals** to open 90 days of fictional entries without an account or recovery key. Try logging a meal, changing a target or comparing local Yummary reports. Edits stay in this page’s memory. Reload to reset or choose **Sample → Exit sample** to open Menumoir. The sample does not open your journal, sync, export backups or use AI. Opening the sample requires a connection and version 1.1 or later.
 
 ## From one breakfast to a pattern
 
