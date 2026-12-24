@@ -1,23 +1,8 @@
 {
   "evidence": {
-    "base": "5a1f0c23708f545fe1ffed1861e320c07c81099d",
-    "digest": "e712c30086ff6671a07629902d0be4dfa685d1756f366984a434ec5fd8af6c56",
+    "base": "e6c234e6cb81b1b9d20f53782509034b14ff6835",
+    "digest": "2dcaeb85de54fa2e06b3263386e9ade39f26cf96bc44cd8df612e24e3efcc9d5",
     "changes": [
-      {
-        "path": "src/ai-review.mjs",
-        "change": "modified",
-        "categories": [
-          "aiPromptsAndFields",
-          "defaults"
-        ]
-      },
-      {
-        "path": "src/app.mjs",
-        "change": "modified",
-        "categories": [
-          "aiPromptsAndFields"
-        ]
-      },
       {
         "path": "src/chat-context.mjs",
         "change": "modified",
@@ -27,71 +12,19 @@
         ]
       },
       {
-        "path": "src/chat-dialogs.mjs",
-        "change": "modified",
-        "categories": [
-          "storage",
-          "aiPromptsAndFields",
-          "defaults"
-        ]
-      },
-      {
-        "path": "src/chat-history.mjs",
-        "change": "modified",
-        "categories": [
-          "storage",
-          "aiPromptsAndFields",
-          "defaults"
-        ]
-      },
-      {
-        "path": "src/chat-stream.mjs",
-        "change": "modified",
-        "categories": [
-          "storage",
-          "aiPromptsAndFields"
-        ]
-      },
-      {
         "path": "src/chat.css",
         "change": "modified",
         "categories": [
-          "aiPromptsAndFields",
-          "defaults"
+          "aiPromptsAndFields"
         ]
       },
       {
         "path": "src/chat.mjs",
         "change": "modified",
         "categories": [
-          "encryption",
           "storage",
           "aiPromptsAndFields",
-          "defaults",
-          "costs"
-        ]
-      },
-      {
-        "path": "src/index.html",
-        "change": "modified",
-        "categories": [
-          "encryption",
-          "storage",
-          "aiPromptsAndFields",
-          "defaults",
-          "costs"
-        ]
-      },
-      {
-        "path": "src/privacy.html",
-        "change": "modified",
-        "categories": [
-          "permissions",
-          "encryption",
-          "storage",
-          "aiPromptsAndFields",
-          "defaults",
-          "costs"
+          "defaults"
         ]
       },
       {
@@ -108,12 +41,10 @@
     ]
   },
   "disclosure": {
-    "aiPromptsAndFields": "Send or the Chat keyboard shortcut requests one generation from the chosen OpenAI, Gemini or managed VIP service without opening a review. Maximum Privacy keeps its review. The instruction now directs users to Context → Food log when records are missing. The model cannot change selections or fetch meals. No new request fields or recipients.",
-    "costs": "A single send can spend API credits or VIP quota. Earlier messages, goals, targets and available photos can increase input costs. Budget, activity, cancellation and usage checks remain in place. No new automatic calls or retries.",
-    "defaults": "New chats move from no added context to saved nutrition goal, daily targets and up to five prior exchanges with available photos. Meals remain off unless selected. The line under the composer opens Context. No context clears all selections for the chat. Paused history under Maximum Privacy keeps defaults inactive. Existing chats retain their own settings.",
-    "encryption": "The optional new-chat preference uses the existing encrypted browser history record and key rotation. No change to keys, algorithms, recovery, transfer or backup formats.",
-    "permissions": "The revised privacy page explains direct sending and the existing Maximum Privacy exception. This requests no new account, browser, photo or Drive permissions.",
-    "release": "Version 1.2 updates the browser client and the prompt shared with the VIP Worker. The release sequence advances to 13 with the same data compatibility and deployment controls.",
-    "storage": "Save for new chats here opts in to keeping the selection, including optional dates or meal IDs, for this browser and journal until reset or replaced. The preference stays out of Drive and exports. Saved conversations retain their own choices under existing sync rules. Temporary messages and photos stay in memory."
+    "aiPromptsAndFields": "The Chat composer now says that chat goes to the AI provider. It no longer lists individual context categories, prior turns or photos below the input. Users can tap Context to see their choices. The removed helper generated display text only. Prompts, attachments, fields and recipients are unchanged.",
+    "costs": "The notice makes no network requests. Provider billing, VIP quota and usage checks stay the same.",
+    "defaults": "The single-line notice is the same for all selections. The default goal, targets and five prior turns, optional meals, saved choices and Maximum Privacy behavior have not changed.",
+    "release": "Version 1.2.1 advances the internal sequence to 14 for a text and styling change. Update choices, data compatibility and release permissions stay the same.",
+    "storage": "The notice uses static text and no longer reads prior messages to format a list. The browser still stores preferences and saved conversations under the same encryption and retention rules."
   }
 }

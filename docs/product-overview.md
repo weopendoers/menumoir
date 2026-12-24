@@ -97,7 +97,7 @@ For Drive journals, the app sends a hashed period identifier to Menumoir before 
 
 ## Choose when to use AI
 
-**Chat** sends your message, attachments and selected context directly to the chosen AI service. Each send can use API credits or VIP quota. Tap the line below the message box to change what you share. Maximum Privacy keeps a separate review for Chat.
+**Chat** sends your message, attachments and selected context directly to the chosen AI service. Each send can use API credits or VIP quota. The one-line notice below the message box tells you where your chat goes. Tap **Context** there to review or change what you share. Maximum Privacy keeps a separate review for Chat.
 
 **Review before sending** opens for meal estimates, follow-ups, daily targets, manual Yummary and API tests. Check the recipient, model, reasoning effort, retention and possible charges. Inspect the actual messages, selected photos and context. Expand **Instructions** or **Response format** when available. VIP requests pass through Menumoir’s service, which builds the OpenAI request using the same code as the preview. Authentication details stay out of the preview.
 

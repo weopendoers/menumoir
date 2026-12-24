@@ -87,19 +87,6 @@ export function sharedJournal({values,entries},choice,day=today()){
 // Send only recent complete pairs from this conversation. Older photos and
 // journal attachments never become part of the text transcript.
 export const priorTurns=choice=>choice.previous===false?0:choice.prior??5
-// Describe the selection without putting private values in the composer.
-export function contextHint(choice,turns){
-  const prior=priorTurns(choice),selected=[],parts=[]
-  if(choice.goal)parts.push('goal')
-  if(choice.targets)parts.push('targets')
-  if(choice.period!=='none')parts.push(choice.detail?'meals':'totals')
-  if(prior){
-    recentMessages(turns,prior,selected)
-    if(selected.some(turn=>turn.photos))parts.push('chat','photos')
-    else parts.push('up to '+prior+(prior===1?' turn':' turns'))
-  }
-  return parts.length?'AI context · '+parts.join(', '):'Only this message goes to AI'
-}
 export function recentMessages(turns,prior=5,selected=[]){
   if(!Number.isInteger(prior)||prior<0||prior>40)throw Error('Choose 0 to 40 prior turns.')
   const messages=[]

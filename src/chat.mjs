@@ -4,7 +4,7 @@ import {renderAnswer,copyCode} from './chat-answer.mjs'
 import {chatSelection,quickControls,showModels} from './chat-model.mjs'
 import {icon,esc} from './web/ui.mjs'
 import {maxPhotos} from './web/photo-limits.mjs'
-import {defaults,noContext,contextHint,sharedJournal,priorWithPhotos,priorTurns} from './chat-context.mjs'
+import {defaults,noContext,sharedJournal,priorWithPhotos,priorTurns} from './chat-context.mjs'
 import {maxContext,maxMessage} from './chat-stream.mjs'
 import {exportChats,readChats,planChats} from './chat-backup.mjs'
 import {mergeChats,revise} from './chat-merge.mjs'
@@ -83,7 +83,7 @@ function createChat({slot,keys,cache,paused=false},provider,read,check,photoJpeg
         </button>
       </div>
     </div>
-    <button class="chat-sharing" id="chat-sharing" aria-haspopup="dialog" title="Change context"></button>
+    <button class="chat-sharing" id="chat-sharing" aria-haspopup="dialog" title="Change context">Chat goes to your AI provider. <span>Context</span></button>
     <p class="chat-status" role="status"></p>
     <p class="chat-error" role="alert"></p>
     <dialog class="chat-dialog" aria-label="Chat options"></dialog>`
@@ -105,7 +105,6 @@ function createChat({slot,keys,cache,paused=false},provider,read,check,photoJpeg
     if(note)note.hidden=loading||!temporary()
     find('.temporary').setAttribute('aria-pressed',String(!loading&&temporary()))
     find('.history').disabled=paused||busy()||!store
-    find('.chat-sharing').textContent=loading?'':contextHint(chat.choice,chat.turns)
     find('.send').hidden=!!request
     find('.stop').hidden=!request
     for(const el of root.querySelectorAll('.new-chat,.temporary,.context,.chat-sharing,.photo-menu,.attach,.camera,.send,.chat-attachments button,textarea'))el.disabled=busy()

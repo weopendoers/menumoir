@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {derive} from '../src/core.mjs'
-import {defaults,noContext,contextHint,sharedJournal,recentMessages} from '../src/chat-context.mjs'
+import {defaults,noContext,sharedJournal,recentMessages} from '../src/chat-context.mjs'
 import {historyStore,rotateChats,updated,retain} from '../src/chat-history.mjs'
 import {chatPayload,deltas} from '../src/chat-stream.mjs'
 import {openAI} from '../src/openai.mjs'
@@ -26,11 +26,8 @@ test('new chats share the saved goal, targets and up to five turns without meal 
   assert.equal(choice.prior,5)
   const turns=Array.from({length:6},(_,i)=>({text:'turn '+i,answer:'answer '+i,photos:i===0?1:0}))
   assert.deepEqual(recentMessages(turns,choice.prior).map(m=>m.content),turns.slice(1).flatMap(t=>[t.text,t.answer]))
-  assert.equal(contextHint(choice,turns),'AI context · goal, targets, up to 5 turns')
-  assert.match(contextHint({...choice,period:'today'},turns.slice(0,5)),/meals.*photos/)
   assert.equal(share(noContext()),'')
   assert.equal(noContext().prior,0)
-  assert.equal(contextHint(noContext(),turns),'Only this message goes to AI')
 })
 test('journal selections include only the requested meal windows and fields',()=>{
   const text=share({goal:true,targets:true,period:'today'}),data=JSON.parse(text)
@@ -258,6 +255,14 @@ test('both routes ship the Chat tab and offline modules without the test endpoin
   assert.match(files['style.css'],/chat-compose/)
   for(const path of Object.keys(files).filter(p=>p.startsWith('chat-')))assert(files['sw.js'].includes(path))
   assert(!files['app.mjs'].includes('/mock'))
+})
+
+test('the single-line provider notice opens Context and describes Send',()=>{
+  const files=bundle(),chat=files['chat.mjs']
+  assert.match(chat,/aria-describedby="chat-sharing"/)
+  assert.match(chat,/id="chat-sharing"[^>]*aria-haspopup="dialog"[^>]*>Chat goes to your AI provider\. <span>Context<\/span><\/button>/)
+  assert.match(chat,/find\('\.chat-sharing'\)\.onclick=find\('\.context'\)\.onclick/)
+  assert.match(files['style.css'],/\.chat-sharing\{[^}]*white-space:nowrap/)
 })
 
 test('chat UI module loads and journal context survives a zero prior-turn budget',async()=>{

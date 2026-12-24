@@ -107,7 +107,8 @@ main:has(>.chat){padding-top:22px;padding-bottom:16px}
 .chat-attachments img{object-fit:cover;width:65px;height:65px;border-radius:10px}
 .chat-attachments svg{position:absolute;right:2px;top:2px;background:white;border-radius:50%}
 .chat-sharing{align-self:center;display:block;max-width:100%;margin-top:4px;padding:4px 0;color:#50665a;font-size:clamp(12px,3.5vw,13px);line-height:1.45;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.chat-sharing:hover,.chat-sharing:focus-visible{text-decoration:underline;text-underline-offset:3px}
+.chat-sharing span{margin-left:3px;color:var(--green);text-decoration:underline;text-underline-offset:2px}
+.chat-sharing:hover,.chat-sharing:focus-visible{color:var(--green)}
 .chat-dialog .context-defaults{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 12px;border-top:1px solid var(--line);margin-top:10px;padding-top:8px}
 .chat-dialog .context-defaults :is(label,button){margin:0;min-height:36px;font-size:13px}
 .chat-status,.chat-error{text-align:center;font-size:12px;line-height:1.5}
