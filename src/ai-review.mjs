@@ -1,6 +1,7 @@
 import {providerFor,requestBody} from './api.mjs'
 import {chatPayload} from './chat-stream.mjs'
 import {geminiBody} from './gemini.mjs'
+import {activityScope} from './activity-scope.mjs'
 import {formatter} from './response-repair.mjs'
 
 const routes={
@@ -169,5 +170,9 @@ export async function prepareSend(input,{api,feature,phase,enabled,automatic,tem
     guard()
   }
   const detail=dispatchDetail(input,route.provider,feature,phase)
-  return {useBackground:route.background,onDispatch:()=>dispatch(detail)}
+  let log
+  return {useBackground:route.background,onDispatch:()=>{
+    log=activityScope()
+    dispatch(detail)
+  },onResult:ok=>log?.(route.provider+(ok?'Reply':'Incomplete'))}
 }

@@ -1,3 +1,4 @@
+import {activityScope} from './activity-scope.mjs'
 const $=id=>document.getElementById(id)
 const hints={
   ask:'Check and save verified updates when online. You choose which version to use.',
@@ -201,6 +202,13 @@ export function setupUpdates(report,show,reloadBlocker=()=>''){
   }
   async function run(action,extra){
     if(busy){if(action==='status')refresh=true;return}
+    const log=activityScope()
+    let checked=false,downloaded=false
+    function progress(value){
+      if(value.phase==='checking')checked=true
+      if(value.phase==='downloading')downloaded=true
+      showProgress(value)
+    }
     const reload=action==='reload',background=action==='status'||action==='poll'
     if(reload&&blocked())return
     busy=true
@@ -226,7 +234,11 @@ export function setupUpdates(report,show,reloadBlocker=()=>''){
     }
     try{
       const worker=service.controller
-      const next=await requestChoice(worker,action,state,extra,showProgress)
+      const next=await requestChoice(worker,action,state,extra,progress)
+      if(downloaded)log('downloaded')
+      else if(checked||action==='check')log('checked')
+      if(action==='verify')log('verified')
+      if(next.planned&&state?.planned!==next.planned&&action!=='status')log('scheduled')
       if(action==='status')confirmLaunch(next.current)
       if(next.current.build!==build){
         view.hidden=true
@@ -234,6 +246,8 @@ export function setupUpdates(report,show,reloadBlocker=()=>''){
         return
       }
       if(reload){
+        // Record intent, never a successful switch before the next page confirms it.
+        await log('switching')
         navigate(worker,next)
         return
       }
@@ -243,6 +257,7 @@ export function setupUpdates(report,show,reloadBlocker=()=>''){
         action==='check'&&!state.pending?'You have the latest build.':action==='mode'?'Preference saved.':''
     }catch(e){
       if(action==='status')confirmLaunch()
+      else log('updateFailed')
       if(!state)report('Unavailable',e.message)
       else{
         mode.value=state.mode

@@ -29,11 +29,13 @@ Run `node --test test/recovery-key.test.mjs test/cloud.test.mjs test/passkey.tes
 
 ## Local activity
 
-In **Settings → Privacy & Security → Local activity**, recording starts off for each journal in this browser. Recording requires Web Locks so that all tabs serialize changes to the same log. Without them you can still turn recording off or clear existing entries. Closing the tab, losing storage access or concurrent writes can leave gaps. A logged AI dispatch or download cannot establish completion or cost.
+In **Settings → Privacy & Security → Data activity**, recording starts off for each journal in this browser. Recording requires Web Locks so that all tabs serialize changes to the same log. Without them you can still turn recording off or clear existing entries. Closing the tab, losing storage access or concurrent writes can leave gaps. A logged AI dispatch or download cannot establish completion or cost.
 
 | Source and trigger | Destination and form | Retention and removal | Evidence |
 | --- | --- | --- | --- |
 | Successful unlock, completed journal or chat Drive check, verified Drive backup or requested download | The current browser journal's local storage, encrypted with its journal key and bound to the storage slot. Minute and action only. | Latest 50 events across all types. Clear activity or change the journal key to discard entries. | [App hooks](src/app.mjs), [activity store](src/privacy-activity.mjs) |
+| Google sign-in requests, renewals, account checks and Yummary reservations | Local action and outcome where observed. Membership sends the Google account identifier and email through the service. A period reservation includes a hash. No identifiers enter this log. | Same limit. Events before unlock or after account changes can be absent. | [Membership](src/membership.mjs), [authorization](src/offline-auth.mjs) |
+| Background retrieval, deletion, transfer and app updates | Fixed labels only. The browser records requests and available acknowledgments. A reload request cannot prove the next launch succeeded. | Same limit. A provider acknowledgment does not establish its internal retention. | [Cleanup](src/background.mjs), [version choices](src/updates.mjs) |
 | AI dispatch, including temporary chat | The same encrypted list adds feature, provider route and two flags for photos and context. No content, credentials, identifiers or raw errors. | Same limit. Turning off recording keeps earlier entries. Clearing has no effect on AI usage or provider retention. | [Isolation, clear and rotation tests](test/privacy-activity.test.mjs) |
 | Enable, disable or clear | The local on/off setting and random version marker stay outside the ciphertext. Changing the version invalidates queued writes. | Clearing while enabled keeps recording on. Clear while disabled to remove the setting too. | [Activity store](src/privacy-activity.mjs) |
 

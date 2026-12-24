@@ -18,7 +18,14 @@ function pause(ms,signal){
     signal?.addEventListener('abort',stop,{once:true})
   })
 }
-export async function retrieve(request,key,id,signal,onUsage){
+export async function retrieve(request,key,id,signal,onUsage,log){
+  try{
+    const result=await poll(request,key,id,signal,onUsage)
+    log?.('retrieved')
+    return result
+  }catch(error){log?.('retrieveFailed');throw error}
+}
+async function poll(request,key,id,signal,onUsage){
   // A frozen page may resume long after the response was completed.
   for(let i=0;i<120;i++){
     if(i)await pause(Math.min(4000,750*i),signal)
@@ -39,10 +46,19 @@ export async function retrieve(request,key,id,signal,onUsage){
   }
   throw failed()
 }
-export async function release(request,key,id,cancel=false){
+export async function release(request,key,id,cancel=false,log){
   if(!id)return
+  // A failed cancel should not prevent a separate cleanup attempt.
+  if(cancel)try{await resource(request,key,id,'POST')}catch{}
+  log?.('deletion')
+  let acknowledged=false
   try{
-    if(cancel)await resource(request,key,id,'POST')
-    await resource(request,key,id,'DELETE')
-  }catch{} // Best effort only. Provider retention rules still apply.
+    const response=await resource(request,key,id,'DELETE')
+    if(response.ok){
+      const result=await response.json()
+      acknowledged=result?.id===id&&result.deleted===true
+    }
+  }catch{}
+  log?.(acknowledged?'deleted':'deletionFailed')
+  return acknowledged
 }

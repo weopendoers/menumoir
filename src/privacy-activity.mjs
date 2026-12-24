@@ -1,6 +1,33 @@
 import {seal,unseal} from './core.mjs'
 
 const actions={
+  openaiReply:'OpenAI · Reply received',
+  openaiIncomplete:'OpenAI · Request incomplete',
+  vipReply:'OpenDoers → OpenAI (VIP) · Reply received',
+  vipIncomplete:'OpenDoers → OpenAI (VIP) · Request incomplete',
+  geminiReply:'Google Gemini · Reply received',
+  geminiIncomplete:'Google Gemini · Request incomplete',
+  portableExport:'Encrypted transfer · Download requested',
+  portableImport:'Encrypted transfer · Import verified',
+  authorization:'Google · Drive sign-in requested',
+  renewed:'OpenDoers → Google · Drive authorization renewed',
+  renewalFailed:'OpenDoers → Google · Renewal unconfirmed',
+  identity:'OpenDoers → Google · Account ID and email checked for membership',
+  identityFailed:'OpenDoers → Google · Account check unconfirmed',
+  reserved:'OpenDoers · Report period hash reserved to avoid duplicate requests',
+  duplicate:'OpenDoers · Report period hash checked · Already reserved',
+  reservationFailed:'OpenDoers · Report reservation unconfirmed',
+  retrieved:'OpenAI · Background reply retrieved',
+  retrieveFailed:'OpenAI · Background reply retrieval incomplete',
+  deletion:'OpenAI · Response deletion requested',
+  deleted:'OpenAI · Response deletion acknowledged',
+  deletionFailed:'OpenAI · Response deletion unconfirmed',
+  checked:'App host · Checked for updates',
+  downloaded:'App host · Update files downloaded and verified',
+  verified:'This browser · Saved app files verified',
+  updateFailed:'App update · Check or change incomplete',
+  switching:'This browser · Update and reload requested',
+  scheduled:'This browser · Version change scheduled',
   unlock:'Journal unlocked',recover:'Unlocked with Google recovery',
   sync:'Journal synced with Drive',chats:'Chat history checked with Drive',
   backup:'Encrypted Drive backup verified',enc:'Encrypted backup requested',
@@ -90,7 +117,11 @@ export function localActivity(storage,slot,keys,current,locks=globalThis.navigat
     tail=job.catch(()=>{})
     return job
   }
-  return {name,record,clear:()=>configure(),enabled:()=>read().enabled,
+  function stamp(){
+    const state=read()
+    return state.enabled?state.generation:null
+  }
+  return {name,record,stamp,clear:()=>configure(),enabled:()=>read().enabled,
     supported:!!locks,setEnabled:enabled=>configure(enabled),
     async list(){
       const state=read(),rows=await items(state)
@@ -168,13 +199,25 @@ export function activityPanel({session,storage}){
   function record(kind,detail){
     const source=log
     if(!source)return
-    void source.record(kind,detail).then(saved=>{
+    return source.record(kind,detail).then(saved=>{
       if(saved&&log===source&&panel.open)void refresh()
     }).catch(()=>{
       if(log===source){missed=true;void refresh()}
     })
   }
   document.addEventListener('menumoir:ai-dispatch',event=>record('ai',event.detail))
+  // Bind late completions to the originating journal AND recording period.
+  // No pre-unlock queue, so switching accounts cannot replay private activity.
+  document.addEventListener('menumoir:activity-scope',event=>{
+    const source=log
+    if(!source||event.detail.account&&event.detail.account!==session().account)return
+    try{
+      const generation=source.stamp()
+      if(generation)event.detail.bind(kind=>{
+        if(log===source&&source.stamp()===generation)return record(kind)
+      })
+    }catch{missed=true}
+  })
   async function open(rotated=false){
     const {slot,keys}=session()
     const next=localActivity(storage,slot,keys,()=>{

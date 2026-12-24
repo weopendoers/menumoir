@@ -123,7 +123,7 @@ let syncRequested=false,firstSync=false,syncError=''
 const retries=syncRetries(()=>void requestSync())
 let events=[],keys,mode='local',snapshot='',provider='none',sample=false,busy=false
 let trusted,verified,metadata,previousModel,previousMealMode,deviceRecord,passFallback=false,savedSalt
-const activity=activityPanel({storage:localStorage,session:()=>({slot,keys,valid:!sample&&!invalidated&&!!keys})})
+const activity=activityPanel({storage:localStorage,session:()=>({slot,keys,account,valid:!sample&&!invalidated&&!!keys})})
 const privacy=privacyControls({
   checkTab,summary:showDataRoutes,resumed:()=>activity.record('unlock'),
   endWhenSafe(){
@@ -244,10 +244,12 @@ function linkDrive(form,switching=false,callback=null){
   const output=form.querySelector('.error')
   output.textContent=''
   if(sameTab()&&!callback){
+    activity.record('authorization')
     begin(clientId,{switching,merge:!!keys&&mode==='local'&&!switching,source:slot}).catch(e=>output.textContent=e.message)
     return
   }
   let popup
+  if(!callback)activity.record('authorization')
   try{popup=callback?exchange({code:callback.code,verifier:callback.verifier,relay:callback.relay}):connect(clientId)}catch(error){output.textContent=error.message;return}
   const hint=form===$('login')?$('linkStatus'):$('settingsStatus')
   hint.textContent=callback?'Connecting to Google Drive…':'Finish Google sign-in in the new window. Allow pop-ups if needed.'
@@ -344,9 +346,13 @@ async function metered(api,input,feature,automatic=false,options){
     if(!navigator.onLine)throw Error('Offline. Reconnect to use AI.')
   }
   const approval=await prepareSend(input,{api,feature,guard:validate,signal:options?.signal,temporary:options?.temporary})
-  return meter.track({model,effort,provider,feature,automatic,vip},onUsage=>options?
-    api.chat(input,{...options,...approval,onUsage}):api.run(input,{...approval,onUsage}),
-    {queued:test,signal:options?.signal,validate})
+  return meter.track({model,effort,provider,feature,automatic,vip},async onUsage=>{
+    try{
+      const result=await (options?api.chat(input,{...options,...approval,onUsage}):api.run(input,{...approval,onUsage}))
+      approval.onResult(true)
+      return result
+    }catch(error){approval.onResult(false);throw error}
+  },{queued:test,signal:options?.signal,validate})
 }
 function chatClient(model){
   const api=apiFor(providerFor(model))

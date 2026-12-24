@@ -1,3 +1,4 @@
+import {activityScope} from './activity-scope.mjs'
 const key='menumoir-oauth-v2'
 const sites=['https://menumoir-pwa-preview.pages.dev','https://menumoir.weopendoers.org']
 export const sameTab=()=>sites.includes(location.origin)
@@ -34,6 +35,17 @@ export function returning(){
   return {...pending.context,code:data.code,verifier:pending.verifier,relay:pending.relay===true,vip:pending.vip===true}
 }
 export async function exchange(payload,send=fetch){
+  const log=activityScope()
+  try{
+    const grant=await requestGrant(payload,send)
+    if(payload.ticket)log('renewed')
+    return grant
+  }catch(error){
+    if(payload.ticket)log('renewalFailed')
+    throw error
+  }
+}
+async function requestGrant(payload,send){
   const response=await send('/oauth/session',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'omit',
     cache:'no-store',redirect:'error',body:JSON.stringify(payload),signal:AbortSignal.timeout(22000)})
   if(response.status===403)throw Object.assign(Error('Reconnect Google Drive and allow both Menumoir files and private app data.'),{revoked:true})

@@ -25,7 +25,10 @@ export async function runStructured(input,{api,meter,feature,automatic,enabled,v
     const options=await prepareSend(data,{api,feature,phase,enabled,automatic,drive,guard,review,dispatch})
     if(!phase&&beforeSend)await beforeSend()
     return meter.track({model,effort,provider,feature,automatic,vip,phase},async onUsage=>{
-      const answer=await api.run(data,{...options,onUsage,allowRepair:enabled&&!phase})
+      let answer
+      try{answer=await api.run(data,{...options,onUsage,allowRepair:enabled&&!phase})}
+      catch(error){options.onResult(false);throw error}
+      options.onResult(true)
       if(phase!=='reformat')return answer
       if(answer.verdict==='unusable'&&answer.result===null)return null
       if(answer.verdict!=='formatted'||!answer.result)throw unusable()

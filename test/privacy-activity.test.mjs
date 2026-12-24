@@ -272,3 +272,63 @@ test('encrypted chat download is distinct from journal backup and chat sync and 
   assert.deepEqual(Object.keys(rows[0]).sort(),['at','kind'])
   assert.doesNotMatch(JSON.stringify(rows),/Synthetic/)
 })
+
+test('late completions cannot cross recording periods, accounts or sessions',async t=>{
+  const {activityScope}=await import('../src/activity-scope.mjs')
+  const {open,state,panel}=panelFixture(t),log=open()
+  state.account='fictional-account'
+  const disabled=activityScope()
+  await log.setEnabled(true)
+  await disabled('checked')
+  await activityScope('different')('identity')
+  const current=activityScope(state.account)
+  await current('reserved')
+  await current('not an approved event')
+  assert.deepEqual((await log.list()).map(row=>row.kind),['reserved'])
+  await log.clear()
+  await current('deleted')
+  const beforeLock=activityScope()
+  panel.close()
+  await panel.open()
+  await beforeLock('deletionFailed')
+  assert.deepEqual(await log.list(),[])
+  await activityScope()('downloaded')
+  assert.equal((await log.list())[0].kind,'downloaded')
+})
+
+test('OpenAI cleanup independently attempts deletion and checks the exact acknowledgment',async()=>{
+  const {release}=await import('../src/background.mjs')
+  for(const [reply,ok] of [[{deleted:true,id:'resp_mock'},true],[{deleted:false,id:'resp_mock'},false],
+    [{deleted:true,id:'resp_other'},false],[null,false],['offline',false]]){
+    const events=[],methods=[]
+    const result=await release(async(url,{method})=>{
+      methods.push(method)
+      if(method==='POST'||reply==='offline')throw Error('unavailable')
+      return Response.json(reply,{status:reply?200:500})
+    },'inert','resp_mock',true,kind=>events.push(kind))
+    assert.equal(result,ok)
+    assert.deepEqual(methods,['POST','DELETE'])
+    assert.deepEqual(events,['deletion',ok?'deleted':'deletionFailed'])
+  }
+})
+
+test('member, renewal and reservation results contain only fixed labels and time',async t=>{
+  const {membership}=await import('../src/membership.mjs')
+  const {exchange}=await import('../src/offline-auth.mjs')
+  const {open,state,storage}=panelFixture(t)
+  const log=open()
+  state.account='private-account'
+  await log.setEnabled(true)
+  const grant={ticket:'private-ticket',token:'private-token',seconds:3600}
+  const member=membership({grant:()=>grant,available:()=>true},{id:state.account},
+    async()=>Response.json({granted:true}))
+  const settled=Promise.withResolvers(),save=storage.setItem
+  let writes=0
+  storage.setItem=(name,value)=>{save(name,value);if(++writes===3)settled.resolve()}
+  await exchange({ticket:grant.ticket},async()=>Response.json(grant))
+  await member.request('reserve',{period:'private-period'})
+  await settled.promise
+  const entries=await log.list()
+  assert.deepEqual(entries.map(row=>row.kind),['reserved','identity','renewed'])
+  assert(!JSON.stringify(entries).includes('private-'))
+})
