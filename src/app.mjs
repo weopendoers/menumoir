@@ -1,3 +1,5 @@
+import {maximumState,checkMaximum,changeMaximum,guardPersonal,maximumSuffix,maximumNotice,pausedNotice,
+  changedNotice,manualUpdates,protectUpdates,protectSchedule} from './maximum-privacy.mjs'
 import {reserveReport,periodId} from './automatic.mjs'
 import {folderLink} from './drive-folder.mjs'
 import {readableJournal} from './exports.mjs'
@@ -54,6 +56,14 @@ let slot=accounts.previous(),account='',remembered=false
 const newDrive=()=>drive(fetch,ticket=>exchange({ticket}))
 let cloud=newDrive()
 let aiPrivacy,editingPrivacy
+const maximum=()=>maximumState(localStorage,slot)
+const protectedHere=()=>maximum().enabled
+function checkPersonal(api,automatic=false){
+  guardPersonal(checkMaximum(localStorage,slot,aiPrivacy),{
+    managed:api.managed,automatic,background:aiPrivacy.background,repair:aiPrivacy.repair,
+    synced:synced.size>0,drive:mode==='drive'
+  })
+}
 const ai=openAI(fetch,{backgroundSetting:()=>aiPrivacy?.background??false})
 const clients={openai:ai,gemini:gemini()}
 const synced=new Set()
@@ -62,7 +72,7 @@ let syncedRevision
 const revokeSchedule=()=>scheduleConsent(localStorage,slot).revoke()
 const viaInvite=location.pathname==='/vip/'
 const membership=()=>cloud.available()&&metadata&&metadata.id===account?metadata.membership:null
-const activePlan=()=>mode==='drive'&&membership()?.state.active
+const activePlan=()=>!protectedHere()&&mode==='drive'&&membership()?.state.active
 const apiFor=(id,preview=false)=>{
   if(id==='openai'&&activePlan()&&(preview?$('useBenefit').checked:aiPrivacy?.personal===false))return membership().managed
   return clients[id]
@@ -82,7 +92,7 @@ const editingAI=()=>$('provider').value
 const selectedAI=()=>providerFor(store.modelSettings().model)
 const connectedModels=()=>aiPrivacy?.manual||sample?{}:availableModels(apiFor('openai').ready(),apiFor('gemini').ready())
 function restoreKeys({values,revision}){
-  if(ai.managed)return
+  if(ai.managed||maximum().keysPaused)return
   syncedRevision=undefined
   for(const [id,client] of Object.entries(clients)){
     if(values[id]){
@@ -98,7 +108,7 @@ function restoreKeys({values,revision}){
   }
 }
 async function readKeys(){
-  if(!ai.managed&&mode==='drive'&&anchor&&cloud.available())restoreKeys(await cloud.credentialSnapshot(keys))
+  if(!ai.managed&&!maximum().keysPaused&&mode==='drive'&&anchor&&cloud.available())restoreKeys(await cloud.credentialSnapshot(keys))
 }
 async function rememberDrive(){
   try{
@@ -205,7 +215,10 @@ function driveControls(){
   const fallback=accounts.back(slot)
   $('previousHome').hidden=!fallback
   $('previousHome').textContent=fallback===root?'Open original saved journal':'Back to saved journal'
-  $('switchAccount').hidden=!clientId
+  const restricted=protectedHere()
+  $('switchAccount').hidden=!clientId||restricted
+  if(restricted)$('switchHome').hidden=true
+  $('target').querySelector('[value=drive]').disabled=restricted
   $('linkSettings').hidden=!editing||ready||!clientId
   $('applyStorage').hidden=$('target').value===mode||editing&&!ready
   const note=!clientId?'Google Drive is awaiting a web client ID from the site operator. You can keep a local journal.':
@@ -243,6 +256,10 @@ function driveControls(){
 }
 function linkDrive(form,switching=false,callback=null){
   if(busy)return
+  if(protectedHere()){
+    form.querySelector('.error').textContent=maximumNotice
+    return
+  }
   const output=form.querySelector('.error')
   output.textContent=''
   if(sameTab()&&!callback){
@@ -263,6 +280,7 @@ function linkDrive(form,switching=false,callback=null){
     if(ticket)await next.ensure(true)
     const info=await next.account()
     const destination=accounts.choose(info.id,info.files)
+    if(protectedHere()||maximumState(localStorage,destination).enabled)throw Error(maximumNotice)
     if(info.count)info.protection=await next.protection(info.id)
     await checkMembership(next,info,viaInvite||callback?.vip)
     // A deliberate local-to-Drive import uses the current local journal.
@@ -343,6 +361,7 @@ async function metered(api,input,feature,automatic=false,options){
   function validate(){
     checkTab()
     checkAIPrivacy(localStorage,slot,privacy)
+    checkPersonal(api,automatic)
     options?.validate?.()
     if(session!==autoSession||!keys||sample||!test&&aiPrivacy.manual||!api.ready()||api!==apiFor(provider,test)||
         credential!==api.credentialVersion?.()||$('screenLock').open||document.hidden)
@@ -374,6 +393,7 @@ async function analyze(input,{feature=input.targets?'targets':input.meal?'follow
     if(session!==autoSession||!keys||sample||aiPrivacy.manual||api!==apiFor(id)||!api.ready()||!navigator.onLine)
       throw Error('Check your AI settings and connection before trying again.')
     checkAIPrivacy(localStorage,slot,privacy)
+    checkPersonal(api,automatic)
     const current=input.summary?store.scheduleNow():store.featureModel(input.targets?'targets':'food')
     if(automatic&&!scheduleAllowed(current))throw Error('Review the automatic schedule again.')
     if(phase&&!aiPrivacy.repair||$('screenLock').open||!automatic&&document.hidden||current.model!==input.model||current.effort!==input.effort||
@@ -414,6 +434,7 @@ async function task(form,fn){
 }
 function readCache(){return localStorage.getItem(slot)||''}
 function checkTab(){
+  if(aiPrivacy)checkMaximum(localStorage,slot,aiPrivacy)
   if(snapshot!==readCache()||invalidated)throw Error('Journal changed in another tab. Lock and reopen to continue.')
 }
 async function cache(next,newKeys=keys,target=mode,link=anchor,access,previous=events){
@@ -472,7 +493,7 @@ function startScreen({skipTrust=false,selected=false,launch=false}={}){
   snapshot=readCache()
   const saved=snapshot?JSON.parse(snapshot):{}
   savedSalt=saved.blob&&JSON.parse(saved.blob).salt
-  const preferred=selected?'drive':saved.mode
+  const preferred=protectedHere()?'local':selected?'drive':saved.mode
   account=saved.account||metadata?.id||''
   remembered=false
   anchor=saved.anchor||''
@@ -553,7 +574,10 @@ async function openJournal(resuming=false,recover=false,validate,creationKey){
     const current=await deviceKey(slot,'get').catch(()=>null)
     if(current?.verifier)deviceRecord=current
   }
-  const target=$('storage').value
+  const target=protectedHere()?'local':$('storage').value
+  if(protectedHere()&&snapshot&&JSON.parse(snapshot).mode==='drive'&&
+    !confirm('A privacy preference conflicts with this Drive journal. Switch to its local copy without changing Drive files? Review Maximum Privacy after opening.'))
+    throw Error('Drive is paused. Reopen to review the local copy.')
   let state,rekeyed=false
   if(target==='drive'&&!resuming&&cloud.available()&&(recover||metadata?.protection?.salt)){
     const result=await cloud.unlock({account,anchor,pass,recover:recover?recoveryProof:null,check:checkTab})
@@ -743,6 +767,18 @@ $('logoutHome').onclick=$('logout').onclick=()=>task(keys?$('preferences'):$('lo
 })
 window.addEventListener('storage',event=>{
   if(event.key===slot+':logout'&&event.newValue)endSession()
+  if(!event.key||event.key===slot+maximumSuffix||event.key===slot+':ai-privacy'){
+    if(keys&&aiPrivacy&&maximum().epoch!==aiPrivacy.epoch){
+      invalidated=true
+      stopSync()
+      forgetDrive()
+      clearAIConnections()
+      notify(changedNotice)
+      showMaximum()
+      return
+    }
+    if(!keys&&!busy&&event.key===slot+maximumSuffix)startScreen({skipTrust:true})
+  }
   if(keys&&[slot+':ai-privacy',slot+':ai-schedule'].includes(event.key)&&$('autoNotice').open)
     $('autoNotice').close('cancel')
   if(event.key===slot+':ai-privacy'&&keys){
@@ -822,6 +858,7 @@ function resetJournal(keepGrant=false){
   $('login').reset();$('login').querySelector('.error').textContent=''
 }
 async function synchronize(pass){
+  if(protectedHere())throw Error(maximumNotice)
   retries.reset()
   syncError=''
   connected=false
@@ -876,7 +913,7 @@ function stopSync(){
   syncError=''
 }
 function canSync(){
-  return keys&&mode==='drive'&&!invalidated&&cloud.available()&&navigator.onLine
+  return keys&&mode==='drive'&&!protectedHere()&&!invalidated&&cloud.available()&&navigator.onLine
 }
 function requestSync(manual=false){
   syncRequested=false
@@ -960,16 +997,17 @@ function switchInfo(){
   $('drivePassBox').hidden=!drive||mode==='drive'
   $('applyStorage').textContent=drive?'Merge with Google Drive':'Stop Drive sync'
   if(!drive)$('drivePass').value=''
-  $('switchHint').textContent=drive?mode==='drive'?'Syncs automatically when you save or unlock.':
+  $('switchHint').textContent=protectedHere()?maximumNotice:drive?mode==='drive'?'Syncs automatically when you save or unlock.':
     'Merge the journal and eligible saved chats with Drive. For an existing file, enter its recovery key or passphrase below. It will also unlock the merged journal. For a new file leave it blank.':
     mode==='drive'?'Keep an encrypted copy in this browser. Your Drive file stays intact.':'Clearing site data erases this journal.'
 }
 $('target').onchange=switchInfo
 function photos(){
-  const current=slot,salt=keys.salt
+  const current=slot,salt=keys.salt,policy=maximum()
   return photoCache(slot,keys,undefined,Date.now,()=>{
+    checkMaximum(localStorage,current,policy)
     if(slot!==current||keys?.salt!==salt||invalidated)throw Error('Journal changed. Reopen before using cached photos.')
-  })
+  },policy.photosPaused)
 }
 let photoSettings,photoCheck=0
 async function showPhotoSettings(){
@@ -984,8 +1022,9 @@ async function showPhotoSettings(){
     photoSettings=state
     $('mealCache').checked=state.meal
     $('chatCache').checked=state.chat
-    $('mealCache').disabled=$('chatCache').disabled=false
+    $('mealCache').disabled=$('chatCache').disabled=maximum().photosPaused
     showUsage(state)
+    if(maximum().photosPaused)$('photoUsage').textContent+=' · '+state.items.length+' saved items. '+pausedNotice
   }catch{
     if(current!==keys||check!==photoCheck)return
     settings.status('photoSettings','Unavailable')
@@ -1018,6 +1057,105 @@ async function updatePhotos(control){
 }
 $('mealCache').onchange=$('chatCache').onchange=e=>updatePhotos(e.target)
 $('clearPhotos').onclick=()=>updatePhotos()
+function clearAIConnections(){
+  cancelReview()
+  autoSession++
+  ai.clear()
+  clients.gemini.clear()
+  synced.clear()
+  syncedRevision=undefined
+  provider='none'
+  $('apiKey').value=''
+  $('sessionKey').checked=true
+  $('useBenefit').checked=false
+}
+const resumeOptions={maximumResume:'paused',maximumPhotos:'photosPaused',maximumKeys:'keysPaused'}
+function showMaximum(){
+  const policy=maximum()
+  const {enabled,invalid}=policy
+  const pending=Object.values(resumeOptions).some(name=>policy[name])
+  const unavailable=invalid||invalidated||enabled&&mode!=='local'
+  $('maximumPrivacy').checked=enabled&&!unavailable
+  $('maximumPrivacy').disabled=invalidated
+  $('maximumResumeBox').hidden=enabled||!pending||unavailable
+  for(const [id,name] of Object.entries(resumeOptions)){
+    $(id).checked=false
+    $(id).closest('div').hidden=!policy[name]
+  }
+  $('maximumStatus').textContent=invalidated?changedNotice:unavailable?'Protection could not be verified. Turn it on again.':
+    enabled?'On · This browser only. New chats are temporary.':
+    pending?'Off · The settings below remain paused until you resume them.':
+    mode==='drive'?'Off · Confirm a switch to this browser before enabling. Your Drive files will stay in place.':'Off'
+}
+async function changeProtection(action){
+  const error=$('maximumError')
+  error.textContent=''
+  const previous=maximum()
+  showMaximum()
+  if(busy)return
+  function check(){
+    checkTab()
+    const state=chat.reloadState()
+    if(!keys||sample||document.hidden||$('screenLock').open||!$('options').open||$('privacyPanel').hidden)
+      throw Error('Return to Privacy & Security and try again.')
+    if(state&&Object.values(state).some(Boolean))throw Error('Finish Chat first. Copy temporary messages, clear drafts and choose New chat before switching.')
+    if(recipient)throw Error('Finish the transfer or close Settings to discard the transfer code first.')
+    if(autoRunning||manualAI.running()||background.running())throw Error('Wait for AI and sync to finish before switching.')
+  }
+  try{
+    check()
+    if(action==='enable'&&mode==='drive'&&!confirm('Switch this journal to this browser only and enable Maximum Privacy? This keeps the current local copy and stops Drive sync here. Other devices, Drive files, keys and any Google recovery stay unchanged. Export a backup before clearing browser data.'))return
+    if(action==='paused'&&!confirm('Resume your previous Chat history settings? Eligible saved chats can sync when connected to Drive.'))return
+    if(action==='keysPaused'&&!confirm('Allow encrypted API keys to sync again with Drive? Anyone who can open your synced journal could use them.'))return
+    $('maximumStatus').textContent=action==='enable'?'Checking manual updates and local storage…':'Saving privacy choices…'
+    await task($('preferences'),async()=>{
+      try{
+        const apply=()=>changeMaximum({storage:localStorage,slot,action,previous,check,
+          manualOnly:()=>manualUpdates(updateService),
+          async makeLocal(){
+            if(mode==='drive')await cache(events,keys,'local')
+            if(mode!=='local'||JSON.parse(readCache()).mode!=='local')throw Error('Could not verify the local journal. Check Storage & sync.')
+            stopSync()
+            clearAIConnections()
+            connected=false
+            forgetDrive()
+            metadata=null
+            clearTransfer()
+            $('target').value='local'
+            notify('Saved in this browser.',true)
+          }})
+        if(navigator.locks)await navigator.locks.request(slot+maximumSuffix,apply)
+        else await apply()
+        if(action!=='enable')clearAIConnections()
+        chat.reset()
+        autoStatus('')
+        aiPrivacy=editingPrivacy=readAIPrivacy(localStorage,slot)
+      }catch(e){
+        error.textContent=e.message
+        if(previous.epoch!==maximum().epoch){
+          invalidated=true
+          stopSync()
+          forgetDrive()
+          clearAIConnections()
+        }else aiPrivacy=editingPrivacy=readAIPrivacy(localStorage,slot)
+      }finally{
+        updatePrivacy.display()
+        settingsSummary()
+        driveControls()
+        refresh.sync(status())
+        privacy.refreshSummary()
+      }
+    })
+    void showPhotoSettings()
+    if(location.hash==='#chat')void refresh()
+  }catch(e){error.textContent=e.message}
+  finally{
+    showMaximum()
+    if($('options').open&&!$('privacyPanel').hidden)$('maximumPrivacy').focus({preventScroll:true})
+  }
+}
+$('maximumPrivacy').onchange=e=>changeProtection(e.target.checked?'enable':'disable')
+for(const [id,action] of Object.entries(resumeOptions))$(id).onchange=()=>changeProtection(action)
 function showDataRoutes(){
   const {drive,state}=status(),schedule=store.scheduleNow()
   const providers={}
@@ -1033,19 +1171,26 @@ function showDataRoutes(){
     providers,primary:providerFor(store.featureModel('food').model),targets:providerFor(store.featureModel('targets').model),
     chat:model&&providerFor(model),
     schedule:{...schedule,provider:providerFor(schedule.model),review:!scheduleAllowed(schedule)},...aiPrivacy})
-  void renderRoutes(rows,drive,()=>photos().inspect(),()=>chat.privacy())
+  void renderRoutes(rows,drive,async()=>({...await photos().inspect(),paused:maximum().photosPaused}),
+    async()=>({...await chat.privacy(),paused:maximum().paused}))
 }
 const settings=settingsNavigation({
   icon,
   enter(id){
-    if(id==='privacyPanel'){privacy.show();$('dataRoutes').open=true;void activity.refresh()}
+    if(id==='privacyPanel'){
+      privacy.show()
+      $('dataRoutes').open=true
+      $('maximumError').textContent=''
+      showMaximum()
+      void activity.refresh()
+    }
     if(id==='aiSettings')loadAISettings()
     if(id==='guidanceSettings'){
       $('mealModeStatus').textContent=''
       $('mealMode').value=previousMealMode=store.mealMode()
       $('foodModel').textContent='Food logging · '+modelLabel(store.featureModel('food'))
     }
-    if(id==='featureSettings')featureView=featurePanel($(id),{store,changed:settingsSummary})
+    if(id==='featureSettings')featureView=featurePanel($(id),{store:featureStore(),changed:settingsSummary})
     if(id==='usageSettings')usageRefresh=usagePanel($(id),{
       records:()=>meter.state().records,budget:()=>meter.state().budget,
       saveBudget:(next,previous)=>store.serial(async()=>{
@@ -1084,6 +1229,12 @@ function reloadBlocker(){
     transfer:!!recipient,targets:refresh.pendingTargets(),chat:chat.reloadState()
   })
 }
+let updateService
+try{updateService=navigator.serviceWorker}catch{}
+const updatePrivacy=protectUpdates(localStorage,root,$('updateMode'),updateService)
+await updatePrivacy.verify()
+protectSchedule($('featureSettings'),protectedHere)
+protectSchedule(document.querySelector('main + dialog'),protectedHere)
 const install=setupInstall(value=>settings.status('offlineSettings',value),reloadBlocker)
 $('skipAI').onclick=settings.close
 function settingsSummary(){
@@ -1096,7 +1247,7 @@ function settingsSummary(){
   const guidance=store.mealMode(),schedule=store.scheduleNow()
   settings.status('guidanceSettings',guidance[0].toUpperCase()+guidance.slice(1))
   const count=schedule.periods?.length??5
-  settings.status('featureSettings',scheduleAllowed(schedule)?count+(count===1?' period':' periods'):schedule.autoAI===false?'On demand':'Review')
+  settings.status('featureSettings',protectedHere()?'On demand':scheduleAllowed(schedule)?count+(count===1?' period':' periods'):schedule.autoAI===false?'On demand':'Review')
   const {cost,records,month,budget}=meter.state()
   const current=records.filter(row=>row.day.startsWith(month))
   const vipOnly=current.length&&current.every(row=>row.vip)
@@ -1117,7 +1268,7 @@ function loadAISettings(){
   $('aiStatus').textContent=''
   previousModel=store.modelSettings()
   editingPrivacy=aiPrivacy
-  $('useBenefit').checked=!aiPrivacy.personal
+  $('useBenefit').checked=!!activePlan()&&!aiPrivacy.personal
   $('provider').value=aiPrivacy.manual?'none':ai.managed?'openai':selectedAI()
   $('aiModel').replaceChildren()
   $('aiEffort').value=previousModel.effort
@@ -1168,7 +1319,7 @@ function keyInfo(){
   $('checkBox').hidden=!api?.ready()
   $('keyBox').hidden=!api||!!api.managed||api.ready()
   $('forget').hidden=!api?.ready()
-  $('syncKeyBox').hidden=mode!=='drive'
+  $('syncKeyBox').hidden=mode!=='drive'||maximum().keysPaused
   $('lastUsage').textContent=api?.usage()?'Last request · '+api.usage():''
   $('aiCost').hidden=!api
   $('model').textContent=''
@@ -1185,7 +1336,7 @@ function keyInfo(){
   }
   $('apiKeyLabel').textContent=name+' API key'
   $('apiKey').placeholder=id==='gemini'?'Gemini API key':'sk-…'
-  $('keyHint').textContent='Lock, log out or reload to forget a session key. Browser extensions and scripts can read keys in use. Use a restricted key on a trusted device.'
+  $('keyHint').textContent=maximum().keysPaused?'This key stays in this tab. Lock or reload to forget it.':'Lock, log out or reload to forget a session key. Browser extensions and scripts can read keys in use. Use a restricted key on a trusted device.'
   $('forget').textContent=synced.has(id)?'Remove synced '+name+' key':'Forget '+name+' key'
   if(api.ready())$('model').textContent=synced.has(id)?'Encrypted key synced via Google Drive.':'Key in this tab only.'
 }
@@ -1205,6 +1356,7 @@ async function applyKey(remove){
   revokeSchedule()
   const sync=remove?synced.has(id):mode==='drive'&&$('syncKey').checked
   if(sync){
+    if(maximum().keysPaused)throw Error(pausedNotice)
     if(mode!=='drive'||!cloud.available()||!anchor)throw Error('Connect and sync Drive before changing a synced key.')
     checkTab()
     restoreKeys(await cloud.credentialSnapshot(keys,{provider:id,key:remove?'':value}))
@@ -1277,7 +1429,8 @@ $('foodChoice').onclick=()=>settings.go('featureSettings')
 function loadRepair(){
   editingPrivacy=aiPrivacy
   $('repairAI').checked=aiPrivacy.repair
-  $('repairStatus').textContent=''
+  $('repairAI').disabled=protectedHere()
+  $('repairStatus').textContent=protectedHere()?maximumNotice:''
 }
 $('repairAI').onchange=event=>{
   try{
@@ -1290,13 +1443,13 @@ $('repairAI').onchange=event=>{
   }
 }
 function canProcess(){
-  return !aiPrivacy.manual&&apiFor('openai')===ai&&!ai.managed&&ai.ready()
+  return !protectedHere()&&!aiPrivacy.manual&&apiFor('openai')===ai&&!ai.managed&&ai.ready()
 }
 function loadProcessing(){
   editingPrivacy=aiPrivacy
   $('backgroundAI').disabled=!canProcess()
   $('backgroundAI').checked=canProcess()&&aiPrivacy.background
-  $('processingStatus').textContent=canProcess()?'':'Connect a personal OpenAI key to enable this option.'
+  $('processingStatus').textContent=protectedHere()?maximumNotice:canProcess()?'':'Connect a personal OpenAI key to enable this option.'
 }
 $('backgroundAI').onchange=()=>{
   const box=$('backgroundAI')
@@ -1331,6 +1484,7 @@ $('applyStorage').onclick=()=>task($('preferences'),async()=>{
   const next=$('target').value
   if(next===mode)return
   if(next==='drive'){
+    if(protectedHere())throw Error(maximumNotice)
     if(!metadata||!cloud.available())throw Error('Connect Google Drive first.')
     if(metadata.protection?.enabled&&!confirm('This existing Drive journal still allows Google recovery. Merging will make local entries accessible through that Google account. Continue with legacy recovery?'))return
     const old=account
@@ -1386,7 +1540,7 @@ transferAction('portableSource','Export transfer file',()=>task($('preferences')
 }))
 if(clientId)transferAction('portableSwitch','Switch Google account',()=>$('switchAccount').click())
 else $('portableSwitch').textContent='Google Drive is unavailable on this site. You can transfer between browsers.'
-transferAction('portableTarget','Import transfer file',()=>$('portableFile').click())
+transferAction('portableTarget','Import transfer file',()=>reviewImport('portableFile'))
 $('download').onclick=()=>task($('preferences'),async()=>{
   if(!keys)throw Error('Unlock the journal first.')
   const blob=await exportBackup(snapshot,events,keys)
@@ -1425,7 +1579,13 @@ $('driveBackup').onclick=()=>task($('preferences'),async()=>{
   }
 }).finally(driveControls)
 $('import').onclick=()=>$('backup').click()
-$('importChats').onclick=()=>$('chatBackup').click()
+$('importChats').onclick=()=>reviewImport('chatBackup')
+function reviewImport(id){
+  if(!maximum().paused)return $(id).click()
+  settings.go('privacyPanel')
+  $('maximumError').textContent='To import saved chats, turn off Maximum Privacy and resume Chat history here. Then try the import again.'
+  $(maximum().enabled?'maximumPrivacy':'maximumResume').focus()
+}
 let restorePlan,restoringChats,transferring
 $('backup').onchange=$('chatBackup').onchange=$('portableFile').onchange=e=>{
   if(!e.target.files.length)return
@@ -1633,6 +1793,7 @@ function autoStatus(message){
 }
 function scheduleRoutes(){
   const routes={}
+  if(protectedHere())return routes
   for(const model of Object.keys(connectedModels())){
     const id=providerFor(model),api=apiFor(id),repair=aiPrivacy.repair
     const {provider,background}=delivery(model,api)
@@ -1642,7 +1803,7 @@ function scheduleRoutes(){
   return routes
 }
 function scheduleAllowed(schedule){
-  return autoApproved(schedule)&&scheduleConsent(localStorage,slot).allows(store.scheduleRevision(),scheduleRoutes()[schedule.model])
+  return !protectedHere()&&autoApproved(schedule)&&scheduleConsent(localStorage,slot).allows(store.scheduleRevision(),scheduleRoutes()[schedule.model])
 }
 function readyForAI(schedule){
   return !aiPrivacy?.manual&&!sample&&navigator.onLine&&apiFor(providerFor(schedule.model)).ready()
@@ -1681,7 +1842,7 @@ const background=journalSync({
       await checkMembership(cloud,metadata,firstSync&&viaInvite,guard)
       check()
     }
-    if(!ai.managed){
+    if(!ai.managed&&!maximum().keysPaused){
       try{merged.credentials=await cloud.credentialSnapshot(keys)}
       catch{merged.keyError=true}
     }
@@ -1718,7 +1879,7 @@ const background=journalSync({
 })
 function autoCheck(){
   autoStatus(autoMessage)
-  if(autoRunning||!keys||sample||busy||firstSync||background.running()||invalidated||document.hidden||document.querySelector('dialog[open]'))return
+  if(protectedHere()||autoRunning||!keys||sample||busy||firstSync||background.running()||invalidated||document.hidden||document.querySelector('dialog[open]'))return
   const session=autoSession
   autoRunning=true
   void catchUp(session).catch(error=>{
@@ -1791,7 +1952,7 @@ async function catchUp(session){
     missing.includes('reserved')?'A summary was already requested. Sync for results or check usage before retrying in Archive.':'')
 }
 const chat=chatView({
-  profile:()=>({slot,keys,cache:photos()}),
+  profile:()=>({slot,keys,cache:photos(),paused:maximum().paused}),
   drive:()=>!sample&&mode==='drive',
   async syncHistory(history,guard){
     const current={slot,account,anchor,keys,writer,folder:verified?.folder,cloud}
@@ -1816,7 +1977,24 @@ const chat=chatView({
     return {...store.featureModel('chat'),names:connectedModels(),clientFor:chatClient}
   }
 })
-const manualAI=trackRequests(store.api)
+// The schedule editor compares its initial selection with current fields. Show
+// an inactive plan without changing the journal's saved schedule or bypassing
+// its optimistic concurrency check.
+function featureStore(){
+  if(!protectedHere())return {...store,api:journalRequest}
+  const config=store.featureConfig()
+  const previous=config.schedule
+  const shown={...previous,autoAI:false}
+  return {...store,featureConfig:()=>({...config,schedule:shown}),api(path,data){
+    if(path==='report-schedule'&&data.previous===shown)return journalRequest(path,{...data,previous})
+    return journalRequest(path,data)
+  }}
+}
+function journalRequest(path,data){
+  if(path==='report-schedule'&&data?.autoAI&&protectedHere())return Promise.reject(Error(maximumNotice))
+  return store.api(path,data)
+}
+const manualAI=trackRequests(journalRequest)
 const refresh=mount({...store,api:manualAI.request,chat,photos,autoCheck,preferences,lock,install,exportReadable,aiEnabled:(feature='food')=>!aiPrivacy?.manual&&apiFor(providerFor(store.featureModel(feature).model)).ready(),download:()=>{
   if(sample)throw Error('Backups are disabled in sample mode.')
   $('download').click()

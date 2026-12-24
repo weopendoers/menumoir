@@ -141,6 +141,29 @@
     </section>
     <section id="privacyPanel" class="device-panel" data-category="journal" data-title="Privacy &amp; Security" data-symbol="ShieldCheck" hidden>
       <h3>Privacy Center</h3>
+      <details class="source-review">
+        <summary>Source &amp; privacy changes<i data-icon="ChevronDown"></i></summary>
+        <div class="source-links"><!--CURRENT_SOURCE--></div>
+        <a class="link" href="./privacy.html#verify" target="_blank" rel="noopener noreferrer">Privacy history, signatures &amp; limits ↗</a>
+      </details>
+      <section aria-label="Maximum Privacy">
+        <label class="trust"><input type="checkbox" id="maximumPrivacy" aria-describedby="maximumScope maximumStatus"> Maximum Privacy</label>
+        <p id="maximumStatus" role="status"></p>
+        <p id="maximumScope">Keep this journal in this browser. Disconnect active AI keys and start with AI off. You can add a personal key for this tab and review each paid request directly to OpenAI or Gemini.</p>
+        <details>
+          <summary>What changes and what stays</summary>
+          <p>No VIP, background processing, paid repair, automatic Yummary, key sync, new photo cache entries or saved chats. Only manual app update checks are allowed for all journals here. A queued update may be canceled. Your browser still manages the service worker.</p>
+          <p>Earlier Drive files, synced keys, saved chats and cached photos remain subject to their usual retention. Google recovery is unchanged. Review Recovery key before disconnecting if you previously enabled it.</p>
+          <p>AI usage and any enabled local activity log remain in this browser. Keep an encrypted backup and your recovery key offline. Turning this off does not restore earlier approvals.</p>
+        </details>
+        <div id="maximumResumeBox" hidden>
+          <p>Choose what to resume. Each change disconnects active AI keys and clears automatic AI approval.</p>
+          <div><label class="trust"><input type="checkbox" id="maximumResume"> Resume previous Chat history settings</label></div>
+          <div><label class="trust"><input type="checkbox" id="maximumPhotos"> Resume previous photo cache settings</label></div>
+          <div><label class="trust"><input type="checkbox" id="maximumKeys"> Allow API key sync when connected to Drive</label></div>
+        </div>
+        <p role="alert" id="maximumError"></p>
+      </section>
       <details id="dataRoutes">
         <summary>Where your data goes<i data-icon="ChevronDown"></i></summary>
         <p>This journal in this browser. These local checks show configured routes without contacting a provider.</p>
@@ -208,11 +231,6 @@
           <p>For provider records, contact the provider. For membership records, <a href="https://weopendoers.org/contact/" target="_blank" rel="noopener noreferrer">contact OpenDoers</a> without sending journal entries or keys. This browser cannot verify remote erasure.</p>
           <div data-privacy-tools="processingSettings"></div>
         </details>
-      </details>
-      <details class="source-review">
-        <summary>Source &amp; privacy changes<i data-icon="ChevronDown"></i></summary>
-        <div class="source-links"><!--CURRENT_SOURCE--></div>
-        <a class="link" href="./privacy.html#verify" target="_blank" rel="noopener noreferrer">Privacy history, signatures &amp; limits ↗</a>
       </details>
       <details id="activityPanel">
         <summary>Data activity <span id="activityState"></span><i data-icon="ChevronDown"></i></summary>

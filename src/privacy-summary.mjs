@@ -54,12 +54,14 @@ export function dataRoutes({drive,synced,state,linked,renewal,member,recovery,tr
 }
 
 export function cacheLocation(cache){
+  if(cache?.paused)return 'Saving paused · '+cache.items.length+' saved items. Existing photos keep their usual expiry.'
   if(typeof cache?.meal!=='boolean'||typeof cache.chat!=='boolean')return 'Could not check this browser’s photo settings.'
   if(!cache.meal&&!cache.chat)return 'Both caches are off.'
   return 'Encrypted here. Meals '+(cache.meal?'up to 24 hours, 10 meals or 20 MB':'off')+' · Chat '+(cache.chat?'up to 30 days or 50 MB':'off')+'.'
 }
 
 export function chatLocation(settings,drive){
+  if(settings?.paused)return 'New chats are temporary. Earlier chats remain saved.'
   if(!settings)return 'Could not check chat settings.'
   if(settings.limit===0)return 'Saving is off.'
   if(settings.limit!=='all'&&(!Number.isSafeInteger(settings.limit)||settings.limit<1))return 'Could not check chat settings.'

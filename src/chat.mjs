@@ -1,3 +1,4 @@
+import {pausedNotice} from './maximum-privacy.mjs'
 import {chatPhotos,dataURL} from './chat-photos.mjs'
 import {renderAnswer,copyCode} from './chat-answer.mjs'
 import {chatSelection,quickControls,showModels} from './chat-model.mjs'
@@ -28,17 +29,21 @@ export function chatView({profile,provider,read,check,drive=()=>false,syncHistor
     reloadState:()=>session?.reloadState(),
     async privacy(){
       if(session)return session.privacy()
-      const {slot,keys}=profile()
+      const {slot,keys,paused}=profile()
+      if(paused)return {limit:0,local:true}
       const {initial}=await historyStore(slot,keys)
       return {limit:initial.limit,local:browserOnly(initial)}
     },
     backup:options=>current(false).backup(options),
-    review:(file,pass,options)=>current(false).review(file,pass,options),
+    async review(file,pass,options){
+      if(profile().paused)throw Error('Resume Chat history in Privacy & Security before importing chats.')
+      return current(false).review(file,pass,options)
+    },
     manageHistory:(visible,changed)=>current().manageHistory(visible,changed),
     reset(){session?.dispose();session=encode=null}
   }
 }
-function createChat({slot,keys,cache},provider,read,check,photoJpeg,drive,syncHistory,autoSync){
+function createChat({slot,keys,cache,paused=false},provider,read,check,photoJpeg,drive,syncHistory,autoSync){
   const gallery=chatPhotos(cache)
   const selection=chatSelection(provider)
   const root=document.createElement('section')
@@ -86,7 +91,7 @@ function createChat({slot,keys,cache},provider,read,check,photoJpeg,drive,syncHi
   const status=find('.chat-status'),error=find('.chat-error'),dialog=find('dialog')
   let chat=fresh(false),images=[],history,store,request,disposed=false,loading=true,saving=false,converting=false
   const busy=()=>loading||saving||converting||!!request
-  const temporary=()=>chat.temporary||!history?.limit
+  const temporary=()=>paused||chat.temporary||!history?.limit
   const atEnd=()=>feed.scrollHeight-feed.clientHeight-feed.scrollTop<64
   const bottom=()=>feed.scrollTop=feed.scrollHeight
   function refresh(){
@@ -94,15 +99,16 @@ function createChat({slot,keys,cache},provider,read,check,photoJpeg,drive,syncHi
     const connection=selection.current()
     showModels(root,selection,connection,busy(),refresh)
     find('.temporary').setAttribute('aria-pressed',String(!loading&&temporary()))
-    find('.history').disabled=busy()||!store
+    find('.history').disabled=paused||busy()||!store
     find('.send').hidden=!!request
     find('.stop').hidden=!request
     for(const el of root.querySelectorAll('.new-chat,.temporary,.context,.photo-menu,.attach,.camera,.send,.chat-attachments button,textarea'))el.disabled=busy()
+    if(paused)find('.temporary').disabled=true
     find('.send').disabled=busy()||!input.value.trim()&&!images.length
-    find('.temporary').title=!history?.limit?'Saving disabled in Chat history':temporary()?'Leave temporary chat':'Start temporary chat'
+    find('.temporary').title=paused?pausedNotice:!history?.limit?'Saving disabled in Chat history':temporary()?'Leave temporary chat':'Start temporary chat'
     const attention=drive()&&(local||syncFailed)
     find('.history').classList.toggle('attention',attention)
-    find('.history').title=attention?'Chat history · Check Drive sync':'Chat history'
+    find('.history').title=paused?pausedNotice:attention?'Chat history · Check Drive sync':'Chat history'
   }
   feed.onclick=event=>{
     const button=event.target.closest('.chat-copy')
@@ -242,7 +248,7 @@ function createChat({slot,keys,cache},provider,read,check,photoJpeg,drive,syncHi
     return policy?.open||dialog.open&&(!dialog.classList.contains('chat-drawer')||dialog.querySelector('form')?.dataset.edited)
   }
   async function sync(){
-    if(disposed||!store||local||!drive())return
+    if(paused||disposed||!store||local||!drive())return
     if(syncing||busy()||editing()){pending=true;return}
     pending=false
     syncing=true
@@ -475,7 +481,11 @@ function createChat({slot,keys,cache},provider,read,check,photoJpeg,drive,syncHi
     resume()
   }
   render()
-  const loaded=historyStore(slot,keys).then(value=>{
+  function maySave(){
+    check()
+    if(paused||disposed)throw Error(pausedNotice)
+  }
+  const loaded=historyStore(slot,keys,undefined,maySave).then(value=>{
     if(disposed)return
     store=value
     const old=value.initial
@@ -500,6 +510,7 @@ function createChat({slot,keys,cache},provider,read,check,photoJpeg,drive,syncHi
     return file
   }
   async function review(file,pass,{verify=false}={}){
+    maySave()
     const imported=await readChats(file,pass)
     await loaded
     ready()
@@ -570,9 +581,10 @@ function createChat({slot,keys,cache},provider,read,check,photoJpeg,drive,syncHi
     model:()=>selection.current().model,
     async privacy(){
       await loaded
-      return history&&{limit:history.limit,local}
+      return paused?{limit:0,local:true}:history&&{limit:history.limit,local}
     },
     async manageHistory(visible,changed){
+      if(paused)throw Error(pausedNotice)
       await loaded
       if(disposed||!visible()||policy)return
       if(!store||!history||busy())throw Error('Chat is busy or unavailable. Try again shortly.')

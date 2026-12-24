@@ -58,7 +58,7 @@ const fullKey='full',thumbKey='thumb'
 const params=(slot,item,preview,index,iv)=>({name:'AES-GCM',iv,
   additionalData:new TextEncoder().encode(JSON.stringify(['Menumoir:photos:v1',slot,item.kind,item.owner,item.id,item.key,preview,index]))})
 
-export function photoCache(slot,keys,io=transaction,now=Date.now,guard=()=>{}){
+export function photoCache(slot,keys,io=transaction,now=Date.now,guard=()=>{},paused=false){
   async function change({drop,settings,find,write,preview}={}){
     return io(slot,state=>{
       guard()
@@ -74,6 +74,7 @@ export function photoCache(slot,keys,io=transaction,now=Date.now,guard=()=>{}){
     })
   }
   async function put(kind,owner,id,files,thumbs=[]){
+    if(paused)return false
     // Reanalyzing a cached meal must not restart its 24-hour clock.
     const at=kind==='meal'?Math.min(now(),...files.map(f=>f.lastModified??now())):now()
     const item={kind,owner,id,key:crypto.randomUUID(),salt:keys.salt,at,size:0}
@@ -98,6 +99,7 @@ export function photoCache(slot,keys,io=transaction,now=Date.now,guard=()=>{}){
     return !!result.item
   }
   async function get(kind,owner,id,preview=false){
+    if(paused)return []
     const {item,data}=await change({find:{kind,owner,id},preview})
     if(!item||!data)return []
     return Promise.all(data.map(async({iv,bytes},index)=>{
@@ -106,8 +108,15 @@ export function photoCache(slot,keys,io=transaction,now=Date.now,guard=()=>{}){
     }))
   }
   return {get,put,
-    inspect:async()=> (await change()).state,
-    configure:(meal,chat)=>change({settings:{meal,chat}}),
+    async inspect(){
+      // Pausing writes is distinct from turning off a cache, which purges it.
+      const {state}=await change()
+      return paused?{...state,meal:false,chat:false}:state
+    },
+    configure(meal,chat){
+      if(paused)throw Error('Photo saving is paused. Review Privacy & Security.')
+      return change({settings:{meal,chat}})
+    },
     clear:()=>change({drop:()=>true}),
     remove:(kind,owners)=>change({drop:item=>item.kind===kind&&owners.has(item.owner)})}
 }

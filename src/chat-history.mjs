@@ -15,7 +15,7 @@ export function updated(history,chat){
 
 // Keep conversation storage independent of the replicated journal and its
 // localStorage quota. Compare the last ciphertext inside the write transaction.
-function transaction(slot,before,after){
+function transaction(slot,before,after,guard){
   return new Promise((resolve,reject)=>{
     const open=indexedDB.open('menumoir-chat-v1',1)
     open.onupgradeneeded=()=>open.result.createObjectStore('history')
@@ -30,6 +30,7 @@ function transaction(slot,before,after){
         tx.oncomplete=()=>resolve(read.result)
         read.onsuccess=()=>{
           if(!after)return
+          try{guard?.()}catch(error){reject(error);tx.abort();return}
           if(read.result!==before){
             reject(Error('History changed in another tab. Reload before saving.'))
             tx.abort()
@@ -40,12 +41,13 @@ function transaction(slot,before,after){
   })
 }
 const purpose=slot=>'Menumoir:chat:v1:'+slot
-export async function historyStore(slot,keys,io=transaction){
+export async function historyStore(slot,keys,io=transaction,guard=()=>{}){
   let previous=await io(slot)
   const initial=previous?await unseal(previous,keys,purpose(slot)):{limit:5,chats:[]}
   async function save(value){
     const next=await seal(value,keys,purpose(slot))
-    await io(slot,previous,next)
+    guard()
+    await io(slot,previous,next,guard)
     previous=next
   }
   return {initial,save,current:async()=>await io(slot)===previous}
