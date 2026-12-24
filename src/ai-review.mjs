@@ -65,18 +65,18 @@ export function inspection(input,route,{feature,phase,enabled,temporary,drive}){
       (feature==='daily'?'Daily meal names, categories and counts. ':feature==='weekly'?
         'Shorter summaries and meal names with days and counts for Food Profile and My foods. ':
         'Shorter summaries, AI food labels and counts. ')+
-      'No photos or meal notes. Check usage and sync before repeating a paid request.'+
+      'No photos or meal notes. Check usage and sync before repeating a request.'+
       (drive?' Menumoir also reserves a hashed period for this Drive account.':''):
     input.targets?'Goal text and nutrient references. No saved meals or targets.':
     input.meal?'Your update, current meal, notes, amounts and recent follow-ups.':
     feature==='test'?'Fictional banana only.':'Meal description and selected photos only.'
   const retry=phase==='retry'?'Final attempt. Earlier calls may already be billed.':
-    phase==='reformat'?'You can review one paid retry if the reply is unusable. The first call may already be billed.':
-    enabled?'AI repair can cost up to two more requests. Review each separately.':'No automatic paid retries.'
+    phase==='reformat'?'You can review one retry if the reply is unusable. The first call may already be billed.':
+    enabled?'AI repair can use up to two more requests. Review each separately.':'No automatic retries.'
   return {...route,title,context,retry,prompt,photos,model:input.model,effort:input.effort,
     instructions:google?body.systemInstruction?.parts[0].text:body.instructions,
     schema:google?body.generationConfig.responseJsonSchema:body.text?.format.schema,
-    cost:provider==='vip'?'Uses the owner’s VIP quota. OpenDoers processes this content.':'Uses your API key and may cost money.'}
+    cost:provider==='vip'?'Uses the owner’s VIP quota. OpenDoers processes this content.':'Personal API key · Provider rates apply.'}
 }
 
 let pending
@@ -129,7 +129,7 @@ export async function reviewRequest(view,signal){
   detail('Response format',JSON.stringify(view.schema,null,2))
   const controls=add(dialog,'div',null,'ai-actions')
   const cancel=add(controls,'button','Cancel','outline')
-  const send=add(controls,'button',view.provider==='vip'?'Send · VIP quota':'Send · paid','primary')
+  const send=add(controls,'button','Send','primary')
   cancel.type=send.type='button'
   cancel.autofocus=true
   document.body.append(dialog)

@@ -39,7 +39,7 @@ export function contextDialog(dialog,chat,read,apply){
     <div class="meal-choices"></div>
     <label class="granularity">Include <select name="detail"><option value="true">Meal details and notes</option><option value="false">Nutrient summary only</option></select></label>
     <label>Prior turns<input type="number" name="prior" min="0" max="40" step="1" required></label>
-    <p>0–40 turns within the text limit. Available photos from these turns are sent again, up to 8 photos total including new ones. Choose 0 to exclude earlier photos. Each send uses API credits or VIP quota.</p>
+    <p>0–40 turns within the text limit. Available photos from these turns are sent again, up to 8 photos total including new ones. Choose 0 to exclude earlier photos.</p>
     <details><summary>Preview journal data</summary><pre></pre></details>
     <p class="chat-error" role="alert"></p>
     <div class="chat-row"><button type="button" class="link" name="none">No context</button>

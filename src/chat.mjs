@@ -70,7 +70,7 @@ function createChat({slot,keys,cache},provider,read,check,photoJpeg,drive,syncHi
             <circle cx="6.5" cy="17.5" r="3.3"/><circle cx="17.5" cy="17.5" r="3.3"/>
           </svg>
         </button>
-        <button class="primary send" aria-label="Send"><span>Send</span>
+        <button class="primary send" aria-label="Send" title="Review before sending"><span>Send</span>
           <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7" stroke-width="2.4"/></svg>
         </button>
         <button class="outline stop" aria-label="Stop" hidden><span>Stop</span>
@@ -99,7 +99,6 @@ function createChat({slot,keys,cache},provider,read,check,photoJpeg,drive,syncHi
     for(const el of root.querySelectorAll('.new-chat,.temporary,.context,.photo-menu,.attach,.camera,.send,.chat-attachments button,textarea'))el.disabled=busy()
     find('.send').disabled=busy()||!input.value.trim()&&!images.length
     find('.temporary').title=!history?.limit?'Saving disabled in Chat history':temporary()?'Leave temporary chat':'Start temporary chat'
-    find('.send').title=connection.managed?'Use VIP quota':'Use paid API credits'
     const attention=drive()&&(local||syncFailed)
     find('.history').classList.toggle('attention',attention)
     find('.history').title=attention?'Chat history · Check Drive sync':'Chat history'

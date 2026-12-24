@@ -74,13 +74,13 @@ function photoDialog(files=[],time=null,description='',draft=null,entry=null,ove
   ${follow?`
     ${follow.files.length?`<label class="meal-check"><input type="checkbox" name="previousPhotos" ${follow.include?'checked':''}>Include earlier photos (${follow.files.length}) for context</label>`:''}
     ${fixed.length?`<label class="meal-check"><input type="checkbox" name="protect" ${follow.protect===false?'':'checked'}>Keep manual values on corrections (${fixed.map(k=>N[k].name).join(', ')}). Additions still increase totals.</label>`:''}
-    <p class="foot">Send this meal, recent follow-ups and selected photos to your AI provider for a paid update. Review before saving.</p>`:
-    `<p>Describe the meal, add up to ${maxPhotos} photos, or do both. Estimating sends these details to your selected AI provider for a paid estimate. Review the estimate before saving.</p>
+    <p class="foot">Your AI provider receives this meal, recent follow-ups and selected photos. Review before saving.</p>`:
+    `<p>Describe the meal, add up to ${maxPhotos} photos, or do both. Your selected AI provider receives these details. Review the estimate before saving.</p>
     ${entry&&!entry.needsEstimate?'<p>Review the new name, notes and nutrients before saving changes to this meal.</p>':''}
     ${entry?.followUp?.turns?.length?'<p>Reanalyzing starts a new estimate and clears follow-ups when saved.</p>':''}`}
   <p class="hint">${esc(modelLabel(estimateModel))}</p>
   <p role="status" aria-live="polite"></p><p role="alert" hidden></p>
-  <div class="actions"><button type="submit" class="primary" disabled>${icon('Sparkles')}${follow?'Update estimate · paid':'Analyze · paid'}</button>
+  <div class="actions"><button type="submit" class="primary" disabled>${icon('Sparkles')}${follow?'Update estimate':'Analyze'}</button>
   ${follow?'':'<button type="button" class="outline" id="save-draft">Save text draft</button>'}
   ${entry?'<button type="button" class="link" id="back-entry">Back to entry</button>':
     '<button type="button" class="outline" id="save-pending" hidden>Save as pending</button>'}
@@ -237,7 +237,7 @@ function photoDialog(files=[],time=null,description='',draft=null,entry=null,ove
           clarified={text:description,files:[...files],include:follow?.include}
           update(false)
           const question=form.querySelector('.meal-question')
-          question.textContent=result.change+' Add details or photos before another paid request.'
+          question.textContent=result.change+' Add details or photos and try again.'
           const prompt='AI asked “'+result.change+'”\n'
           if(description.length+prompt.length+1<maxMealDescription&&!description.includes(prompt.trim())){
             const answer=document.createElement('button')
@@ -318,7 +318,7 @@ async function photoSettings(back){
   if(!dialog.open || !loading.isConnected)return
   const {defaults,overrides}=config
   modal('Analysis settings',`
-    <p>Choose a model for paid estimates and follow-ups. ${esc(keyHint)}</p>
+    <p>Choose a model for estimates and follow-ups. ${esc(keyHint)}</p>
     <p>Defaults · ${esc(modelLabel(defaults))}</p>
     <p>Meal guidance · ${esc(config.guidance.mode)}. Change it in Settings → AI → Meal guidance.</p>
     <form class="photo-settings">

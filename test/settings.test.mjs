@@ -59,7 +59,7 @@ test('both routes explain opt-in billing and data sharing before allowing automa
     const panel=panels(files[route]).find(m=>m[1]==='repairSettings')[5]
     assert.match(panel,/type="checkbox" id="repairAI" aria-describedby="repairScope repairSteps repairRetry">/)
     assert.doesNotMatch(panel,/<input[^>]+checked/)
-    assert.match(panel,/up to two extra paid requests per reply/)
+    assert.match(panel,/up to two extra AI requests per reply/)
     assert.match(panel,/VIP quota.*scheduled reports/)
     assert.match(panel,/Chat and API tests are excluded/)
     assert.match(panel,/GPT 6 Luna or Gemini 3.5 Flash-Lite/)

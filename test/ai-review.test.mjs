@@ -104,6 +104,7 @@ test('review requires its own click, escapes text and clears the dialog on cance
     const controller=new AbortController()
     const pending=reviewRequest(view,controller.signal)
     const [cancel,send]=buttons()
+    assert.equal(send.textContent,'Send')
     assert(cancel.autofocus)
     await assert.rejects(reviewRequest(view),/open AI review/)
     if(action==='escape')doc.body.children[0].oncancel({preventDefault(){}})

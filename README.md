@@ -45,14 +45,14 @@ Open **Settings → App updates & offline** or **Install & updates** before unlo
 
 Choose **Settings → AI → Meal guidance**. Quick skips optional questions. Balanced, the default, asks at most one question when the answer could substantially change the estimate. Detailed allows up to two. The preference travels with your encrypted journal. Changing models from an older client can reset it to Balanced.
 
-For example, describe a bowl of oats. **Assumptions & uncertainty** may show an assumed serving size. Choose an assumption to correct it, pick a suggested answer or add a label photo. Review the text and photos before requesting a paid update. **Skip** hides the questions. **Save entry** saves the current estimate without another request. If AI cannot identify the food, add details or save the new meal as pending.
+For example, describe a bowl of oats. **Assumptions & uncertainty** may show an assumed serving size. Choose an assumption to correct it, pick a suggested answer or add a label photo. Review the text and photos before requesting an update. **Skip** hides the questions. **Save entry** saves the current estimate without another request. If AI cannot identify the food, add details or save the new meal as pending.
 
 - **Adjust whole portion** scales the current estimate locally. Choose 50% for half of every item. Check the changes and undo if needed. Manual fields stay fixed and unknowns stay blank.
 - **Choose photos** adds before photos or other references. **Add leftovers** adds after photos. Submit both in one request or opt into sending earlier photos in a follow-up. Include the same plate and a similar angle. Leftover photos stay out of the local cache. Add them again for a fresh comparison.
 
 ### Follow up on a meal
 
-Choose **Follow up** while reviewing an estimate or reopen a saved meal. Describe a change, add photos or do both. For example, try “I also had an apple” followed by “I only ate half the oats.” **Update estimate** opens a review before you send a paid request. Earlier photos are optional and count toward the eight-photo limit. If the estimate needs clarification, edit the update and send it again.
+Choose **Follow up** while reviewing an estimate or reopen a saved meal. Describe a change, add photos or do both. For example, try “I also had an apple” followed by “I only ate half the oats.” **Update estimate** opens a review before you send the request. Earlier photos are optional and count toward the eight-photo limit. If the estimate needs clarification, edit the update and send it again.
 
 Review the nutrient changes, undo the last update or continue with another follow-up. **Save entry** or **Save changes** commits the result to one meal at its original time. Closing the editor discards unsaved updates. **Reanalyze** starts over and clears the current follow-up list on save.
 
@@ -81,7 +81,7 @@ Run `node --test test/passkey.test.mjs test/cloud.test.mjs` for mocked credentia
 
 ### AI settings
 
-Before sending a meal, follow-up, Chat message, target request, API test or manual Yummary, check **Review before sending**. It shows the destination, model, cost warning, retention, messages, instructions, available output schema and actual re-encoded photos. VIP goes through OpenDoers to OpenAI. Its provider prompt is reconstructed locally using the shared Worker code. Choose **Cancel** or press Escape to return without sending, recording an attempt or reserving a report. Each paid repair and retry has its own review. Installing an update grants no AI permission.
+Before sending a meal, follow-up, Chat message, target request, API test or manual Yummary, check **Review before sending**. It shows the destination, model, billing details, retention, messages, instructions, available output schema and actual re-encoded photos. VIP goes through OpenDoers to OpenAI. Its provider prompt is reconstructed locally using the shared Worker code. Choose **Cancel** or press Escape to return without sending, recording an attempt or reserving a report. Each manual repair and retry has its own review. Installing an update grants no AI permission.
 
 VIP quota and personal OpenAI background processing start off. Older settings could contain default values saved by unrelated edits, so re-enable these choices explicitly if needed. New chats start without journal data or earlier exchanges. Existing chats keep their saved selections.
 

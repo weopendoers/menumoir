@@ -100,7 +100,7 @@ export function featurePanel(panel,{store,changed}){
   </div></div>
   <fieldset id="onDemandModels" class="ai-section" data-on-demand aria-label="On demand">
     <div class="ai-defaults">${icon('Sparkles',20)}<div>Default model<strong>${esc(modelLabel(defaults))}${models.includes(defaults.model)?'':' · unavailable'}</strong></div></div>
-    <p class="hint">Select a model to set its reasoning effort for that feature. Each request can use API credits or VIP quota.</p>
+    <p class="hint">Select a model to set its reasoning effort for that feature.</p>
     ${Object.entries(labels).map(([key,label])=>`<div data-feature="${key}">${modelFields(label,config,overrides[key])}</div>`).join('')}
     <p class="hint">Food logging includes estimates and follow-ups. You can still log manually or change models in Chat.</p>
     <button type="button" class="primary">Save model choices</button>

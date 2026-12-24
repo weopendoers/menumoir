@@ -181,7 +181,7 @@ export function openReports({api,modal,owner,selected}) {
         <p>${esc([job.message,quotaTiming(job.nextAt,job.resetUnknown)].filter(Boolean).join(' '))}</p>
         ${owner&&kind.value!=='half-year'&&job.canRetry?'<button type="button" class="outline" id="retry-report">Retry summary</button>':''}</div>`:''
       const refresh=owner&&!job&&kind.value!=='half-year'&&canRefresh
-      const button=refresh?`<button type="button" class="outline" id="revise-report">${report.analysis?'Update with AI · paid':'Generate with AI · paid'}</button>`:''
+      const button=refresh?`<button type="button" class="outline" id="revise-report">${report.analysis?'Update with AI':'Generate with AI'}</button>`:''
       const body=queue+(stale?staleNotice:'')+(data.outdatedFoods?foodNotice:'')+
         button+(!report&&job?'':reportContent(report))+'<p class="report-error" role="alert"></p>'
       const markup=JSON.stringify([dates,months,selectedMonth,selected,versions,filters.version,body])

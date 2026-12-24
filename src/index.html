@@ -272,8 +272,8 @@
         <p class="hint">Set individual models and the Yummary schedule under AI features.</p>
       </div>
       <div id="checkBox" hidden>
-        <p class="hint">Test with a fictional banana. Review before sending one paid request. No meal is saved.</p>
-        <button type="button" class="outline" id="testKey">Test API · paid</button>
+        <p class="hint">Test with a fictional banana. No meal is saved.</p>
+        <button type="button" class="outline" id="testKey">Test API</button>
         <p role="status" id="checkResult"></p>
       </div>
       <button type="button" class="outline" id="forget" hidden>Remove API key</button>
@@ -285,7 +285,7 @@
         <option value="balanced" selected>Balanced</option>
         <option value="detailed">Detailed</option>
       </select>
-      <p class="hint" id="mealModeHint">Quick skips optional questions. Balanced asks up to one question when the answer could change the estimate substantially. Detailed asks up to two. You can skip questions or request a paid update.</p>
+      <p class="hint" id="mealModeHint">Quick skips optional questions. Balanced asks up to one question when the answer could change the estimate substantially. Detailed asks up to two. You can skip questions or update your estimate.</p>
       <p class="hint" id="mealModeStatus" role="status"></p>
       <p class="hint" id="foodModel"></p>
       <button type="button" id="foodChoice" class="link">Change food logging model</button>
@@ -296,7 +296,7 @@
     </section>
     <section id="repairSettings" data-category="intelligence" data-title="Response repair" data-symbol="CircleCheck" hidden>
       <p>Menumoir first tries to fix the reply for free. By default, it stops there.</p>
-      <label class="trust"><input type="checkbox" id="repairAI" aria-describedby="repairScope repairSteps repairRetry"> Allow up to two extra paid requests per reply</label>
+      <label class="trust"><input type="checkbox" id="repairAI" aria-describedby="repairScope repairSteps repairRetry"> Allow up to two extra AI requests per reply</label>
       <p class="hint" id="repairStatus" role="status"></p>
       <p id="repairScope">This uses API credits or VIP quota for meal estimates, follow-ups, target suggestions and Yummary, including scheduled reports. Chat and API tests are excluded.</p>
       <p id="repairSteps"><strong>Reformat.</strong> If local repair fails, the same provider uses GPT 6 Luna or Gemini 3.5 Flash-Lite to reformat the reply. This model receives only the reply and formatting instructions. The reply may contain personal details.</p>

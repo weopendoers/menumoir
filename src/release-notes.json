@@ -14,6 +14,13 @@
       "changes": "The Privacy Center and public notice now describe the daily targets included in manual and automatic Yummary reports. The app sends the same data as before.",
       "privacy": "The AI provider receives your saved goal, daily targets and nutrient statistics. With Drive, both types of request first reserve the period through Menumoir using a hashed identifier, even with a personal key.",
       "cost": "No new fees. To avoid duplicate charges, check provider usage before retrying a failed report. Manual retries for reserved periods have a five-minute wait."
+    },
+    {
+      "version": 3,
+      "title": "Shorter AI buttons",
+      "changes": "AI buttons now show just the action, such as Analyze, Update estimate or Send. You can still review each request before sending.",
+      "privacy": "The same information goes to the same provider. Request reviews and automatic report settings are unchanged.",
+      "cost": "Provider rates and VIP quota are unchanged. Find estimates and budget controls in Settings → AI → Usage & cost."
     }
   ]
 }

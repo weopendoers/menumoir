@@ -1,22 +1,39 @@
 {
   "evidence": {
-    "base": "6493aa2b39f94acb8d426f23dbe70cf09aefd036",
-    "digest": "9d3868e1b8dc497244aecd8a64e9fed65b24b85c0a9ada33efdb53260ae64937",
+    "base": "b22a200ee945a0b969975203a10bef491adc045f",
+    "digest": "8575c0106513099ecbf7e994c2342f27c134db80ddd46cf9cd46c6bc8b7b80ed",
     "changes": [
       {
-        "path": "src/index.html",
+        "path": "src/ai-review.mjs",
         "change": "modified",
         "categories": [
           "storage",
+          "aiPromptsAndFields",
           "defaults",
           "costs"
         ]
       },
       {
-        "path": "src/privacy.html",
+        "path": "src/chat-dialogs.mjs",
         "change": "modified",
         "categories": [
-          "storage",
+          "aiPromptsAndFields",
+          "costs"
+        ]
+      },
+      {
+        "path": "src/chat.mjs",
+        "change": "modified",
+        "categories": [
+          "aiPromptsAndFields",
+          "costs"
+        ]
+      },
+      {
+        "path": "src/index.html",
+        "change": "modified",
+        "categories": [
+          "permissions",
           "defaults",
           "costs"
         ]
@@ -25,18 +42,74 @@
         "path": "src/release-notes.json",
         "change": "modified",
         "categories": [
-          "storage",
           "defaults",
           "costs",
           "release"
+        ]
+      },
+      {
+        "path": "src/web/ai-features.mjs",
+        "change": "modified",
+        "categories": [
+          "aiPromptsAndFields",
+          "costs"
+        ]
+      },
+      {
+        "path": "src/web/app.mjs",
+        "change": "modified",
+        "categories": [
+          "aiPromptsAndFields",
+          "costs"
+        ]
+      },
+      {
+        "path": "src/web/food-guide.mjs",
+        "change": "modified",
+        "categories": [
+          "costs"
+        ]
+      },
+      {
+        "path": "src/web/health-summaries.mjs",
+        "change": "modified",
+        "categories": [
+          "aiPromptsAndFields",
+          "costs"
+        ]
+      },
+      {
+        "path": "src/web/meal-estimate.mjs",
+        "change": "modified",
+        "categories": [
+          "aiPromptsAndFields",
+          "defaults",
+          "costs"
+        ]
+      },
+      {
+        "path": "src/web/profile-view.mjs",
+        "change": "modified",
+        "categories": [
+          "costs"
+        ]
+      },
+      {
+        "path": "src/web/target-review.mjs",
+        "change": "modified",
+        "categories": [
+          "defaults",
+          "costs"
         ]
       }
     ]
   },
   "disclosure": {
-    "costs": "The notice now explains that another manual report for a reserved period must wait five minutes. Requests still use provider credits or VIP quota. Prices and retry behavior are unchanged.",
-    "defaults": "The update clarifies both manual and automatic requests. Automatic reports still require opt-in. Permissions, delivery routes and the default update choice are unchanged.",
-    "release": "Release 2 corrects two omissions in the public privacy notice and Privacy Center. The client logic, AI payloads, service worker logic, server code and journal format have not changed.",
-    "storage": "For both manual and automatic reports, providers receive daily targets along with the saved goal and nutrient statistics. Drive clients first send a hashed period identifier to Menumoir, which retains a combined account and period hash and request time for duplicate prevention. These existing records and retention rules are unchanged."
+    "aiPromptsAndFields": "Only user-facing text changed. The same prompts, selected history, goal, meal details and photos go to the provider shown in the preview. No request payload or recipient changed.",
+    "costs": "Buttons and routine hints no longer repeat billing labels. The review identifies personal provider rates or VIP quota before Send. Usage estimates, budgets, retry limits and automatic report cost review still work as before.",
+    "defaults": "No settings changed. AI repair and automatic reports still require opt-in. Cancel remains the default focus in the request review.",
+    "permissions": "The response repair checkbox has a shorter label. Its description still explains credit or quota use. No new access is requested and each manual send still needs confirmation.",
+    "release": "Release 3 simplifies the text for AI actions on both entry routes. The update mechanism, data format and server code are unchanged.",
+    "storage": "Review and follow-up text refers to existing journal content. This change adds no stored fields and leaves local encryption, sync and provider retention choices intact."
   }
 }

@@ -187,7 +187,7 @@ export function foodList(index,mode,search,zh,category='',hasEntries=false){
     else if(mode==='frequent'&&[...index.values()].some(food=>food.ai))
       message=zh?'近 30 天内没有 AI 食物卡片。选择“最近”查看更早的记录。':'No AI foods in the last 30 days. Choose Recent for earlier entries.'
     else message=zh?'还没有 AI 食物卡片。可在 Yummary → Archive → Weekly 中生成或更新 AI 周报。可能会消耗 API 额度或 VIP 配额。':
-      'No AI food cards yet. Generate or update a weekly AI report in Yummary → Archive → Weekly. API charges or VIP quota may apply.'
+      'No AI food cards yet. Generate or update a weekly AI report in Yummary → Archive → Weekly.'
     return '<p class="fg-empty" role="status">'+message+'</p>'
   }
   return foods.map(food=>{

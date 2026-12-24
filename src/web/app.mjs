@@ -260,7 +260,7 @@ function goalPage(){
   return `<div class="heading"><h1>Goal</h1></div><div class="goal-grid">
     <section class="card goal-card"><form id="goal-note"><label for="personal-goal">My nutrition goal</label>
       <textarea id="personal-goal" name="note" rows="5" placeholder="Eat more fiber by adding beans or whole grains to one meal a day.">${esc(state.goalNote)}</textarea>
-      <p class="foot">AI summaries use the full saved goal. Longer goals can increase API costs. Leave out details you do not want to send.</p>
+      <p class="foot">AI summaries use the full saved goal. Leave out details you do not want to send.</p>
       <p role="alert"></p><div class="actions"><button type="submit" class="primary">${icon('Check')}Save goal</button><span role="status"></span></div>
     </form></section>
     <section class="card goal-card"><h2>${icon('Target')}Daily targets</h2><p>Set the amounts, ranges and limits used in Overview and the daily review.</p>

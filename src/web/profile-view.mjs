@@ -30,7 +30,7 @@ export function profileView(profile,analysis,sourceKey='protein'){
   const frequent=foods[0]
   const pairs=combinations.filter(c=>c.records>=2)
   const intro=frequent&&loggedDays===1?'Only one day was logged. More days are needed to identify a pattern.':frequent?`${frequent.name} appeared on ${frequent.days} of ${count(loggedDays,'logged day')}. ${count(foods.length,'food')} matched across ${count(groups.length,'group')}.`:
-    'No current AI food cards for this period. Open Yummary → Archive → Weekly and generate or update a completed week with AI. This can use API credits or VIP quota.'
+    'No current AI food cards for this period. Open Yummary → Archive → Weekly and generate or update a completed week with AI.'
   return `<section class="card profile-intro">
       <h2>${icon('Salad')}Your eating habits</h2>
       <p>${esc(frequent&&analysis?.foodProfile||intro)}</p>
