@@ -78,9 +78,12 @@ export async function saveLocal({slot,snapshot,storage,io=blocks,events,keys,met
   for(let start=0;start<events.length;start+=batch){
     const rows=events.slice(start,start+batch)
     const existing=old[parts.length]
-    // Journal revisions are immutable. An append only rewrites a partial tail.
-    if(prior?.salt===keys.salt&&existing?.count===rows.length&&
-      rows.every((row,i)=>row.rev===previous[start+i]?.rev)){
+    // An append only rewrites a partial tail. Older copies can lack follow-up
+    // details under the same revision, so an ID match alone cannot reuse a block.
+    if(prior?.salt===keys.salt&&existing?.count===rows.length&&rows.every((row,i)=>{
+      const saved=previous[start+i]
+      return row.rev===saved?.rev&&!!row.value?.followUp===!!saved.value?.followUp
+    })){
       parts.push(existing)
       reused.push(existing.id)
       size+=existing.size

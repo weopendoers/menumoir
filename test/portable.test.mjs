@@ -201,8 +201,8 @@ test('segmented journals rewrite blocks when older copies omitted meal follow-up
   }
   const storage={getItem:()=>snapshot,setItem:(_,data)=>{snapshot=data}}
   let snapshot=''
-  const save=(next,enriched)=>saveLocal({slot:'target',storage,snapshot,keys:target,io,threshold:0,
-    events:next,previous:enriched?[]:f.events,prior:target})
+  const save=next=>saveLocal({slot:'target',storage,snapshot,keys:target,io,threshold:0,
+    events:next,previous:f.events,prior:target})
   await save([meal])
   const plan=await f.plan(file)
   assert.match(plan.message,/missing follow-up/)

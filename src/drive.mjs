@@ -2,7 +2,7 @@ import {chatPurpose,mergeChats} from './chat-merge.mjs'
 import {visibleDrive} from './drive-folder.mjs'
 import {parseAccess,openAccess,openReplica,prepareAccess} from './protection.mjs'
 import {material,importMaterial} from './core.mjs'
-import {mergeHistory,openJournalFile,seal,unseal} from './core.mjs'
+import {followUpRevisionCount,mergeHistory,openJournalFile,sameHistory,seal,unseal} from './core.mjs'
 import {checkEnvelope,journalLimit} from './api.mjs'
 
 const base='https://www.googleapis.com/drive/v3/files'
@@ -355,6 +355,7 @@ export function drive(request=fetch,renew){
       keys=opened.keys
       if(record&&keys.salt!==record.salt)throw Error('Use the new recovery key or passphrase to finish the update.')
       file.revisions=opened.events.length
+      file.followUps=followUpRevisionCount(opened.events)
       file.etag=cached.etag
       events=mergeHistory(events,opened.events)
     }
@@ -362,7 +363,7 @@ export function drive(request=fetch,renew){
   }
   async function sync({events,keys,pass,anchor,writer,check,expected}){
     const remote=await inspect(pass||keys,anchor)
-    if(expected&&(remote.events.length!==expected.length||mergeHistory(remote.events,expected).length!==expected.length))
+    if(expected&&!sameHistory(remote.events,expected))
       throw Error('Drive changed. Review your transfer again.')
     const merged=mergeHistory(remote.events,events)
     const key=remote.keys||keys
@@ -370,9 +371,10 @@ export function drive(request=fetch,renew){
     const {layout}=remote
     const {journals}=layout
     const migrating=!journals.length&&remote.files.length>0
-    // Every validated snapshot is a subset of the merged revision set.
-    // Include late edits from older clients even if this writer made no edits.
-    const needsUpload=!journals.some(f=>f.revisions===merged.length)
+    // The validated merge covers every snapshot. A complete visible copy
+    // must include both the revisions and their available follow-up details.
+    const followUps=followUpRevisionCount(merged)
+    const needsUpload=!journals.some(f=>f.revisions===merged.length&&f.followUps===followUps)
     const data=needsUpload?await seal(merged,key):null
     if(data)checkEnvelope(data)
     await visible.prepare(layout,check)
@@ -409,7 +411,7 @@ export function drive(request=fetch,renew){
     replicas.clear()
     const remote=await inspect(keys,anchor)
     check()
-    if(!anchor||mergeHistory(events,remote.events).length!==events.length||remote.events.length!==events.length)
+    if(!anchor||!sameHistory(events,remote.events))
       throw Error('Drive changed. Sync again before creating a backup.')
     if(!remote.layout.journals.length)throw Error('Finish syncing the visible journal first.')
     await visible.prepare(remote.layout,check)

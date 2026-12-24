@@ -1,5 +1,5 @@
 import {checkEnvelope,journalLimit} from './api.mjs'
-import {change,mergeHistory,seal,unseal} from './core.mjs'
+import {change,mergeHistory,restoredFollowUps,seal,unseal} from './core.mjs'
 import {view} from './journal.mjs'
 import {overviewState,trendState} from './overview.mjs'
 import {readBudget} from './usage.mjs'
@@ -58,10 +58,8 @@ export async function planPortable(events,keys,chat,file,pass){
   const rows=history(payload.events)
   const next=mergeHistory(events,rows)
   const added=next.length-events.length
-  // A legacy writer may have omitted follow-up evidence without changing
-  // a revision ID. Do not reuse that encrypted block on the destination.
-  const enriched=events.some((e,i)=>!e.value?.followUp&&next[i].value?.followUp)
-  const journalChanged=!!added||enriched
+  const enriched=restoredFollowUps(events,next)
+  const journalChanged=!!(added||enriched)
   const state=view(next),source=view(rows)
   // Reuse the chat allowlist, retention check, draft protection and sync policy.
   const incoming={limit:'all',changed:'',chats:payload.chats,deleted:payload.deleted}
@@ -94,7 +92,7 @@ export async function planPortable(events,keys,chat,file,pass){
       if(changed)revoke()
       let step='Journal save unconfirmed.'
       try{
-        if(next.length!==events.length||journalChanged)await save(next,enriched)
+        if(next.length!==events.length||journalChanged)await save(next)
         step='Journal verification failed.'
         if(!same(await read(),next))throw Error('The saved revisions differ.')
         check()

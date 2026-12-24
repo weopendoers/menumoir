@@ -43,7 +43,7 @@ import {rotateChats} from './chat-history.mjs'
 import {journal,view} from './journal.mjs'
 import {journalSync,syncRetries} from './journal-sync.mjs'
 import {mealConflict} from './web/meal-conflict.mjs'
-import { derive, seal, mergeHistory, change, summary } from './core.mjs'
+import { derive, seal, historyExtends, mergeHistory, change, summary } from './core.mjs'
 const $=id=>document.getElementById(id)
 const icon=id=>'<svg class="icon" aria-hidden="true"><use href="#'+id+'"/></svg>'
 document.querySelectorAll('[data-icon]').forEach(el=>el.outerHTML=icon(el.dataset.icon))
@@ -441,13 +441,13 @@ function checkTab(){
   if(aiPrivacy)checkMaximum(localStorage,slot,aiPrivacy)
   if(snapshot!==readCache()||invalidated)throw Error('Journal changed in another tab. Lock and reopen to continue.')
 }
-async function cache(next,newKeys=keys,target=mode,link=anchor,access,previous=events){
+async function cache(next,newKeys=keys,target=mode,link=anchor,access){
   checkTab()
   if(keys?mode!==target:snapshot&&JSON.parse(snapshot).mode!==target)revokeSchedule()
   const persist=async()=>{
     checkTab()
     snapshot=await saveLocal({slot,snapshot,storage:localStorage,events:next,keys:newKeys,
-      previous,prior:keys,access,check:checkTab,metadata:{mode:target,anchor:link,writer,account}})
+      previous:events,prior:keys,access,check:checkTab,metadata:{mode:target,anchor:link,writer,account}})
   }
   if(navigator.locks)await navigator.locks.request(slot+':storage',persist)
   else await persist()
@@ -885,7 +885,7 @@ async function synchronize(pass){
     checkTab()
     const merged=await cloud.sync({events,keys,pass,writer,anchor,check:checkTab})
     checkTab()
-    if(merged.events.length!==events.length||mode!=='drive'||merged.keys!==keys||anchor!==merged.anchor)
+    if(historyExtends(events,merged.events)||mode!=='drive'||merged.keys!==keys||anchor!==merged.anchor)
       await cache(merged.events,merged.keys,'drive',merged.anchor)
     recordProof(merged)
   }
@@ -1672,7 +1672,7 @@ $('restoreForm').onsubmit=async e=>{
       }
       const plan=restoringChats?await chat.review(data,pass):await planRestore(events,data,pass)
       checkTab()
-      if(restoringChats?!plan.commit:!plan.added){
+      if(!plan.commit){
         $(restoringChats?'chatBackupStatus':'backupStatus').textContent=plan.message
         $('restore').close()
         return
@@ -1685,6 +1685,11 @@ $('restoreForm').onsubmit=async e=>{
       return
     }
     if(restorePlan.before!==snapshot)throw Error('Journal changed. Cancel and review the backup again.')
+    const save=async next=>{
+      await cache(next)
+      connected=false
+    }
+    const read=async()=>(await openLocal(readCache(),keys)).events
     if(transferring){
       const plan=restorePlan
       const check=()=>{
@@ -1693,12 +1698,7 @@ $('restoreForm').onsubmit=async e=>{
           throw Error('Destination changed or AI is busy. Cancel and review the file again.')
       }
       try{
-        await plan.commit({check,revoke:revokeSchedule,
-          save:async(next,enriched)=>{
-            await cache(next,keys,mode,anchor,undefined,enriched?[]:events)
-            connected=false
-          },
-          read:async()=>(await openLocal(readCache(),keys)).events})
+        await plan.commit({check,revoke:revokeSchedule,save,read})
       }finally{
         if(plan.before!==snapshot)showConflicts()
       }
@@ -1715,7 +1715,7 @@ $('restoreForm').onsubmit=async e=>{
       $('restore').close()
       return
     }
-    await cache(restorePlan.next)
+    await restorePlan.commit({check:checkTab,save,read})
     showConflicts()
     $('restore').close()
     $('options').close()
@@ -1891,7 +1891,7 @@ const background=journalSync({
   },
   async commit(next,merged,pending){
     checkTab()
-    if(next.length!==events.length||anchor!==merged.anchor)await cache(next,keys,'drive',merged.anchor)
+    if(historyExtends(events,next)||anchor!==merged.anchor)await cache(next,keys,'drive',merged.anchor)
     recordProof(merged)
     await rememberDrive()
     checkTab()

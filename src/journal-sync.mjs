@@ -1,4 +1,4 @@
-import {mergeHistory} from './core.mjs'
+import {historyExtends,mergeHistory} from './core.mjs'
 
 // Drive works on a snapshot outside the edit queue. Only the local commit
 // shares the queue with saves. A session change invalidates outstanding replies.
@@ -25,9 +25,8 @@ export function journalSync({serial,history,exchange,commit,failed,updated}){
             check()
             const latest=history()
             const next=mergeHistory(latest,result.events)
-            // The union can contain local edits and remote edits even when
-            // the two histories have the same length.
-            const pending=next.length>result.events.length
+            // A local completion can arrive while a legacy copy is syncing.
+            const pending=historyExtends(result.events,next)
             await commit(next,result,pending)
             if(pending)job.requested=true
           })

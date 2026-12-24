@@ -131,6 +131,30 @@ function merge(left,right,historical) {
   }
   return Array.from(index.values())
 }
+
+export function followUpRevisionCount(events){
+  let count=0
+  for(const {value} of events)if(value?.followUp)count++
+  return count
+}
+
+// Compare a validated merge to one of its inputs. The merge already rejected
+// other changes to the same revision, so both counts suffice in any order.
+export function historyExtends(base,merged){
+  return base.length!==merged.length||followUpRevisionCount(base)!==followUpRevisionCount(merged)
+}
+
+export function sameHistory(left,right){
+  if(left.length!==right.length)return false
+  const merged=mergeHistory(left,right)
+  return !historyExtends(left,merged)&&!historyExtends(right,merged)
+}
+
+// mergeHistory retains the left input's order and only appends new revisions.
+export function restoredFollowUps(base,merged){
+  return base.reduce((count,{value},i)=>count+Number(!value?.followUp&&!!merged[i].value?.followUp),0)
+}
+
 export function summary(events,day) {
   const groups = new Map()
   for(const e of choices(events)){
@@ -154,5 +178,5 @@ export async function reconcile(events,keys,remote,pass) {
   if(!remote) return {events,keys,push:true}
   const existing=await openJournalFile(remote,pass||keys)
   const merged=mergeHistory(existing.events,events)
-  return {events:merged,keys:existing.keys,push:merged.length!==existing.events.length}
+  return {events:merged,keys:existing.keys,push:historyExtends(existing.events,merged)}
 }
