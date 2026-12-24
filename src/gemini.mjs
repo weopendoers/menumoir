@@ -1,3 +1,4 @@
+import {geminiUsage,usageLabel} from './token-usage.mjs'
 import {streamChat} from './chat-stream.mjs'
 import {requestBody,defaultModel,geminiNames,estimate} from './api.mjs'
 
@@ -21,7 +22,7 @@ export function gemini(request=fetch){
     key=value;usage=''
   }
   const chat=(input,options)=>streamChat(request,key,input,options,'gemini')
-  async function run(input){
+  async function run(input,{onUsage}={}){
     if(!key)throw Error('Add a Gemini API key under Settings → AI.')
     const body=geminiBody(input)
     const url='https://generativelanguage.googleapis.com/v1beta/models/'+input.model+':generateContent'
@@ -30,13 +31,15 @@ export function gemini(request=fetch){
       response=await request(url,{method:'POST',credentials:'omit',cache:'no-store',redirect:'error',
         headers:{'x-goog-api-key':key,'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(100000)})
     }catch{throw Error('Could not reach Gemini. Check usage before retrying.')}
+    const result=await response.json().catch(()=>null)
+    const tokens=geminiUsage(result?.usageMetadata)
+    if(tokens)onUsage?.(tokens)
+    usage=usageLabel(input.model,tokens)
     if(response.status===429)throw Error('Gemini quota or rate limit reached.')
     if(!response.ok)throw Error('Gemini returned HTTP '+response.status+'. Check your key and model access.')
-    const result=await response.json(),candidate=result.candidates?.[0]
+    const candidate=result?.candidates?.[0]
     if(!candidate||candidate.finishReason!=='STOP')throw Error('Gemini did not complete the response.')
     const text=candidate.content?.parts?.filter(p=>!p.thought).map(p=>p.text).join('')
-    const u=result.usageMetadata
-    usage=u?input.model+' · '+(u.promptTokenCount||0)+' input tokens · '+(u.candidatesTokenCount||0)+' output tokens':''
     try{
       return {...estimate(200,{status:'completed',output:[{type:'message',content:[{type:'output_text',text}]}]},input.summary===true,input.targets===true,!!input.meal,input),usage}
     }catch(e){throw Error(e.message.replaceAll('OpenAI','Gemini'))}

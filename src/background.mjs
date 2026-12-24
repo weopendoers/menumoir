@@ -1,3 +1,4 @@
+import {openAIUsage} from './token-usage.mjs'
 import {endpoint} from './api.mjs'
 
 // Only the personal OpenAI client opts in. Never resubmit a paid generation.
@@ -17,7 +18,7 @@ function pause(ms,signal){
     signal?.addEventListener('abort',stop,{once:true})
   })
 }
-export async function retrieve(request,key,id,signal){
+export async function retrieve(request,key,id,signal,onUsage){
   // A frozen page may resume long after the response was completed.
   for(let i=0;i<120;i++){
     if(i)await pause(Math.min(4000,750*i),signal)
@@ -30,7 +31,11 @@ export async function retrieve(request,key,id,signal){
     const reply=await response.json()
     if(reply.id!==id)throw failed()
     if(reply.status==='completed')return reply
-    if(!['queued','in_progress'].includes(reply.status))throw failed()
+    if(!['queued','in_progress'].includes(reply.status)){
+      const tokens=openAIUsage(reply.usage)
+      if(tokens)onUsage?.(tokens)
+      throw failed()
+    }
   }
   throw failed()
 }

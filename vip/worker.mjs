@@ -1,3 +1,4 @@
+import {openAIUsage} from '../src/token-usage.mjs'
 import {issue,member,redeem} from './invitations.mjs'
 import {managedChat} from './chat.mjs'
 import {openAI} from '../src/openai.mjs'
@@ -90,7 +91,7 @@ export async function handle(req,env,provider=fetch){
     try{return await managedChat(req,env.OPENAI_API_KEY,provider)}
     catch{return reply({error:'VIP chat failed. Check usage before retrying.'},422)}
   }
-  let failure=''
+  let failure='',tokenUsage
   try{
     const input=await req.json()
     if(!input||typeof input!=='object'||Array.isArray(input)||input.targets&&input.summary)throw Error()
@@ -101,22 +102,23 @@ export async function handle(req,env,provider=fetch){
       if(!upstream.ok){
         // Discard provider diagnostics here. They can echo private input.
         const body=await upstream.json().catch(()=>null)
+        tokenUsage=openAIUsage(body?.usage)
         failure=providerError(body?.error?.code,upstream)
         throw Error('Provider rejected request.')
       }
       return upstream
     })
     ai.configure(env.OPENAI_API_KEY)
-    const answer=await ai.run(input)
+    const answer=await ai.run(input,{onUsage:value=>{tokenUsage=value}})
     // Cached clients without meal guidance expect a complete estimate or an error.
     if(!input.meal&&input.guidanceMode===undefined&&answer.mode==='clarify')
       throw Error('No food identified. Add portions or try another photo.')
-    const result=reply(answer)
+    const result=reply({...answer,tokenUsage})
     return (await result.clone().text()).includes(env.OPENAI_API_KEY)?deny():result
   }catch(error){
     const safe=['Check the OpenAI key and model access.','OpenAI quota or rate limit reached. You can still save manually.',
       'No food identified. Add portions or try another photo.','OpenAI returned invalid daily targets. No changes were made.']
-    return reply({error:failure||(safe.includes(error?.message)?error.message:'VIP estimate failed. Check usage before retrying.')},422)
+    return reply({tokenUsage,error:failure||(safe.includes(error?.message)?error.message:'VIP estimate failed. Check usage before retrying.')},422)
   }
 }
 export default {fetch:(request,env)=>handle(request,env).catch(()=>reply({error:'Request unavailable.'},503))}

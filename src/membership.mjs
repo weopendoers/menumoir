@@ -1,9 +1,10 @@
+import {normalizeUsage} from './token-usage.mjs'
 import {streamChat} from './chat-stream.mjs'
 const $=id=>document.getElementById(id)
 export function membership(cloud,info,send=fetch){
   const state={active:false,admin:false,unavailable:false}
   let usage=''
-  async function request(action,input={}){
+  async function request(action,input={},onUsage){
     const ticket=cloud.grant()?.ticket
     if(!ticket)throw Error('Reconnect your Google account.')
     let response
@@ -14,6 +15,11 @@ export function membership(cloud,info,send=fetch){
     }catch{throw Error('Membership service unavailable. Check your connection before retrying.')}
     if(!cloud.available())throw Error('Account disconnected.')
     const result=await response.json()
+    if(action==='estimate'){
+      const tokens=normalizeUsage(result?.tokenUsage)
+      delete result?.tokenUsage
+      if(tokens)onUsage?.(tokens)
+    }
     if(!response.ok)throw Error(result.error||'Unable to check VIP membership.')
     return result
   }
@@ -29,9 +35,9 @@ export function membership(cloud,info,send=fetch){
       if(!managed.ready())throw Error('Reconnect your invited Google account.')
       return streamChat(send,cloud.grant()?.ticket,input,options,'vip')
     },ready:()=>state.active&&cloud.available(),usage:()=>usage,
-    async run({model,effort,description,images,meal,guidanceMode,afterPhotos,targets,goal,summary,prompt,includeProfile,weeklyFoods}){
+    async run({model,effort,description,images,meal,guidanceMode,afterPhotos,targets,goal,summary,prompt,includeProfile,weeklyFoods},{onUsage}={}){
       if(!state.active)throw Error('Reconnect your invited Google account.')
-      const result=await request('estimate',{model,effort,description,images,meal,guidanceMode,afterPhotos,targets,goal,summary,prompt,includeProfile,weeklyFoods})
+      const result=await request('estimate',{model,effort,description,images,meal,guidanceMode,afterPhotos,targets,goal,summary,prompt,includeProfile,weeklyFoods},onUsage)
       usage=result.usage||''
       return result
     }}

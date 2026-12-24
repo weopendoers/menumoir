@@ -1,3 +1,4 @@
+import {openAIUsage,geminiUsage,normalizeUsage} from './token-usage.mjs'
 import {retrieve,release} from './background.mjs'
 import {endpoint,modelNames,geminiNames,efforts} from './api.mjs'
 import {maxPhotos} from './web/photo-limits.mjs'
@@ -35,14 +36,20 @@ export function chatPayload({model,effort,text,images,context,history},gemini=fa
       {role:'user',content:inputs(prompt,images)}]}
 }
 
-export async function* deltas(response,gemini=false,created){
+export async function* deltas(response,gemini=false,created,onUsage,managed=false){
+  const report=event=>{
+    const tokens=gemini?geminiUsage(event?.usageMetadata):
+      managed?normalizeUsage(event?.tokenUsage):openAIUsage(event?.response?.usage??event?.usage)
+    if(tokens)onUsage?.(tokens)
+  }
   if(!response.ok||!response.body){
+    if(response.body)report(await response.json().catch(()=>null))
     if(response.status===429)throw Error('Rate limit or quota reached. Check usage before retrying.')
     if([401,403].includes(response.status))throw Error('Check your account and model access in Settings → AI.')
     throw Error('Chat request failed. Check model access and usage before retrying.')
   }
   const reader=response.body.getReader(),decoder=new TextDecoder()
-  let buffer='',sent=false,finished=false
+  let buffer='',sent=false,finished=false,stopped=false
   try{
     while(!finished){
       const {value,done}=await reader.read()
@@ -56,29 +63,43 @@ export async function* deltas(response,gemini=false,created){
         const event=JSON.parse(raw)
         if(gemini){
           const candidate=event.candidates?.[0]
+          // Some streams place the final usage in a separate frame after STOP.
+          // Earlier frames contain running counts and must not be added up.
+          const blocked=event.error||event.promptFeedback?.blockReason
+          if(candidate?.finishReason||stopped||blocked)report(event)
+          if(stopped){
+            if(!event.usageMetadata)continue
+            finished=true
+            break
+          }
+          if(blocked)throw Error()
           for(const part of candidate?.content?.parts||[]){
             if(!part.thought&&typeof part.text==='string'&&part.text){sent=true;yield part.text}
           }
           if(candidate?.finishReason){
             if(candidate.finishReason!=='STOP')throw Error()
-            finished=true
+            stopped=true
+            finished=!!event.usageMetadata
           }
         }else if(event.type==='response.created'){
           created?.(event.response?.id)
         }else if(event.type==='response.output_text.delta'||event.type==='response.refusal.delta'){
           if(typeof event.delta==='string'&&event.delta){sent=true;yield event.delta}
-        }else if(event.type==='response.completed')finished=true
-        else if(['response.failed','response.incomplete','error'].includes(event.type))throw Error()
+        }else if(['response.completed','response.failed','response.incomplete','error'].includes(event.type)){
+          report(event)
+          if(event.type!=='response.completed')throw Error()
+          finished=true
+        }
         if(finished)break
       }
       if(done)break
     }
-    if(!finished||!sent)throw Error()
-  }catch{throw Error(interrupted)}
+    if(!(finished||stopped)||!sent)throw Error()
+  }catch{if(!stopped||!sent)throw Error(interrupted)}
   finally{await reader.cancel().catch(()=>{})}
 }
 
-export async function streamChat(request,key,input,{signal,append,background},provider){
+export async function streamChat(request,key,input,{signal,append,background,onUsage},provider){
   if(!key)throw Error('Connect AI in Settings → AI.')
   const managed=provider==='vip',gemini=provider==='gemini'
   const body=managed?{ticket:key,action:'chat',input}:chatPayload(input,gemini)
@@ -93,20 +114,25 @@ export async function streamChat(request,key,input,{signal,append,background},pr
       signal:AbortSignal.any([signal,AbortSignal.timeout(125000)]),
       headers:{...auth,'Content-Type':'application/json'},body:JSON.stringify(body)})
   }catch{throw Error(interrupted)}
-  let id,partial=''
+  let id,partial='',tokens
+  const capture=value=>{tokens=value}
   try{
-    for await(const text of deltas(response,gemini,value=>{if(recover&&!id)id=value})){
+    for await(const text of deltas(response,gemini,value=>{if(recover&&!id)id=value},capture,managed)){
       signal.throwIfAborted()
       if(recover)partial+=text
       append(text)
     }
   }catch(error){
     if(!id||signal.aborted)throw error
-    const reply=await retrieve(request,key,id,signal)
+    const reply=await retrieve(request,key,id,signal,capture)
+    tokens=openAIUsage(reply.usage)??tokens
     signal.throwIfAborted()
     const complete=reply.output?.flatMap(item=>item.content||[])
       .map(c=>c.type==='output_text'?c.text:c.type==='refusal'?c.refusal:'').join('')
     if(!complete||!complete.startsWith(partial))throw Error(interrupted)
     if(complete.length>partial.length)append(complete.slice(partial.length))
-  }finally{if(id)void release(request,key,id,signal.aborted)}
+  }finally{
+    if(id)void release(request,key,id,signal.aborted)
+    if(tokens)onUsage?.(tokens)
+  }
 }
