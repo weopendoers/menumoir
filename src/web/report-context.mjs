@@ -1,7 +1,9 @@
+import {compact,withoutMealType} from '../report-output.mjs'
 import {addDays} from './ui.mjs'
 import {nutrients} from './nutrients.mjs'
 import {reviewMeals} from './daily-review.mjs'
 
+export {compact,withoutMealType}
 export const shiftMonth=(date,n)=>{
   const d=new Date(date.slice(0,7)+'-01')
   d.setUTCMonth(d.getUTCMonth()+n)
@@ -63,22 +65,9 @@ export function comparisons({coverage,previous}){
   })
 }
 
-// Aggregate food mentions and timestamps cannot identify meal types.
-// Apply this to older briefs too so unsupported claims do not propagate.
-export const withoutMealType=text=>!/\b(?:snack(?:s|ed|ing)?|breakfasts?|brunch(?:es)?|lunch(?:es)?|dinners?|suppers?|desserts?)\b/i.test(text)
 export function hasMealLabels(analysis){
   const {overview,patterns,nextSteps,changes,riskAnalysis,brief}=analysis
   return [overview,patterns,nextSteps,changes,riskAnalysis,...Object.values(brief??{})].flat().some(text=>!withoutMealType(text))
-}
-const fields=['highlights','concerns','patterns','actions']
-export function compact(analysis){
-  const brief=analysis.brief??{highlights:[analysis.overview],concerns:analysis.riskAnalysis||[],
-    patterns:analysis.patterns||[],actions:analysis.nextSteps||[]}
-  return Object.fromEntries(fields.map(k=>{
-    const values=brief[k]
-    if(!Array.isArray(values)||values.some(v=>typeof v!=='string'||!v.trim()))throw Error('Invalid short summary.')
-    return [k,values.filter(withoutMealType).slice(0,2).map(v=>v.trim().slice(0,180))]
-  }))
 }
 function localFacts(rows,goals){
   const grouped=new Map()

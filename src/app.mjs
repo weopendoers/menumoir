@@ -12,6 +12,7 @@ import {profiles,keepGrant,takeGrant} from './accounts.mjs'
 import {clientId} from './client.mjs'
 import {drive} from './drive.mjs'
 import {openAI} from './openai.mjs'
+import {runStructured} from './structured-run.mjs'
 import {connect} from './authorize.mjs'
 import {setupInstall} from './install.mjs'
 import {updateReference,takeUpdate} from './update-session.mjs'
@@ -64,6 +65,7 @@ function restoreAIPrivacy(){
   aiPrivacy=readAIPrivacy(localStorage,slot)
   if($('options').open)settingsSummary()
   if($('options').open&&!$('processingSettings').hidden)loadProcessing()
+  if($('options').open&&!$('repairSettings').hidden)loadRepair()
   if($('options').open&&!$('aiSettings').hidden){
     $('preferences').querySelector('.error').textContent='AI settings changed in another tab. Close and reopen settings to review them.'
   }
@@ -334,7 +336,20 @@ async function analyze(input,{feature=input.targets?'targets':input.meal?'follow
   const id=providerFor(input.model)
   if(sample||aiPrivacy.manual||!apiFor(id).ready())throw Error('Enable '+(id==='gemini'?'Gemini':'OpenAI')+' in Settings → AI for this model.')
   if(!navigator.onLine)throw Error('Offline. Save as pending and estimate when you reconnect.')
-  return metered(apiFor(id),input,feature,automatic)
+  const api=apiFor(id),session=autoSession,privacy=aiPrivacy
+  const panel=!automatic&&document.querySelector('main + dialog[open] > .caption')
+  const schedule=input.summary&&JSON.stringify(store.scheduleNow())
+  return runStructured(input,{api,meter,feature,automatic,enabled:privacy.repair,validate(phase){
+    checkTab()
+    if(session!==autoSession||!keys||sample||aiPrivacy.manual||api!==apiFor(id)||!api.ready()||!navigator.onLine)
+      throw Error('Check your AI settings and connection before trying again.')
+    if(!phase)return
+    checkAIPrivacy(localStorage,slot,privacy)
+    const current=input.summary?store.scheduleNow():store.featureModel(input.targets?'targets':'food')
+    if(!aiPrivacy.repair||current.model!==input.model||current.effort!==input.effort||
+       schedule&&schedule!==JSON.stringify(current)||panel&&(!panel.isConnected||!panel.closest('dialog[open]')))
+      throw Error('Request changed. Check usage before trying again.')
+  }})
 }
 
 function notify(text='',ok=false){
@@ -1013,6 +1028,7 @@ const settings=settingsNavigation({
       })
     })
     if(id==='processingSettings')loadProcessing()
+    if(id==='repairSettings')loadRepair()
     if(id==='offlineSettings')install($(id))
     if(id==='yourData')loadStorage()
   },
@@ -1055,6 +1071,7 @@ function settingsSummary(){
   settings.status('usageSettings',budget.conflict?'Review':vipOnly?'VIP only':partial&&!cost?'Incomplete':
     (cost>0&&cost<.01?'<$0.01':'$'+cost.toFixed(2))+(partial?'*':''))
   settings.status('processingSettings',canProcess()?(aiPrivacy.background?'On':'Off'):'Unavailable')
+  settings.status('repairSettings',aiPrivacy.repair?'Local + AI':'Local only')
   let backup
   try{
     const time=Number(localStorage.getItem(slot+':drive-backup'))
@@ -1205,7 +1222,7 @@ function saveAIChoice(){
       checkAIPrivacy(localStorage,slot,editingPrivacy)
       if(ready)await saveModel()
       aiPrivacy=editingPrivacy=saveAIPrivacy(localStorage,slot,editingPrivacy,{
-        background:editingPrivacy.background,
+        ...editingPrivacy,
         personal:!$('useBenefit').checked,
         manual:id==='none'||(!ready&&editingPrivacy.manual)
       })
@@ -1220,6 +1237,21 @@ function saveAIChoice(){
 }
 $('aiModel').onchange=$('aiEffort').onchange=saveAIChoice
 $('foodChoice').onclick=()=>settings.go('featureSettings')
+function loadRepair(){
+  editingPrivacy=aiPrivacy
+  $('repairAI').checked=aiPrivacy.repair
+  $('repairStatus').textContent=''
+}
+$('repairAI').onchange=event=>{
+  try{
+    aiPrivacy=editingPrivacy=saveAIPrivacy(localStorage,slot,editingPrivacy,{...editingPrivacy,repair:event.target.checked})
+    settingsSummary()
+    $('repairStatus').textContent=aiPrivacy.repair?'Saved. AI repair is on.':'Saved. Local repair only.'
+  }catch(error){
+    loadRepair()
+    $('repairStatus').textContent=error.message
+  }
+}
 function canProcess(){
   return !aiPrivacy.manual&&apiFor('openai')===ai&&!ai.managed&&ai.ready()
 }

@@ -110,7 +110,8 @@ export async function suggestTargets({api,modal,dialog,aiEnabled,preferences,ref
   const {goals}=await api('state?view=goal')
   const total=Object.keys(nutrients).length
   modal('Suggest daily targets',`
-    <p>Review all ${total} targets in one paid request. ${providerFor(settings.model)==='gemini'?'Gemini':'OpenAI'} receives this goal and standard nutrient references. Your meals and saved targets stay private.</p>
+    <p>Review all ${total} targets together. ${providerFor(settings.model)==='gemini'?'Gemini':'OpenAI'} receives this goal and standard nutrient references. Your meals and saved targets stay private.</p>
+    <p>This request is paid. If you’ve enabled AI response repair, up to two extra requests may incur charges.</p>
     <blockquote class="goal-preview">${esc(text)}</blockquote>
     <p>${esc(modelNames[settings.model]||geminiNames[settings.model])} · ${esc(settings.effort)} reasoning</p>
     <p>Include specific daily amounts or ranges in your goal where needed. Review before applying. For medical needs, follow your clinician’s guidance.</p>

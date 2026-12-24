@@ -5,11 +5,11 @@ import {endpoint,requestBody,estimate,validateKey} from './api.mjs'
 
 // The key lives only in this closure and is never part of journal state.
 export function openAI(request=fetch,{backgroundByDefault=false,backgroundSetting}={}){
-  let key='',usage='',background=backgroundByDefault
+  let version=0,key='',usage='',background=backgroundByDefault
   // A configured journal owns its preference independently of key rotation.
   const useRecovery=()=>backgroundSetting?.()??background
-  function clear(){key='';usage='';background=backgroundByDefault}
-  function configure(value){key=validateKey(value);usage=''}
+  function clear(){version++;key='';usage='';background=backgroundByDefault}
+  function configure(value){validateKey(value);if(key!==value)version++;key=value;usage=''}
   const chat=(input,options)=>streamChat(request,key,input,{...options,background:useRecovery()&&!options.temporary},'openai')
   async function run(input,{useBackground=useRecovery(),onUsage}={}){
     if(!key)throw Error('Add a dedicated project key under Settings → AI.')
@@ -33,5 +33,5 @@ export function openAI(request=fetch,{backgroundByDefault=false,backgroundSettin
     usage=usageLabel(payload.model,tokens)
     return {...estimate(response.status,body,input.summary===true,input.targets===true,!!input.meal,input),usage}
   }
-  return {chat,run,configure,clear,setBackground:on=>background=on===true,background:useRecovery,ready:()=>!!key,usage:()=>usage}
+  return {credentialVersion:()=>version,chat,run,configure,clear,setBackground:on=>background=on===true,background:useRecovery,ready:()=>!!key,usage:()=>usage}
 }

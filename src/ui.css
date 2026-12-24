@@ -259,6 +259,7 @@ html.covered{overflow:hidden}
 #settingsBody #photoSettings .trust~.trust{margin-top:14px;border-top:1px solid var(--line);padding-top:10px}
 #settingsBody #photoSettings .trust~.trust+.hint{margin-bottom:16px}
 #options #keyBox .trust{margin-top:2px}
+#repairSteps,#repairRetry{margin-top:14px}
 #settingsBody #processingSettings .trust{font-size:15px}
 #settingsBody #processingStatus:not(:empty){background:var(--dialog-bg);border-radius:12px;padding:10px 12px;margin:8px 0 14px}
 #settingsBody #forget{color:#9e3d20}

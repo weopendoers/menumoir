@@ -252,6 +252,15 @@
     </section>
     <section id="usageSettings" data-category="intelligence" data-title="Usage &amp; cost" data-symbol="ChartColumn" hidden>
     </section>
+    <section id="repairSettings" data-category="intelligence" data-title="Response repair" data-symbol="CircleCheck" hidden>
+      <p>Menumoir first tries to fix the reply for free. By default, it stops there.</p>
+      <label class="trust"><input type="checkbox" id="repairAI" aria-describedby="repairScope repairSteps repairRetry"> Allow up to two extra paid requests per reply</label>
+      <p class="hint" id="repairStatus" role="status"></p>
+      <p id="repairScope">This uses API credits or VIP quota for meal estimates, follow-ups, target suggestions and Yummary, including scheduled reports. Chat and API tests are excluded.</p>
+      <p id="repairSteps"><strong>Reformat.</strong> If local repair fails, the same provider uses GPT 6 Luna or Gemini 3.5 Flash-Lite to reformat the reply. This model receives only the reply and formatting instructions. The reply may contain personal details.</p>
+      <p id="repairRetry"><strong>Retry.</strong> If the smaller model says the reply is unusable, Menumoir resends the original request once to your selected model, including any photos.</p>
+      <p class="hint">This choice applies to this journal in this browser. Uncheck to return to local repair only.</p>
+    </section>
     <section id="processingSettings" data-category="intelligence" data-title="Background processing" data-symbol="RefreshCw" hidden>
       <label class="trust"><input type="checkbox" id="backgroundAI" checked> Allow background processing</label>
       <p class="hint" id="processingStatus" role="status"></p>

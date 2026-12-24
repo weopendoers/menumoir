@@ -81,7 +81,11 @@ In **Yummary → Schedule**, choose local summaries or review the provider and c
 
 ## Choose when to use AI
 
-In **Goal → Suggest daily targets**, review the goal text, including unsaved edits, before choosing **Suggest all 44**. One paid request sends the goal and standard nutrient definitions to the chosen provider. Your saved targets and meals stay on your device for this comparison. Reviewing all 44 measures can use more tokens than a short list. Check **Usage & cost** for the recorded usage.
+**Settings → AI → Response repair** starts in **Local only** mode. For example, Menumoir can read a meal estimate wrapped in a code block or rebuild a damaged short summary from a valid report. These fixes use no extra API credits.
+
+If you enable AI repair, meals, follow-ups, target suggestions and Yummary (including scheduled reports) can use up to two extra paid requests or VIP quota. First, GPT 6 Luna or Gemini 3.5 Flash-Lite receives the reply and formatting instructions through the same provider. The reply can contain personal details. Only an explicit finding that the reply is unusable triggers one retry with the original model, prompt and selected photos. Review **Reformat** and **Retry** in **Usage & cost**. This choice stays with this journal in this browser. Chat and API tests are excluded.
+
+In **Goal → Suggest daily targets**, review the goal text, including unsaved edits, before choosing **Suggest all 44**. A paid request sends the goal and standard nutrient definitions to the chosen provider. Your saved targets and meals stay on your device for this comparison. Reviewing all 44 measures can use more tokens than a short list. Check **Usage & cost** for the recorded usage.
 
 The draft groups amounts, limits and ranges by nutrient category. It uses label references unless your goal specifies a suitable amount in the listed unit. For example, a goal that mentions a daily fiber amount can lead to a different fiber target. A blank field means there is no suggested value. Some goals may receive an explanation without a draft. Edit individual values or choose **Select all changes**, then **Apply selected**. Existing custom targets are unchecked by default. Opening a group, editing and saving the draft make no further AI requests.
 

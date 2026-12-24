@@ -8,8 +8,22 @@ function fixture(){
   const data=new Map()
   return {getItem:key=>data.get(key)??null,setItem:(key,value)=>data.set(key,value),data}
 }
-const defaults={background:true,personal:false,manual:false}
-const privateSettings={background:false,personal:true,manual:true}
+const defaults={background:true,personal:false,manual:false,repair:false}
+const privateSettings={background:false,personal:true,manual:true,repair:false}
+
+test('old journals default to local repair and another tab cannot restore revoked consent',()=>{
+  const storage=fixture()
+  storage.setItem('one:ai-privacy',JSON.stringify({background:true,personal:false,manual:false}))
+  assert.deepEqual(readAIPrivacy(storage,'one'),defaults)
+  const enabled=saveAIPrivacy(storage,'one',defaults,{...defaults,repair:true})
+  assert.equal(readAIPrivacy(storage,'one').repair,true)
+  assert.equal(readAIPrivacy(storage,'two').repair,false)
+  const updated=saveAIPrivacy(storage,'one',enabled,{...enabled,background:false})
+  assert.equal(readAIPrivacy(storage,'one').repair,true)
+  saveAIPrivacy(storage,'one',updated,{...updated,repair:false})
+  assert.throws(()=>saveAIPrivacy(storage,'one',updated,{...updated,personal:true}),/another tab/)
+  assert.equal(readAIPrivacy(storage,'one').repair,false)
+})
 
 test('AI preferences are journal-specific and contain only choices, never credentials',()=>{
   const storage=fixture()
@@ -24,7 +38,7 @@ test('AI preferences are journal-specific and contain only choices, never creden
 
 test('unreadable preferences suspend AI and failed saves are explicit',()=>{
   const storage=fixture()
-  for(const value of ['{','{}','null','{"manual":"false"}']){
+  for(const value of ['{','{}','null','{"manual":"false"}',JSON.stringify({...defaults,repair:'true'})]){
     storage.setItem('one:ai-privacy',value)
     assert.deepEqual(readAIPrivacy(storage,'one'),{...privateSettings,background:true})
   }

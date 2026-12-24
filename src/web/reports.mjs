@@ -1,5 +1,6 @@
 import {weeklyFoods,weeklyResult} from '../food-cards.mjs'
-import {shiftMonth,previousPeriod,baseline,measures,comparisons,compact,withoutMealType,hasMealLabels} from './report-context.mjs'
+import {readReport} from '../report-output.mjs'
+import {shiftMonth,previousPeriod,baseline,measures,comparisons,hasMealLabels} from './report-context.mjs'
 import {addDays} from '../web/ui.mjs'
 import {nutrients} from '../web/nutrients.mjs'
 import {goalFocus,goalProgress,goalSuggestion,reviewDay} from '../web/daily-review.mjs'
@@ -268,31 +269,16 @@ export async function analyzeHealthReport(report,{signal,run,settings,children=[
   const includeProfile=report.kind!=='daily'
   const weekly=report.kind==='weekly'
   const result=await run({prompt:summaryPrompt(report,children,entries,includeProfile,counts),includeProfile,weeklyFoods:weekly,signal,timeout:65000,...settings})
-  const line=value=>typeof value==='string'&&value.trim().length>0&&value.length<=600
-  const list=(value,max)=>Array.isArray(value)&&value.length<=max&&value.every(line)
-  if(!line(result?.overview)||!list(result.patterns,3)||!list(result.nextSteps,2)||
-    !list(result.riskAnalysis,2)||!result.riskAnalysis.length)throw Error('Invalid AI summary.')
-  const clean=items=>items.filter(withoutMealType).map(text=>text.trim())
-  const changes=report.kind!=='daily'&&comparisons(report).some(m=>m.delta!==null)&&list(result.changes,2)?clean(result.changes):[]
-  const brief=compact(result)
+  const {overview,riskAction,patterns,riskAnalysis,nextSteps,brief,changes,foodCards,foodProfile}=readReport(result)
+  const comparable=report.kind!=='daily'&&comparisons(report).some(m=>m.delta!==null)
   const sources=children.map(({from,to,kind,source})=>({from,to,kind,source}))
-  const sentences=text=>Intl.Segmenter?
-    Array.from(new Intl.Segmenter('en',{granularity:'sentence'}).segment(text),s=>s.segment.trim()):
-    text.trim().split(/(?<=[.!?])\s+(?=[A-Z])/)
-  const [observation,second]=sentences(result.overview)
-  // Older managed providers return both sentences in a single field.
-  const action=result.riskAction===undefined?second:line(result.riskAction)&&sentences(result.riskAction)[0]
-  const riskAnalysis=clean(result.riskAnalysis)
-  if(!action||!withoutMealType(observation)||!withoutMealType(action)||!riskAnalysis.length)
-    throw Error('Invalid AI summary. A grounded risk assessment and action are required.')
-  const overview=observation+' '+action
-  const weeklyOutput=weekly?weeklyResult(result.foodCards,entries,report):undefined
+  const weeklyOutput=weekly?weeklyResult(foodCards,entries,report):undefined
   const supported=weekly?weeklyOutput?.cards.length&&!weeklyOutput.rejected:counts?.recognizedMeals
-  const profile=includeProfile&&supported&&line(result.foodProfile)&&withoutMealType(result.foodProfile)?{foodProfile:result.foodProfile.trim()}:{}
+  const profile=includeProfile&&supported&&foodProfile?{foodProfile}:{}
   if(weeklyOutput)profile.foodCards=weeklyOutput.cards
   if(includeProfile&&!weekly&&foodRevision!==undefined)profile.foodRevision=foodRevision
   return {
-    sources,analysis:{overview,brief,changes,...profile,patterns:clean(result.patterns),riskAnalysis,nextSteps:clean(result.nextSteps)},
+    sources,analysis:{overview:overview+' '+riskAction,brief,changes:comparable?changes:[],...profile,patterns,riskAnalysis,nextSteps},
     model:settings.model,effort:settings.effort,
   }
 }

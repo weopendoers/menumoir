@@ -65,6 +65,7 @@ function fields(id,data){
     !['low','medium','high'].includes(effort)||typeof automatic!=='boolean'||typeof vip!=='boolean'||
     !['pending','complete','failed','stopped'].includes(status))return
   const row={id,at,day,feature,provider,model,effort,automatic,vip,status,...normalizeUsage(data)}
+  if(['reformat','retry'].includes(data.phase))row.phase=data.phase
   const {input,output,cached,write}=data.rates||{}
   if([input,output,cached,write].every(n=>Number.isFinite(n)&&n>=0&&n<1e6)){
     row.rates={input,output,cached,write}
@@ -117,7 +118,7 @@ export function usageMeter({history,save,serial,session,day,warn}){
     const current=state()
     checkBudget(request,current.budget,current)
   }
-  async function track(request,send,{queued=false,signal,validate}={}){
+  async function track(request,send,{queued=false,signal,validate,onUnrecorded}={}){
     const start=session(),id=prefix+crypto.randomUUID().slice(prefix.length)
     const write=queued?fn=>fn():serial
     const guard=()=>{
@@ -156,6 +157,7 @@ export function usageMeter({history,save,serial,session,day,warn}){
           await save(revisions(history(),id,{usageV1}))
         })
       }catch{
+        onUnrecorded?.()
         if(start===session())warn('Could not save final AI usage. Check your provider before retrying.')
       }
     }

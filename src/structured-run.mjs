@@ -1,0 +1,43 @@
+import {providerFor,readResult} from './api.mjs'
+import {formatter,repairSource,unusable} from './response-repair.mjs'
+
+function formatInput(input,source){
+  const {guidanceMode,includeProfile,weeklyFoods}=input
+  const kind=input.targets?'targets':input.summary?'summary':input.meal?'update':'meal'
+  return {source,kind,guidanceMode,includeProfile,weeklyFoods,leftovers:!!input.afterPhotos}
+}
+
+// One journal operation (and at most one report reservation), with a
+// separate budget check, usage row and credential check for each generation.
+export async function runStructured(input,{api,meter,feature,automatic,enabled,validate}){
+  const provider=providerFor(input.model),vip=!!api.managed
+  const credential=api.credentialVersion?.()
+  let recorded=true
+  function send(data,phase){
+    const {model,effort}=data
+    const guard=()=>{
+      validate(phase)
+      if(!recorded||credential!==api.credentialVersion?.())
+        throw Error('AI access or usage changed. Check usage before trying again.')
+    }
+    return meter.track({model,effort,provider,feature,automatic,vip,phase},async onUsage=>{
+      const answer=await api.run(data,{onUsage,allowRepair:enabled&&!phase,
+        ...(phase==='reformat'?{useBackground:false}:{})})
+      if(phase!=='reformat')return answer
+      if(answer.verdict==='unusable'&&answer.result===null)return null
+      if(answer.verdict!=='formatted'||!answer.result)throw unusable()
+      return {...readResult(answer.result,input),usage:answer.usage}
+    },{validate:guard,onUnrecorded:()=>{recorded=false}})
+  }
+  let source
+  try{return await send(input)}
+  catch(error){
+    source=repairSource(error)
+    if(!enabled||!source)throw error
+  }
+  const reformat=formatInput(input,source)
+  const fixed=await send({model:formatter[provider],effort:'low',reformat},'reformat')
+  // Never loop, including on a malformed repair or an invalid final answer.
+  if(fixed!==null)return fixed
+  return send(input,'retry')
+}

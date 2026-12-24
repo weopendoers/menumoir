@@ -9,6 +9,15 @@ Open **Settings → AI → Usage & cost**. Each journal has its own monthly hist
 - Input includes cached reads and cache writes. Output includes reasoning. Gemini reports thoughts separately, so Menumoir adds them to visible output or uses total minus input when available. Reasoning appears separately for reference and never increases the total twice.
 - A dash means unavailable. An asterisk marks a partial total. Missing cache details use regular input prices. A complete month-to-date estimate projects the daily average over the full month, including the current partial day. VIP shows equivalent list value separately.
 
+## Response repair
+
+**Settings → AI → Response repair** defaults to free local fixes. Enabling paid repair applies to this journal in this browser, including VIP requests and scheduled Yummary. The original request, **Reformat** and **Retry** each have their own row under the original feature. Budget checks run before each generation. A failed generation may still be billed. A completed reformat can mean the formatter determined there was too little usable content.
+
+1. If a completed, nonempty reply fails validation, GPT 6 Luna or Gemini 3.5 Flash-Lite at low reasoning effort receives that reply and a fixed formatting task through the same provider. The reply may contain private details. The app excludes the original prompt and images from this step. VIP repair passes the reply text through the requesting member’s browser. The usage log excludes that text.
+2. Only an explicit unusable verdict with no result allows one retry of the full original request, including selected photos, with the original model and effort. An invalid reformatted result, timeout, missing output, provider refusal or interrupted generation stops the sequence. A scheduled report keeps its original reservation.
+
+This feature excludes Chat and API tests. Turn it off to stop further paid recovery attempts. A request already sent may still be charged.
+
 ## Prices
 
 The [price table](../src/usage.mjs) uses standard paid API rates checked December 23, 2026. Sources are [OpenAI pricing](https://developers.openai.com/api/docs/pricing), [prompt caching](https://developers.openai.com/api/docs/guides/prompt-caching) and [Gemini API pricing](https://ai.google.dev/gemini-api/docs/pricing). The meter has no billing account access. Taxes, credits, free tiers, special contracts, provider rounding and later price changes may affect actual invoices.
@@ -29,4 +38,4 @@ The encrypted journal holds local request IDs, time, feature, automatic or on-de
 
 Update every device before relying on budgets or feature choices. Older clients ignore inactive metadata, may overwrite model overrides and cannot enforce spending limits. A selective Yummary schedule appears off to those clients.
 
-Run `node --test test/{ai-features,token-usage,usage,usage-panel}.test.mjs` with Node 24.13 and Bash or Zsh. The tests use synthetic data and mocked services.
+Run `node --test test/{ai-features,token-usage,usage,usage-panel,structured-json,response-repair}.test.mjs` with Node 24.13 and Bash or Zsh. The tests use synthetic data and mocked services.

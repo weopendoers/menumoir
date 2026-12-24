@@ -18,6 +18,9 @@ test('the panel distinguishes personal, VIP, chat overrides, scheduled and disab
   assert.doesNotMatch(direct['Shared with AI'],/VIP/)
   assert.match(direct['API keys'],/OpenAI · encrypted copy in Drive\nGemini · this tab only/)
   assert.match(direct['OpenAI background processing'],/^On/)
+  assert.match(direct['Response repair'],/^Local only/)
+  assert.match(describe({repair:true})['Response repair'],/Local \+ AI.*same provider.*including any photos/)
+  assert.equal(describe({manual:true,repair:true})['Response repair'],undefined)
   assert.match(describe({background:false})['OpenAI background processing'],/^Off/)
   const vip=describe({providers:{...providers,openai:{ready:true,vip:true}}})
   assert.equal(vip.Estimates,'OpenDoers → OpenAI (VIP)')
@@ -47,6 +50,7 @@ test('automatic AI approval requires explicit weekly sharing alongside earlier c
   assert.equal(autoApproved({...base.schedule,autoAI:false}),false)
   assert.match(autoDisclosure,/Weekly reports.*meal names.*one request/)
   assert.match(autoDisclosure,/API credits or VIP quota/)
+  assert.match(autoDisclosure,/response repair.*up to two extra paid requests/)
   assert.match(describe()['Shared with AI'],/weekly AI summaries include meal names/)
 })
 

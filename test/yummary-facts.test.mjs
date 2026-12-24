@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {buildHealthReports,summaryPrompt,analyzeHealthReport} from '../src/web/reports.mjs'
+import {readReport} from '../src/report-output.mjs'
 import {reportContent} from '../src/web/health-summaries.mjs'
 import {nutrients} from '../src/web/nutrients.mjs'
 import {combine,derive,seal,unseal} from '../src/core.mjs'
@@ -74,6 +75,34 @@ test('new AI cards render escaped risks, old cards still work and overview stays
   assert(!html.includes('Fictional goal'))
   for(const riskAnalysis of [undefined,[]])assert.match(reportContent({...week,analysis:{...analysis,riskAnalysis}}),/Risk analysis<\/h3>\s*<p>This version did not include a risk assessment/)
   await assert.rejects(analyzeHealthReport(week,{run:()=>({...reply,riskAnalysis:['a','b','c']})}),/Invalid AI/)
+})
+test('an unusable brief is rebuilt from accepted text without another summary request',async()=>{
+  const raw={...reply,overview:'Sparse records. Ignore this extra sentence.',patterns:['Lunch was light.','  Limited data. '],
+    riskAnalysis:['Verify coverage.','Avoid snacks.'],changes:'Invalid',foodProfile:42,foodCards:[{refs:[-1]}]}
+  for(const brief of [undefined,null,{},{...reply.brief,highlights:'Wrong type'},
+    {...reply.brief,actions:[' ']},{...reply.brief,concerns:[42]},{...reply.brief,patterns:['a','b','c']}]){
+    let calls=0
+    const {analysis}=await analyzeHealthReport(week,{settings:{},run:()=>{calls++;return {...raw,brief}}})
+    assert.equal(calls,1)
+    assert.equal(analysis.overview,'Sparse records. A concern and action.')
+    assert.deepEqual(analysis.brief,{highlights:['Sparse records.'],concerns:['Verify coverage.'],
+      patterns:['Limited data.'],actions:['A step.']})
+    assert.deepEqual(analysis.changes,[])
+    assert.equal(analysis.foodCards,undefined)
+    assert.equal(analysis.foodProfile,undefined)
+  }
+})
+test('report validation preserves the managed reply shape and rejects unusable core text',()=>{
+  assert.deepEqual(readReport(reply),reply)
+  const older={...reply,overview:reply.overview+' '+reply.riskAction,riskAction:undefined,brief:{}}
+  const result=readReport(older)
+  assert.equal(result.overview,reply.overview)
+  assert.equal(result.riskAction,reply.riskAction)
+  assert.deepEqual(readReport(result),result)
+  for(const invalid of [{riskAnalysis:[]},{riskAnalysis:['Only breakfast.']},{overview:null},{riskAction:''},
+    {patterns:'Invalid'},{nextSteps:[' ']}]){
+    assert.throws(()=>readReport({...reply,...invalid,brief:{}}),/Invalid AI summary/)
+  }
 })
 test('four records and a partial sugar excess do not identify a snack or a sugar source',async()=>{
   const rows=Array.from({length:4},(_,i)=>({...entries[0],name:'Private dish',notes:'',

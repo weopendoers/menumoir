@@ -96,7 +96,10 @@ test('malformed results and clarification cannot change the journal, a later val
   const first=await run()
   assert.equal(first.nutrients.kcal,130)
   assert.equal(calls,1)
-  for(const result of ['{',{}, {...reply,name:undefined},{...reply,amounts:{kcal:'1'}},{...reply,amounts:{kilojoules:120}},
+  text=JSON.stringify({...reply,amounts:{kcal:'1',fat:'0',protein:null}})
+  assert.deepEqual((await run()).nutrients,{kcal:1,fat:0})
+  assert.deepEqual(view(events).entries,[saved])
+  for(const result of ['{',{}, {...reply,name:undefined},{...reply,amounts:{kcal:'1 kcal'}},{...reply,amounts:{kilojoules:120}},
     {...reply,amounts:{kcal:-1}},{...reply,mode:'clarify',change:'What food?'}]){
     text=typeof result==='string'?result:JSON.stringify(result)
     await assert.rejects(run())

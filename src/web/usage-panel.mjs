@@ -86,10 +86,11 @@ export function breakdownView(rows,key){
 
 export function requestView(row){
   const stats=usageStats([row])
+  const phase=row.phase==='reformat'?' · Reformat':row.phase==='retry'?' · Retry':''
   const when=new Date(row.at).toISOString()
   const rates=Object.keys(tokens).filter(k=>valid(row.rates?.[k]))
   return `<details data-usage-key="request-${esc(row.id)}">
-    <summary><span><b>${label(row.feature)}</b> · ${esc(row.status)}
+    <summary><span><b>${label(row.feature)}${phase}</b> · ${esc(row.status)}
     <small>${monthDay(row.day)} · ${label(row.model)}</small></span>
     <b>${money(row.cost,true)}</b>${icon('ChevronDown',15)}</summary>
     <p>${esc(when.slice(0,10))} · ${esc(when.slice(11,19))} UTC<br>${label(row.provider)} · ${label(row.effort)} · ${row.automatic?'Automatic':'On demand'}</p>

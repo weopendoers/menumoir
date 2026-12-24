@@ -1,10 +1,10 @@
 export const autoApproved=schedule=>schedule.autoAI===true&&schedule.dailyFoods===true&&
   schedule.foodProfile===true&&schedule.weeklyFoods===true
 
-export const autoDisclosure='The scheduled provider receives your full goal, current and previous nutrient statistics and shorter summaries. Daily reports include meal names and categories. Weekly reports send a limited list of meal names with days and counts to create Food Profile and My foods in one request. Longer reports use AI food labels and counts. Notes and photos are excluded. Each request can use API credits or VIP quota. Longer requests can cost more.'
+export const autoDisclosure='The scheduled provider receives your full goal, current and previous nutrient statistics and shorter summaries. Daily reports include meal names and categories. Weekly reports send a limited list of meal names with days and counts to create Food Profile and My foods in one request. Longer reports use AI food labels and counts. Notes and photos are excluded. Each request can use API credits or VIP quota. Longer requests can cost more. If you enable AI response repair, each report can use up to two extra paid requests.'
 
 // Only describe settings and routes. Never put content, identifiers or key values in the panel.
-export function dataRoutes({drive,synced,manual,providers,primary,targets=primary,chat,schedule,background}){
+export function dataRoutes({drive,synced,manual,providers,primary,targets=primary,chat,schedule,background,repair}){
   const rows=[]
   rows.push(['Journal',drive?
     'Encrypted in this browser. Google Drive sync '+(synced?'complete.':'pending.'):
@@ -22,6 +22,8 @@ export function dataRoutes({drive,synced,manual,providers,primary,targets=primar
     rows.push(['Estimates',destination(primary)],['Target suggestions',destination(targets)],['Chat',destination(chat)])
     const reports=schedule.autoAI===false?'Off':!autoApproved(schedule)?'Ask before sending meal names':destination(schedule.provider)
     rows.push(['Auto Yummary',reports])
+    rows.push(['Response repair',repair===true?
+      'Local + AI · The same provider can reformat a reply and retry the original request once, including any photos. Applies to meals, targets and Yummary.':'Local only · No extra requests.'])
     if(providers.openai.ready&&!providers.openai.vip)
       rows.push(['OpenAI background processing',background?'On · OpenAI stores requests and replies for recovery. Temporary chats are excluded.':'Off for personal requests.'])
     rows.push(['Shared with AI','The selected provider receives text, photos and context. Daily and weekly AI summaries include meal names. Chat can include earlier messages and photos.'+

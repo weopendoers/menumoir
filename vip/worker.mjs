@@ -1,3 +1,4 @@
+import {formatter,repairSource} from '../src/response-repair.mjs'
 import {openAIUsage} from '../src/token-usage.mjs'
 import {issue,member,redeem} from './invitations.mjs'
 import {managedChat} from './chat.mjs'
@@ -91,10 +92,12 @@ export async function handle(req,env,provider=fetch){
     try{return await managedChat(req,env.OPENAI_API_KEY,provider)}
     catch{return reply({error:'VIP chat failed. Check usage before retrying.'},422)}
   }
-  let failure='',tokenUsage
+  let failure='',tokenUsage,allowRepair=false
   try{
     const input=await req.json()
     if(!input||typeof input!=='object'||Array.isArray(input)||input.targets&&input.summary)throw Error()
+    allowRepair=input.allowRepair===true&&!input.reformat
+    if(input.reformat&&(input.model!==formatter.openai||input.effort!=='low'))throw Error()
     // Only the fixed Menumoir schemas, models and destination are allowed.
     const ai=openAI(async(url,options)=>{
       // Workerd rejects the browser's redirect mode. Never follow redirects with the key.
@@ -117,6 +120,11 @@ export async function handle(req,env,provider=fetch){
     const result=reply({...answer,tokenUsage})
     return (await result.clone().text()).includes(env.OPENAI_API_KEY)?deny():result
   }catch(error){
+    // Only the requesting member can opt into receiving the bounded reply
+    // text for a metered repair. Never forward the provider envelope or errors.
+    const repairText=allowRepair&&repairSource(error)
+    if(repairText&&!repairText.includes(env.OPENAI_API_KEY)&&!repairText.includes(secret))
+      return reply({tokenUsage,repairText,error:'Invalid AI reply.'},422)
     const safe=['Check the OpenAI key and model access.','OpenAI quota or rate limit reached. You can still save manually.',
       'No food identified. Add portions or try another photo.','OpenAI returned invalid daily targets. No changes were made.']
     return reply({tokenUsage,error:failure||(safe.includes(error?.message)?error.message:'VIP estimate failed. Check usage before retrying.')},422)

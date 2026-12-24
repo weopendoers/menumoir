@@ -1,3 +1,4 @@
+import {malformed,bounded} from './response-repair.mjs'
 import {normalizeUsage} from './token-usage.mjs'
 import {streamChat} from './chat-stream.mjs'
 const $=id=>document.getElementById(id)
@@ -19,6 +20,8 @@ export function membership(cloud,info,send=fetch){
       const tokens=normalizeUsage(result?.tokenUsage)
       delete result?.tokenUsage
       if(tokens)onUsage?.(tokens)
+      if(response.status===422&&input.allowRepair===true&&bounded(result?.repairText))
+        throw malformed(result.repairText)
     }
     if(!response.ok)throw Error(result.error||'Unable to check VIP membership.')
     return result
@@ -35,9 +38,9 @@ export function membership(cloud,info,send=fetch){
       if(!managed.ready())throw Error('Reconnect your invited Google account.')
       return streamChat(send,cloud.grant()?.ticket,input,options,'vip')
     },ready:()=>state.active&&cloud.available(),usage:()=>usage,
-    async run({model,effort,description,images,meal,guidanceMode,afterPhotos,targets,goal,summary,prompt,includeProfile,weeklyFoods},{onUsage}={}){
+    async run({model,effort,description,images,meal,guidanceMode,afterPhotos,targets,goal,summary,prompt,includeProfile,weeklyFoods,reformat},{onUsage,allowRepair}={}){
       if(!state.active)throw Error('Reconnect your invited Google account.')
-      const result=await request('estimate',{model,effort,allTargets:targets,description,images,meal,guidanceMode,afterPhotos,targets,goal,summary,prompt,includeProfile,weeklyFoods},onUsage)
+      const result=await request('estimate',{model,effort,allTargets:targets,description,images,meal,guidanceMode,afterPhotos,targets,goal,summary,prompt,includeProfile,weeklyFoods,reformat,allowRepair:allowRepair||undefined},onUsage)
       usage=result.usage||''
       return result
     }}

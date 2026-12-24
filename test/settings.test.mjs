@@ -12,6 +12,7 @@ const groups={
   guidanceSettings:['mealMode','foodModel'],
   featureSettings:[],
   usageSettings:[],
+  repairSettings:['repairAI','repairScope','repairSteps','repairRetry','repairStatus'],
   processingSettings:['backgroundAI'],
   photoSettings:['mealCache','chatCache'],
   offlineSettings:[]
@@ -24,6 +25,7 @@ const actions={
   guidanceSettings:['foodChoice'],
   featureSettings:[],
   usageSettings:[],
+  repairSettings:[],
   processingSettings:[],
   photoSettings:['clearPhotos'],
   offlineSettings:[]
@@ -50,6 +52,20 @@ test('both routes keep every settings control in one category and cache the navi
   assert.match(files['web/app.mjs'],/ib\('settings','Settings','Settings'\)/)
   assert.match(files['web/app.mjs'],/providers:.*preferences\('aiSettings'\)/)
   assert.match(files['web/target-review.mjs'],/preferences\('aiSettings'\)/)
+})
+
+test('both routes explain opt-in billing and data sharing before allowing automatic response repair',()=>{
+  for(const route of ['index.html','vip/index.html']){
+    const panel=panels(files[route]).find(m=>m[1]==='repairSettings')[5]
+    assert.match(panel,/type="checkbox" id="repairAI" aria-describedby="repairScope repairSteps repairRetry">/)
+    assert.doesNotMatch(panel,/<input[^>]+checked/)
+    assert.match(panel,/up to two extra paid requests per reply/)
+    assert.match(panel,/VIP quota.*scheduled reports/)
+    assert.match(panel,/Chat and API tests are excluded/)
+    assert.match(panel,/GPT 6 Luna or Gemini 3.5 Flash-Lite/)
+    assert.match(panel,/only the reply and formatting instructions/)
+    assert.match(panel,/unusable.*once.*including any photos/)
+  }
 })
 
 test('settings details contain only their own actions, with one lock on the index',()=>{

@@ -16,9 +16,10 @@ export function geminiBody(input){
   }
 }
 export function gemini(request=fetch){
-  let key='',usage=''
+  let version=0,key='',usage=''
   function configure(value){
     if(typeof value!=='string'||!/^([A-Za-z0-9_-]{20,450})$/.test(value)||value.startsWith('sk-'))throw Error('Enter a Google Gemini API key.')
+    if(key!==value)version++
     key=value;usage=''
   }
   const chat=(input,options)=>streamChat(request,key,input,options,'gemini')
@@ -42,7 +43,7 @@ export function gemini(request=fetch){
     const text=candidate.content?.parts?.filter(p=>!p.thought).map(p=>p.text).join('')
     try{
       return {...estimate(200,{status:'completed',output:[{type:'message',content:[{type:'output_text',text}]}]},input.summary===true,input.targets===true,!!input.meal,input),usage}
-    }catch(e){throw Error(e.message.replaceAll('OpenAI','Gemini'))}
+    }catch(e){e.message=e.message.replaceAll('OpenAI','Gemini');throw e}
   }
-  return {chat,ready:()=>!!key,configure,run,usage:()=>usage,clear:()=>{key=usage=''}}
+  return {credentialVersion:()=>version,chat,ready:()=>!!key,configure,run,usage:()=>usage,clear:()=>{version++;key=usage=''}}
 }
