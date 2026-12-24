@@ -253,9 +253,10 @@ test('chat UI module loads and journal context survives a zero prior-turn budget
     assert.equal(payload.model,model)
   }
 })
-test('personal tab starts with recovery enabled, respects opt-out and resets on lock',async()=>{
+test('recovery starts unchecked and explicitly configured clients respect opt-out and temporary chats',async()=>{
   const page=bundle()['index.html']
-  assert.match(page,/<input type="checkbox" id="backgroundAI" checked>/)
+  assert.match(page,/<input type="checkbox" id="backgroundAI">/)
+  assert.match(page,/<input type="checkbox" id="useBenefit">/)
   const calls=[]
   const api=openAI(async(url,opts)=>{
     const {background,store}=JSON.parse(opts.body)

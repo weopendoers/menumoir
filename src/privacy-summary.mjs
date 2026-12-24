@@ -1,7 +1,7 @@
 export const autoApproved=schedule=>schedule.autoAI===true&&schedule.dailyFoods===true&&
   schedule.foodProfile===true&&schedule.weeklyFoods===true
 
-export const autoDisclosure='The scheduled provider receives your full goal, current and previous nutrient statistics and shorter summaries. Daily reports include meal names and categories. Weekly reports send a limited list of meal names with days and counts to create Food Profile and My foods in one request. Longer reports use AI food labels and counts. Notes and photos are excluded. Each request can use API credits or VIP quota. Longer requests can cost more. If you enable AI response repair, each report can use up to two extra paid requests.'
+export const autoDisclosure='Saving an enabled schedule authorizes automatic requests without individual previews. App updates do not grant consent. The scheduled provider receives your full goal, daily targets, current and previous nutrient statistics and shorter summaries. Daily reports include meal names and categories. Weekly reports send a limited list of meal names with days and counts to create Food Profile and My foods in one request. Longer reports use AI food labels and counts. Notes and photos are excluded. Each request can use API credits or VIP quota. Longer requests can cost more. If you enable AI response repair, each report can use up to two extra paid requests. Drive journals also reserve a hashed period through Menumoir.'
 
 // Only describe settings and routes. Never put content, identifiers or key values in the panel.
 export function dataRoutes({drive,synced,state,linked,renewal,recovery,trusted,protectedKey,manual,providers,primary,targets=primary,chat,schedule,background,repair}){
@@ -29,7 +29,7 @@ export function dataRoutes({drive,synced,state,linked,renewal,recovery,trusted,p
   const enabled=!manual&&Object.values(providers).some(p=>p.ready)
   if(enabled){
     rows.push(['Estimates',destination(primary)],['Target suggestions',destination(targets)],['Chat',destination(chat)])
-    const reports=schedule.autoAI===false?'Off':!autoApproved(schedule)?'Ask before sending meal names':destination(schedule.provider)
+    const reports=schedule.autoAI===false?'Off':!autoApproved(schedule)?'Ask before sending meal names':schedule.review?'Review before sending':destination(schedule.provider)
     rows.push(['Manual Yummary',destination(schedule.provider)],['Auto Yummary',reports])
     rows.push(['Response repair',repair===true?
       'Local + AI · The same provider can reformat a reply and retry the original request once, including any photos. Applies to meals, targets and Yummary.':'Local only · No extra requests.'])

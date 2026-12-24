@@ -176,6 +176,22 @@ test('both schedule views require explicit consent and an opt-out survives older
   assert.equal(b.scheduleNow().autoFrom,initialStart(b.scheduleNow()))
 })
 
+test('a browser reviews the selected route without rewriting another device’s unchanged schedule',async()=>{
+  const route={provider:'vip',notice:'Via the VIP service'}
+  const grants=[]
+  const a=fixture([],{scheduleRoutes:()=>({[first]:route}),scheduleSaved:(rev,value)=>grants.push([rev,value])})
+  await assert.rejects(a.schedule({autoAI:true,route:{provider:'openai'}}),/changed/)
+  assert.equal(grants.length,0)
+  await a.schedule({autoAI:true,route})
+  const revision=a.scheduleRevision()
+  await a.autoChoice(true,a.scheduleNow(),route)
+  assert.deepEqual(grants,[[revision,route],[revision,route]])
+  assert.equal(a.history().length,1)
+  assert.doesNotMatch(JSON.stringify(a.history()),/VIP service/)
+  await a.schedule({autoAI:false})
+  assert.equal(grants.at(-1)[1],null)
+})
+
 test('a canceled manual report releases the in-flight guard without claiming the period',async()=>{
   let claims=0,reviews=0
   const a=fixture([meal],{reserve:()=>{claims++;return true},analyze:async(input,meta,claim)=>{

@@ -64,6 +64,7 @@ export function scheduleFields(previous,config,scope){
       <div data-sharing>
         <p class="hint">Reports cover the previous period. New or re-enabled schedules can catch up on the last seven days.</p>
         <strong>Data sharing &amp; cost</strong>
+        <p class="hint" data-route></p>
         <p class="hint">${esc(autoDisclosure)}</p>
       </div>
     </div>`
@@ -71,6 +72,13 @@ export function scheduleFields(previous,config,scope){
 export function bindSchedule(root,previous,config){
   const master=root.querySelector('[data-auto]'),periods=root.querySelector('.ai-periods')
   const selected=bindModel(root,config,previous)
+  const model=root.querySelector('[data-model]'),updateModel=model.onchange
+  const route=()=>config.routes?.[model.value]
+  function showRoute(){
+    root.querySelector('[data-route]').textContent=route()?.notice||'Reconnect and review the destination before automatic requests can run.'
+  }
+  model.onchange=()=>{updateModel();showRoute()}
+  showRoute()
   master.onchange=()=>{
     periods.disabled=periods.hidden=!master.checked
     root.querySelector('[data-sharing]').hidden=!master.checked
@@ -79,7 +87,7 @@ export function bindSchedule(root,previous,config){
   master.onchange()
   return ()=>({
     time:root.querySelector('[data-time]').value,zone:root.querySelector('[data-zone]').value.trim(),
-    ...selected(),autoAI:master.checked,periods:[...periods.querySelectorAll(':checked')].map(input=>input.value),
+    ...selected(),...(route()?{route:route()}:{}),autoAI:master.checked,periods:[...periods.querySelectorAll(':checked')].map(input=>input.value),
   })
 }
 

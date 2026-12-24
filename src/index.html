@@ -242,7 +242,7 @@
       </div>
       <label for="provider">AI provider</label>
       <select id="provider"><option value="none">Manual only</option><option value="openai">OpenAI API</option><option value="gemini">Google Gemini API</option></select>
-      <label class="trust" id="memberChoice" hidden><input type="checkbox" id="useBenefit" checked> Use VIP OpenAI quota</label>
+      <label class="trust" id="memberChoice" hidden><input type="checkbox" id="useBenefit"> Use VIP OpenAI quota</label>
       <p class="hint" id="aiCost">Review each manual request before sending. AI requests can use API credits or VIP quota. Usage &amp; cost saves request metadata in your encrypted journal, including for temporary chats.</p>
       <p id="model" class="hint"></p>
       <p id="aiStatus" role="status" class="hint"></p>
@@ -302,7 +302,7 @@
       <p class="hint">This choice applies to this journal in this browser. Review each extra manual request separately. Scheduled reports can run both steps automatically. Uncheck to return to local repair only.</p>
     </section>
     <section id="processingSettings" data-category="intelligence" data-title="Background processing" data-symbol="RefreshCw" hidden>
-      <label class="trust"><input type="checkbox" id="backgroundAI" checked> Allow background processing</label>
+      <label class="trust"><input type="checkbox" id="backgroundAI"> Allow background processing</label>
       <p class="hint" id="processingStatus" role="status"></p>
       <p class="hint">Available for personal OpenAI requests only. Gemini, VIP and temporary chats are excluded. Your choice applies to this journal in this browser.</p>
       <p class="hint">OpenAI stores requests and replies for recovery, including photos and automatic Yummary reports. Menumoir requests deletion after retrieval. Return to this tab to finish.</p>
@@ -327,7 +327,7 @@
     <p id="invitedAccount"></p>
     <label for="inviteCode">Invitation code</label>
     <input type="text" id="inviteCode" autocomplete="off" spellcheck="false" autocapitalize="characters" maxlength="100" required>
-    <p>This code works once and stays with the Google account above. VIP OpenAI requests go through Menumoir and use the owner’s quota.</p>
+    <p>This code works once and stays with the Google account above. To use the owner’s quota through Menumoir, select Use VIP OpenAI quota in Settings → AI after redeeming.</p>
     <p class="error" role="alert"></p>
     <button id="claimInvite" type="submit" class="primary wide">Redeem invitation</button>
     <button type="button" class="link" data-close>Continue without VIP</button>

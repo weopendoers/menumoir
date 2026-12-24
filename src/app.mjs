@@ -12,13 +12,13 @@ import {profiles,keepGrant,takeGrant} from './accounts.mjs'
 import {clientId} from './client.mjs'
 import {drive} from './drive.mjs'
 import {openAI} from './openai.mjs'
-import {prepareSend,cancelReview} from './ai-review.mjs'
+import {prepareSend,cancelReview,scheduleDisclosure,delivery} from './ai-review.mjs'
 import {runStructured} from './structured-run.mjs'
 import {connect} from './authorize.mjs'
 import {setupInstall} from './install.mjs'
 import {updateReference,takeUpdate} from './update-session.mjs'
 import {verifyDevice} from './passkey.mjs'
-import {readAIPrivacy,checkAIPrivacy,saveAIPrivacy} from './ai-privacy.mjs'
+import {readAIPrivacy,checkAIPrivacy,saveAIPrivacy,scheduleConsent} from './ai-privacy.mjs'
 import {dataRoutes,cacheLocation,chatLocation,autoApproved,autoDisclosure} from './privacy-summary.mjs'
 import {usageMeter,budgetChanges,BudgetError} from './usage.mjs'
 import {usagePanel} from './web/usage-panel.mjs'
@@ -59,7 +59,7 @@ const viaInvite=location.pathname==='/vip/'
 const membership=()=>cloud.available()&&metadata&&metadata.id===account?metadata.membership:null
 const activePlan=()=>mode==='drive'&&membership()?.state.active
 const apiFor=(id,preview=false)=>{
-  if(id==='openai'&&activePlan()&&(preview?$('useBenefit').checked:!aiPrivacy?.personal))return membership().managed
+  if(id==='openai'&&activePlan()&&(preview?$('useBenefit').checked:aiPrivacy?.personal===false))return membership().managed
   return clients[id]
 }
 $('adminLogin').onclick=$('adminSettings').onclick=()=>manage(membership())
@@ -213,7 +213,7 @@ function driveControls(){
       metadata.count?' Found a private journal. Unlock to copy it to My Drive and keep the originals.':
       ' No journal found. Your first sync will create My Drive / Menumoir.'
   }
-  if(home&&ready&&membership()?.state.active)$('linkStatus').textContent+=' VIP active.'
+  if(home&&ready&&membership()?.state.active)$('linkStatus').textContent+=' VIP available. Choose your quota in Settings → AI.'
   if(home&&ready&&membership()?.state.unavailable&&viaInvite)$('linkStatus').textContent+=' VIP unavailable. Reconnect to try again.'
   const device=!needsLink&&canUseDevice()
   $('deviceEntry').hidden=!device
@@ -353,6 +353,7 @@ async function analyze(input,{feature=input.targets?'targets':input.meal?'follow
       throw Error('Check your AI settings and connection before trying again.')
     checkAIPrivacy(localStorage,slot,privacy)
     const current=input.summary?store.scheduleNow():store.featureModel(input.targets?'targets':'food')
+    if(automatic&&!scheduleAllowed(current))throw Error('Review the automatic schedule again.')
     if(phase&&!aiPrivacy.repair||$('screenLock').open||!automatic&&document.hidden||current.model!==input.model||current.effort!==input.effort||
        schedule&&schedule!==JSON.stringify(current)||panel&&(!panel.isConnected||!panel.closest('dialog[open]')))
       throw Error('Request changed. Check usage before trying again.')
@@ -1000,7 +1001,7 @@ function showDataRoutes(){
     recovery:metadata?.id===account?metadata.checkedRecovery??metadata.protection?.enabled:undefined,
     providers,primary:providerFor(store.featureModel('food').model),targets:providerFor(store.featureModel('targets').model),
     chat:model&&providerFor(model),
-    schedule:{...schedule,provider:providerFor(schedule.model)},...aiPrivacy})
+    schedule:{...schedule,provider:providerFor(schedule.model),review:!scheduleAllowed(schedule)},...aiPrivacy})
   const list=$('routeList'),aiList=$('providerRoutes')
   list.replaceChildren()
   aiList.replaceChildren()
@@ -1073,7 +1074,7 @@ function settingsSummary(){
   const guidance=store.mealMode(),schedule=store.scheduleNow()
   settings.status('guidanceSettings',guidance[0].toUpperCase()+guidance.slice(1))
   const count=schedule.periods?.length??5
-  settings.status('featureSettings',autoApproved(schedule)?count+(count===1?' period':' periods'):schedule.autoAI===false?'On demand':'Review')
+  settings.status('featureSettings',scheduleAllowed(schedule)?count+(count===1?' period':' periods'):schedule.autoAI===false?'On demand':'Review')
   const {cost,records,month,budget}=meter.state()
   const current=records.filter(row=>row.day.startsWith(month))
   const vipOnly=current.length&&current.every(row=>row.vip)
@@ -1541,12 +1542,24 @@ function autoStatus(message){
   const label=$('autoStatus')
   if(label){label.hidden=!message;label.textContent=message}
 }
+function scheduleRoutes(){
+  return Object.fromEntries(Object.keys(connectedModels()).map(model=>{
+    const api=apiFor(providerFor(model)),repair=aiPrivacy.repair
+    const {provider,background}=delivery(model,api)
+    return [model,{provider,background,repair,drive:mode==='drive',notice:scheduleDisclosure(model,api,repair)}]
+  }))
+}
+function scheduleAllowed(schedule){
+  return autoApproved(schedule)&&scheduleConsent(localStorage,slot).allows(store.scheduleRevision(),scheduleRoutes()[schedule.model])
+}
 function readyForAI(schedule){
   return !aiPrivacy?.manual&&!sample&&navigator.onLine&&apiFor(providerFor(schedule.model)).ready()
 }
 async function reserve(report,schedule,retry){
+  checkAIPrivacy(localStorage,slot,aiPrivacy)
   if(mode==='drive'&&(!metadata?.membership||metadata.membership.state.unavailable))throw Error('Reconnect Google Drive to verify your AI settings.')
   if(!readyForAI(schedule))throw Error('Connect your scheduled AI provider in Settings → AI.')
+  if(!retry&&!scheduleAllowed(schedule))throw Error('Review the automatic schedule again.')
   const drive=mode==='drive'
   if(drive&&(!connected||!cloud.available()))throw Error('Sync your journal before generating an AI report.')
   const granted=await reserveReport(report,{drive,account,member:membership(),slot,storage:localStorage,locks:navigator.locks,check:checkTab},retry)
@@ -1554,7 +1567,11 @@ async function reserve(report,schedule,retry){
   return granted
 }
 const meter=usageMeter({history:()=>events,save,serial:fn=>store.serial(fn),session:()=>autoSession,day:nowDay,warn:notify})
-const store=journal({history:()=>events,save,
+const store=journal({history:()=>events,save,scheduleRoutes,
+  scheduleSaved(revision,route){
+    if(route)checkAIPrivacy(localStorage,slot,aiPrivacy)
+    scheduleConsent(localStorage,slot).save(revision,route)
+  },
   checkBudget:({model,automatic})=>meter.check({automatic,vip:!!apiFor(providerFor(model)).managed}),
   sync:()=>requestSync(true),status,model:()=>defaultModel,connectedModels,analyze,reserve,deferReports:()=>firstSync})
 const background=journalSync({
@@ -1628,23 +1645,24 @@ async function catchUp(session){
   if(mode==='drive'&&(!connected||!cloud.available()))return autoStatus('Waiting for Google Drive sync before requesting AI summaries.')
   if(!readyForAI(schedule))return autoStatus(navigator.onLine?'Local summaries available. Connect the scheduled AI provider in Settings → AI.':'Offline. AI summaries will wait for a connection.')
   if(Date.now()<nextCheck)return
-  if(!autoApproved(schedule)){
+  if(!scheduleAllowed(schedule)){
     const dialog=$('autoNotice')
-    const via=apiFor(providerFor(schedule.model)).managed?'VIP OpenAI quota':providerFor(schedule.model)==='gemini'?'your Gemini key':'your OpenAI key'
-    const review=schedule.autoAI===true
+    const route=scheduleRoutes()[schedule.model]
+    if(!route)return
     $('autoAccept').checked=false
-    $('autoInfo').textContent=reports.length+' due now using '+via+' ('+schedule.model+'). '+
-      (review?'Weekly reports now include meal names. Check the box to resume automatic AI, or leave it unchecked to keep only local summaries.':
+    $('autoInfo').textContent=reports.length+' due now · '+schedule.model+' · '+schedule.effort+' reasoning. '+
+      (schedule.periods?.join(', ')||'Daily, weekly, monthly, quarterly and annual')+' · '+schedule.time+' '+schedule.zone+'. '+
+      (schedule.autoAI?'Review this schedule and connection before resuming automatic AI in this browser.':
         'First use covers periods due in the past seven days.')
-    $('autoDisclosure').textContent=autoDisclosure
+    $('autoDisclosure').textContent=route.notice+' '+autoDisclosure
     dialog.returnValue='cancel'
     const closed=new Promise(resolve=>dialog.onclose=resolve)
     dialog.showModal()
     await closed
-    if(!current())return
+    if(!current()||document.hidden||$('screenLock').open)return
     if(dialog.returnValue==='cancel'){nextCheck=Date.now()+60000;return}
     const enabled=dialog.returnValue==='save'&&$('autoAccept').checked
-    await store.serial(()=>{if(current())return store.autoChoice(enabled,schedule)})
+    await store.serial(()=>{if(current())return store.autoChoice(enabled,schedule,route)})
     if(!enabled||!visible())return
   }
   for(const report of reports){
@@ -1653,7 +1671,8 @@ async function catchUp(session){
     if(attempted.has(id))continue
     autoStatus('Checking '+report.kind+' summary · '+report.from+'…')
     if(mode==='drive')await requestSync()
-    if(!visible()||busy||!readyForAI(store.automatic().schedule)||mode==='drive'&&!connected)break
+    const currentSchedule=store.scheduleNow()
+    if(!visible()||busy||!scheduleAllowed(currentSchedule)||!readyForAI(currentSchedule)||mode==='drive'&&!connected)break
     const run=await store.prepareAuto(report)
     if(!current())return
     if(run===false)break

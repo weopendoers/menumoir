@@ -8,7 +8,7 @@ function fixture(){
   const data=new Map()
   return {getItem:key=>data.get(key)??null,setItem:(key,value)=>data.set(key,value),data}
 }
-const defaults={background:true,personal:false,manual:false,repair:false}
+const defaults={background:false,personal:true,manual:false,repair:false}
 const privateSettings={background:false,personal:true,manual:true,repair:false}
 
 test('old journals default to local repair and another tab cannot restore revoked consent',()=>{
@@ -18,7 +18,7 @@ test('old journals default to local repair and another tab cannot restore revoke
   const enabled=saveAIPrivacy(storage,'one',defaults,{...defaults,repair:true})
   assert.equal(readAIPrivacy(storage,'one').repair,true)
   assert.equal(readAIPrivacy(storage,'two').repair,false)
-  const updated=saveAIPrivacy(storage,'one',enabled,{...enabled,background:false})
+  const updated=saveAIPrivacy(storage,'one',enabled,{...enabled,background:true})
   assert.equal(readAIPrivacy(storage,'one').repair,true)
   saveAIPrivacy(storage,'one',updated,{...updated,repair:false})
   assert.throws(()=>saveAIPrivacy(storage,'one',updated,{...updated,personal:true}),/another tab/)
@@ -31,7 +31,7 @@ test('AI preferences are journal-specific and contain only choices, never creden
   saveAIPrivacy(storage,'one',defaults,{...privateSettings,key:'secret',text:'private'})
   assert.deepEqual(readAIPrivacy(storage,'one'),privateSettings)
   assert.deepEqual(readAIPrivacy(storage,'two'),defaults)
-  assert.deepEqual([...storage.data.values()].map(JSON.parse),[privateSettings])
+  assert.deepEqual([...storage.data.values()].map(JSON.parse),[{...privateSettings,explicit:true}])
   assert.throws(()=>saveAIPrivacy(storage,'one',defaults,defaults),/another tab/)
   assert.deepEqual(readAIPrivacy(storage,'one'),privateSettings)
 })
@@ -40,7 +40,7 @@ test('unreadable preferences suspend AI and failed saves are explicit',()=>{
   const storage=fixture()
   for(const value of ['{','{}','null','{"manual":"false"}',JSON.stringify({...defaults,repair:'true'})]){
     storage.setItem('one:ai-privacy',value)
-    assert.deepEqual(readAIPrivacy(storage,'one'),{...privateSettings,background:true})
+    assert.deepEqual(readAIPrivacy(storage,'one'),privateSettings)
   }
   storage.setItem=()=>{throw Error('private detail')}
   const suspended=readAIPrivacy(storage,'one')
@@ -61,7 +61,10 @@ test('personal estimates and chat honor a saved opt-out after key removal and re
   const api=make()
   api.configure(key)
   await run(api)
-  saveAIPrivacy(storage,'one',defaults,{...defaults,background:false})
+  const consent=saveAIPrivacy(storage,'one',defaults,{...defaults,background:true,personal:false})
+  assert.deepEqual(readAIPrivacy(storage,'one'),consent)
+  await run(api)
+  saveAIPrivacy(storage,'one',consent,{...consent,background:false})
   api.clear()
   api.configure(key)
   await run(api)
@@ -69,5 +72,23 @@ test('personal estimates and chat honor a saved opt-out after key removal and re
   reopened.configure(key)
   await assert.rejects(reopened.chat({model:defaultModel,effort:'medium',text:'Test',images:[],history:[],context:''},
     {signal:new AbortController().signal,append:()=>{}}),/quota/)
-  assert.deepEqual(calls,[[true,true],[undefined,false],[undefined,false]])
+  assert.deepEqual(calls,[[undefined,false],[true,true],[undefined,false],[undefined,false]])
+})
+
+test('automatic consent is scoped to the journal, schedule revision, storage, route, retention and repair',async()=>{
+  const {scheduleConsent}=await import('../src/ai-privacy.mjs')
+  const storage=fixture()
+  storage.removeItem=key=>storage.data.delete(key)
+  const route={provider:'openai',background:false,repair:false,drive:true,notice:'Excluded marker'}
+  const consent=scheduleConsent(storage,'one')
+  assert(!consent.allows('r1',route))
+  consent.save('r1',route)
+  assert(scheduleConsent(storage,'one').allows('r1',route))
+  assert(!scheduleConsent(storage,'two').allows('r1',route))
+  assert(!consent.allows('r2',route))
+  assert.doesNotMatch([...storage.data.values()].join(''),/Excluded marker/)
+  for(const change of [{provider:'vip'},{provider:'gemini'},{background:true},{drive:false},{repair:true}])
+    assert(!consent.allows('r1',{...route,...change}))
+  consent.save('r1',null)
+  assert(!consent.allows('r1',route))
 })

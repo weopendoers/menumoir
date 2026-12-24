@@ -61,7 +61,7 @@ export function view(events){
   reports.sort((a,b)=>Number(!!b.analysis)-Number(!!a.analysis)||b.generatedAt.localeCompare(a.generatedAt))
   return {entries:entries.sort(first),reports,values,current,conflicts,unusable}
 }
-export function journal({history,save,sync,status,analyze,model,connectedModels=()=>({...modelNames,...geminiNames}),reserve=async()=>true,checkBudget=()=>{},deferReports=()=>false}){
+export function journal({history,save,sync,status,analyze,model,scheduleRoutes,scheduleSaved,connectedModels=()=>({...modelNames,...geminiNames}),reserve=async()=>true,checkBudget=()=>{},deferReports=()=>false}){
   let previous,cache,index,checked,archiveWarning=''
   let profileCache
   function read(){
@@ -87,7 +87,7 @@ export function journal({history,save,sync,status,analyze,model,connectedModels=
   }
   function featureConfig(){
     const overrides=Object.fromEntries(features.map(key=>[key,override(key)]))
-    return {defaults:modelSettings(),overrides,models:models(),efforts,schedule:scheduleNow()}
+    return {defaults:modelSettings(),overrides,models:models(),efforts,schedule:scheduleNow(),routes:scheduleRoutes?.()}
   }
   async function setFeatures({previous,overrides}){
     const current=featureConfig()
@@ -122,8 +122,10 @@ export function journal({history,save,sync,status,analyze,model,connectedModels=
     const {selectiveAI,...saved}=read().values.schedule||{}
     return {time:'06:00',zone:zone(),...modelSettings(),...saved,...(selectiveAI?{autoAI:true}:{})}
   }
-  async function saveSchedule({time,zone,model,effort,previous,periods=previous.periods??reportKinds,autoAI}){
+  const scheduleRevision=()=>read().current.get(idOf('schedule'))?.rev
+  async function saveSchedule({time,zone,model,effort,previous,route,periods=previous.periods??reportKinds,autoAI}){
     check(same(previous,scheduleNow()))
+    if(autoAI===true&&scheduleRoutes)check(same(route,scheduleRoutes()[model]))
     if(model!==previous.model||effort!==previous.effort)validateModel(model,effort)
     if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(time))throw Error('Enter a valid start time.')
     clock(zone)
@@ -146,8 +148,18 @@ export function journal({history,save,sync,status,analyze,model,connectedModels=
       autoFrom:previous.autoAI&&previous.autoFrom||start,quarterlyFrom:previous.autoAI&&previous.quarterlyFrom||start,
       ...(Object.keys(periodStarts).length?{periodStarts}:{}),
       dailyFoods:approved,foodProfile:approved,weeklyFoods:approved})
+    scheduleSaved?.(scheduleRevision(),autoAI===true?route:null)
   }
-  const autoChoice=(enabled,previous)=>saveSchedule({...previous,previous,autoAI:enabled})
+  async function autoChoice(enabled,previous,route){
+    // Confirming an unchanged synced plan on this browser must not invalidate
+    // the other browser's consent by creating another schedule revision.
+    if(enabled&&autoApproved(previous)&&scheduleSaved){
+      check(same(previous,scheduleNow())&&same(route,scheduleRoutes()[previous.model]))
+      scheduleSaved(scheduleRevision(),route)
+      return
+    }
+    await saveSchedule({...previous,previous,autoAI:enabled,route})
+  }
   function validateModel(model,effort){
     if(!models().includes(model)||!efforts.includes(effort))throw Error('Choose a connected model and reasoning effort.')
   }
@@ -321,7 +333,7 @@ export function journal({history,save,sync,status,analyze,model,connectedModels=
         }
         const result={archiveWarning:archiveWarning||warning,revision:revision(),sync:status(),goals,goalNote,owner:true,isLocal:true,
           recent:[...new Map(entries.slice().reverse().map(e=>[e.name,e])).values()].sort(first).slice(0,5),
-          reportSchedule:schedule,reportDefaults:photo,reportModels:models(),reportEfforts:efforts,
+          reportSchedule:schedule,reportRoutes:scheduleRoutes?.(),reportDefaults:photo,reportModels:models(),reportEfforts:efforts,
           hasSummaryArchive:reports.length>0}
         switch(p.get('view')){
           case 'daily':
@@ -473,7 +485,7 @@ export function journal({history,save,sync,status,analyze,model,connectedModels=
       await save([change(history(),item.id,selected.value)])
     })
   }
-  return {modelSettings,featureModel,featureConfig,setModel,mealMode,setMealMode,scheduleNow,automatic,autoChoice,prepareAuto:report=>prepare(report,true),
+  return {modelSettings,featureModel,featureConfig,setModel,mealMode,setMealMode,scheduleNow,scheduleRevision,automatic,autoChoice,prepareAuto:report=>prepare(report,true),
     release:()=>{session++;inFlight.clear();profileCache=previous=cache=index=checked=null;archiveWarning=''},api:request,resolveConflict,readDraft,writeDraft:(...args)=>serial(()=>writeDraft(...args)),
     clearDraft:draft=>serial(()=>clearDraft(draft)),serial,working:()=>pending>0}
 }

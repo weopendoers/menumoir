@@ -123,3 +123,16 @@ test('the bundled settings layout uses available panel width and preserves the m
     assert.match(files[page],/id="settingsBack" aria-label="Back to Settings"/)
   }
 })
+
+test('the schedule review and the saved consent follow the selected model together',()=>{
+  const root=fixture(),get=root.querySelector
+  const routes={[defaults.model]:{notice:'VIP via Menumoir'},[custom.model]:{notice:'Direct to Gemini'}}
+  const read=bindSchedule(root,config.schedule,{...config,routes})
+  const model=get('[data-model]')
+  for(const choice of [defaults,custom,defaults]){
+    model.value=choice.model
+    model.onchange()
+    assert.equal(get('[data-route]').textContent,routes[choice.model].notice)
+    assert.deepEqual(read().route,routes[choice.model])
+  }
+})

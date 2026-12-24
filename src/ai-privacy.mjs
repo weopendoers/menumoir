@@ -2,12 +2,16 @@
 export function readAIPrivacy(storage,slot){
   try{
     const saved=storage.getItem(slot+':ai-privacy')
-    if(saved===null)return {background:true,personal:false,manual:false,repair:false}
-    const {background,personal,manual,repair=false}=JSON.parse(saved)
-    if([background,personal,manual,repair].every(v=>typeof v==='boolean'))return {background,personal,manual,repair}
+    if(saved===null)return {background:false,personal:true,manual:false,repair:false}
+    const {background,personal,manual,repair=false,explicit}=JSON.parse(saved)
+    if([background,personal,manual,repair].every(v=>typeof v==='boolean')){
+      // Old clients wrote their VIP and recovery defaults alongside unrelated
+      // edits. Those booleans alone cannot establish affirmative consent.
+      return {background:explicit===true&&background,personal:explicit!==true||personal,manual,repair}
+    }
   }catch{}
   // Do not resume paid requests with unknown settings.
-  return {background:true,personal:true,manual:true,repair:false}
+  return {background:false,personal:true,manual:true,repair:false}
 }
 
 export function checkAIPrivacy(storage,slot,previous){
@@ -20,8 +24,27 @@ export function saveAIPrivacy(storage,slot,previous,{background,personal,manual,
   checkAIPrivacy(storage,slot,previous)
   const next={background,personal,manual,repair:repair===true}
   if(Object.keys(next).some(k=>next[k]!==previous[k])){
-    try{storage.setItem(slot+':ai-privacy',JSON.stringify(next))}
+    try{storage.setItem(slot+':ai-privacy',JSON.stringify({...next,explicit:true}))}
     catch{throw Error('Could not save AI preferences. Check browser storage and try again.')}
   }
   return next
+}
+
+// A synced schedule is not consent to spend through a different browser's
+// connection. Keep only the opaque schedule revision and delivery choices.
+export function scheduleConsent(storage,slot){
+  const key=slot+':ai-schedule'
+  const signature=(revision,{provider,background,repair,drive})=>JSON.stringify([revision,provider,background,repair,drive])
+  return {
+    allows(revision,route){
+      try{return !!revision&&!!route&&storage.getItem(key)===signature(revision,route)}
+      catch{return false}
+    },
+    save(revision,route){
+      try{
+        if(revision&&route)storage.setItem(key,signature(revision,route))
+        else storage.removeItem(key)
+      }catch{throw Error('Schedule saved. Could not save approval in this browser. Review before automatic AI resumes.')}
+    }
+  }
 }

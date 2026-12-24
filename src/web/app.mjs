@@ -270,7 +270,7 @@ function goalPage(){
 }
 function reportSchedule(){
   const previous=state.reportSchedule
-  const config={defaults:state.reportDefaults,models:state.reportModels,efforts:state.reportEfforts}
+  const config={defaults:state.reportDefaults,models:state.reportModels,efforts:state.reportEfforts,routes:state.reportRoutes}
   modal('Yummary schedule',`<form class="report-settings">${scheduleFields(previous,config,'schedule')}</form>`)
   const readSchedule=bindSchedule(dialog.querySelector('.report-settings'),previous,config)
   submitForm('Save schedule',()=>api('report-schedule',{...readSchedule(),previous}))
