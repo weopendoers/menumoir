@@ -20,9 +20,17 @@ export function profiles(root,storage){
   }
   function remember(key){
     if(!valid(key)||!storage.getItem(key))throw Error('Unknown journal.')
+    const from=previous()
+    if(from!==key&&storage.getItem(from))storage.setItem(root+':return',from)
     storage.setItem(root+':active',key)
   }
-  return {previous,choose,remember}
+  function back(current){
+    // Before unlocking, the last active slot is still the source. After
+    // unlocking, the return pointer keeps account-to-account switches reversible.
+    return [previous(),storage.getItem(root+':return'),root]
+      .find(key=>key!==current&&valid(key)&&storage.getItem(key))
+  }
+  return {previous,choose,remember,back}
 }
 
 // Trusted devices can renew access with a sealed ticket. Bind it to this

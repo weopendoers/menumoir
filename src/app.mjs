@@ -200,8 +200,8 @@ function driveControls(){
   $('recover').hidden=!home||!ready||!metadata?.protection?.enabled
   $('linkDrive').hidden=!home||ready||!clientId
   $('switchHome').hidden=!clientId||(!snapshot&&!ready)
-  const fallback=slot===accounts.previous()?root:accounts.previous()
-  $('previousHome').hidden=slot===fallback||!localStorage.getItem(fallback)
+  const fallback=accounts.back(slot)
+  $('previousHome').hidden=!fallback
   $('previousHome').textContent=fallback===root?'Open original saved journal':'Back to saved journal'
   $('switchAccount').hidden=!clientId
   $('linkSettings').hidden=!editing||ready||!clientId
@@ -314,9 +314,11 @@ function linkDrive(form,switching=false,callback=null){
 $('switchHome').onclick=()=>linkDrive($('login'),true)
 $('switchAccount').onclick=()=>linkDrive($('preferences'),true)
 $('previousHome').onclick=()=>{
+  const fallback=accounts.back(slot)
+  if(!fallback||busy)return
   forgetDrive()
   metadata=null
-  slot=slot===accounts.previous()?root:accounts.previous()
+  slot=fallback
   $('login').reset()
   startScreen()
 }
