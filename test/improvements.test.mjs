@@ -7,7 +7,7 @@ import {bundle} from '../build.mjs'
 
 test('six-character minimum and trusted device use the same encrypted format',async()=>{
   for(const short of ['12345',' 12345 ','🌽🌽🌽🌽🌽'])await assert.rejects(derive(short),/at least 6 characters/)
-  assert.match(bundle()['index.html'],/minlength="6" placeholder="At least 6 characters"/)
+  assert.match(bundle()['index.html'],/id="password"[^>]*minlength="6"/)
   for(const pass of ['test-1','test-123','Existing synthetic phrase']){
     const keys=await derive(pass)
     assert.equal(keys.key.extractable,false)

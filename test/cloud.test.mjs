@@ -2,7 +2,6 @@ import {insert,listing} from './drive-fixture.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {drive} from '../src/drive.mjs'
-import {generateRecoveryKey} from '../src/recovery-key.mjs'
 import {scheduleConsent} from '../src/ai-privacy.mjs'
 import {openAI} from '../src/openai.mjs'
 import {derive,change,summary} from '../src/core.mjs'
@@ -194,7 +193,7 @@ test('legacy account unlock, interrupted rotation, old device repair and recover
   assert.equal(A.recovery,false)
   assert.equal((await a.protection(account)).enabled,false)
   await assert.rejects(a.unlock({...common,proof}))
-  const next=generateRecoveryKey()
+  const next='Fixture fern orbit quartz'
   await assert.rejects(a.protect({...common,keys,currentPass:'wrong-old',newPass:next}))
   await assert.rejects(a.protect({...common,keys,currentPass:pass,proof}),/enrollment is closed/)
   await assert.rejects(a.protect({...common,keys,currentPass:pass,newPass:next,proof}),/enrollment is closed/)
@@ -240,7 +239,7 @@ test('a stale tab cannot request legacy recovery or use a late reply to rotate t
   await seedLegacyRecovery(m.files,account,anchor,proof)
   const before=m.files.get('legacy-access').contents
   let stale=true,requests=0
-  const options={account,anchor,keys,newPass:generateRecoveryKey(),
+  const options={account,anchor,keys,newPass:'Fixture willow atlas harbor',
     check(){if(stale)throw Error('Stale tab')},
     async recover(){requests++;stale=true;return proof}}
   for(const action of [api.unlock,api.protect]){
@@ -261,9 +260,9 @@ test('failed access commit keeps the original opt-in, retry replaces it and reje
   const {id:account}=await a.account(),proof=btoa('w'.repeat(32))
   await seedLegacyRecovery(m.files,account,anchor,proof)
   const access=m.files.get('legacy-access'),snapshot=m.files.get(anchor).contents
-  const newPass=generateRecoveryKey(),params={account,anchor,check,keys,newPass,currentPass:pass}
+  const newPass='Fixture cherry crane lantern',params={account,anchor,check,keys,newPass,currentPass:pass}
   access.rejectWrite=true
-  await assert.rejects(a.protect(params),/Keep both keys/)
+  await assert.rejects(a.protect(params),/Keep both unlock credentials/)
   assert(m.files.get(anchor).contents===snapshot)
   assert.deepEqual((await b.unlock({...params,proof})).events,events)
   assert.deepEqual((await b.unlock({...params,pass})).events,events)
@@ -606,7 +605,7 @@ test('independent device unlock keys preserve encrypted Drive sync, offline edit
   B.keys=await verifyDevice(slot,second,authB)
   B.events.push(change(B.events,crypto.randomUUID(),{...meal,name:'Offline tea',amounts:{kcal:10}}))
   const offline=JSON.stringify({blob:await seal(B.events,B.keys)})
-  const account=(await phone.account()).id,latest=generateRecoveryKey()
+  const account=(await phone.account()).id,latest='Fixture shadow ridge clover'
   A.keys=await phone.protect({account,anchor:A.anchor,keys:A.keys,currentPass:pass,newPass:latest,check})
   await assert.rejects(desktop.sync(B),/Passphrase changed/)
   const access=await desktop.unlock({account,anchor:B.anchor,pass:latest,check})

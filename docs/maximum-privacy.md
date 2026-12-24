@@ -19,7 +19,7 @@ AI starts off. To use a personal session key, open **Settings → AI → Provide
 
 ## Earlier copies and access
 
-Drive files, previously synced keys, provider records and other devices remain separate. Earlier Google recovery enrollment can still apply to the Drive copy. Review **Privacy & Security → Recovery key** while connected if you want to change that protection. Revoke an exposed API key at its provider. This mode cannot recall data already sent or stop work already accepted elsewhere.
+Drive files, previously synced keys, provider records and other devices remain separate. Earlier Google recovery enrollment can still apply to the Drive copy. To retire legacy Google recovery, use **Privacy & Security → Change passphrase** while connected. Revoke an exposed API key at its provider. This mode cannot recall data already sent or stop work already accepted elsewhere.
 
 Keep your recovery key and an encrypted backup outside the browser. Export chat history separately. Clearing site data can erase the only local journal and its preferences. See [Storage and recovery](../STORAGE.md) and [Chat](../CHAT.md).
 

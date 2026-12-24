@@ -53,11 +53,11 @@ node scripts/read-backup.mjs chats /path/to/history.chats.enc --write-json /priv
 
 ## Restore into a separate browser
 
-Use a fresh profile or a dedicated new local port. On the welcome screen, expand **Restore a local backup** and choose **Create journal for restore**. Save and verify the new recovery key for this browser. Keep the original key or passphrase to open the backup. Keep the original installation intact. In **Settings → Backups & export**, use **Import backup → Review backup → Merge backup** for journal files. If the preview shows recovered follow-up details, check the affected meals and their saved manual protections after reopening. Verify meals, pending entries, goals, daily totals, reports and conflicts. Check the imported schedule before enabling any paid AI.
+Use a fresh profile or a dedicated new local port. On the welcome screen, expand **Restore a local backup** and choose **Create journal for restore**. Set a new journal passphrase for this browser. Keep the original key or passphrase to open the backup. Keep the original installation intact. In **Settings → Backups & export**, use **Import backup → Review backup → Merge backup** for journal files. If the preview shows recovered follow-up details, check the affected meals and their saved manual protections after reopening. Verify meals, pending entries, goals, daily totals, reports and conflicts. Check the imported schedule before enabling any paid AI.
 
 Use **Import chats → Review backup → Merge chats** for conversations. Compare the counts and the destination shown. Cancel if anything looks unexpected. If needed, increase **Chat history → Save conversations** before merging. The default is five. Deleted IDs prevent an older backup from reviving conversations. Review an older copy separately using the offline reader if you need to see its text. Importing into a journal with chat sync enabled propagates changes and deletions to Drive. Browser-only imports stay local until you enable chat sync.
 
-Lock, reload and unlock with the new recovery key. Compare the same records again. Import the same files a second time and expect no additions. A failed local write, changed tab or changed preview calls for a fresh review. Keep backups and free space elsewhere if storage runs low. The file limit is 96 MiB. Drive chat sync has a smaller 3,500,000-byte limit.
+Lock, reload and unlock with the new journal passphrase. Compare the same records again. Import the same files a second time and expect no additions. A failed local write, changed tab or changed preview calls for a fresh review. Keep backups and free space elsewhere if storage runs low. The file limit is 96 MiB. Drive chat sync has a smaller 3,500,000-byte limit.
 
 ## Understand the formats
 

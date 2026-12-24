@@ -23,7 +23,7 @@ export async function openAccess(record,pass,proof){
   return {keys,current,history}
 }
 export async function prepareAccess(account,anchor,prior,newPass,proof){
-  if(proof||!newPass)throw Error('Use a new recovery key. Google recovery enrollment is closed.')
+  if(proof||!newPass)throw Error('Use a new passphrase. Google recovery enrollment is closed.')
   const current=await material(newPass)
   const keys=await importMaterial(current)
   // A new passphrase can repair interrupted writes and merge older offline edits.

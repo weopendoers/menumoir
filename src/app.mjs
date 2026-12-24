@@ -34,7 +34,7 @@ import {activityPanel} from './privacy-activity.mjs'
 import {receiveAccess} from './reload-access.mjs'
 import {faceIDReady,privacyControls} from './privacy-controls.mjs'
 import {deviceKey} from './device.mjs'
-import {loginSecret,loginUpdates,recoverySetup} from './recovery-key.mjs'
+import {loginSecret,loginUpdates,passphraseSetup} from './journal-passphrase.mjs'
 import {journalLimit,defaultModel,availableModels,providerFor,efforts} from './api.mjs'
 import {mount} from './web/app.mjs'
 import {photoCache} from './photo-cache.mjs'
@@ -262,7 +262,7 @@ function driveControls(){
     'Open your journal, then choose Settings → Backups & export → Import backup. Use the original key or passphrase for the backup.'
   loginSecret($,!!(needsLink||create||device&&!passFallback||trusted))
   if(deviceRecord&&!device&&!needsLink)$('storageHint').textContent='Enter your recovery key or passphrase, then restore Face ID in Privacy & Security.'
-  $('open').firstChild.textContent=create?'Set up recovery key ':'Unlock '
+  $('open').firstChild.textContent=create?'Set up passphrase ':'Unlock '
   displayProof()
   $('linkDrive').textContent=snapshot&&!signedOut?'Reconnect Google Drive':'Connect Google Drive'
 }
@@ -500,7 +500,7 @@ window.addEventListener('storage',e=>{
 })
 function startScreen({skipTrust=false,selected=false,launch=false,continuation}={}){
   privacy.prompt.cancel()
-  if($('protect').open)setupKey.cancel()
+  if($('protect').open)setupPassphrase.cancel()
   snapshot=readCache()
   const saved=snapshot?JSON.parse(snapshot):{}
   savedSalt=saved.blob&&JSON.parse(saved.blob).salt
@@ -616,7 +616,7 @@ async function openJournal(resuming=false,recover=false,validate,{key:creationKe
     if(result.keys){state=result;anchor=result.files[0].id}
   }
   if(!state){
-    if(!creationKey)throw Error('No journal found. Reconnect and set up a recovery key.')
+    if(!creationKey)throw Error('No journal found. Reconnect and set up a passphrase.')
     state={keys:await derive(creationKey),events:[]}
   }
   if(snapshot&&!anchor&&target==='drive'&&cloud.available()&&!account)
@@ -681,7 +681,7 @@ $('recover').onclick=()=>{
     await openJournal(false,true)
     if(!$('options').open)preferences('privacyPanel')
     if(connected)await securityDialog(true)
-  })
+  }).then(setupPassphrase.focus)
 }
 async function securityDialog(recovered=false){
   const drive=mode==='drive'
@@ -692,19 +692,19 @@ async function securityDialog(recovered=false){
     metadata.checkedRecovery=settings.enabled
     privacy.refreshSummary()
   }
-  setupKey.start({recovered,legacy:settings.enabled,requireCurrent:!recovered&&(drive||!remembered||!!deviceRecord),
-    info:recovered?'Google verified your existing recovery option. Save a new key to finish the transition.':
-      drive?'Replace the key for this journal and its current synced files.':'Replace the key for this browser copy only. Drive files stay unchanged.'})
+  setupPassphrase.start({recovered,legacy:settings.enabled,requireCurrent:!recovered&&(drive||!remembered||!!deviceRecord),
+    info:recovered?'Google verified your existing recovery option. Set a passphrase to unlock your journal next time.':
+      drive?'The new passphrase will unlock this journal and its current synced files.':'The new passphrase will unlock this browser copy.'})
 }
-$('security').onclick=()=>task($('preferences'),()=>securityDialog())
+$('security').onclick=()=>task($('preferences'),()=>securityDialog()).then(setupPassphrase.focus)
 $('protect').oncancel=e=>{if(busy)e.preventDefault()}
-const setupKey=recoverySetup($,({create,restore,recovered,currentPass,newPass})=>
+const setupPassphrase=passphraseSetup($,({create,restore,recovered,currentPass,newPass})=>
   task($('protection'),async()=>{
     checkTab()
     if(create){
       if(restore&&!canStartRestore())throw Error('A journal is already selected. Open it to import the backup.')
       await openJournal(false,false,undefined,{key:newPass,restore})
-      setupKey.cancel()
+      setupPassphrase.cancel()
       if(restore)preferences('backups',{restore:true})
       else offerAISetup()
       return
@@ -723,11 +723,11 @@ const setupKey=recoverySetup($,({create,restore,recovered,currentPass,newPass})=
     try{await cache(events,next)}
     catch(error){
       if(mode!=='drive')throw error
-      throw Error('Drive changed, but this browser could not save the new copy. Keep both keys and site data. Lock, reconnect Drive and enter the new recovery key.')
+      throw Error('Drive changed, but this browser could not save the new copy. Keep both unlock credentials and site data. Lock, reconnect Drive and enter the new passphrase.')
     }
     await rememberDrive()
-    setupKey.cancel()
-    $('securityStatus').textContent='New recovery key verified. Export a fresh encrypted backup.'
+    setupPassphrase.cancel()
+    $('securityStatus').textContent='Passphrase changed. Export a fresh encrypted backup.'
     privacy.show()
     privacy.refreshSummary()
     settingsSummary()
@@ -739,12 +739,12 @@ $('login').onsubmit=e=>{
   e.preventDefault()
   if(busy)return
   if(!$('createHint').hidden){
-    setupKey.start({create:true,info:'This key unlocks your journal and the encrypted backups you export from it.'})
+    setupPassphrase.start({create:true,info:'Use this passphrase to unlock your journal and its encrypted backups.'})
   }else task($('login'),openJournal)
 }
 $('startRestore').onclick=()=>{
   if(busy||!canStartRestore())return
-  setupKey.start({create:true,restore:true,info:'Save a new key for the journal in this browser. You’ll use the original key or passphrase when you import the backup.'})
+  setupPassphrase.start({create:true,restore:true,info:'Set a passphrase for this browser. You’ll use the backup’s original passphrase or recovery key when you import it.'})
 }
 async function trimPhotos(){
   if(!keys||invalidated)return
@@ -843,7 +843,7 @@ async function refreshDevice(){
     settingsSummary()
   }catch{notify('Could not check device settings. Lock and reopen this journal.')}
 }
-window.addEventListener('pagehide',setupKey.leave)
+window.addEventListener('pagehide',setupPassphrase.leave)
 window.addEventListener('pageshow',event=>{
   if(!event.persisted)return
   if(localStorage.getItem(slot+':logout'))return endSession()
@@ -864,7 +864,7 @@ function resetJournal(keepGrant=false){
   cancelReview()
   activity.close()
   privacy.reset()
-  if($('protect').open)setupKey.cancel()
+  if($('protect').open)setupPassphrase.cancel()
   deviceRecord=null
   stopSync()
   chat.reset()
