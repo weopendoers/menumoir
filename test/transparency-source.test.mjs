@@ -30,7 +30,8 @@ test('both entry pages and the script-free notice carry the exact release source
         assert.match(html,/release signature/)
       }else{
         for(const id of ['welcome','privacyPanel','installContent']){
-          const section=html.split('id="'+id+'"')[1].split(id==='installContent'?'</dialog>':'</section>')[0]
+          const close=id==='installContent'?'</dialog>':id==='privacyPanel'?'\n    </section>':'</section>'
+          const section=html.split('id="'+id+'"')[1].split(close)[0]
           assert(section.includes(links),route+' '+id)
         }
       }

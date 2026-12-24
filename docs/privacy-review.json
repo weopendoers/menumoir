@@ -1,85 +1,31 @@
 {
   "evidence": {
-    "base": "142118e1aaa90f30e4e2454b4ba854fee58d5c65",
-    "digest": "63a3c2d9bb8247adcf98cfe80ab7b4b1bb5ccf5ceb09a295551e6045f184fe79",
+    "base": "d14239b4819dbbb3330a74c28dda25305f1961bb",
+    "digest": "a8ff975d4ef2ac7034013fee3e4206b3e7bd362ce850396195ce40b19067b0fc",
     "changes": [
       {
-        "path": ".github/deploy/release.mjs",
-        "change": "modified",
-        "categories": [
-          "network",
-          "permissions",
-          "encryption",
-          "storage",
-          "aiPromptsAndFields",
-          "defaults",
-          "costs",
-          "release"
-        ],
-        "newHosts": [
-          "dash.cloudflare.com"
-        ]
-      },
-      {
-        "path": ".github/workflows/verify.yml",
+        "path": "scripts/pinned-build.mjs",
         "change": "modified",
         "categories": [
           "permissions",
-          "dependencies",
+          "storage",
           "release"
-        ]
-      },
-      {
-        "path": "build.mjs",
-        "change": "modified",
-        "categories": [
-          "permissions",
-          "encryption",
-          "aiPromptsAndFields",
-          "release"
-        ]
-      },
-      {
-        "path": "feedback/worker.mjs",
-        "change": "added",
-        "categories": [
-          "network",
-          "storage",
-          "aiPromptsAndFields",
-          "defaults",
-          "costs"
-        ]
-      },
-      {
-        "path": "functions/api/feedback.js",
-        "change": "added",
-        "categories": [
-          "network",
-          "storage",
-          "defaults",
-          "costs"
-        ]
-      },
-      {
-        "path": "functions/feedback.sql",
-        "change": "added",
-        "categories": [
-          "storage",
-          "defaults"
         ]
       },
       {
         "path": "src/app.mjs",
         "change": "modified",
         "categories": [
-          "aiPromptsAndFields"
+          "encryption",
+          "storage",
+          "aiPromptsAndFields",
+          "defaults"
         ]
       },
       {
-        "path": "src/feedback.mjs",
-        "change": "added",
+        "path": "src/index.html",
+        "change": "modified",
         "categories": [
-          "network",
           "permissions",
           "encryption",
           "storage",
@@ -89,54 +35,50 @@
         ]
       },
       {
-        "path": "src/index.html",
+        "path": "src/privacy-controls.mjs",
         "change": "modified",
         "categories": [
-          "storage",
           "defaults"
-        ]
-      },
-      {
-        "path": "src/privacy.html",
-        "change": "modified",
-        "categories": [
-          "network",
-          "permissions",
-          "storage",
-          "defaults"
-        ],
-        "newHosts": [
-          "weopendoers.org"
         ]
       },
       {
         "path": "src/release-notes.json",
         "change": "modified",
         "categories": [
+          "encryption",
           "storage",
           "costs",
           "release"
         ]
       },
       {
+        "path": "src/sample-settings.mjs",
+        "change": "modified",
+        "categories": [
+          "encryption",
+          "storage",
+          "defaults"
+        ]
+      },
+      {
         "path": "src/ui.css",
         "change": "modified",
         "categories": [
-          "other"
+          "permissions",
+          "encryption",
+          "storage",
+          "defaults"
         ]
       }
     ]
   },
   "disclosure": {
-    "aiPromptsAndFields": "No AI prompt or provider request changes. Feedback sends its category, user-entered text, optional email, app build and a submission ID to Menumoir. The alert Worker reads the category and queue metadata.",
-    "costs": "Feedback uses Cloudflare Pages, D1 and a once-per-minute Worker with bounded batches. Cloudflare sends alerts to one verified destination for free. Sending feedback uses no AI credits or VIP quota.",
-    "defaults": "The form starts on Other with blank text and email. Only manual sends write feedback. Each newly saved row queues one notification and a client retry does not enqueue a second one.",
-    "dependencies": "The existing pinned Wrangler version also bundles the scheduled notification Worker. No client package or new runtime library is required.",
-    "encryption": "A random UUID lets a client retry a feedback submission safely. Journal encryption and keys are unchanged. The alert destination is supplied from protected production configuration.",
-    "network": "Both form entry points submit without credentials to the same-origin Pages endpoint. Cloudflare Email Service sends the category and an authenticated dashboard URL to the selected verified maintainer address.",
-    "other": "The feedback form uses the existing dialog and responsive Settings styles. The no-backend error keeps the draft visible while the form is open.",
-    "permissions": "The feedback route accepts account-free submissions and exposes no read endpoint. The notification Worker has no public URL and its email binding is restricted to one sender and one verified recipient. The deployment reuses the existing Cloudflare account permissions.",
-    "release": "Version 1.12 adds feedback and requires a dedicated D1 binding. The approved GitHub workflow publishes the scheduled Worker, VIP service and Pages from the checked revision and verifies active deployments. Production configuration stays outside Git.",
-    "storage": "A separate private D1 database keeps feedback, optional reply email, build, a submission ID and time, and notification state. It has no automatic feedback expiry. Email contains the type and dashboard link only. An uncertain delivery attempt is recorded for review without sending again."
+    "aiPromptsAndFields": "The AI references appear in existing privacy explanations moved lower in Settings. The app sends the same prompts and fields to the configured provider.",
+    "costs": "Reading the reordered settings and expanding local privacy information do not send AI requests or consume any provider credits or VIP quota.",
+    "defaults": "Privacy explanations now start closed, including Where your data goes in the sample. Face ID, Google recovery and Maximum Privacy still reflect saved choices.",
+    "encryption": "Face ID and password changes use their existing dialogs and journal protection. The status row reads the saved Google recovery state and does not change recovery material.",
+    "permissions": "Google recovery opens the existing security question editor on supported installations. This change adds no Google scopes or device permissions.",
+    "release": "Append version 1.12.1 for the settings layout and keep compatibility at 1. The personal copy still excludes hosted services and describes its local-only behavior.",
+    "storage": "The expanded data summary reads the same journal configuration and local cache statuses on demand. Journal storage, sync and retention policies stay as configured."
   }
 }

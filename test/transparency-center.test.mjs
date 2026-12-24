@@ -90,7 +90,7 @@ test('privacy shortcuts only navigate to existing controls on both routes',async
 
 test('retention controls distinguish local removal, provider requests and older copies',()=>{
   for(const route of ['index.html','vip/index.html']){
-    const center=site[route].split('id="retentionCenter"')[1].split('id="activityPanel"')[0]
+    const center=site[route].split('id="retentionCenter"')[1].split('\n      </details>')[0]
     for(const label of ['photoSettings','privacyChats','activityPanel','usageSettings','aiSettings','backups','yourData','processingSettings'])
       assert(center.includes(label))
     assert.match(center,/Deleting a meal.*Encrypted history/)

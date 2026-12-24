@@ -73,11 +73,6 @@ export function sampleSettings(store,chat){
         $('target').value='local'
         $('target').onchange()
       }
-      if(id==='privacyPanel'){
-        $('dataRoutes').open=true
-        void renderRoutes([['Journal','In memory until reload'],['AI requests','Off'],['Drive services','Not connected']],
-          false,()=>({meal:false,chat:false}),()=>({limit:0}))
-      }
       if(id==='reviewSettings')showReviewSettings($(id),null,false)
       if(id==='featureSettings')panel=featurePanel($(id),{store})
       if(id==='usageSettings')panel=usagePanel($(id),{
@@ -85,9 +80,17 @@ export function sampleSettings(store,chat){
       })
     },
     leave(id){
+      if(id==='privacyPanel')for(const group of $(id).querySelectorAll('details[open]'))group.open=false
       if(panel){$(id).replaceChildren();panel=null}
     }
   })
+  $('dataRoutes').ontoggle=()=>{
+    if(!$('dataRoutes').open)return
+    void renderRoutes([['Journal','In memory until reload'],['AI requests','Off'],['Drive services','Not connected']],
+      false,()=>({meal:false,chat:false}),()=>({limit:0}))
+  }
+  $('enrollRecovery').disabled=true
+  $('recoveryStatus').textContent='Sample only'
   privacyShortcuts(settings.go)
   for(const [id,status] of Object.entries({
     yourData:'In memory',privacyPanel:'Face ID off',featureSettings:'On demand',

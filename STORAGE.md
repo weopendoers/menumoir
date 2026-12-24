@@ -6,7 +6,7 @@
 
 **New journals.** Choose a Password of at least six characters. A browser-only journal can be created and unlocked offline. You can skip recovery setup. Without an enrolled device that holds the protected key or a working online reset, a forgotten Password cannot be reset.
 
-**Existing journals.** The Password field accepts your previous credential or generated recovery key. Enter old recovery keys with their hyphens. After unlocking, enroll under **Settings → Privacy & Security → Password recovery** and set up Face ID on each compatible device you want to use. Earlier Google-only enrollments cannot reset a Password on the current service. Their encrypted recovery files can remain in private Google app data.
+**Existing journals.** The Password field accepts your previous credential or generated recovery key. Enter old recovery keys with their hyphens. After unlocking, enroll under **Settings → Privacy & Security → Google recovery** and set up Face ID on each compatible device you want to use. Earlier Google-only enrollments cannot reset a Password on the current service. Their encrypted recovery files can remain in private Google app data.
 
 **Reset a forgotten Password.** Choose **Forgot password?**. Use fresh Face ID verification on a device that still holds the protected journal key, or sign in to the linked Google account and answer one of your security questions. A browser-only journal needs the original browser data. A synced journal also needs access to the original Drive account and files. Set the new Password, restore Face ID as needed and export a fresh backup. Earlier backups still require the credential they were saved with.
 

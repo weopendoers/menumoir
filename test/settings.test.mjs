@@ -20,7 +20,7 @@ const groups={
 }
 const actions={
   yourData:['linkSettings','switchAccount','verifyDrive','applyStorage'],
-  privacyPanel:['clearActivity','configureDevice','disableDevice','privacyChats','enrollRecovery','security'],
+  privacyPanel:['configureDevice','disableDevice','security','enrollRecovery','privacyChats','clearActivity'],
   backups:['download','import','driveBackup','downloadChats','importChats','exportJson','exportCsv','receive','receiveReports','chooseTransfer','replaceMeals'],
   aiSettings:['skipAI','connectKey','testKey','editKey','forget','forgetDeviceKey','forgetDriveKey','finishAISetup'],
   guidanceSettings:['foodChoice'],
@@ -54,6 +54,22 @@ test('both routes keep every settings control in one category and cache the navi
   assert.match(files['web/app.mjs'],/ib\('settings','Settings','Settings'\)/)
   assert.match(files['web/app.mjs'],/providers:.*preferences\('aiSettings'\)/)
   assert.match(files['web/target-review.mjs'],/preferences\('aiSettings'\)/)
+})
+
+test('privacy puts unlock and recovery first and keeps disclosures closed',()=>{
+  for(const route of ['index.html','vip/index.html']){
+    const panel=panels(files[route]).find(match=>match[1]==='privacyPanel')[5]
+    const order=['deviceState','recoveryOptions','security','enrollRecovery','maximumPrivacy',
+      'deviceOptions','privacyChats','activityPanel','dataRoutes','retentionCenter']
+    let previous=-1
+    for(const id of order){
+      const index=panel.indexOf('id="'+id+'"')
+      assert.ok(index>previous,id)
+      previous=index
+    }
+    assert.doesNotMatch(panel,/<details[^>]*\sopen(?:[\s=>])/)
+    assert.match(panel,/id="enrollRecovery"[^>]+aria-describedby="recoveryStatus"/)
+  }
 })
 
 test('both routes explain opt-in billing and data sharing before allowing automatic response repair',()=>{

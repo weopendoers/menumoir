@@ -216,14 +216,14 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
 .device-panel .wide{width:100%;margin-top:12px}
 .device-panel .icon{width:21px;height:21px}
 .device-panel .caption button{padding:8px 12px}
-#deviceState{float:right;font-size:13px;color:var(--green);background:var(--mint);padding:2px 10px;border-radius:12px}
+#deviceState{font-size:13px;color:var(--green);background:var(--mint);padding:2px 10px;border-radius:12px}
 #screenLock::backdrop{background:var(--bg)}
 #screenTitle{text-align:center;justify-content:center}
 html.covered body>:not(#screenLock),html.covered body>:not(#screenLock) *{visibility:hidden!important}
 html.covered dialog:not(#screenLock)::backdrop{background:transparent}
 html.covered{overflow:hidden}
 
-#dataRoutes summary,#activityPanel summary,.source-review summary,#retentionCenter>summary{color:var(--green);font-size:15px;font-weight:600;gap:8px}
+#dataRoutes summary,#activityPanel summary,.source-review summary,#retentionCenter>summary,#deviceOptions>summary,#recoveryOptions>summary{color:var(--green);font-size:15px;font-weight:600;gap:8px}
 #privacyPanel [data-privacy-tools]{display:flex;flex-wrap:wrap;gap:0 16px}
 #privacyPanel [data-privacy-tools] button{min-height:44px;width:auto;max-width:100%;text-align:left;padding:6px 0}
 #privacyPanel #routeList{background:var(--mint);margin-bottom:16px}
@@ -234,8 +234,20 @@ html.covered{overflow:hidden}
 #dataRoutes .link{padding:10px 0 14px;width:fit-content}
 #privacyPanel .trust{margin-top:0}
 #autoLock:not([hidden]){margin-bottom:16px}
-#settingsBody .privacy-links button{width:100%;min-height:50px;border-top:1px solid var(--line);font-size:14px;font-weight:600;color:var(--green);text-align:left;gap:10px}
+.privacy-device,.privacy-device h3,.privacy-device-actions{display:flex;align-items:center;flex-wrap:wrap;gap:0 10px}
+.privacy-device{justify-content:space-between;min-height:48px}
+.privacy-device h3{column-gap:8px}
+.privacy-device-actions button{padding:0 4px}
+#settingsBody .privacy-links button{width:100%;min-height:48px;border-top:1px solid var(--line);font-size:14px;font-weight:600;color:var(--green);text-align:left;gap:8px}
+#settingsBody #enrollRecovery:disabled{color:var(--muted);background:none;opacity:1}
+#enrollRecovery:disabled .icon:last-child{visibility:hidden}
+#recoveryStatus{margin-left:auto;color:var(--muted);font-size:13px;font-weight:500;text-align:right}
+#enrollRecovery .icon:last-child{margin-left:0}
+#privacyPanel #maximumStatus{margin:0 0 4px}
+#privacyPanel #maximumScope{margin-top:0;padding-left:27px}
+#privacyPanel>section[aria-label="Maximum Privacy"]{padding-top:4px}
 .privacy-links button:hover,#dataRoutes summary:hover{color:var(--ink);background:#e9f1e5}
+.privacy-links .icon{flex:none}
 .privacy-links .icon:last-child{margin-left:auto;width:16px}
 
 /* Keep the category index and detail scroll positions independent. */
@@ -317,7 +329,6 @@ html.covered{overflow:hidden}
 #settingsBody #skipAI{font-weight:600}
 #settingsBody #dataRoutes a{min-height:44px}
 #checkBox,#modelSettings{margin:18px 0 0;border-top:1px solid var(--line);padding-top:8px}
-#dataRoutes>summary{border-top:0}
 #retentionCenter details:not([open]) summary svg,#dataRoutes details:not([open]) summary svg{transform:none}
 #dataRoutes details summary{font-size:14px}
 #dataRoutes details[open]{padding-bottom:12px}

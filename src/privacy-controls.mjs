@@ -61,9 +61,8 @@ export function privacyControls({session,changed,checkTab,summary,manageHistory,
   }
   details.ontoggle=refreshSummary
   function hide(){
-    details.open=false
+    for(const group of panel.querySelectorAll('details[open]'))group.open=false
     for(const list of details.querySelectorAll('dl'))list.replaceChildren()
-    for(const group of details.querySelectorAll('details'))group.open=false
     $('privacyError').textContent=''
   }
   $('privacyChats').onclick=async()=>{
@@ -78,6 +77,7 @@ export function privacyControls({session,changed,checkTab,summary,manageHistory,
     void available().then(ok=>{
       if(ok||!visible()||current!==session().keys||session().record)return
       $('configureDevice').hidden=true
+      $('deviceState').textContent='Unavailable'
       $('deviceInfo').textContent='Face ID is unavailable here. Use a compatible device, browser and passkey.'
     })
   }
