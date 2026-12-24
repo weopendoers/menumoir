@@ -8,7 +8,9 @@ different devices. Menumoir merges them on sync. Leave all of them in
 this private folder. Do not share this folder or edit the files.
 
 Chats.enc and Chats-*.enc hold encrypted conversations across devices.
-They are separate from journal backups. Use Chat history to delete chats.
+They are separate from journal backups. Under Backups & export, use Export
+encrypted chats for an offline copy or Import chats to review a merge.
+Use Chat history to delete chats. Deletions carry over on import.
 
 Backups holds dated snapshots created on migration, on request and before
 a transfer. Each backup uses the passphrase in effect when it was saved.

@@ -5,6 +5,7 @@ import {icon,esc} from './web/ui.mjs'
 import {maxPhotos} from './web/photo-limits.mjs'
 import {defaults,sharedJournal,priorWithPhotos,priorTurns} from './chat-context.mjs'
 import {maxContext,maxMessage} from './chat-stream.mjs'
+import {exportChats,readChats,planChats} from './chat-backup.mjs'
 import {mergeChats,revise} from './chat-merge.mjs'
 import {historyStore,updated,browserOnly} from './chat-history.mjs'
 import {contextDialog,historyDialog,photoDialog} from './chat-dialogs.mjs'
@@ -13,7 +14,7 @@ import {historySwipe} from './chat-swipe.mjs'
 const fresh=temporary=>({id:crypto.randomUUID(),title:'',temporary,turns:[],choice:defaults()})
 export function chatView({profile,provider,read,check,drive=()=>false,syncHistory}){
   let session,encode
-  const current=()=>session??=createChat(profile(),provider,read,check,file=>encode(file),drive,syncHistory)
+  const current=(autoSync=true)=>session??=createChat(profile(),provider,read,check,file=>encode(file),drive,syncHistory,autoSync)
   return {
     show(main,photoJpeg){
       encode=photoJpeg
@@ -30,11 +31,13 @@ export function chatView({profile,provider,read,check,drive=()=>false,syncHistor
       const {initial}=await historyStore(slot,keys)
       return {limit:initial.limit,local:browserOnly(initial)}
     },
+    backup:()=>current(false).backup(),
+    review:(file,pass)=>current(false).review(file,pass),
     manageHistory:(visible,changed)=>current().manageHistory(visible,changed),
     reset(){session?.dispose();session=encode=null}
   }
 }
-function createChat({slot,keys,cache},provider,read,check,photoJpeg,drive,syncHistory){
+function createChat({slot,keys,cache},provider,read,check,photoJpeg,drive,syncHistory,autoSync){
   const gallery=chatPhotos(cache)
   const selection=chatSelection(provider)
   const root=document.createElement('section')
@@ -263,13 +266,7 @@ function createChat({slot,keys,cache},provider,read,check,photoJpeg,drive,syncHi
           history=merged
           await purgeDeleted(merged)
           if(disposed)return
-          const current=merged.chats.find(c=>c.id===chat.id)
-          if(current||before.chats.some(c=>c.id===chat.id)){
-            const changed=!current||JSON.stringify(current.choice)!==JSON.stringify(chat.choice)
-            if(changed)status.textContent='This chat changed on another device. Review Context before sending.'
-            chat=current?structuredClone(current):fresh(false)
-            render()
-          }
+          refreshConversation(before,merged)
         }finally{
           saving=false
           if(!disposed&&dialog.open)showHistory()
@@ -286,6 +283,15 @@ function createChat({slot,keys,cache},provider,read,check,photoJpeg,drive,syncHi
       syncing=false
       refresh()
       resume()
+    }
+  }
+  function refreshConversation(before,merged){
+    const current=merged.chats.find(c=>c.id===chat.id)
+    if(current||before.chats.some(c=>c.id===chat.id)){
+      if(!current||JSON.stringify(current.choice)!==JSON.stringify(chat.choice))
+        status.textContent='This chat changed. Review Context before sending.'
+      chat=current?structuredClone(current):fresh(false)
+      render()
     }
   }
   function resume(){if(pending&&!syncing&&!busy()&&!dialog.open)void sync()}
@@ -471,8 +477,61 @@ function createChat({slot,keys,cache},provider,read,check,photoJpeg,drive,syncHi
     history=mergeChats(old)
     void purgeDeleted(history)
   }).catch(()=>{error.textContent='History unavailable. Chats are temporary until you reopen the journal.'})
-    .finally(()=>{loading=false;refresh();void sync()})
-  return {root,refresh,refreshPhotos,sync,
+    .finally(()=>{loading=false;refresh();if(autoSync)void sync()})
+  function ready(){
+    check()
+    if(disposed||!history||!store||busy()||editing())throw Error('Chat is busy or unavailable. Try again shortly.')
+  }
+  async function backup(){
+    await loaded
+    ready()
+    if(!history.chats.length&&!history.deleted.length)throw Error('No saved chats or deletions to export.')
+    const before=history
+    const file=await exportChats(before,keys)
+    if(!await store.current())throw Error('History changed in another tab. Reload before exporting.')
+    ready()
+    if(before!==history)throw Error('Chats changed. Export again.')
+    return file
+  }
+  async function review(file,pass){
+    const imported=await readChats(file,pass)
+    await loaded
+    ready()
+    const before=history,upload=drive()&&!local
+    const {next,changed,message}=planChats(before,imported)
+    if(!changed)return {message}
+    const size=(await exportChats(next,keys)).length
+    if(upload&&size>3500000)throw Error('Merged chats exceed the Drive limit. Pause chat sync first.')
+    function guard(){
+      ready()
+      if(syncing||before!==history||upload!==(drive()&&!local))
+        throw Error('Chat sync or history changed. Cancel and review the backup again.')
+      const active=before.chats.find(c=>c.id===chat.id)
+      if(active&&(input.value||images.length||active.turns.length!==chat.turns.length))
+        throw Error('Finish or save your open chat draft before restoring chats.')
+    }
+    guard()
+    return {
+      message:message+'\n'+(upload?'These changes and deletions will sync with Google Drive.':'Changes stay in this browser.'),
+      async commit(){
+        guard()
+        saving=true
+        refresh()
+        try{
+          // Preserve stamps and tombstones exactly. revise() is for local edits.
+          await store.save({...next,deviceOnly:!upload})
+          if(disposed)return
+          history=next
+          local=!upload
+          state('')
+          refreshConversation(before,next)
+          await purgeDeleted(next)
+        }finally{saving=false;refresh()}
+        void sync()
+      }
+    }
+  }
+  return {root,refresh,refreshPhotos,sync,backup,review,
     model:()=>selection.current().model,
     async privacy(){
       await loaded

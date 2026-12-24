@@ -171,11 +171,16 @@
     </section>
     <section id="backups" data-category="journal" data-title="Backups &amp; export" data-symbol="Download" hidden>
       <h3>Encrypted backups</h3>
-      <p class="hint">Keep a copy of your encrypted history. Import merges an .enc file using its original passphrase.</p>
+      <p class="hint">Save your journal without chats. Import merges an .enc file using its original passphrase.</p>
       <div class="row"><button type="button" id="download" class="outline"><i data-icon="Download"></i> Export encrypted backup</button>
         <button type="button" id="import" class="outline"><i data-icon="CloudUpload"></i> Import</button><input type="file" id="backup" hidden></div>
       <button type="button" class="link" id="driveBackup" hidden>Save a backup to Drive</button>
       <p class="hint" id="backupStatus" role="status"></p>
+      <h3>Saved chats</h3>
+      <p class="hint">Use your journal passphrase for this separate encrypted file. It includes text, context choices and deletion records. Photos, temporary chats and API keys stay out.</p>
+      <div class="row"><button type="button" id="downloadChats" class="outline"><i data-icon="Download"></i> Export encrypted chats</button>
+        <button type="button" id="importChats" class="outline"><i data-icon="CloudUpload"></i> Import chats</button><input type="file" id="chatBackup" hidden></div>
+      <p class="hint" id="chatBackupStatus" role="status"></p>
       <details id="readable"><summary>Export readable data<i data-icon="ChevronDown"></i></summary>
         <p class="hint">These files are unencrypted. JSON includes meals, goals, reports and AI usage metadata. CSV includes meals and nutrients. Use an encrypted backup to restore your journal.</p>
         <div class="row"><button type="button" class="outline" id="exportJson">Export JSON</button>

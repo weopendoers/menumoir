@@ -432,7 +432,7 @@ function startScreen({skipTrust=false,selected=false,launch=false,update}={}){
   anchor=saved.anchor||''
   verified=trusted=deviceRecord=null
   passFallback=false
-  $('backupStatus').textContent=''
+  $('chatBackupStatus').textContent=$('backupStatus').textContent=''
   $('trust').checked=false
   try{
     const last=JSON.parse(localStorage.getItem(proofSlot()))
@@ -1331,6 +1331,12 @@ $('download').onclick=()=>task($('preferences'),async()=>{
   const blob=await exportBackup(snapshot,events,keys)
   downloadFile(blob,'application/octet-stream','enc')
 })
+$('downloadChats').onclick=()=>task($('preferences'),async()=>{
+  $('chatBackupStatus').textContent=''
+  if(!keys||sample)throw Error('Unlock the journal first.')
+  downloadFile(await chat.backup(),'application/octet-stream','chats.enc')
+  $('chatBackupStatus').textContent='Check your downloads for the .chats.enc file.'
+})
 function exportReadable(format){
   if(!confirm('Download unencrypted '+format.toUpperCase()+'? Anyone with this file can read your data.'))return
   try{
@@ -1357,9 +1363,13 @@ $('driveBackup').onclick=()=>task($('preferences'),async()=>{
   }
 }).finally(driveControls)
 $('import').onclick=()=>$('backup').click()
-let restorePlan
-$('backup').onchange=()=>{
-  if(!$('backup').files.length)return
+$('importChats').onclick=()=>$('chatBackup').click()
+let restorePlan,restoringChats
+$('backup').onchange=$('chatBackup').onchange=e=>{
+  if(!e.target.files.length)return
+  restoringChats=e.target===$('chatBackup')
+  $('restoreTitle').textContent=restoringChats?'Import encrypted chats':'Import encrypted backup'
+  if(restoringChats)$('chatBackupStatus').textContent=''
   $('restoreFields').hidden=false
   $('restorePass').required=true
   $('restoreSubmit').textContent='Review backup'
@@ -1369,7 +1379,7 @@ $('backup').onchange=()=>{
 $('restore').oncancel=e=>{if(busy)e.preventDefault()}
 $('restore').onclose=()=>{
   restorePlan=undefined
-  $('backup').value=$('restorePass').value=$('restorePreview').textContent=''
+  $('chatBackup').value=$('backup').value=$('restorePass').value=$('restorePreview').textContent=''
 }
 $('restoreForm').onsubmit=async e=>{
   e.preventDefault()
@@ -1377,14 +1387,15 @@ $('restoreForm').onsubmit=async e=>{
   await task($('restoreForm'),async()=>{
     checkTab()
     if(!restorePlan){
-      const file=$('backup').files[0]
+      const file=$(restoringChats?'chatBackup':'backup').files[0]
       const pass=$('restorePass').value
       $('restorePass').value=''
       if(!file||file.size>journalLimit)throw Error('Choose a backup within the journal size limit.')
-      const plan=await planRestore(events,await file.text(),pass)
+      const data=await file.text()
+      const plan=restoringChats?await chat.review(data,pass):await planRestore(events,data,pass)
       checkTab()
-      if(!plan.added){
-        $('backupStatus').textContent=plan.message
+      if(restoringChats?!plan.commit:!plan.added){
+        $(restoringChats?'chatBackupStatus':'backupStatus').textContent=plan.message
         $('restore').close()
         return
       }
@@ -1392,10 +1403,16 @@ $('restoreForm').onsubmit=async e=>{
       $('restorePass').required=false
       $('restoreFields').hidden=true
       $('restorePreview').textContent=plan.message
-      $('restoreSubmit').textContent='Merge backup'
+      $('restoreSubmit').textContent=restoringChats?'Merge chats':'Merge backup'
       return
     }
     if(restorePlan.before!==snapshot)throw Error('Journal changed. Cancel and review the backup again.')
+    if(restoringChats){
+      await restorePlan.commit()
+      $('chatBackupStatus').textContent='Chats merged. Check Chat history and review Context before sending.'
+      $('restore').close()
+      return
+    }
     await cache(restorePlan.next)
     showConflicts()
     $('restore').close()

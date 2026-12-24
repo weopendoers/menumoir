@@ -25,6 +25,8 @@ If a local save fails, keep the page open and copy unsaved edits separately. An 
 
 For a restore rehearsal, create a separate browser-only journal in a clean profile. Choose **Settings → Backups & export → Import** and open the encrypted backup with its original passphrase. Verify the latest meal, daily totals and report archive again after reloading. Import merges revisions. Never test a restore in a live journal. To roll back to an older client, use a compatible pre-upgrade backup in an isolated profile and retain the updated installation for later edits.
 
+See [Local recovery](docs/portability.md) to verify v1 files, read them offline and recover [saved chats](CHAT.md#take-saved-chats-with-you) separately.
+
 ## Verify with synthetic data
 
 Run `node --test test/large-journal.test.mjs test/cloud.test.mjs test/journal-sync.test.mjs test/report-reliability.test.mjs`. All tests should pass without accounts or paid requests. The ten-year fixture contains 10,956 meals. Two offline clients compute local reports, merge their histories and verify a v1 backup restore. This exercises simulated storage and Drive. It cannot predict device capacity or verify a live provider.

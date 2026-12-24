@@ -20,6 +20,12 @@ The assistant can read the selected context but cannot edit your journal. Check 
 
 The **Chat history** sidebar keeps the latest five conversations by activity by default. Choose a count, zero or all. Decreasing the limit can delete saved chats after confirmation. Use the incognito button next to Send to start a **Temporary chat** to skip saving just that conversation. Starting another conversation, reloading or locking ends a temporary chat. Saved text may describe attached photos. Chat history contains photo counts only. The journal key encrypts the IndexedDB copy and separate Drive files. Journal exports and backups exclude chat history.
 
+## Take saved chats with you
+
+Choose **Settings → Backups & export → Export encrypted chats**. Keep the resulting `.chats.enc` and the journal passphrase used at export. For an offline check or a readable JSON copy, see [Local recovery](docs/portability.md). Temporary chats, photos, keys, device settings and unsent drafts stay out. Text you typed or received can still contain private information.
+
+Choose **Import chats** with the original passphrase. Check the change counts, deletions and sync destination before **Merge chats**. Cancel to leave history unchanged. Import keeps your current conversation limit. Increase it first if the combined conversations would exceed it. If chat sync is on, the merge and deletions will sync with Drive. Pause chat sync first to keep a merge local. Importing into a browser-only journal keeps its chats local until you explicitly enable chat sync. Reopen **Chat history** to verify the result. Review **Context** before sending, especially when the destination journal has different meals.
+
 ## Reading replies
 
 **Settings → Photo cache** controls two separate, default-on caches in this browser. Compressed JPEGs and chat thumbnails are encrypted with the journal key in a separate IndexedDB database. They never enter Drive, transfers or backups. Chat photos expire after 30 days or sooner when conversations are deleted or evicted, or the 50 MB limit is reached. Temporary photos stay only in memory. Clearing or disabling a cache removes its photos without changing any text. Changing passphrase clears the photos. Expiration runs on access, unlock and while active. A closed browser cannot run cleanup.

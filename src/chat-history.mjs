@@ -48,7 +48,7 @@ export async function historyStore(slot,keys,io=transaction){
     await io(slot,previous,next)
     previous=next
   }
-  return {initial,save}
+  return {initial,save,current:async()=>await io(slot)===previous}
 }
 export async function rotateChats(slot,prior,keys,access,io=transaction){
   const before=await io(slot)

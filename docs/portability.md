@@ -1,0 +1,52 @@
+# Local recovery
+
+You can keep using your journal without OpenDoers, Google or an AI provider. You need a trusted copy of the source, Node.js 24.13.0, the files below and their original passphrases. The reader runs without a browser, network, package install or sign-in.
+
+## Before leaving a host
+
+1. Finish edits. If you sync, wait for **Synced** and check **Chat history** separately on each device. Preserve files from any device with offline changes. A backup contains only committed records available here.
+2. In **Settings → Backups & export**, choose **Export encrypted backup** for the journal and **Export encrypted chats** for saved conversations. Keep the files with their dates and store the original passphrases separately. A later passphrase change leaves older files unchanged. Face ID and account recovery cannot unlock these downloads independently.
+3. For a copy you can open in another tool, expand **Export readable data** for journal JSON or meal CSV. The reader below also produces chat JSON. Anyone with readable files can see their contents. Keep them on private encrypted storage, outside the repository and cloud-synced folders.
+4. Test the files before clearing anything. Keep a second offline copy. If you only have downloaded Drive snapshots, preserve every Journal and Chats writer file. Check each individually, then merge all available files of each type in an isolated journal. A single writer can be behind. Hidden account data, recovery files and browser storage indexes are unsuitable for import.
+
+## Verify or read a file offline
+
+From the trusted source directory, substitute your filenames and enter the original passphrase at the hidden terminal prompt. Do not pass secrets as arguments or environment variables.
+
+```sh
+node scripts/read-backup.mjs journal /path/to/journal.enc
+node scripts/read-backup.mjs chats /path/to/history.chats.enc
+```
+
+A successful check authenticates and decodes that file and prints counts only. Compare them with what you expect. Nonzero conflict or incompatible counts need review in the app. No check can detect a missing newer snapshot or prove who supplied a file. Wrong type, wrong passphrase, unsupported data or damage can prevent reading. Keep the originals intact.
+
+For **unencrypted UTF-8 JSON**, supply a new output filename explicitly. The reader refuses to overwrite a file. Journal conflicts block readable export until resolved.
+
+```sh
+node scripts/read-backup.mjs journal /path/to/journal.enc --write-json /private/location/meals.json
+node scripts/read-backup.mjs chats /path/to/history.chats.enc --write-json /private/location/chats.json
+```
+
+## Restore into a separate browser
+
+Use a fresh profile or a dedicated new local port. Choose **This browser only**, create a destination passphrase and choose Manual only. Keep the original installation intact. In **Settings → Backups & export**, use **Import → Review backup → Merge backup** for journal files. Verify meals, pending entries, goals, daily totals, reports and conflicts. Check the imported schedule before enabling any paid AI.
+
+Use **Import chats → Review backup → Merge chats** for conversations. Compare the counts and the destination shown. Cancel if anything looks unexpected. If needed, increase **Chat history → Save conversations** before merging. The default is five. Deleted IDs prevent an older backup from reviving conversations. Review an older copy separately using the offline reader if you need to see its text. Importing into a journal with chat sync enabled propagates changes and deletions to Drive. Browser-only imports stay local until you enable chat sync.
+
+Lock, reload and unlock with the destination passphrase. Compare the same records again. Import the same files a second time and expect no additions. A failed local write, changed tab or changed preview calls for a fresh review. Keep backups and free space elsewhere if storage runs low. The file limit is 96 MiB. Drive chat sync has a smaller 3,500,000-byte limit.
+
+## Understand the formats
+
+| File | Contents and limits |
+| --- | --- |
+| Journal v1 `.enc` | Full revision history, including edits, deletions, settings, drafts, reports and usage metadata. Each revision has an immutable `rev`, stable record `id`, `parents`, `edited` and `value`. A null value marks deletion. Conflicting heads stay out of totals until resolved. |
+| Journal JSON | Current resolved `entries`, `units`, `goalNote`, `goals`, `reportSchedule`, `reports` and optional `aiUsage`. Omits drafts, incompatible items, layout, history and deleted records. Meal CSV is a spreadsheet view with units in headers and no stable IDs. Use JSON for joins. |
+| Chat v1 `.chats.enc` and chat JSON | Saved `chats` with IDs, titles, selection settings (`choice`), activity times and `turns`. Each turn carries its ID, time, question (`text`), answer, photo count and optional stopped flag. Older histories can have sequence numbers in place of millisecond timestamps. `deleted` contains IDs only. The file records the source limit, while import preserves the destination limit. |
+
+Match selected meal IDs in `choice.ids` with `entries[].id`. A deleted or absent meal can leave a selection without a match. Use `local` with `offset` for the instant and `zone` for the recorded time zone. A missing or unknown offset can leave a repeated local hour ambiguous. Match `nutrients` keys to `units[key].unit`. Absent or null amounts are unknown. Zero is a measurement. The [round-trip test](../test/chat-backup.test.mjs) reconstructs two selected breakfasts totaling 52 kcal across a repeated clock hour.
+
+Both encrypted files use the existing [v1 envelope](../src/core.mjs) with separate authenticated purposes for the [journal](../src/journal-backup.mjs) and [chats](../src/chat-backup.mjs). Chat import merges immutable turns by ID, rejects contradictory turn contents and uses independent rename and selection timestamps. Deletions win. Neither backup includes device trust, recovery material, saved API credentials, temporary conversations or photos. Text may describe images or contain anything you wrote. Usage metadata for temporary requests stays in the journal. Readable exports cannot restore revision history.
+
+## Stop using a host
+
+After verified recovery, pause sync on every device under **Storage & sync**. For removal, review your visible Drive folder, backups, Trash and hidden app data, then revoke the app's Google access. Clear old site data only after checking the destination and retaining the copies you want. Removing an installed shortcut alone can leave browser data. Check old downloads, other devices, password managers and provider accounts separately. An export, logout or revocation does not erase prior copies or requests. See [Storage and recovery](../STORAGE.md) and [Chat](../CHAT.md).
