@@ -26,7 +26,7 @@ import {settingsNavigation} from './settings.mjs'
 import {activityPanel} from './privacy-activity.mjs'
 import {faceIDReady,privacyControls} from './privacy-controls.mjs'
 import {deviceKey} from './device.mjs'
-import {loginSecret,recoverySetup} from './recovery-key.mjs'
+import {loginSecret,loginUpdates,recoverySetup} from './recovery-key.mjs'
 import {journalLimit,defaultModel,availableModels,providerFor,efforts} from './api.mjs'
 import {mount} from './web/app.mjs'
 import {photoCache} from './photo-cache.mjs'
@@ -385,6 +385,7 @@ async function task(form,fn){
     busy=false
     controls.forEach(el=>el.disabled=false)
     document.body.removeAttribute('aria-busy')
+    loginChanges.settled(slot)
     if(syncRequested)void requestSync()
   }
 }
@@ -429,10 +430,18 @@ async function cache(next,newKeys=keys,target=mode,link=anchor,access){
     catch{alert('Journal protection changed. Local chat history could not be re-encrypted. The original encrypted history was left in place.')}
   }
 }
-window.addEventListener('storage',e=>{if(e.key===slot||e.key===null){
+function journalChanged(){
   if(!$('journal').hidden&&!sample){invalidated=true;notify('Another tab changed the journal. Lock and reopen before editing.')}
-  else if(!$('welcome').hidden)startScreen()
-}})
+  else if(!$('welcome').hidden){
+    $('password').value=''
+    startScreen({skipTrust:true})
+    $('login').querySelector('.error').textContent='Another tab changed the journal. Check the selected journal and unlock again.'
+  }
+}
+const loginChanges=loginUpdates(journalChanged)
+window.addEventListener('storage',e=>{
+  if(e.key===slot||e.key===null)loginChanges.changed(slot,busy&&!$('welcome').hidden)
+})
 function startScreen({skipTrust=false,selected=false,launch=false}={}){
   privacy.prompt.cancel()
   if($('protect').open)setupKey.cancel()
@@ -735,9 +744,12 @@ async function refreshDevice(){
     settingsSummary()
   }catch{notify('Could not check device settings. Lock and reopen this journal.')}
 }
+window.addEventListener('pagehide',setupKey.leave)
 window.addEventListener('pageshow',event=>{
-  if(event.persisted&&localStorage.getItem(slot+':logout'))endSession()
-  else if(event.persisted&&keys)void refreshDevice()
+  if(!event.persisted)return
+  if(localStorage.getItem(slot+':logout'))return endSession()
+  if(snapshot!==readCache())loginChanges.changed(slot,busy&&!$('welcome').hidden)
+  if(keys)void refreshDevice()
 })
 function lock(){
   if(busy||store.working())throw Error('Please wait for the current action to finish.')

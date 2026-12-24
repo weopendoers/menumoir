@@ -289,7 +289,7 @@ export function drive(request=fetch,renew){
   async function unlock({account,anchor,pass,proof,recover,check}){
     const {info,record}=await identify(account,anchor)
     if(!record||recover&&!record.recovery)throw Error('Google recovery was not enabled for this journal.')
-    if(recover)proof=await recover()
+    if(recover){check();proof=await recover();check()}
     const access=await openAccess(record,pass,proof)
     const changes=await plan(info,access)
     await finish(changes,{...access,record},check)
@@ -301,7 +301,7 @@ export function drive(request=fetch,renew){
     const {info,file,record,etag}=await identify(account,anchor)
     if(!anchor||record&&record.salt!==keys.salt)throw Error('Reconnect and unlock with the latest recovery key or passphrase.')
     if((oldProof||recover)&&!record?.recovery)throw Error('Google recovery was not enabled for this journal.')
-    if(recover)oldProof=await recover()
+    if(recover){check();oldProof=await recover();check()}
     const prior=record?await openAccess(record,currentPass,oldProof):
       {current:await material(currentPass,keys.salt),history:[]}
     // Prove the old key against the actual journal before committing any change.

@@ -11,6 +11,23 @@ export function loginSecret($,hidden){
   if(hidden)password.value=''
 }
 
+// Keep the snapshot being authenticated fixed until the login task settles.
+// Otherwise another tab can replace it while the old key is still deriving.
+export function loginUpdates(refresh){
+  let deferred
+  return {
+    changed(slot,busy){
+      if(busy)deferred=slot
+      else refresh()
+    },
+    settled(slot){
+      const source=deferred
+      deferred=undefined
+      if(source===slot)refresh()
+    }
+  }
+}
+
 // The pending key lives only in this dialog until verification or cancellation.
 export function recoverySetup($,save){
   const dialog=$('protect'),form=$('protection'),error=form.querySelector('.error')
@@ -84,5 +101,9 @@ export function recoverySetup($,save){
     try{await save({create:job.create,recovered:job.recovered,currentPass,newPass:entered})}
     finally{job.busy=false}
   }
-  return {start,cancel}
+  function leave(){
+    $('password').value=''
+    if(pending&&!pending.busy)cancel()
+  }
+  return {start,cancel,leave}
 }

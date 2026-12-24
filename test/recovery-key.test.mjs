@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {bundle} from '../build.mjs'
 import {change,derive,openJournalFile,seal} from '../src/core.mjs'
-import {generateRecoveryKey,loginSecret,recoverySetup} from '../src/recovery-key.mjs'
+import {generateRecoveryKey,loginSecret,loginUpdates,recoverySetup} from '../src/recovery-key.mjs'
 import {exportBackup,planRestore} from '../src/journal-backup.mjs'
 import {openLocal,saveLocal} from '../src/local-journal.mjs'
 import {view} from '../src/journal.mjs'
@@ -39,6 +39,46 @@ test('both routes hide the old passphrase field for setup without blocking submi
   assert($('secretFields').hidden&&!$('password').required&&!$('password').value)
   loginSecret($,false)
   assert(!$('secretFields').hidden&&$('password').required)
+})
+
+test('a concurrent creation cannot replace the snapshot under an in-flight key setup',async()=>{
+  const slot='fixture'
+  let saved='',snapshot='',refreshes=0
+  const storage={getItem:()=>saved,setItem:(_,v)=>{saved=v}}
+  const updates=loginUpdates(()=>{snapshot=saved;refreshes++})
+  const winner=await derive(generateRecoveryKey())
+  const pending=derive(generateRecoveryKey())
+  saved=JSON.stringify({mode:'local',blob:await seal([],winner)})
+  const before=saved
+  updates.changed(slot,true)
+  updates.changed(slot,true)
+  const keys=await pending
+  assert.equal(snapshot,'')
+  await assert.rejects(saveLocal({slot,storage,snapshot,keys,events:[]}),/changed in another tab/)
+  assert(saved===before)
+  updates.settled(slot)
+  assert(snapshot===before&&refreshes===1)
+  assert.deepEqual((await openLocal(snapshot,winner)).events,[])
+  updates.changed(slot,true)
+  updates.settled('other account')
+  updates.settled(slot)
+  assert.equal(refreshes,1)
+  updates.changed(slot,false)
+  assert.equal(refreshes,2)
+})
+
+test('leaving the page clears both the displayed key and partially entered credentials',async()=>{
+  const {$,setup,submit}=form(()=>assert.fail('unexpected save'))
+  setup.start({create:true})
+  setup.leave()
+  assert(!$('protect').open&&!$('generatedKey').textContent)
+  setup.start({legacy:true})
+  $('offlineCopy').checked=true
+  await submit()
+  for(const id of ['password','currentPass','repeatPass'])$(id).value='Fictional partial entry'
+  setup.leave()
+  for(const id of ['password','currentPass','repeatPass'])assert(!$(id).value)
+  assert(!$('protect').open&&!$('offlineCopy').checked)
 })
 
 test('only a full copy after hiding the 256-bit key can commit once, with no automatic clipboard or logging',async()=>{

@@ -232,6 +232,28 @@ test('legacy account unlock, interrupted rotation, old device repair and recover
   for(const f of m.files.values())for(const value of [secret,pass,next,proof])assert(!f.contents.includes(value))
 })
 
+test('a stale tab cannot request legacy recovery or use a late reply to rotate the journal',async()=>{
+  const m=mock(),api=m.client()
+  const {anchor}=await api.sync(initial())
+  const account=(await api.account()).id,proof=btoa('p'.repeat(32))
+  await seedLegacyRecovery(m.files,account,anchor,proof)
+  const before=m.files.get('legacy-access').contents
+  let stale=true,requests=0
+  const options={account,anchor,keys,newPass:generateRecoveryKey(),
+    check(){if(stale)throw Error('Stale tab')},
+    async recover(){requests++;stale=true;return proof}}
+  for(const action of [api.unlock,api.protect]){
+    await assert.rejects(action(options),/Stale tab/)
+    assert.equal(requests,0)
+    stale=false
+    await assert.rejects(action(options),/Stale tab/)
+    assert.equal(requests,1)
+    requests=0
+    assert(m.files.get('legacy-access').contents===before)
+  }
+  assert.deepEqual((await api.unlock({account,anchor,pass,check})).events,[])
+})
+
 test('failed access commit keeps the original opt-in, retry replaces it and rejects a stale recovery prompt',async()=>{
   const m=mock(),a=m.client(),b=m.client(),events=[change([],food,meal)]
   const {anchor}=await a.sync({...initial(),events})
