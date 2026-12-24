@@ -1,0 +1,38 @@
+#toast:not(:empty){
+  width:max-content;
+  max-width:min(36rem,calc(100% - 2rem));
+  white-space:normal;
+  overflow-wrap:anywhere;
+  pointer-events:none;
+}
+
+.date .picker .ib,.date .picker label,.report-picker .ib,dialog>.caption>.ib,.tools .ib,#sync{
+  min-width:44px;
+  min-height:44px;
+}
+.date .picker label{display:grid;place-items:center}
+.date .picker label:has(input:focus-visible){outline:3px solid #e8873c;outline-offset:-3px}
+.date .picker button:focus-visible,.seg button:focus-visible,header nav a:focus-visible{outline-offset:-3px}
+.summary-tools button,.summary-cards .seg button,.trend-heading .seg button,
+.trend-dates button,.history .caption .link,.other .caption button,.meals .caption button,
+.log-filters button,.goal-card button,header nav a{
+  min-height:44px;
+}
+
+@media(max-width:780px){
+  html:has(header nav){scroll-padding-bottom:calc(4rem + max(9px,env(safe-area-inset-bottom)))}
+  #toast:not(:empty){bottom:calc(4rem + max(9px,env(safe-area-inset-bottom)))}
+
+  /* Keep date controls in their own row, including when a long zone wraps. */
+  .heading:has(.date){
+    display:grid;
+    grid-template-columns:minmax(0,1fr) auto auto;
+    gap:6px;
+  }
+  .heading:has(.date)>div:first-child,.heading .date{display:contents}
+  .date h1{grid-column:1 / 3;grid-row:1;white-space:normal}
+  .heading:has(.date) .primary{position:static;grid-column:3;grid-row:1;justify-self:end;min-height:44px}
+  .heading:has(.date) .timezone{grid-column:1;grid-row:2;max-width:none;margin:0}
+  .date .link{position:static;grid-column:2;grid-row:2;min-width:44px;min-height:44px}
+  .date .picker{position:static;grid-column:3;grid-row:2;justify-self:end}
+}
