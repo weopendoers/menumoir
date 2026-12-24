@@ -49,6 +49,13 @@
       "changes": "Log again and Reference past meals show one line per meal name, with time and calories below. Expand a row for the full name. Only selected references show a checkmark.",
       "privacy": "The stylesheet address now includes the public app build number to prevent outdated layouts. It contains no journal or account information.",
       "cost": "This display update uses no AI credits and does not change API costs or VIP quota."
+    },
+    {
+      "version": 8,
+      "title": "Show manual updates as soon as privacy mode starts",
+      "changes": "When you turn on Maximum Privacy, App updates & offline now shows the confirmed manual setting in the same window. You can check for updates right away without a second try. Signature links are easier to read on a phone.",
+      "privacy": "Maximum Privacy already switched this installation to manual checks. The app now shows that choice immediately without requesting another download. The privacy notice describes when leaving the app ends a session.",
+      "cost": "No change to costs, permissions or AI requests."
     }
   ]
 }
