@@ -100,3 +100,15 @@ test('privacy center distinguishes last verified recovery, device access and eff
   assert.equal(describe()['Manual Yummary'],'Direct to OpenAI')
   assert.doesNotMatch(chatLocation({limit:'secret'},true),/secret/)
 })
+
+test('API key status lists active and saved copies separately',()=>{
+  const rows=describe({providers:{
+    openai:{ready:true,key:true,device:true,synced:true,source:'device'},
+    gemini:{ready:false,device:true,devicePaused:true}
+  }})
+  assert.equal(rows['API keys'],[
+    'OpenAI · using encrypted key in this browser',
+    'OpenAI · encrypted copy in Drive',
+    'Gemini · encrypted key in this browser, paused'
+  ].join('\n'))
+})
