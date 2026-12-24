@@ -377,6 +377,11 @@ async function command(data,source,progress){
     return state
   }
   if(revision!==state.revision)fail('stale')
+  if(action==='attest'){
+    if(hash!==state.current.hash)fail('stale')
+    await verify(state.current,false,progress)
+    return {...state,verifiedHash:hash}
+  }
   if(action==='reload')return prepareReload(state,source,hash,progress)
   try{
     if(action==='mode'&&modes.includes(mode)){

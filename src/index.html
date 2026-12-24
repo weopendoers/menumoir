@@ -495,10 +495,22 @@
         <button type="button" class="outline" id="checkUpdate">Check for updates</button>
         <button type="button" class="outline" id="verifyUpdate">Verify saved files</button>
       </div>
+      <details>
+        <summary>Verify release signature</summary>
+        <p>Choose two files for the current release. The check runs on this device without uploading or saving either file.</p>
+        <p>Get the <a href="https://github.com/weopendoers/menumoir/attestations" target="_blank" rel="noreferrer">GitHub attestation</a> for the source commit below. The <a href="./checksums.txt" download>host’s checksum list</a> may be for a newer build.</p>
+        <code id="attestCommit"></code>
+        <label for="attestProof">GitHub bundle (.sigstore.json)</label>
+        <input id="attestProof" type="file" accept=".json,application/json">
+        <label for="attestList">checksums.txt</label>
+        <input id="attestList" type="file" accept=".txt,text/plain">
+        <p>This checks the workflow signature and current offline files. A compromised site could replace this checker. For an independent check, use the <a href="https://github.com/weopendoers/menumoir/blob/main/docs/verify-in-app.md" target="_blank" rel="noreferrer">verification guide</a>.</p>
+        <button type="button" class="outline" id="attestUpdate">Verify signature and files</button>
+      </details>
       <p id="updateResult" role="status" tabindex="-1"></p>
       <div id="updateDetails"></div>
       <details><summary>What these checks cover</summary>
-        <p>Checks compare saved app files with SHA-256 hashes from this host. The browser can replace the service worker, and first visits load code from the host. A compromised host can also replace hashes. These controls cannot verify the server or freeze its services.</p>
+        <p>“Verify saved files” compares saved app files with SHA-256 hashes from this host. The browser can replace the service worker, and first visits load code from the host. A compromised host can also replace hashes. These controls cannot verify the server or freeze its services.</p>
         <p>Both entry links share this choice within one browser storage area. Private browsing, another installation or clearing site data can reset it. Save a backup before changing devices.</p>
       </details>
     </section>
