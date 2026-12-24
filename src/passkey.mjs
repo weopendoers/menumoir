@@ -21,7 +21,7 @@ export async function confirmPassphrase(pass,keys){
   const tag='Menumoir device confirmation v1'
   const proof=await seal(true,keys,tag)
   try{await unseal(proof,await importMaterial(value),tag)}
-  catch{throw Error('Incorrect recovery key or passphrase. Try again.')}
+  catch{throw Error('Incorrect Password or older recovery key. Try again.')}
   return value
 }
 
@@ -69,11 +69,16 @@ export async function protectDevice(slot,record,value,credentials=navigator.cred
   return {id:record.id,input:record.input,verifier,wrapped,journalSalt:value.salt,revision:crypto.randomUUID()}
 }
 
-export async function verifyDevice(slot,record,credentials=navigator.credentials){
+export async function verifyDeviceMaterial(slot,record,credentials=navigator.credentials){
   const wrapping=await wrappingKey(record,credentials)
   const tag=context(slot,record)
   try{
     await unseal(record.verifier,wrapping,tag+' check')
-    if(record.wrapped)return await importMaterial(await unseal(record.wrapped,wrapping,tag))
-  }catch{throw Error('Device key unavailable. Use your recovery key or passphrase.')}
+    if(record.wrapped)return await unseal(record.wrapped,wrapping,tag)
+  }catch{throw Error('Device key unavailable. Use your Password or older recovery key.')}
+}
+
+export async function verifyDevice(slot,record,credentials){
+  const value=await verifyDeviceMaterial(slot,record,credentials)
+  if(value)return importMaterial(value)
 }

@@ -52,15 +52,15 @@ async function requestGrant(payload,send){
   const response=await send('/oauth/session',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'omit',
     cache:'no-store',redirect:'error',body:JSON.stringify(payload),signal:AbortSignal.timeout(22000)})
   if(response.status===403)throw Object.assign(Error(payload.recoveryOnly?
-    'Sign in again and allow Menumoir to save recovery information in private Google app data.':
+    'Sign in again and allow private app-data access to verify your Google account.':
     'Reconnect Google Drive and allow both Menumoir files and private app data.'),{revoked:true})
   if(response.status===401)throw Object.assign(Error('Google sign-in expired. Reconnect Google Drive.'),{revoked:true})
   if(!response.ok)throw Error('Google sign-in temporarily unavailable. Try again when connected.')
   const grant=await response.json()
   if(!grant.token||!Number.isFinite(grant.seconds)||grant.seconds<60||!payload.recoveryOnly&&!grant.ticket)
     throw Error('Could not verify Google access.')
-  if((payload.recoveryOnly||payload.googleRecovery)&&
-    (!/^[A-Za-z0-9+/]{43}=$/.test(grant.journalRecovery)||!/^[a-f0-9]{64}$/.test(grant.recoveryAccount)))
-    throw Error('Google recovery could not be verified. Sign in again.')
+  if(payload.passwordRecovery&&
+    (!grant.recoverySession||!/^[a-f0-9]{64}$/.test(grant.recoveryAccount)))
+    throw Error('Google sign-in for Password recovery could not be verified. Sign in again.')
   return grant
 }

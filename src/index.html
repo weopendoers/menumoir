@@ -56,13 +56,13 @@
     <div id="deviceEntry" hidden>
       <button type="button" id="deviceOpen" class="primary wide">Unlock with Face ID</button>
       <p class="hint">Tap to retry if Face ID doesn’t open.</p>
-      <button type="button" class="link" id="usePass">Use recovery key or passphrase</button>
+      <button type="button" class="link" id="usePass">Use Password</button>
     </div>
-    <div id="secretFields"><label for="password">Recovery key or passphrase</label>
+    <div id="secretFields"><label for="password">Password</label>
     <input id="password" name="passphrase" type="password" autocomplete="current-password" autocapitalize="none" spellcheck="false" minlength="6" aria-describedby="passHint">
-    <p class="hint" id="passHint">Enter your saved recovery key exactly, including hyphens, or use your journal passphrase.</p></div>
-    <p class="hint" id="createHint" hidden>Set a passphrase to unlock your journal. Then connect your AI provider or start logging manually.</p>
-    <button type="button" class="link" id="recover" hidden>Forgot passphrase? Reset with Google</button>
+    <p class="hint" id="passHint">Enter your Password or an older recovery key, including hyphens.</p></div>
+    <p class="hint" id="createHint" hidden>Choose a Password to protect your journal.</p>
+    <button type="button" class="link" id="recover" hidden>Forgot password?</button>
     <p role="alert" class="error"></p>
     <button id="open" disabled class="primary wide">Open journal <i data-icon="ArrowRight"></i></button>
     <button type="button" id="adminLogin" class="link" hidden>Manage invitations</button>
@@ -142,7 +142,7 @@
         </div>
         <p id="migrationNote" hidden>Encrypted history copied and verified. Your original hidden files are still in Drive.</p>
       </div>
-      <div id="drivePassBox"><label for="drivePass">Drive recovery key or passphrase</label><input id="drivePass" type="password" autocomplete="current-password" placeholder="For an existing Drive journal"></div>
+      <div id="drivePassBox"><label for="drivePass">Drive Password or older recovery key</label><input id="drivePass" type="password" autocomplete="current-password" placeholder="For an existing Drive journal"></div>
       <div id="driveChatMigration" hidden>
         <label class="trust"><input id="driveChatSync" type="checkbox" aria-describedby="driveChatHint"> <span id="driveChatLabel"></span></label>
         <p id="driveChatHint" class="hint">Chats sync as separate encrypted files. Leave this unchecked to keep them in this browser. You can enable sync later in Chat history.</p>
@@ -165,8 +165,8 @@
         <details>
           <summary>What changes and what stays</summary>
           <p>No VIP, background processing, paid repair, automatic Yummary, key sync, new photo cache entries or saved chats. Only manual app update checks are allowed for all journals here. A queued update may be canceled. Your browser still manages the service worker.</p>
-          <p>Earlier Drive files, synced keys, saved chats and cached photos remain subject to their usual retention. Passphrase recovery still uses private Google app data. Journal changes stay in this browser.</p>
-          <p>AI usage and any enabled local activity log remain in this browser. Keep an encrypted backup and its passphrase or recovery key separately. Turning this off does not restore earlier approvals.</p>
+          <p>Earlier Drive files, synced keys, saved chats and cached photos remain subject to their usual retention. Online Password recovery is optional and managed separately for this browser copy. Journal changes stay in this browser.</p>
+          <p>AI usage and any enabled local activity log remain in this browser. Keep an encrypted backup and its Password or recovery key separately. Turning this off does not restore earlier approvals.</p>
         </details>
         <div id="maximumResumeBox" hidden>
           <p>Choose what to resume. Each change disconnects active AI keys and clears automatic AI approval.</p>
@@ -186,7 +186,7 @@
           <dl id="storageRoutes"></dl>
           <p>People who can unlock this journal can read its contents. Browser code and extensions can see data and keys in use. Your device handles biometric checks.</p>
           <p>Drive can see file names, sizes and dates. Sync stores encrypted journal files, backups and eligible chats. Hidden app data can include earlier journals, file references, separate encrypted API keys and recovery settings.</p>
-          <p>Google recovery uses hidden app data (drive.appdata). Journal sync also uses access to files created or opened with Menumoir (drive.file). Signing in to your recovery account can unlock the journal and any keys stored with Drive sync.</p>
+          <p>Online reset requires the linked Google account and a correct security answer. Menumoir stores the questions, salted answer verifiers and an encrypted journal key. Drive sync also requires access to files created or opened with Menumoir (drive.file).</p>
           <div data-privacy-tools="yourData photoSettings"></div>
         </details>
         <details>
@@ -222,12 +222,12 @@
         <details>
           <summary>Keys &amp; account access<i data-icon="ChevronDown"></i></summary>
           <p>Save edits first. Lock journal or reload to forget tab API keys. Synced keys can load again. Choose the provider and remove its synced key while connected to Drive. Older revisions and other devices can retain copies. Revoke exposed keys at the provider.</p>
-          <p>Change your journal passphrase to verify Google recovery for the current journal. Earlier backups may still open with old credentials. Logging out removes saved access here. It leaves the journal, Google sign-in and system passkey in place.</p>
+          <p>Manage security questions under Password recovery. Earlier backups may still open with old credentials. Logging out removes saved access here. It leaves the journal, Google sign-in and system passkey in place.</p>
           <div data-privacy-tools="aiSettings"></div>
         </details>
         <details>
           <summary>Journal, Drive &amp; downloads<i data-icon="ChevronDown"></i></summary>
-          <p>Deleting a meal hides it from active views. Encrypted history keeps earlier versions. Save and test separate journal and chat backups before removing copies. Keep passphrases or recovery keys separate from backup files.</p>
+          <p>Deleting a meal hides it from active views. Encrypted history keeps earlier versions. Save and test separate journal and chat backups before removing copies. Keep Passwords or recovery keys separate from backup files.</p>
           <ol>
             <li>Sync changes, then stop sync on every device to prevent another upload.</li>
             <li>Review the Menumoir folder, Backups, Trash and hidden app data in Drive. Revoking Google access leaves files in place.</li>
@@ -276,20 +276,20 @@
       <p class="error" role="alert"></p>
       <div class="privacy-links">
         <button type="button" id="privacyChats" aria-haspopup="dialog"><i data-icon="ListFilter"></i>Chat history<i data-icon="ChevronRight"></i></button>
-        <button type="button" id="enrollRecovery" aria-haspopup="dialog" hidden><i data-icon="ShieldCheck"></i>Set up Google recovery<i data-icon="ChevronRight"></i></button>
-        <button type="button" id="security" aria-haspopup="dialog"><i data-icon="KeyRound"></i>Change passphrase<i data-icon="ChevronRight"></i></button>
+        <button type="button" id="enrollRecovery" aria-haspopup="dialog"><i data-icon="ShieldCheck"></i>Password recovery<i data-icon="ChevronRight"></i></button>
+        <button type="button" id="security" aria-haspopup="dialog"><i data-icon="KeyRound"></i>Change password<i data-icon="ChevronRight"></i></button>
       </div>
       <p id="privacyError" class="error" role="alert"></p>
       <p id="recoveryStatus" class="hint"></p>
       <p id="securityStatus" class="hint" role="status"></p>
     </section>
     <section id="backups" data-category="journal" data-title="Backups &amp; export" data-symbol="Download" hidden>
-      <p class="hint" id="restoreIntro" hidden>Your new journal is ready. Choose Import backup and select your journal .enc file. Enter the original recovery key or passphrase to preview the changes.</p>
+      <p class="hint" id="restoreIntro" hidden>Your new journal is ready. Choose Import backup and select your journal .enc file. Enter the original Password or recovery key to preview the changes.</p>
       <details id="portable"><summary>Move to another account<i data-icon="ChevronDown"></i></summary>
         <p class="hint">One encrypted file holds journal history, goals, nutrients, Yummary, journal settings and saved chats. Photos, keys, device access and private activity logs stay out.</p>
-        <p>1. Sync and close other devices. Keep your original key or passphrase separate from the file.</p>
+        <p>1. Sync and close other devices. Keep your original Password or recovery key separate from the file.</p>
         <div id="portableSource"></div>
-        <p>2. Switch Google account or open another journal. Unlock it or set a new journal passphrase. Back up existing data first.</p>
+        <p>2. Switch Google account or open another journal. Unlock it or set a new journal Password. Back up existing data first.</p>
         <div id="portableSwitch"></div>
         <p>3. Return here in the destination. Review the file using the original key, then merge. The original stays intact.</p>
         <div id="portableTarget"></div>
@@ -298,13 +298,13 @@
         <p class="hint">To go back, switch to the original account or lock and choose the previous saved journal.</p>
       </details>
       <h3>Encrypted backups</h3>
-      <p class="hint">The .enc file holds your journal history. Saved chats have their own backup below. Keep each file separate from the original key or passphrase that opens it.</p>
+      <p class="hint">The .enc file holds your journal history. Saved chats have their own backup below. Keep each file separate from the original Password or recovery key that opens it.</p>
       <div class="row"><button type="button" id="download" class="outline"><i data-icon="Download"></i> Export encrypted backup</button>
         <button type="button" id="import" class="outline"><i data-icon="CloudUpload"></i> Import backup</button><input type="file" id="backup" hidden></div>
       <button type="button" class="link" id="driveBackup" hidden>Save a backup to Drive</button>
       <p class="hint" id="backupStatus" role="status" tabindex="-1"></p>
       <h3>Saved chats</h3>
-      <p class="hint">Use your recovery key or passphrase for this separate encrypted file. It includes text, context choices and deletion records. Photos, temporary chats and API keys stay out.</p>
+      <p class="hint">Use your Password or older recovery key for this separate encrypted file. It includes text, context choices and deletion records. Photos, temporary chats and API keys stay out.</p>
       <div class="row"><button type="button" id="downloadChats" class="outline"><i data-icon="Download"></i> Export encrypted chats</button>
         <button type="button" id="importChats" class="outline"><i data-icon="CloudUpload"></i> Import chats</button><input type="file" id="chatBackup" hidden></div>
       <p class="hint" id="chatBackupStatus" role="status"></p>
@@ -350,7 +350,7 @@
         <label class="trust"><input type="radio" name="keyStorage" id="sessionKey" value="session" checked> Use for this session only</label>
         <div id="syncKeyBox" hidden>
           <label class="trust"><input type="radio" name="keyStorage" id="syncKey" value="drive"> Encrypt and sync to my Google Drive</label>
-          <p class="hint">Anyone who can unlock this journal and access its Drive can use this key. Keep your recovery key or passphrase private.</p>
+          <p class="hint">Anyone who can unlock this journal and access its Drive can use this key. Keep your Password or older recovery key private.</p>
         </div>
         <button type="button" class="outline" id="connectKey">Use key</button>
       </div>
@@ -437,9 +437,9 @@
   <form id="restoreForm">
     <h2 id="restoreTitle">Import encrypted backup</h2>
     <div id="restoreFields">
-      <label for="restorePass">Backup recovery key or passphrase</label>
+      <label for="restorePass">Backup Password or recovery key</label>
       <input id="restorePass" type="password" autocomplete="off" required autofocus>
-      <p>Use the original recovery key or passphrase for this file. Review the changes before merging.</p>
+      <p>Use the original Password or recovery key for this file. Review the changes before merging.</p>
     </div>
     <p id="restorePreview" role="status"></p>
     <p class="error" role="alert"></p>
@@ -471,39 +471,71 @@
     <div class="caption"><h2 id="deviceTitle"></h2><button type="button" class="outline" data-close>Cancel</button></div>
     <p id="deviceSteps"></p>
     <div id="deviceSecret">
-      <label for="devicePass">Recovery key or passphrase</label>
+      <label for="devicePass">Password</label>
       <input id="devicePass" type="password" autocomplete="current-password" required minlength="6">
     </div>
     <p class="error" role="alert"></p>
-    <button class="primary wide" type="submit" id="deviceNext">Confirm key or passphrase</button>
+    <button class="primary wide" type="submit" id="deviceNext">Confirm Password</button>
   </form>
 </dialog>
 <dialog id="screenLock" class="device-panel" aria-labelledby="screenTitle">
   <h2 id="screenTitle"><i data-icon="ShieldCheck"></i> Journal locked</h2>
   <p id="resumeHint">Use Face ID to return to your journal.</p>
   <button type="button" id="resumeDevice" class="primary wide">Unlock with Face ID</button>
-  <button type="button" id="resumePass" class="link wide">Use recovery key or passphrase</button>
+  <button type="button" id="resumePass" class="link wide">Use Password</button>
   <form id="resumeForm" hidden>
-    <label for="resumeSecret">Recovery key or passphrase</label>
+    <label for="resumeSecret">Password</label>
     <input id="resumeSecret" type="password" autocomplete="current-password" required minlength="6">
     <button class="primary wide" type="submit">Unlock</button>
   </form>
   <p role="alert" class="error"></p>
 </dialog>
+<dialog id="recoveryOffer" aria-labelledby="recoveryOfferTitle">
+  <div class="caption"><h2 id="recoveryOfferTitle">Password recovery</h2></div>
+  <p id="recoveryOfferInfo"></p>
+  <p class="hint">Online reset requires the linked Google account and one security answer. Face ID can reset your Password on an enrolled device that still holds the key. If neither is set up, a forgotten Password cannot be reset.</p>
+  <button type="button" id="recoveryOfferSetup" class="primary wide">Set up recovery</button>
+  <button type="button" id="recoveryOfferSkip" class="link wide">Skip for now</button>
+</dialog>
+<dialog id="passwordRecovery" aria-labelledby="recoveryTitle">
+  <form id="recoveryForm">
+    <div class="caption"><h2 id="recoveryTitle">Password recovery</h2><button type="button" class="outline" data-close>Cancel</button></div>
+    <p id="recoveryIntro"></p>
+    <div id="recoveryChoices" hidden>
+      <button type="button" id="recoveryFace" class="primary wide">Verify Face ID</button>
+      <button type="button" id="recoveryGoogle" class="outline wide">Continue with Google</button>
+    </div>
+    <div id="recoveryVerify" hidden>
+      <label for="recoveryPassword">Current Password</label>
+      <input type="password" id="recoveryPassword" autocomplete="current-password">
+      <button type="button" class="outline wide" id="recoveryFaceVerify" hidden>Verify Face ID</button>
+    </div>
+    <div id="recoveryQuestion" hidden>
+      <label for="recoverySelect">Security question</label>
+      <select id="recoverySelect"></select>
+      <label for="recoveryAnswer">Answer</label>
+      <input type="password" id="recoveryAnswer" maxlength="400" autocomplete="off">
+    </div>
+    <div id="recoveryFields"></div>
+    <button type="button" id="addQuestion" class="outline wide" hidden>Add a question</button>
+    <p id="recoveryError" class="error" role="alert"></p>
+    <button type="submit" id="recoveryNext" class="primary wide" hidden></button>
+  </form>
+</dialog>
 <dialog id="protect" aria-labelledby="protectionTitle">
   <form id="protection">
-    <div class="caption"><h2 id="protectionTitle">Journal passphrase</h2><button type="button" class="outline" data-close>Cancel</button></div>
+    <div class="caption"><h2 id="protectionTitle">Journal Password</h2><button type="button" class="outline" data-close>Cancel</button></div>
     <p id="protectionInfo" class="hint"></p>
-    <p id="rotationNote" class="hint" hidden>Sync and back up your devices first. Old backups still need their original passphrase or recovery key. Set up Face ID again after the change.</p>
+    <p id="rotationNote" class="hint" hidden>Sync and back up your devices first. Old backups still need their original Password or recovery key. Set up Face ID again after the change.</p>
     <div id="currentBox" hidden>
-      <label for="currentPass">Current passphrase or recovery key</label>
+      <label for="currentPass">Current Password</label>
       <input id="currentPass" name="currentPassphrase" type="password" autocomplete="current-password" autocapitalize="none" spellcheck="false">
     </div>
     <div id="newPassFields">
-      <label for="newPass">New passphrase</label>
+      <label for="newPass">New Password</label>
       <input id="newPass" name="passphrase" type="password" autocomplete="new-password" autocapitalize="none" spellcheck="false" aria-describedby="passphraseHint" required>
-      <p class="hint" id="passphraseHint">Use at least 6 characters. Short or common passphrases are easier to guess. Save your passphrase somewhere safe.</p>
-      <label for="repeatPass">Confirm passphrase</label>
+      <p class="hint" id="passphraseHint">Use at least 6 characters. Short or common passwords are easier to guess. Save your Password somewhere safe.</p>
+      <label for="repeatPass">Confirm Password</label>
       <input id="repeatPass" name="confirmPassphrase" type="password" autocomplete="new-password" autocapitalize="none" spellcheck="false" required>
     </div>
     <p class="error" role="alert"></p>

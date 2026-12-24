@@ -1,3 +1,5 @@
+import {recoveryIdentity} from '../lib/password-recovery.js'
+
 const sites=['https://menumoir-pwa-preview.pages.dev','https://menumoir.weopendoers.org']
 const appDataScope='https://www.googleapis.com/auth/drive.appdata'
 const scope=appDataScope+' https://www.googleapis.com/auth/drive.file'
@@ -54,23 +56,13 @@ export async function session(request,env,send=fetch){
     const ticket=recoveryOnly?undefined:value.refresh_token?await cryptoBox.seal(value.refresh_token):data.ticket
     if(!recoveryOnly&&!ticket)return denied()
     const grant={token:value.access_token,seconds:value.expires_in,ticket}
-    const legacy=data.legacyRecovery===true&&fields.grant_type==='refresh_token'
-    const recovery=(recoveryOnly||data.googleRecovery===true)&&fields.grant_type==='authorization_code'
-    if(legacy||recovery){
-      // Bind recovery to Google's stable identifier, never a user-supplied email or account ID.
+    if(data.passwordRecovery===true&&fields.grant_type==='authorization_code'){
       const about=await send('https://www.googleapis.com/drive/v3/about?fields=user(permissionId)',{
         headers:{Authorization:'Bearer '+value.access_token},redirect:'manual',signal:AbortSignal.timeout(10000)})
       if(!about.ok)return temporary()
       const id=(await about.json()).user?.permissionId
       if(typeof id!=='string'||!id)return denied()
-      const root=legacy?secret:env.GOOGLE_RECOVERY_SECRET||secret
-      const key=await crypto.subtle.importKey('raw',bytes(root),{name:'HMAC',hash:'SHA-256'},false,['sign'])
-      if(legacy)grant.recovery=pack(await crypto.subtle.sign('HMAC',key,bytes('Menumoir:account-recovery:v1:'+client+':'+id)))
-      else {
-        grant.journalRecovery=pack(await crypto.subtle.sign('HMAC',key,bytes('Menumoir:journal-recovery:v1:'+client+':'+id)))
-        const hash=await crypto.subtle.digest('SHA-256',bytes('Menumoir Drive '+id))
-        grant.recoveryAccount=Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('')
-      }
+      Object.assign(grant,await recoveryIdentity(env.PASSWORD_RECOVERY_SECRET,origin,id))
     }
     return reply(grant)
   }catch{return temporary()}

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {derive,seal,unseal} from '../src/core.mjs'
-import {confirmPassphrase,registerDevice,protectDevice,verifyDevice} from '../src/passkey.mjs'
+import {derive,importMaterial,seal,unseal} from '../src/core.mjs'
+import {confirmPassphrase,registerDevice,protectDevice,verifyDevice,verifyDeviceMaterial} from '../src/passkey.mjs'
 import {deviceUpdate} from '../src/device.mjs'
 import {faceIDReady,lockMinutes,lockDue,foregroundPrompt} from '../src/privacy-controls.mjs'
 import {authenticator} from './passkey-fixture.mjs'
@@ -51,6 +51,20 @@ test('wrong passphrase, missing PRF, cancellation and failed user verification c
     const bad={get:async options=>{const result=await client.get(options);modify(result);return result}}
     await assert.rejects(verifyDevice(slot,record,bad))
   }
+})
+
+test('Password reset needs a fresh verification with the enrolled protected key',async()=>{
+  const {client,record}=await setup()
+  const saved=deviceUpdate(keys,'protect',record)
+  const ciphertext=await seal([],keys)
+  await verifyDevice(slot,saved,client)
+  const used=client.calls.at(-1)
+  const confirmed=await verifyDeviceMaterial(slot,saved,client)
+  assert.notDeepEqual(client.calls.at(-1).challenge,used.challenge)
+  assert.deepEqual((await unseal(ciphertext,await importMaterial(confirmed))).events,[])
+  await assert.rejects(verifyDeviceMaterial(slot,saved,{get:async()=>null}),/canceled/)
+  await assert.rejects(verifyDeviceMaterial('other journal',saved,client))
+  assert.equal(await verifyDeviceMaterial(slot,deviceUpdate(saved,'delete'),client),undefined)
 })
 
 test('logout removes wrapped key, retains verification and rejects concurrent trust downgrades',async()=>{

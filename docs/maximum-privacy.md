@@ -19,9 +19,9 @@ AI starts off. To use a personal session key, open **Settings → AI → Provide
 
 ## Earlier copies and access
 
-Drive files, previously synced keys, provider records and other devices remain separate. Google recovery remains available in Maximum Privacy. The linked Google account holds encrypted recovery information in private app data. Journal synchronization stays paused. Revoke an exposed API key at its provider. This mode cannot recall data already sent or stop work already accepted elsewhere.
+Drive files, previously synced keys, provider records and other devices remain separate. Online Password recovery remains available if you enroll your browser-only journal. It uses Google sign-in, one security answer and an encrypted key held by Menumoir’s recovery service. Review or remove the questions under Password recovery. Journal synchronization stays paused. Revoke an exposed API key at its provider. This mode cannot recall data already sent or stop work already accepted elsewhere.
 
-Keep your recovery key and an encrypted backup outside the browser. Export chat history separately. Clearing site data can erase the only local journal and its preferences. See [Storage and recovery](../STORAGE.md) and [Chat](../CHAT.md).
+Keep your Password and an encrypted backup outside the browser. Export chat history separately. Clearing site data can erase the only local journal and its preferences. See [Storage and recovery](../STORAGE.md) and [Chat](../CHAT.md).
 
 ## Turning the mode off
 

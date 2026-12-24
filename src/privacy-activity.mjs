@@ -30,7 +30,7 @@ const actions={
   updateFailed:'App update · Check or change incomplete',
   switching:'This browser · Update and reload requested',
   scheduled:'This browser · Version change scheduled',
-  unlock:'Journal unlocked',recover:'Unlocked with Google recovery',
+  unlock:'Journal unlocked',recover:'Password reset',
   sync:'Journal synced with Drive',chats:'Chat history checked with Drive',
   backup:'Encrypted Drive backup verified',enc:'Encrypted backup requested',
   'chats.enc':'Encrypted chat backup requested',

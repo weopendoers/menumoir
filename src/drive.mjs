@@ -217,42 +217,6 @@ export function drive(request=fetch,renew){
     const {record}=await identify(expected,anchor)
     return {enabled:!!record?.recovery,salt:record?.salt}
   }
-  // A recovery-only grant can reach these appDataFolder files without
-  // scanning My Drive or requesting access to any journal file.
-  const recoveryTag='Menumoir:google-recovery:v1'
-  function recoveryName(salt){
-    if(!/^[A-Za-z0-9+/]{22}==$/.test(salt))throw Error('Invalid journal identifier for Google recovery.')
-    return 'Menumoir recovery v1 '+salt.replaceAll('+','-').replaceAll('/','_')
-  }
-  async function recoveryCopy(salt,proof){
-    const files=await list(recoveryName(salt))
-    if(files.length>8||files.some(file=>Number(file.size)>4096))throw Error('Check recovery data in the original Google account.')
-    if(!files.length)return null
-    const wrapping=await importMaterial({salt,raw:proof})
-    let result
-    for(const file of files){
-      const data=await readText(file.id)
-      checkEnvelope(data,4096)
-      const saved=await unseal(data,wrapping,recoveryTag)
-      if(saved?.salt!==salt||result&&result.raw!==saved.raw)throw Error('Google recovery does not match this journal.')
-      await importMaterial(saved)
-      result=saved
-    }
-    return result
-  }
-  async function saveRecovery(current,proof,check){
-    const {salt}=current
-    const existing=await recoveryCopy(salt,proof)
-    if(existing?.raw===current.raw)return
-    if(existing)throw Error('Google recovery does not match this journal.')
-    const wrapping=await importMaterial({salt,raw:proof})
-    const data=await seal(current,wrapping,recoveryTag)
-    check()
-    const fields={name:recoveryName(salt),parents:['appDataFolder'],mimeType:'application/json'}
-    await write(null,null,data,fields.name,undefined,fields)
-    check()
-    if((await recoveryCopy(salt,proof))?.raw!==current.raw)throw Error('Google has not confirmed passphrase recovery. Try again.')
-  }
   async function recoverySalt(expected,anchor){
     const {info,record}=await identify(expected,anchor)
     if(record)return record.salt
@@ -299,7 +263,7 @@ export function drive(request=fetch,renew){
     if(needsUpload){
       const data=await seal(merged,keys,chatPurpose)
       const {record}=await accessFile()
-      if(record&&record.salt!==keys.salt)throw Error('Unlock again with the latest recovery key or passphrase.')
+      if(record&&record.salt!==keys.salt)throw Error('Unlock again with the latest Password.')
       check()
       await write(own?.id,writer,data,'Chats.enc',own?.etag,visible.chatSnapshot(layout,writer))
     }
@@ -329,38 +293,36 @@ export function drive(request=fetch,renew){
     for(const row of changes){
       check()
       if((await accessFile()).record?.history!==access.record.history||await read(row.id)!==row.original)
-        throw Error('Drive changed during update. Reconnect with your new recovery key or passphrase to finish.')
+        throw Error('Drive changed during update. Reconnect with your new Password to finish.')
       check()
       await write(row.id,null,row.updated,row.filename,row.etag)
     }
   }
   async function unlock({account,anchor,pass,proof,recover,recoveryMaterial,check}){
+    if(proof||recover)throw Error('Legacy Google recovery is unavailable. Update and set up Password recovery.')
     const {info,record}=await identify(account,anchor)
     if(!record&&recoveryMaterial){
       const remote=await inspect(await importMaterial(recoveryMaterial),anchor)
       check()
       return {...remote,history:[]}
     }
-    if(!record||recover&&!record.recovery)throw Error('Google recovery was not enabled for this journal.')
-    if(recover){check();proof=await recover();check()}
-    const access=await (recoveryMaterial?accessFromMaterial(record,recoveryMaterial):openAccess(record,pass,proof))
+    if(!record)throw Error('Journal protection settings are unavailable.')
+    const access=await (recoveryMaterial?accessFromMaterial(record,recoveryMaterial):openAccess(record,pass))
     const changes=await plan(info,access)
     await finish(changes,{...access,record},check)
     const remote=await inspect(access.keys,anchor)
     return {...remote,history:access.history,enabled:!!record.recovery}
   }
   async function protect({account,anchor,currentPass,oldProof,recover,recoveryMaterial,nextMaterial,newPass,proof,keys,check}){
-    if(proof||!newPass)throw Error('Use a new passphrase. Legacy Google recovery enrollment is closed.')
+    if(proof||oldProof||recover||!newPass)throw Error('Use a new Password. Legacy Google recovery is unavailable.')
     const {info,file,record,etag}=await identify(account,anchor)
-    if(!anchor||record&&record.salt!==keys.salt)throw Error('Reconnect and unlock with the latest recovery key or passphrase.')
-    if((oldProof||recover)&&!record?.recovery)throw Error('Google recovery was not enabled for this journal.')
-    if(recover){check();oldProof=await recover();check()}
+    if(!anchor||record&&record.salt!==keys.salt)throw Error('Reconnect and unlock with the latest Password.')
     const prior=record?
-      await (recoveryMaterial?accessFromMaterial(record,recoveryMaterial):openAccess(record,currentPass,oldProof)):
+      await (recoveryMaterial?accessFromMaterial(record,recoveryMaterial):openAccess(record,currentPass)):
       {current:recoveryMaterial||await material(currentPass,keys.salt),history:[]}
     // Prove the old key against the actual journal before committing any change.
     await openJournalFile(await read(anchor),prior.keys||await importMaterial(prior.current))
-    const access=await prepareAccess(account,record?.anchor||anchor,prior,newPass,undefined,nextMaterial)
+    const access=await prepareAccess(account,record?.anchor||anchor,prior,newPass,nextMaterial)
     const changes=await plan(info,access)
     const latest=await accessFile()
     if(latest.file?.id!==file?.id||latest.record?.history!==record?.history)throw Error('Protection settings changed. Reopen before saving.')
@@ -373,14 +335,14 @@ export function drive(request=fetch,renew){
       await finish(changes,access,check)
       await inspect(access.keys,anchor)
     }catch{
-      throw Error('Update interrupted. Keep both unlock credentials and all site data. Lock, reconnect Drive and try the new passphrase first. If the change did not reach Drive, use the previous unlock method.')
+      throw Error('Update interrupted. Keep both unlock credentials and all site data. Lock, reconnect Drive and try the new Password first. If the change did not reach Drive, use the previous unlock method.')
     }
     return access.keys
   }
   async function inspect(secret,anchor){
     const {record}=await accessFile()
     if(record&&(!secret||typeof secret!=='string'&&secret.salt!==record.salt))
-      throw Error('Passphrase changed. Lock, reconnect and enter the new recovery key or passphrase.')
+      throw Error('Password changed. Lock, reconnect and enter the new Password.')
     const {layout,files}=await inventory()
     if(anchor&&!files.some(f=>f.id===anchor)){
       disconnect()
@@ -400,7 +362,7 @@ export function drive(request=fetch,renew){
       // Always authenticate the first snapshot with the supplied passphrase.
       const opened=await openJournalFile(cached.data,keys||secret)
       keys=opened.keys
-      if(record&&keys.salt!==record.salt)throw Error('Use the new recovery key or passphrase to finish the update.')
+      if(record&&keys.salt!==record.salt)throw Error('Use the new Password to finish the update.')
       file.revisions=opened.events.length
       file.followUps=followUpRevisionCount(opened.events)
       file.etag=cached.etag
@@ -470,5 +432,5 @@ export function drive(request=fetch,renew){
     replicas.clear()
     return (await inspect(keys,anchor)).events
   }
-  return {syncChats,backup,backupBeforeTransfer,reread,protection,protect,unlock,recoverySalt,recoveryCopy,saveRecovery,active,available,ensure,credentials,credentialSnapshot,authorize,disconnect,inspect,sync,describe,account,grant,resume}
+  return {syncChats,backup,backupBeforeTransfer,reread,protection,protect,unlock,recoverySalt,active,available,ensure,credentials,credentialSnapshot,authorize,disconnect,inspect,sync,describe,account,grant,resume}
 }

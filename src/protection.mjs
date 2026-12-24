@@ -8,15 +8,8 @@ export function parseAccess(data){
   return value
 }
 const context=(record,role)=>['Menumoir',role,'v1',record.account,record.anchor,record.salt].join(':')
-export async function openAccess(record,pass,proof){
-  const {salt}=record
-  let current
-  if(proof){
-    if(!record.recovery)throw Error('Google recovery was not enabled for this journal.')
-    const wrapping=await importMaterial({salt,raw:proof})
-    current=await unseal(record.recovery,wrapping,context(record,'recovery'))
-  }else current=await material(pass,salt)
-  return accessFromMaterial(record,current)
+export async function openAccess(record,pass){
+  return accessFromMaterial(record,await material(pass,record.salt))
 }
 export async function accessFromMaterial(record,current){
   if(current.salt!==record.salt)throw Error('Recovery does not match this journal.')
@@ -25,11 +18,10 @@ export async function accessFromMaterial(record,current){
   if(!Array.isArray(history))throw Error('Invalid journal protection history.')
   return {keys,current,history}
 }
-export async function prepareAccess(account,anchor,prior,newPass,proof,nextMaterial){
-  if(proof||!newPass)throw Error('Use a new passphrase. Legacy Google recovery enrollment is closed.')
+export async function prepareAccess(account,anchor,prior,newPass,nextMaterial){
   const current=nextMaterial||await material(newPass)
   const keys=await importMaterial(current)
-  // A new passphrase can repair interrupted writes and merge older offline edits.
+  // A new Password can repair interrupted writes and merge older offline edits.
   // No earlier key can unwrap the current key.
   const history=[prior.current,...prior.history]
   const record={v:1,account,anchor,salt:keys.salt,recovery:null}
@@ -41,6 +33,6 @@ export async function openReplica(data,access,purpose){
   const salt=JSON.parse(data).salt
   const prior=access.history.find(k=>k.salt===salt)
   const keys=salt===access.keys.salt?access.keys:prior&&await importMaterial(prior)
-  if(!keys)throw Error('Journal changed. Reconnect and enter the latest recovery key or passphrase.')
+  if(!keys)throw Error('Journal changed. Reconnect and enter the latest Password.')
   return purpose===undefined?openJournalFile(data,keys):unseal(data,keys,purpose)
 }

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import {drive} from '../src/drive.mjs'
 import {scheduleConsent} from '../src/ai-privacy.mjs'
 import {openAI} from '../src/openai.mjs'
-import {derive,material,importMaterial,change,summary} from '../src/core.mjs'
+import {derive,material,importMaterial,change,seal,summary} from '../src/core.mjs'
 
 const local='2026-12-19T09:15'
 const meal={name:'Synthetic oats',local,zone:'UTC',amounts:{kcal:185},notes:'Fictional',source:'manual'}
@@ -61,52 +61,37 @@ function mock(beforePatch){
   return {files,client,sessions,fail:n=>{fail=n}}
 }
 
-test('Google recovery retains only encrypted key material in private app data',async()=>{
-  const m=mock(),localOnly=m.client(),current=await material(pass)
-  const proof=btoa('x'.repeat(32)),otherProof=btoa('y'.repeat(32))
-  assert.equal(await localOnly.recoveryCopy(current.salt,proof),null)
-  await localOnly.saveRecovery(current,proof,check)
-  await localOnly.saveRecovery(current,proof,check)
-  const files=[...m.files.values()]
-  assert.equal(files.length,1)
-  assert.deepEqual(files[0].parents,['appDataFolder'])
-  assert(!files[0].contents.includes(current.raw)&&!files[0].contents.includes(proof))
-  const copy=await localOnly.recoveryCopy(current.salt,proof)
-  assert.deepEqual(copy,current)
-  await assert.rejects(localOnly.recoveryCopy(current.salt,otherProof))
-  await assert.rejects(localOnly.saveRecovery({...current,raw:otherProof},proof,check),/does not match/)
-  const {saveLocal,openLocal}=await import('../src/local-journal.mjs')
-  const events=[change([],food,meal)],oldKeys=await importMaterial(current)
-  let snapshot=''
-  const storage={getItem:()=>snapshot,setItem:(_,value)=>{snapshot=value}}
-  await saveLocal({slot:'local fixture',snapshot,storage,keys:oldKeys,events})
-  const opened=await openLocal(snapshot,await importMaterial(copy))
-  assert.deepEqual(opened.events,events)
-  const nextPass='Fictional local replacement'
-  const next=await material(nextPass)
-  await localOnly.saveRecovery(next,proof,check)
-  await saveLocal({slot:'local fixture',snapshot,storage,keys:await importMaterial(next),prior:oldKeys,events})
-  await assert.rejects(openLocal(snapshot,pass))
-  assert.deepEqual((await openLocal(snapshot,nextPass)).events,events)
-  assert.deepEqual(await localOnly.recoveryCopy(next.salt,proof),next)
+test('a legacy encrypted recovery copy is left intact and cannot be requested by the new client',async()=>{
+  const m=mock(),api=m.client(),journal=initial()
+  const materialForFixture=await material(pass,journal.keys.salt)
+  const legacyProof=btoa('x'.repeat(32))
+  const legacy=await seal(materialForFixture,await importMaterial({salt:materialForFixture.salt,raw:legacyProof}),
+    'Menumoir:google-recovery:v1')
+  m.files.set('legacy-capsule',{id:'legacy-capsule',version:'1',parents:['appDataFolder'],
+    name:'Menumoir recovery v1 '+materialForFixture.salt.replaceAll('+','-').replaceAll('/','_'),contents:legacy})
+  await api.sync(journal)
+  assert.equal((await api.account()).count,1)
+  assert.equal(m.files.get('legacy-capsule').contents,legacy)
+  assert.equal(api.recoveryCopy,undefined)
+  assert.equal(api.saveRecovery,undefined)
 })
 
-test('a synced journal recovers and can reset again after an interrupted passphrase change',async()=>{
-  const m=mock(),client=m.client(),A=initial(),proof=btoa('x'.repeat(32))
+test('a synced journal opens with verified recovery material and repairs interrupted Password rotation',async()=>{
+  const m=mock(),client=m.client(),A=initial()
   const current=await material(pass,A.keys.salt)
-  await client.saveRecovery(current,proof,check)
+  const recovered=new Map([[current.salt,current]])
   A.events.push(change([],food,meal))
   Object.assign(A,await client.sync(A))
   const account=(await client.account()).id,anchor=A.anchor
   const recover=async api=>{
     const salt=await api.recoverySalt(account,anchor)
-    const recoveryMaterial=await api.recoveryCopy(salt,proof)
+    const recoveryMaterial=recovered.get(salt)
     return {...await api.unlock({account,anchor,recoveryMaterial,check}),recoveryMaterial}
   }
   const reopened=await recover(m.client())
   assert.deepEqual(reopened.events,A.events)
   const nextPass='Fictional Drive replacement',nextMaterial=await material(nextPass)
-  await client.saveRecovery(nextMaterial,proof,check)
+  recovered.set(nextMaterial.salt,nextMaterial)
   const replica=m.files.get(anchor)
   replica.rejectWrite=true
   await assert.rejects(client.protect({account,anchor,keys:reopened.keys,recoveryMaterial:reopened.recoveryMaterial,
@@ -254,27 +239,26 @@ test('legacy account unlock, interrupted rotation, old device repair and recover
   await assert.rejects(a.unlock({...common,proof}))
   const next='Fixture fern orbit quartz'
   await assert.rejects(a.protect({...common,keys,currentPass:'wrong-old',newPass:next}))
-  await assert.rejects(a.protect({...common,keys,currentPass:pass,proof}),/enrollment is closed/)
-  await assert.rejects(a.protect({...common,keys,currentPass:pass,newPass:next,proof}),/enrollment is closed/)
+  await assert.rejects(a.protect({...common,keys,currentPass:pass,proof}),/Legacy Google recovery is unavailable/)
+  await assert.rejects(a.protect({...common,keys,currentPass:pass,newPass:next,proof}),/Legacy Google recovery is unavailable/)
   await seedLegacyRecovery(m.files,account,A.anchor,proof)
   assert.equal((await b.protection(account)).enabled,true)
   assert.equal((await a.sync(A)).recovery,true)
   await assert.rejects(b.unlock({...common,account:'wrong',proof}))
   await assert.rejects(b.unlock({...common,proof:btoa('z'.repeat(32))}))
-  const recover=async()=>proof
-  const recovered=await b.unlock({...common,recover})
+  const recovered=await b.unlock({...common,pass})
   assert.deepEqual((await b.unlock({...common,pass})).events,recovered.events)
   assert.equal((await b.credentials(recovered.keys)).openai,secret)
   const before=m.files.get(A.anchor).contents
   const provider=[...m.files.values()].find(f=>f.name.includes('keys'))
   provider.rejectWrite=true
-  await assert.rejects(a.protect({...common,keys,recover,newPass:next}),/interrupted/)
+  await assert.rejects(a.protect({...common,keys,currentPass:pass,newPass:next}),/interrupted/)
   assert.equal((await b.protection(account)).enabled,false)
   assert.equal(JSON.parse(m.files.get('legacy-access').contents).recovery,null)
   let requests=0
   const stale=async()=>{requests++;return proof}
-  await assert.rejects(b.unlock({...common,recover:stale}),/not enabled/)
-  await assert.rejects(b.unlock({...common,proof}),/not enabled/)
+  await assert.rejects(b.unlock({...common,recover:stale}),/Legacy Google recovery is unavailable/)
+  await assert.rejects(b.unlock({...common,proof}),/Legacy Google recovery is unavailable/)
   assert.equal(requests,0)
   provider.rejectWrite=false
   await assert.rejects(b.unlock({...common,pass}))
@@ -283,31 +267,26 @@ test('legacy account unlock, interrupted rotation, old device repair and recover
   assert.equal(after.events[0].value.name,meal.name)
   const {openReplica}=await import('../src/protection.mjs')
   assert.deepEqual((await openReplica(before,after)).events,after.events)
-  await assert.rejects(a.sync(A),/Passphrase changed/)
+  await assert.rejects(a.sync(A),/Password changed/)
   await b.protect({...common,keys:after.keys,currentPass:next,newPass:'second replacement'})
-  await assert.rejects(a.unlock({...common,proof}),/not enabled/)
+  await assert.rejects(a.unlock({...common,proof}),/Legacy Google recovery is unavailable/)
   const final=await a.unlock({...common,pass:'second replacement'})
   assert.equal((await a.credentials(final.keys)).openai,secret)
   for(const f of m.files.values())for(const value of [secret,pass,next,proof])assert(!f.contents.includes(value))
 })
 
-test('a stale tab cannot request legacy recovery or use a late reply to rotate the journal',async()=>{
+test('legacy recovery remains closed even when an old tab still holds its encrypted record',async()=>{
   const m=mock(),api=m.client()
   const {anchor}=await api.sync(initial())
   const account=(await api.account()).id,proof=btoa('p'.repeat(32))
   await seedLegacyRecovery(m.files,account,anchor,proof)
   const before=m.files.get('legacy-access').contents
-  let stale=true,requests=0
-  const options={account,anchor,keys,newPass:'Fixture willow atlas harbor',
-    check(){if(stale)throw Error('Stale tab')},
-    async recover(){requests++;stale=true;return proof}}
+  let requests=0
+  const options={account,anchor,keys,newPass:'Fixture willow atlas harbor',check,
+    async recover(){requests++;return proof}}
   for(const action of [api.unlock,api.protect]){
-    await assert.rejects(action(options),/Stale tab/)
+    await assert.rejects(action(options),/Legacy Google recovery is unavailable/)
     assert.equal(requests,0)
-    stale=false
-    await assert.rejects(action(options),/Stale tab/)
-    assert.equal(requests,1)
-    requests=0
     assert(m.files.get('legacy-access').contents===before)
   }
   assert.deepEqual((await api.unlock({account,anchor,pass,check})).events,[])
@@ -323,14 +302,14 @@ test('failed access commit keeps the original opt-in, retry replaces it and reje
   access.rejectWrite=true
   await assert.rejects(a.protect(params),/Keep both unlock credentials/)
   assert(m.files.get(anchor).contents===snapshot)
-  assert.deepEqual((await b.unlock({...params,proof})).events,events)
+  await assert.rejects(b.unlock({...params,proof}),/Legacy Google recovery is unavailable/)
   assert.deepEqual((await b.unlock({...params,pass})).events,events)
   access.rejectWrite=false
   const updated=await a.protect(params)
   const fresh=m.client()
   assert.deepEqual((await fresh.unlock({...params,pass:newPass})).events,events)
   let requests=0
-  await assert.rejects(b.protect({...params,keys:updated,recover:()=>{requests++;return proof}}),/not enabled/)
+  await assert.rejects(b.protect({...params,keys:updated,recover:()=>{requests++;return proof}}),/Legacy Google recovery is unavailable/)
   assert.equal(requests,0)
   assert(!access.contents.includes(newPass))
   const filename=await fresh.backup(events,updated,anchor,check)
@@ -666,7 +645,7 @@ test('independent device unlock keys preserve encrypted Drive sync, offline edit
   const offline=JSON.stringify({blob:await seal(B.events,B.keys)})
   const account=(await phone.account()).id,latest='Fixture shadow ridge clover'
   A.keys=await phone.protect({account,anchor:A.anchor,keys:A.keys,currentPass:pass,newPass:latest,check})
-  await assert.rejects(desktop.sync(B),/Passphrase changed/)
+  await assert.rejects(desktop.sync(B),/Password changed/)
   const access=await desktop.unlock({account,anchor:B.anchor,pass:latest,check})
   const saved=await openLocal(offline,access.keys,undefined,access)
   B.events=mergeHistory(access.events,saved.events)

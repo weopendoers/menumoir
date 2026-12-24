@@ -8,7 +8,7 @@ Use a clean Git checkout of a commit you trust, Git and Node.js 24.13.0 on macOS
 node scripts/independent-release.mjs
 ```
 
-Open the exact loopback address printed in the terminal in a dedicated browser profile on this computer. Check **Personal copy & offline** for the source commit. Choose **This browser only**, set a fictional journal passphrase and try a fictional meal by hand. Reload and verify it before relying on the copy.
+Open the exact loopback address printed in the terminal in a dedicated browser profile on this computer. Check **Personal copy & offline** for the source commit. Choose **This browser only**, set a fictional journal Password and try a fictional meal by hand. Reload and verify it before relying on the copy.
 
 The command builds from a fresh checkout of local Git objects. It saves a single file under `build/`, checks every byte and starts the host. It refuses to replace a different file. Keep that file and its SHA-256 separately from your data. Stop with Ctrl+C. To reopen the same version later, run `node` with the saved file path. For example, while still at the same commit, run
 
@@ -24,7 +24,7 @@ You can move the file to another folder. Only Node is needed to run it. Moving i
 - The file contains its own loopback host, manual journal, assets and offline worker. It serves a closed list of resources on `127.0.0.1`. The browser document blocks network connections. The worker can fetch only local assets and checks their integrity when saving them. No Google sign-in, Drive sync, VIP, AI requests, hosted demo, remote update checks or security patches. References to hosted services in help or older data describe the standard edition.
 - You can disconnect the internet before starting. When the app reports **Saved offline**, try closing the tab, stopping the host and reopening the printed address. If caching fails or files are evicted, restart the saved file and reload. The browser can periodically request the worker from the local address. Keep that address private and dedicated to this copy.
 - The port is derived from the commit. If the address is busy or another version appears, stop and check the running process. Use a fresh profile for a different version. Another local program that takes the address, a compromised device or browser extension can compromise an unlocked journal. A self-check detects accidental payload damage. It cannot defend against a replaced executable.
-- Records stay in that browser profile and origin. Clearing site data can erase them. Export encrypted backups and keep the recovery key separately. Test [restoration](portability.md#restore-into-a-separate-browser) before moving versions. Check chat backups separately. Installing a new copy does not remove older cloud files, downloads or browser data.
+- Records stay in that browser profile and origin. Clearing site data can erase them. Export encrypted backups and keep their Password separately. Test [restoration](portability.md#restore-into-a-separate-browser) before moving versions. Check chat backups separately. Installing a new copy does not remove older cloud files, downloads or browser data.
 
 ## Rebuild and compare independently
 

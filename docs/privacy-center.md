@@ -21,7 +21,7 @@ Open **Retention & deletion** for shortcuts. Choosing a shortcut opens the exist
 ## Before leaving
 
 1. Save edits. Sync all devices and test separate encrypted journal and chat backups with the original secret in an isolated browser. See [restore instructions](portability.md).
-2. Remove any synced keys you no longer want. Use **Change passphrase** to update the current journal and its Google recovery copy. Earlier credentials can still work on old copies.
+2. Remove any synced keys you no longer want. Use **Change password** to update the current journal. Open **Password recovery** to review or remove security questions. Earlier credentials can still work on old copies.
 3. Stop sync on every device before removing Drive files. Check the Menumoir folder, Backups, Trash and hidden app data. Revoking Google access leaves existing files in place.
 4. Review downloaded files and external copies. Clear site data only after checking every journal in this browser. This can destroy unsynced work. Logging out leaves encrypted files and may leave a system passkey.
 5. After an error, check storage, reconnect and inspect the result before trying again. An offline device can still hold data. The client cannot certify erasure at Google, an AI service, D1 or in operational logs.

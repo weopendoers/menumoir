@@ -2,6 +2,8 @@ import {insert,listing} from './drive-fixture.mjs'
 // Disposable, loopback-only browser rehearsal. All accounts, tokens and files are synthetic.
 import {createServer} from 'node:http'
 import {extname} from 'node:path'
+import {passwordRecovery,recoveryIdentity} from '../functions/lib/password-recovery.js'
+import {recoveryDB} from './recovery-db.mjs'
 import {fixtureDB} from './memory-db.mjs'
 import {handle} from '../vip/worker.mjs'
 import {bundle} from '../build.mjs'
@@ -25,7 +27,7 @@ const files=bundle('123-test.apps.googleusercontent.com',output=>{
 })
 const profiles=['admin','guest','second']
 const stores=new Map(profiles.map(p=>[p,new Map()]))
-const env={DB:fixtureDB(),MEMBERSHIP_SECRET:'0'.repeat(64)}
+const env={DB:fixtureDB(),MEMBERSHIP_SECRET:'0'.repeat(64),PASSWORD_RECOVERY_DB:recoveryDB(),PASSWORD_RECOVERY_SECRET:'1'.repeat(64)}
 
 if(rehearsal){
   env.OPENAI_API_KEY='sk-'+'v'.repeat(30)
@@ -95,13 +97,15 @@ createServer(async(req,res)=>{
     const id=profiles.find(p=>grant.code===p||grant.ticket==='mock-'+p)
     if(!id)return res.writeHead(401).end()
     if(grant.ticket)console.log('Renewed fixture',++renewals)
-    const recovery=grant.recoveryOnly||grant.googleRecovery
-    const proof=btoa(String(profiles.indexOf(id)+1).repeat(32))
-    const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('Menumoir Drive fixture-'+id))
-    const account=Array.from(new Uint8Array(hash),byte=>byte.toString(16).padStart(2,'0')).join('')
-    return json({token:'test-only-'+id,seconds:3600,ticket:grant.recoveryOnly?undefined:'mock-'+id,
-      recovery:grant.legacyRecovery?btoa('x'.repeat(32)):undefined,
-      journalRecovery:recovery?proof:undefined,recoveryAccount:recovery?account:undefined})
+    const recovery=grant.passwordRecovery&&grant.code?await recoveryIdentity(env.PASSWORD_RECOVERY_SECRET,origin,'fixture-'+id):{}
+    return json({token:'test-only-'+id,seconds:3600,ticket:grant.recoveryOnly?undefined:'mock-'+id,...recovery})
+  }
+  if(path==='oauth/recovery'){
+    const result=await passwordRecovery(new Request(origin+'/oauth/recovery',{method:'POST',headers:{
+      Origin:origin,'Content-Type':'application/json'
+    },body}),env,{origin})
+    res.statusCode=result.status
+    return json(await result.json())
   }
   const profile=profiles.find(p=>req.headers.authorization==='Bearer test-only-'+p)
   const entries=stores.get(profile)

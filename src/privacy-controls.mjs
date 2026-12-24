@@ -44,8 +44,8 @@ export function privacyControls({session,changed,checkTab,summary,manageHistory,
     const {record,keys}=session()
     const active=!!record?.verifier,ready=faceIDReady(record,keys)
     $('deviceState').textContent=ready?'On':active?'Verify again':'Off'
-    $('deviceInfo').textContent=ready?'Face ID starts automatically when you reopen a locked journal. Turning it off requires your recovery key or passphrase and a fresh system check.':
-      active?'Restore Face ID with your recovery key or passphrase and original passkey.':
+    $('deviceInfo').textContent=ready?'Face ID starts automatically when you reopen a locked journal. Turning it off requires your Password or older recovery key and a fresh system check.':
+      active?'Restore Face ID with your Password or older recovery key and original passkey.':
       'Protect a local key and unlock with Face ID. Your system may allow a device passcode or another screen lock.'
     $('configureDevice').hidden=ready
     $('configureDevice').textContent=active?'Restore Face ID':'Set up Face ID'
@@ -111,11 +111,11 @@ export function privacyControls({session,changed,checkTab,summary,manageHistory,
   function configure(disable){
     pending={...session(),disable}
     $('deviceTitle').textContent=disable?'Turn off Face ID':pending.record?'Restore Face ID':'Set up Face ID'
-    $('deviceSteps').textContent=disable?'Confirm your recovery key or passphrase, then verify with your device. Next time you open the journal, enter your recovery key or existing passphrase.':
-      'Confirm your recovery key or passphrase, then verify with your device. Keep your offline copy. Your password manager may sync the passkey.'
+    $('deviceSteps').textContent=disable?'Confirm your Password or older recovery key, then verify with your device. Next time you open the journal, enter your Password or older recovery key.':
+      'Confirm your Password or older recovery key, then verify with your device. Keep your offline copy. Your password manager may sync the passkey.'
     $('deviceSecret').hidden=false
     $('devicePass').required=true
-    $('deviceNext').textContent='Confirm key or passphrase'
+    $('deviceNext').textContent='Confirm Password or recovery key'
     error(setup)
     setup.showModal()
     $('devicePass').focus()

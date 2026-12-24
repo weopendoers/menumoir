@@ -16,13 +16,13 @@ The script creates two independent Git repositories from local objects, with no 
 
 Share the full revision, tool versions, configuration type, manifest digest and synthetic test results with another reviewer. Repeating the check independently can expose missing tracked files or local dependencies. Matching builds alone establish neither authorship nor what a host serves. A production OAuth ID, release configuration or a bundled server function can change outputs. Never upload recovery files or personal data for comparison.
 
-For a manual check, use two fresh local origins and the [recovery steps](portability.md#restore-into-a-separate-browser). Test a wrong key or passphrase, Cancel, a successful merge, reload, repeat import and a deleted conversation. Check both entry routes, keyboard focus and narrow layouts. The [automated check](../test/chat-backup.test.mjs) uses two same-named chats and one deletion, verifies the reopened destination with different keys, and joins exported meal IDs to saved context across a clock change.
+For a manual check, use two fresh local origins and the [recovery steps](portability.md#restore-into-a-separate-browser). Test a wrong key or Password, Cancel, a successful merge, reload, repeat import and a deleted conversation. Check both entry routes, keyboard focus and narrow layouts. The [automated check](../test/chat-backup.test.mjs) uses two same-named chats and one deletion, verifies the reopened destination with different keys, and joins exported meal IDs to saved context across a clock change.
 
 ## Test without external accounts
 
-Run `node test/restart.mjs` and open [the isolated rehearsal](http://127.0.0.1:47945/). Choose a simulated account and set a fictional journal passphrase. Sync and check that **Settings → Storage & sync** shows the sample account, a verified folder and one encrypted journal. Save a backup and check the receipt. File IDs are simulated. The Google Drive link cannot open a real folder in this rehearsal. The server keeps remote files in memory. Use a disposable browser profile and discard it afterwards.
+Run `node test/restart.mjs` and open [the isolated rehearsal](http://127.0.0.1:47945/). Choose a simulated account and set a fictional journal Password. Sync and check that **Settings → Storage & sync** shows the sample account, a verified folder and one encrypted journal. Save a backup and check the receipt. File IDs are simulated. The Google Drive link cannot open a real folder in this rehearsal. The server keeps remote files in memory. Use a disposable browser profile and discard it afterwards.
 
-The tests use synthetic records and mocked providers. A passing run has zero failures. Check [cloud tests](../test/cloud.test.mjs) for recovery, passphrase rotation, isolated API keys and multi-device behavior. [Export tests](../test/exports.test.mjs) check Unicode, CSV escaping and omission of drafts. A successful model call should return editable quantities and require review. Live service responses and availability can vary.
+The tests use synthetic records and mocked providers. A passing run has zero failures. Check [cloud tests](../test/cloud.test.mjs) for recovery, Password rotation, isolated API keys and multi-device behavior. [Export tests](../test/exports.test.mjs) check Unicode, CSV escaping and omission of drafts. A successful model call should return editable quantities and require review. Live service responses and availability can vary.
 
 ## Storage behavior
 
@@ -30,9 +30,9 @@ Each writing installation has an independent snapshot. The browser merges immuta
 
 Existing hidden journals require new consent. Sync old devices first and download a backup. Reconnect one updated device to the original account. After unlock the app creates a dated backup, writes a visible encrypted journal and checks it by readback and discovery. Verify the location and meal totals before reconnecting other devices. Earlier snapshots remain linked. Private app data also holds file references, optional encrypted API keys and protection settings. Never clear it as a troubleshooting step.
 
-The app identifies its own files by private properties. A same-named folder cannot claim a journal. Restore missing files from Trash before retrying. Multiple root folders, sharing and inaccessible files can pause sync. A dated backup retains the recovery key or passphrase used at creation. Test recovery into a separate browser-only profile. Readable exports contain current data and cannot restore full revision history.
+The app identifies its own files by private properties. A same-named folder cannot claim a journal. Restore missing files from Trash before retrying. Multiple root folders, sharing and inaccessible files can pause sync. A dated backup retains the recovery key or Password used at creation. Test recovery into a separate browser-only profile. Readable exports contain current data and cannot restore full revision history.
 
-Google recovery requires the approved client and Pages session function. Browser-only recovery uses the private app data scope with a short-lived Google grant. Drive sync continues to use its two scopes and an encrypted renewal ticket. A fresh code exchange can request a recovery wrapping key for the verified account. Legacy recovery accepts its existing explicit ticket request. Update the Pages function and browser together. Verify enrollment, a wrong Google account, passphrase replacement and a second reset on both entry routes. [Google’s supported scopes for account lookup](https://developers.google.com/workspace/drive/api/reference/rest/v3/about/get#authorization-scopes)
+Online Password recovery requires the approved client and Pages recovery service. Browser-only recovery uses the private app-data scope and a short-lived grant. Drive sync uses its existing two scopes and renewal ticket. See the [recovery rollout and rehearsal](password-recovery.md) for the database binding, legacy denial and client update order.
 
 ## App release verification
 
@@ -89,12 +89,13 @@ The main and VIP routes use a single client. Build the client, Pages Functions a
 | --- | --- |
 | Build environment | Only the public OAuth web client ID, `GOOGLE_CLIENT_ID`. It is visible in client.mjs. Omit it for local-only use. |
 | Pages production variables | The same `GOOGLE_CLIENT_ID`, the HTTPS origin `MEMBERSHIP_SERVICE` and the verified administrator address `ADMIN_EMAIL` |
-| Pages secrets | `GOOGLE_CLIENT_SECRET` and `MEMBERSHIP_SECRET`. Optional `GOOGLE_RECOVERY_SECRET` pins the wrapping secret for new recovery copies across changes to the OAuth client secret. |
+| Pages secrets | `GOOGLE_CLIENT_SECRET` and `MEMBERSHIP_SECRET`. `PASSWORD_RECOVERY_SECRET` protects online Password recovery. |
+| Pages D1 binding | `PASSWORD_RECOVERY_DB` with the [recovery schema](../functions/password-recovery.sql) |
 | Invitation Worker | Existing D1 binding `DB`, rate limiter `LIMIT`, and the secrets `MEMBERSHIP_SECRET` and `OPENAI_API_KEY` |
 
 Older Workers may also have the encrypted `VIP_ACCESS` secret. Leave it in Cloudflare. New installations do not need it. The release check rejects duplicate names, unknown bindings and plaintext substitutes for secrets.
 
-Keep deployment variables and binding identifiers outside Git. Set the runtime variables before deploying the Pages package. Preserve existing secrets, OAuth project, callback, database and rate limiter. The Worker and Pages share the membership secret. Set a stable random `GOOGLE_RECOVERY_SECRET` before first enrollment if available. If enrolled journals used the OAuth secret as the recovery root, preserve its original value in `GOOGLE_RECOVERY_SECRET` before rotating the OAuth secret. Changing the root without preserving that value prevents opening those recovery copies. Legacy recovery and renewal tickets continue to depend on the original OAuth secret. Never pass server secrets into the browser build. Do not initialize a new database for an upgrade.
+Keep deployment variables and binding identifiers outside Git. Set the runtime variables before deploying the Pages package. Preserve existing secrets, OAuth project, callback, database and rate limiter. The Worker and Pages share the membership secret. Keep the recovery secret stable and independent of the OAuth secret. OAuth renewal tickets still depend on the OAuth secret. Never pass server secrets into the browser build. Do not initialize a new database for an upgrade.
 
 Before any authorized dashboard upload, [check the disclosure](release-verification.md#prepare-a-disclosure-after-integration) against the previous upstream revision. Manual uploads do not produce upstream attestations. For a dashboard upload, start in a clean checkout with the public ID exported and Wrangler 4.176.0 on PATH. Run the verification commands in the [README](../README.md) first. Build the standalone Pages handler and Worker separately.
 
