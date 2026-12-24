@@ -1,14 +1,86 @@
 {
   "evidence": {
-    "base": "b561299bcbe5dd566f4cf16232041f1b7ac84438",
-    "digest": "ba4a68b398113f051b615078a437821cec51f4b9376d8854a754f780896fc995",
+    "base": "5f640b5929e818896801c1bd9e9a7ad26f498cf1",
+    "digest": "aa2fa493504d8c7236bb1592004d440e03c1f579bf6f6f00eb8eb0d3d51a2a81",
     "changes": [
+      {
+        "path": "scripts/check-release-notes.mjs",
+        "change": "modified",
+        "categories": [
+          "release"
+        ]
+      },
+      {
+        "path": "src/app.mjs",
+        "change": "modified",
+        "categories": [
+          "encryption",
+          "storage",
+          "aiPromptsAndFields",
+          "defaults"
+        ]
+      },
+      {
+        "path": "src/install.mjs",
+        "change": "modified",
+        "categories": [
+          "other"
+        ]
+      },
+      {
+        "path": "src/privacy-controls.mjs",
+        "change": "modified",
+        "categories": [
+          "aiPromptsAndFields",
+          "defaults"
+        ]
+      },
+      {
+        "path": "src/privacy.html",
+        "change": "modified",
+        "categories": [
+          "encryption",
+          "storage",
+          "defaults",
+          "costs"
+        ]
+      },
       {
         "path": "src/release-notes.json",
         "change": "modified",
         "categories": [
-          "permissions",
+          "storage",
+          "costs",
+          "release"
+        ]
+      },
+      {
+        "path": "src/reload-access.mjs",
+        "change": "added",
+        "categories": [
+          "network",
+          "encryption",
+          "storage",
           "defaults",
+          "costs"
+        ]
+      },
+      {
+        "path": "src/sw.js",
+        "change": "modified",
+        "categories": [
+          "network",
+          "encryption",
+          "storage",
+          "defaults",
+          "costs",
+          "release"
+        ]
+      },
+      {
+        "path": "src/update.js",
+        "change": "modified",
+        "categories": [
           "costs",
           "release"
         ]
@@ -18,17 +90,28 @@
         "change": "modified",
         "categories": [
           "storage",
+          "aiPromptsAndFields",
           "defaults",
           "costs"
+        ]
+      },
+      {
+        "path": "src/versions.mjs",
+        "change": "added",
+        "categories": [
+          "other"
         ]
       }
     ]
   },
   "disclosure": {
-    "costs": "No change to fees or AI quota.",
-    "defaults": "No default changes. A queued selection is left intact until the user changes it.",
-    "permissions": "No new permissions, credentials or network destinations.",
-    "release": "When a version change is queued and manual mode could not be saved, the panel explains how to cancel that change before retrying. Automatic checks remain paused under Maximum Privacy.",
-    "storage": "The message reflects the current schedule and saved update setting. No storage format or retention change."
+    "aiPromptsAndFields": "No changes to AI requests, providers or prompt fields. Session API keys are not passed to the new page.",
+    "costs": "No new services, charges or quota changes. Downloads still use data.",
+    "defaults": "An unlocked Face ID journal can stay unlocked for a compatible Update & Reload in the same active window. Lock first or use End session when away for a fresh check. Ordinary reloads, later launches and scheduled switches keep their existing verification behavior.",
+    "encryption": "The outgoing app may clone the non-exportable journal CryptoKey into local service worker memory. Only the verified navigation's replacement client can claim it once within the 15-second ticket lifetime. The recipient compares the journal slot, salt, lock marker and device revision. No change to encrypted data, passkeys, recovery keys or key derivation.",
+    "network": "The key and matching information travel only via local browser messages. They are not added to update requests, the URL or server logs. No new domains or permissions.",
+    "other": "The updated page can use the unlocked journal key. Only switch to code you trust. A lost worker, missing navigation identity, expired ticket or failed validation requires a normal unlock.",
+    "release": "Release 10 is public version 1. Earlier releases are 0.1 through 0.9. This patch is 1.0.1. Version history and recovery show public versions. The existing integer sequence still orders releases. Signed historical notes are unchanged. Older clients may show 11 and require one last unlock.",
+    "storage": "The one-time journal key, local slot, salt and protection markers are held in memory only for this switch. The worker does not write them to cache, session storage or the release catalog. The existing target build, sequence and manifest hash remain in temporary tab storage."
   }
 }
