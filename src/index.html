@@ -147,7 +147,7 @@
           <summary>AI providers &amp; credentials<i data-icon="ChevronDown"></i></summary>
           <dl id="providerRoutes"></dl>
           <p>Personal requests and your key go directly to OpenAI or Google Gemini. VIP requests pass through OpenDoers to OpenAI using a managed key. Provider retention rules apply even to temporary chats.</p>
-          <p>Meal updates can include notes, previous estimates and selected photos. Targets use the goal you review. Yummary uses your goal, nutrient statistics and, depending on the period, meal names, food labels or earlier summaries.</p>
+          <p>Meal updates can include notes, previous estimates and selected photos. Targets use the goal you review. For manual and automatic Yummary reports, the AI provider receives your saved goal, daily targets and nutrient statistics. Depending on the period, it also receives meal names, food labels or earlier summaries.</p>
           <p>Review Chat context before sending. Previous turns can include photos even after switching providers. Choose No context to omit journal data and prior turns.</p>
           <p>Lock journal or reload to forget tab keys. Remove synced keys in AI settings and revoke compromised keys at the provider. Older Drive revisions may remain.</p>
         </details>
@@ -160,7 +160,8 @@
         <details>
           <summary>What OpenDoers can access<i data-icon="ChevronDown"></i></summary>
           <p>Hosting can reveal your IP address and request times. The hosted sign-in service handles Google codes and tokens that allow access to app files. It does not normally read your journal. With recovery enabled, someone controlling that service with access to those files could decrypt the journal.</p>
-          <p>Membership checks use your Drive identity and email. The service keeps account and invitation hashes for membership, and a hash and time for automatic Drive report reservations. VIP requests expose submitted content and replies to the service.</p>
+          <p>Membership checks use your Drive identity and email. The service keeps account and invitation hashes for membership. VIP requests expose submitted content and replies to the service.</p>
+          <p>For Drive journals, the app sends a hashed period identifier to Menumoir before both manual and automatic AI requests for Yummary. The service stores a combined account and period hash and the reservation time. An existing reservation blocks another automatic request for that period. A manual retry is possible after five minutes and may cost extra.</p>
           <p>Personal AI calls bypass OpenDoers. The app decrypts your journal here. Code delivered by the host, future updates and browser extensions could read unlocked data and keys in use.</p>
         </details>
         <details>
