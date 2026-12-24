@@ -43,6 +43,8 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
 .privacy p{margin-bottom:14px}
 .privacy p a{display:inline;text-decoration:underline}
 
+.sample-bar{display:flex;align-items:center;justify-content:center;gap:4px 12px;flex-wrap:wrap;padding:5px 10px;background:var(--mint);font-size:13px}
+.sample-bar a{min-height:32px;text-decoration:underline;text-underline-offset:3px;font-weight:600}
 .sync-actions{flex-wrap:wrap;gap:14px 20px}
 #options .row{margin-top:8px}
 #options .hint:empty,#welcome .hint:empty{display:none}

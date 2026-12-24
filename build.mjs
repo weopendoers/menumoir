@@ -29,14 +29,15 @@ export function sourceLinks(sha){
 const file=name=>readFileSync(new URL(name,import.meta.url),'utf8')
 export const policy="default-src 'none'; base-uri 'none'; form-action 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self' https://www.googleapis.com https://api.openai.com https://generativelanguage.googleapis.com; manifest-src 'self'; worker-src 'self'"
 const adjust=s=>s.replaceAll('/icons.svg#','#').replaceAll('/opendoers.svg','./opendoers.svg').replaceAll('/harvest.svg','./harvest.svg')
-export function page(){
+export function page(name='index.html'){
   const icons=file('assets/icons.svg').replace('<svg ','<svg style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true" ')
-  return adjust(file('src/index.html').replace('<!--icons-->',()=>icons).replace('SECURITY_POLICY',policy))
+  return adjust(file('src/'+name).replace('<!--icons-->',()=>icons).replace('SECURITY_POLICY',policy))
 }
 export function bundle(clientId=process.env.GOOGLE_CLIENT_ID||'',customize){
   if(clientId&&!/^\d+-[a-zA-Z0-9_-]+\.apps\.googleusercontent\.com$/.test(clientId))throw Error('Expected a public Google web client ID.')
   const files={
     'index.html':page(),
+    'demo.html':page('demo.html'),
     'style.css':file('src/web/style.css')+'\n'+file('src/ui.css')+'\n'+file('src/chat.css')+'\n'+file('src/web/food-guide.css')+'\n'+file('src/web/yummary.css')+'\n'+file('src/web/ai-features.css')+'\n'+file('src/web/usage-panel.css'),
     'client.mjs':'export const clientId='+JSON.stringify(clientId)+'\n'
   }
@@ -59,8 +60,10 @@ export function bundle(clientId=process.env.GOOGLE_CLIENT_ID||'',customize){
   const version=hash.digest('hex').slice(0,20)
   // Give the browser a fresh stylesheet URL on an app switch. The offline
   // worker still verifies style.css by pathname in the selected release.
-  for(const path of ['index.html','vip/index.html','privacy.html'])files[path]=files[path].replaceAll('BUILD_ID',version)
-  const shell=Object.keys(files).filter(name=>!['notices.txt','oauth-return.html','oauth-return.js','connect.html','connect.js'].includes(name))
+  for(const path of Object.keys(files).filter(name=>name.endsWith('.html')))files[path]=files[path].replaceAll('BUILD_ID',version)
+  // Keep the online demo entry outside the fixed HTML allowlist of installed workers.
+  // Its journal and interface modules are pinned with the rest of the selected app.
+  const shell=Object.keys(files).filter(name=>!['demo.html','notices.txt','oauth-return.html','oauth-return.js','connect.html','connect.js'].includes(name))
   const resources=Object.fromEntries(shell.sort().map(name=>[name,{
     bytes:Buffer.byteLength(files[name]),sha256:createHash('sha256').update(files[name]).digest('base64')
   }]))

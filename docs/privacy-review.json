@@ -1,10 +1,29 @@
 {
   "evidence": {
-    "base": "5f640b5929e818896801c1bd9e9a7ad26f498cf1",
-    "digest": "aa2fa493504d8c7236bb1592004d440e03c1f579bf6f6f00eb8eb0d3d51a2a81",
+    "base": "09419170adf25093e3856fb7e368215103b26e59",
+    "digest": "c34a6a40e514eeb5ca0e39901d3d23d1f7872409523388897fe15248700e603e",
     "changes": [
       {
-        "path": "scripts/check-release-notes.mjs",
+        "path": "build.mjs",
+        "change": "modified",
+        "categories": [
+          "permissions",
+          "storage",
+          "defaults",
+          "release"
+        ]
+      },
+      {
+        "path": "scripts/pinned-build.mjs",
+        "change": "modified",
+        "categories": [
+          "permissions",
+          "storage",
+          "release"
+        ]
+      },
+      {
+        "path": "server.mjs",
         "change": "modified",
         "categories": [
           "release"
@@ -14,24 +33,32 @@
         "path": "src/app.mjs",
         "change": "modified",
         "categories": [
+          "network",
           "encryption",
           "storage",
           "aiPromptsAndFields",
-          "defaults"
+          "defaults",
+          "costs"
+        ],
+        "oldHosts": [
+          "weopendoers.org"
         ]
       },
       {
-        "path": "src/install.mjs",
-        "change": "modified",
+        "path": "src/demo.html",
+        "change": "added",
         "categories": [
-          "other"
+          "network",
+          "storage",
+          "defaults",
+          "dependencies"
         ]
       },
       {
-        "path": "src/privacy-controls.mjs",
+        "path": "src/journal.mjs",
         "change": "modified",
         "categories": [
-          "aiPromptsAndFields",
+          "storage",
           "defaults"
         ]
       },
@@ -39,79 +66,64 @@
         "path": "src/privacy.html",
         "change": "modified",
         "categories": [
-          "encryption",
-          "storage",
-          "defaults",
-          "costs"
+          "storage"
         ]
       },
       {
         "path": "src/release-notes.json",
         "change": "modified",
         "categories": [
+          "permissions",
           "storage",
           "costs",
           "release"
         ]
       },
       {
-        "path": "src/reload-access.mjs",
+        "path": "src/sample-journal.mjs",
         "change": "added",
         "categories": [
-          "network",
-          "encryption",
           "storage",
           "defaults",
           "costs"
         ]
       },
       {
-        "path": "src/sw.js",
+        "path": "src/sample.mjs",
+        "change": "added",
+        "categories": [
+          "storage"
+        ]
+      },
+      {
+        "path": "src/ui.css",
         "change": "modified",
         "categories": [
-          "network",
+          "defaults"
+        ]
+      },
+      {
+        "path": "src/web/app.mjs",
+        "change": "modified",
+        "categories": [
           "encryption",
-          "storage",
-          "defaults",
-          "costs",
-          "release"
-        ]
-      },
-      {
-        "path": "src/update.js",
-        "change": "modified",
-        "categories": [
-          "costs",
-          "release"
-        ]
-      },
-      {
-        "path": "src/updates.mjs",
-        "change": "modified",
-        "categories": [
           "storage",
           "aiPromptsAndFields",
           "defaults",
           "costs"
         ]
-      },
-      {
-        "path": "src/versions.mjs",
-        "change": "added",
-        "categories": [
-          "other"
-        ]
       }
     ]
   },
   "disclosure": {
-    "aiPromptsAndFields": "No changes to AI requests, providers or prompt fields. Session API keys are not passed to the new page.",
-    "costs": "No new services, charges or quota changes. Downloads still use data.",
-    "defaults": "An unlocked Face ID journal can stay unlocked for a compatible Update & Reload in the same active window. Lock first or use End session when away for a fresh check. Ordinary reloads, later launches and scheduled switches keep their existing verification behavior.",
-    "encryption": "The outgoing app may clone the non-exportable journal CryptoKey into local service worker memory. Only the verified navigation's replacement client can claim it once within the 15-second ticket lifetime. The recipient compares the journal slot, salt, lock marker and device revision. No change to encrypted data, passkeys, recovery keys or key derivation.",
-    "network": "The key and matching information travel only via local browser messages. They are not added to update requests, the URL or server logs. No new domains or permissions.",
-    "other": "The updated page can use the unlocked journal key. Only switch to code you trust. A lost worker, missing navigation identity, expired ticket or failed validation requires a normal unlock.",
-    "release": "Release 10 is public version 1. Earlier releases are 0.1 through 0.9. This patch is 1.0.1. Version history and recovery show public versions. The existing integer sequence still orders releases. Signed historical notes are unchanged. Older clients may show 11 and require one last unlock.",
-    "storage": "The one-time journal key, local slot, salt and protection markers are held in memory only for this switch. The worker does not write them to cache, session storage or the release catalog. The existing target build, sequence and manifest hash remain in temporary tab storage."
+    "aiPromptsAndFields": "The guest entry supplies no AI clients or connected models. It shows local reports and a Chat explanation. Ordinary journal prompts, sent fields and consent checks stay the same.",
+    "costs": "The sample never uses a paid provider, VIP quota or report reservations. Existing journals retain their billing options. Loading the page uses network data.",
+    "defaults": "Explore with sample meals now opens 90 fictional days in the app. Opening the standard or VIP route still follows the existing storage, trust and update choices.",
+    "dependencies": "The new HTML page loads first-party modules, artwork and the shared stylesheet from the app origin. It introduces no external scripts, packages or analytics.",
+    "encryption": "The sample has no journal keys and offers no encrypted exports. Removing the unreachable sample flag from the personal entry leaves encryption, key handling and recovery formats unchanged.",
+    "network": "The sample button now opens /demo on the app host instead of the website. The host can see ordinary page and asset requests. The page blocks connections and never sends edits. Exit opens the regular app.",
+    "permissions": "The guest entry does not load sign-in, photo storage or Drive clients. It requests no account access. Existing OAuth scopes and production permissions are unchanged.",
+    "release": "Version 1.1 includes the online sample page in the static checksums and its modules in the verified app cache. Older installed versions need an update. The pinned personal copy omits the sample. Deployment gates are unchanged.",
+    "storage": "Each guest page creates its own in-memory history. Reloading resets meals, targets and local reports. The sample never opens saved profiles or writes journal storage. Regular encrypted storage and Drive sync remain unchanged."
   }
 }

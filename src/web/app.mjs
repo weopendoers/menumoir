@@ -12,7 +12,16 @@ import {sourcesView} from './profile-view.mjs'
 import {openFoodGuide} from './food-guide.mjs'
 import {openReports,yummaryView} from './health-summaries.mjs'
 
-export function mount({api,featureModel,chat,photos,autoCheck,preferences,aiEnabled,lock,install,download,exportReadable,readDraft,writeDraft,clearDraft}){
+// Older cached interfaces lack this entry and must not open a partial sample.
+export function mountSample(store){
+  const chat={show(main){
+    main.innerHTML='<h1>Chat</h1><section class="card">'+empty('Chat is off in the sample',
+      'Open your own journal and connect an AI provider to ask questions about meals.')+'</section>'
+  }}
+  return mount({...store,chat,lock:()=>location.replace('./')})
+}
+
+export function mount({api,featureModel,chat,photos,autoCheck,preferences,aiEnabled,lock,download,exportReadable,readDraft,writeDraft,clearDraft}){
 let unlocked=false
 const main=$('main'), header=$('header'), dialog=$('dialog')
 const brand=`<div class="brand">
@@ -218,7 +227,7 @@ function render(){
   document.title='Menumoir · '+tabs[page][1]
   header.innerHTML=`<div class="wrap">${brand}<nav>${Object.entries(tabs).map(([k,[i,t]])=>`<a href="${location.pathname}#${k}"${page===k?' class="active" aria-current="page"':''}>${icon(i,18)}${t}</a>`).join('')}</nav>
     <div class="tools"><button id="sync" data-do="sync"></button>
-    ${state.sync.sample?ib('goals','Settings2','Daily targets and export'):ib('settings','Settings','Settings')}</div></div>`
+    ${state.sync.sample?ib('goals','Settings2','Edit daily targets'):ib('settings','Settings','Settings')}</div></div>`
   syncLabel()
   if(page==='chat')return chat.show(main,photoJpeg)
   main.innerHTML=page==='daily'?daily():page==='trends'?state.chart:page==='goal'?goalPage():page==='summaries'?summariesPage():
@@ -261,7 +270,7 @@ function goalPage(){
   return `<div class="heading"><h1>Goal</h1></div><div class="goal-grid">
     <section class="card goal-card"><form id="goal-note"><label for="personal-goal">My nutrition goal</label>
       <textarea id="personal-goal" name="note" rows="5" placeholder="Eat more fiber by adding beans or whole grains to one meal a day.">${esc(state.goalNote)}</textarea>
-      <p class="foot">AI summaries use the full saved goal. Leave out details you do not want to send.</p>
+      ${state.owner?'<p class="foot">AI summaries use the full saved goal. Leave out details you do not want to send.</p>':''}
       <p role="alert"></p><div class="actions"><button type="submit" class="primary">${icon('Check')}Save goal</button><span role="status"></span></div>
     </form></section>
     <section class="card goal-card"><h2>${icon('Target')}Daily targets</h2><p>Set the amounts, ranges and limits used in Overview and the daily review.</p>
@@ -433,13 +442,12 @@ async function saveTargets(){
 function settings(){
   modal('Daily targets',`<p>Enter an amount or a range such as 5–10. Clear a field to restore its label reference when available. Limits are upper bounds.</p>
     ${state.sync.sample?'':'<p>For guided suggestions, open Goal → Suggest daily targets.</p>'}
-    <p>Targets save automatically to your encrypted journal.</p>
+    ${state.owner?'<p>Targets save automatically to your encrypted journal.</p>':''}
     <form id="target-form">${fields({...state.goals,...Object.fromEntries(targetChanges)},true)}
       <div class="target-feedback">
         <p role="status"></p><p role="alert"></p>
         <button type="button" id="retry-targets" class="outline" hidden>Retry saving targets</button>
-        ${btn('backup','Download encrypted journal','Download','link')}
-        ${btn('export','Export JSON','Download','link')}
+        ${state.owner?btn('backup','Download encrypted journal','Download','link')+btn('export','Export JSON','Download','link'):''}
       </div>
     </form>`)
   const form=$('#target-form')
@@ -483,7 +491,7 @@ function openLogChoices(){
 }
 dialog.addEventListener('close',()=>{if(!dialog.open)dialog.replaceChildren()})
 function editor(e={}){
-  const cache=photos(),review=e.photoDraft
+  const cache=photos?.(),review=e.photoDraft
   const edit=!!e.version, id=e.id||crypto.randomUUID(), t=e.local?e:timestamp(page==='daily'?day:today())
   const pending=Boolean(e.needsEstimate)
   const canFollow=state.owner&&!pending
@@ -579,7 +587,7 @@ function editor(e={}){
       const b=event.currentTarget
       if(!b.dataset.confirm){b.dataset.confirm='yes';b.textContent='Confirm?';return}
       try{b.disabled=true;b.textContent='Deleting…';await api('remove',{id,version:e.version});dialog.close()
-        try{await cache.remove('meal',new Set([id]));toast('Entry deleted')}
+        try{await cache?.remove('meal',new Set([id]));toast('Entry deleted')}
         catch{toast('Entry deleted. Photo cleanup pending.')}
         await refresh(true)}
       catch(err){b.disabled=false;b.textContent='Confirm?';$('dialog form > [role=alert]').textContent=err.message}
@@ -635,9 +643,10 @@ const actions={
   'report-schedule':reportSchedule,
 
   sync:()=>state.sync.sample?modal('Privacy and sync',`<p id="sync-message">${esc(state.sync.message)}</p>
-    <div class="actions sync-actions">${btn('install','Install and offline access','Download','link')}
-    ${btn('logout','Exit sample','LockKeyhole','link')}</div>`):preferences('yourData'),
-  install:()=>{dialog.close();install()},
+    <p>These meals are fictional. Your journal stays separate. Sign-in, Drive sync and AI are off.</p>
+    <div class="actions sync-actions">${btn('reset-sample','Reset sample','RefreshCw','outline')}
+    ${btn('logout','Exit sample','ArrowRight','link')}</div>`):preferences('yourData'),
+  'reset-sample':()=>location.reload(),
   settings:()=>preferences(),
   providers:()=>{if(dialog.open)dialog.close();preferences('aiSettings')},
   backup:download,

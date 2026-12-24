@@ -21,7 +21,7 @@ const date=e=>e.local.slice(0,10)
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b)
 const unique=list=>[...new Set(list)]
 const settings=['goal','goals','schedule','photo','draft']
-const idOf=key=>'00000000-0000-4000-8000-'+String(settings.indexOf(key)+1).padStart(12,'0')
+export const idOf=key=>'00000000-0000-4000-8000-'+String(settings.indexOf(key)+1).padStart(12,'0')
 function check(valid){
   if(!valid)throw Object.assign(Error('Journal changed. Check the latest version before saving.'),{status:409})
 }
@@ -354,7 +354,8 @@ export function journal({history,save,sync,status,analyze,model,scheduleRoutes,s
             if(!archiveWarning)return api(path)
           }
         }
-        const result={archiveWarning:archiveWarning||warning,revision:revision(),sync:status(),goals,goalNote,owner:true,isLocal:true,
+        const sync=status()
+        const result={archiveWarning:archiveWarning||warning,revision:revision(),sync,goals,goalNote,owner:!sync.sample,isLocal:true,
           reportSchedule:schedule,reportRoutes:scheduleRoutes?.(),reportDefaults:photo,reportModels:models(),reportEfforts:efforts,
           hasSummaryArchive:reports.length>0}
         switch(p.get('view')){

@@ -45,7 +45,7 @@ test('VIP Worker builds only approved Menumoir requests and never forwards raw r
 test('ordinary and invited users share the same app, base path and service worker',()=>{
   const site=bundle()
   assert.equal(site['vip/index.html'].replace('<base href="/">','').replace("base-uri 'self'","base-uri 'none'"),site['index.html'])
-  assert.match(site['app.mjs'],/weopendoers.org\/demos\/menumoir\/demo/)
+  assert.match(site['app.mjs'],/new URL\('demo',document.baseURI\)/)
   for(const v of Object.values(site))assert(!v.includes(env.MEMBERSHIP_SECRET)&&!v.includes(env.OPENAI_API_KEY))
 })
 test('provider rejection stays distinct from model access and transport failure',async()=>{

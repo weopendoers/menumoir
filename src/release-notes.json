@@ -78,6 +78,14 @@
       "changes": "Release 10 is now version 1. Releases 1 through 9 are versions 0.1 through 0.9. Version 1.0.1 changes how Update & Reload works. You may need Face ID once to install it. On future compatible updates, the same active window can stay unlocked.",
       "privacy": "An unlocked Face ID journal can pass its non-exportable key through local worker memory for one verified switch within 15 seconds. Lock first to require a fresh unlock. End session when away, a new window, an ordinary reload or failed checks still require verification. Session API keys are cleared.",
       "cost": "No new fees or AI requests."
+    },
+    {
+      "version": 12,
+      "displayVersion": "1.1",
+      "title": "Explore sample meals in Menumoir",
+      "changes": "Try 90 days of fictional meals in the same journal interface. Log a snack, adjust targets or explore Trends and local Yummary reports. Open the sample online and reload to start over.",
+      "privacy": "The sample keeps edits in page memory, separate from your saved journal. It does not sign in, sync with Drive, use AI or export backups. Exit sample opens the regular app.",
+      "cost": "No AI calls, fees or new permissions."
     }
   ]
 }

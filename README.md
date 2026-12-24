@@ -6,9 +6,9 @@ Keep a food journal on your phone or computer. Log a meal by hand or review an A
 
 [Product overview](docs/product-overview.md) · [Chat and privacy controls](CHAT.md) · [Storage and recovery](STORAGE.md)
 
-[Open Menumoir](https://menumoir.weopendoers.org/) · [Try sample meals](https://weopendoers.org/demos/menumoir/demo) · [Privacy and data use](https://menumoir.weopendoers.org/privacy) · [About the project](https://weopendoers.org/everyday-ai/meet-menumoir/)
+[Open Menumoir](https://menumoir.weopendoers.org/) · [Try sample meals](https://menumoir.weopendoers.org/demo) · [Privacy and data use](https://menumoir.weopendoers.org/privacy) · [About the project](https://weopendoers.org/everyday-ai/meet-menumoir/)
 
-Menumoir is an installable web app maintained by [OpenDoers](https://weopendoers.org/). This repository contains the browser app, optional Google Drive sync, hosting functions, invitation service and synthetic tests. The hosted sample uses fictional records. You can use the journal without an AI key or a Google account.
+Menumoir is an installable web app maintained by [OpenDoers](https://weopendoers.org/). This repository contains the browser app, optional Google Drive sync, hosting functions, invitation service and synthetic tests. You can use the journal without an AI key or a Google account.
 
 ## Run locally
 
@@ -24,6 +24,8 @@ node server.mjs
 Open [the local app](http://127.0.0.1:47931/). Choose **This browser only**, set up a disposable recovery key and skip AI setup. Use fictional data while testing. Stop the server with Ctrl+C.
 
 To keep one version under your control, [pin an offline copy](docs/portability.md#pin-a-local-copy). [Community review](docs/setup.md#community-review) explains how to reproduce a build from a Git commit and test recovery with fictional records.
+
+**Try the sample.** Open [the local sample](http://127.0.0.1:47931/demo) or choose **Explore with sample meals**. The [guest entry](src/sample.mjs) uses the same journal and interface with [90 days of fictional meals](src/sample-journal.mjs) in memory. Load it online. Installed versions before 1.1 need an update. Choose **Log food**, search past meals for “Apple and peanut butter” and save it. Today’s total goes from 1,470 to 1,660 kcal. Reload to start again. Run `node --test test/sample.test.mjs` to check the example and isolation.
 
 **Try a first entry.** In a new journal, add “Test oats” with 185 kcal by hand. The daily calorie total should be 185 kcal. Change the entry to 210 kcal. The total should become 210 kcal. Reload, unlock and check that the edit persisted. The [two-device test](test/cloud.test.mjs) also exercises edits, conflicts and deletion.
 

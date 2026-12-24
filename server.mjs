@@ -37,7 +37,8 @@ createServer((req,res)=>{
   const testing=rehearsal&&req.url.startsWith('/qa/')
   const simulate=rehearsal&&req.url.startsWith('/sandbox/')
   const output=testing?qa:simulate?preview:files
-  const path=req.url.split('?')[0]==='/vip/'?'vip/index.html':req.url.split('?')[0].slice(testing?4:simulate?9:1)||'index.html'
+  const route=req.url.split('?')[0].slice(testing?4:simulate?9:1)
+  const path=route==='vip/'?'vip/index.html':route==='demo'?'demo.html':route||'index.html'
   if(!Object.hasOwn(output,path)||!types[extname(path)])return res.writeHead(404).end()
   // Keep bundle bytes reproducible. The additional policy also travels
   // with responses stored in the offline cache on this dedicated origin.

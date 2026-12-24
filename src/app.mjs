@@ -91,7 +91,7 @@ function restoreAIPrivacy(){
 }
 const editingAI=()=>$('provider').value
 const selectedAI=()=>providerFor(store.modelSettings().model)
-const connectedModels=()=>aiPrivacy?.manual||sample?{}:availableModels(apiFor('openai').ready(),apiFor('gemini').ready())
+const connectedModels=()=>aiPrivacy?.manual?{}:availableModels(apiFor('openai').ready(),apiFor('gemini').ready())
 function restoreKeys({values,revision}){
   if(ai.managed||maximum().keysPaused)return
   syncedRevision=undefined
@@ -134,9 +134,9 @@ let anchor='',writer=crypto.randomUUID()
 let connected=false,invalidated=false,message=''
 let syncRequested=false,firstSync=false,syncError=''
 const retries=syncRetries(()=>void requestSync())
-let events=[],keys,mode='local',snapshot='',provider='none',sample=false,busy=false
+let events=[],keys,mode='local',snapshot='',provider='none',busy=false
 let trusted,verified,metadata,previousModel,previousMealMode,deviceRecord,passFallback=false,savedSalt
-const activity=activityPanel({storage:localStorage,session:()=>({slot,keys,account,valid:!sample&&!invalidated&&!!keys})})
+const activity=activityPanel({storage:localStorage,session:()=>({slot,keys,account,valid:!invalidated&&!!keys})})
 const privacy=privacyControls({
   checkTab,summary:showDataRoutes,resumed:()=>activity.record('unlock'),
   endWhenSafe(){
@@ -364,7 +364,7 @@ async function metered(api,input,feature,automatic=false,options){
     checkAIPrivacy(localStorage,slot,privacy)
     checkPersonal(api,automatic)
     options?.validate?.()
-    if(session!==autoSession||!keys||sample||!test&&aiPrivacy.manual||!api.ready()||api!==apiFor(provider,test)||
+    if(session!==autoSession||!keys||!test&&aiPrivacy.manual||!api.ready()||api!==apiFor(provider,test)||
         credential!==api.credentialVersion?.()||$('screenLock').open||document.hidden)
       throw Error('AI settings changed. Check the provider before sending.')
     if(!navigator.onLine)throw Error('Offline. Reconnect to use AI.')
@@ -384,14 +384,14 @@ function chatClient(model){
 }
 async function analyze(input,{feature=input.targets?'targets':input.meal?'followUp':'food',automatic=false}={},beforeSend){
   const id=providerFor(input.model)
-  if(sample||aiPrivacy.manual||!apiFor(id).ready())throw Error('Enable '+(id==='gemini'?'Gemini':'OpenAI')+' in Settings → AI for this model.')
+  if(aiPrivacy.manual||!apiFor(id).ready())throw Error('Enable '+(id==='gemini'?'Gemini':'OpenAI')+' in Settings → AI for this model.')
   if(!navigator.onLine)throw Error('Offline. Save as pending and estimate when you reconnect.')
   const api=apiFor(id),session=autoSession,privacy=aiPrivacy
   const panel=!automatic&&document.querySelector('main + dialog[open] > .caption')
   const schedule=input.summary&&JSON.stringify(store.scheduleNow())
   return runStructured(input,{api,meter,feature,automatic,beforeSend,drive:mode==='drive',enabled:privacy.repair,validate(phase){
     checkTab()
-    if(session!==autoSession||!keys||sample||aiPrivacy.manual||api!==apiFor(id)||!api.ready()||!navigator.onLine)
+    if(session!==autoSession||!keys||aiPrivacy.manual||api!==apiFor(id)||!api.ready()||!navigator.onLine)
       throw Error('Check your AI settings and connection before trying again.')
     checkAIPrivacy(localStorage,slot,privacy)
     checkPersonal(api,automatic)
@@ -439,20 +439,18 @@ function checkTab(){
   if(snapshot!==readCache()||invalidated)throw Error('Journal changed in another tab. Lock and reopen to continue.')
 }
 async function cache(next,newKeys=keys,target=mode,link=anchor,access,previous=events){
-  if(!sample){
+  checkTab()
+  if(keys?mode!==target:snapshot&&JSON.parse(snapshot).mode!==target)revokeSchedule()
+  const persist=async()=>{
     checkTab()
-    if(keys?mode!==target:snapshot&&JSON.parse(snapshot).mode!==target)revokeSchedule()
-    const persist=async()=>{
-      checkTab()
-      snapshot=await saveLocal({slot,snapshot,storage:localStorage,events:next,keys:newKeys,
-        previous,prior:keys,access,check:checkTab,metadata:{mode:target,anchor:link,writer,account}})
-    }
-    if(navigator.locks)await navigator.locks.request(slot+':storage',persist)
-    else await persist()
+    snapshot=await saveLocal({slot,snapshot,storage:localStorage,events:next,keys:newKeys,
+      previous,prior:keys,access,check:checkTab,metadata:{mode:target,anchor:link,writer,account}})
   }
+  if(navigator.locks)await navigator.locks.request(slot+':storage',persist)
+  else await persist()
   const prior=keys
   events=next;keys=newKeys;mode=target;anchor=link
-  if(!sample&&savedSalt&&savedSalt!==keys.salt)await activity.open(true)
+  if(savedSalt&&savedSalt!==keys.salt)await activity.open(true)
   savedSalt=keys.salt
   if(prior&&prior.salt!==keys.salt&&!deviceRecord&&remembered){
     remembered=false
@@ -469,7 +467,7 @@ async function cache(next,newKeys=keys,target=mode,link=anchor,access,previous=e
       }catch{alert('The journal key changed. Reopen with your new recovery key or passphrase and check device protection.')}
     }
   }
-  if(!sample&&(access?.history||prior&&prior.salt!==keys.salt)){
+  if(access?.history||prior&&prior.salt!==keys.salt){
     chat.reset()
     void trimPhotos()
     try{await rotateChats(slot,prior,keys,access)}
@@ -477,7 +475,7 @@ async function cache(next,newKeys=keys,target=mode,link=anchor,access,previous=e
   }
 }
 function journalChanged(){
-  if(!$('journal').hidden&&!sample){invalidated=true;notify('Another tab changed the journal. Lock and reopen before editing.')}
+  if(!$('journal').hidden){invalidated=true;notify('Another tab changed the journal. Lock and reopen before editing.')}
   else if(!$('welcome').hidden){
     $('password').value=''
     startScreen({skipTrust:true})
@@ -515,7 +513,7 @@ function startScreen({skipTrust=false,selected=false,launch=false,continuation}=
   if(snapshot){
     const current=snapshot,source=slot
     deviceKey(slot,'get').then(record=>{
-      if(source!==slot||!record||current!==snapshot||keys||busy||sample)return
+      if(source!==slot||!record||current!==snapshot||keys||busy)return
       if(record.verifier){
         deviceRecord=record
         passFallback=!!$('password').value
@@ -545,7 +543,7 @@ $('usePass').onclick=()=>{
 const lockMarker=()=>localStorage.getItem(slot+':lock')
 $('deviceOpen').onclick=()=>unlockWithFaceID()
 function updateAccess(){
-  if(!keys||busy||sample||invalidated||$('journal').hidden||!remembered||!privacy.canContinue()||
+  if(!keys||busy||invalidated||$('journal').hidden||!remembered||!privacy.canContinue()||
     !faceIDReady(deviceRecord,keys)||!canUseDevice()||accounts.previous()!==slot)return
   checkTab()
   return {key:keys.key,salt:keys.salt,revision:deviceRecord.revision,lock:lockMarker(),slot}
@@ -730,7 +728,7 @@ $('login').onsubmit=e=>{
   }else task($('login'),openJournal)
 }
 async function trimPhotos(){
-  if(!keys||sample||invalidated)return
+  if(!keys||invalidated)return
   const current=keys
   try{
     const cache=photos(),{items}=await cache.inspect()
@@ -752,13 +750,13 @@ function enter(resuming=false){
   $('password').value=''
   $('welcome').hidden=true
   $('journal').hidden=false
-  provider=!sample&&!aiPrivacy.manual&&apiFor(selectedAI()).ready()?selectedAI():'none'
+  provider=!aiPrivacy.manual&&apiFor(selectedAI()).ready()?selectedAI():'none'
   showConflicts()
   void refresh().then(()=>{
-    if(!ai.managed&&!resuming&&!sample&&keys&&!aiPrivacy.manual&&provider==='none'&&!document.querySelector('dialog[open]'))preferences('aiSettings',true)
+    if(!ai.managed&&!resuming&&keys&&!aiPrivacy.manual&&provider==='none'&&!document.querySelector('dialog[open]'))preferences('aiSettings',true)
   })
 }
-$('sample').onclick=()=>location.assign('https://weopendoers.org/demos/menumoir/demo')
+$('sample').onclick=()=>location.assign(new URL('demo',document.baseURI))
 function endSession(){
   sessionStorage.removeItem(slot+':grant')
   sessionStorage.removeItem('menumoir-oauth-v2')
@@ -828,7 +826,7 @@ window.addEventListener('pageshow',event=>{
 })
 function lock(){
   if(busy||store.working())throw Error('Please wait for the current action to finish.')
-  if(!sample&&!deviceRecord){
+  if(!deviceRecord){
     void deviceKey(slot,'delete').catch(()=>alert('Could not clear device trust. Export a backup before clearing site data.'))
   }
   $('options').close()
@@ -861,7 +859,7 @@ function resetJournal(keepGrant=false){
   remembered=false
   forgetDrive(keepGrant);ai.clear();clients.gemini.clear();synced.clear();syncedRevision=undefined;aiPrivacy=editingPrivacy=null;store.release();provider='none'
   $('lastUsage').textContent=$('checkResult').textContent=''
-  keys=null;events=[];sample=connected=invalidated=false
+  keys=null;events=[];connected=invalidated=false
   notify();mode='local';$('preferences').reset()
   $('conflicts').replaceChildren()
   $('journal').hidden=true
@@ -951,20 +949,20 @@ function requestSync(manual=false){
 function status(){
   const drive=mode==='drive'
   const folder=locationLink()
-  if(invalidated)return {drive,folder,sample,state:'blocked',message:'Another tab changed the journal. Lock and reopen before editing.'}
-  if(drive&&!cloud.available())return {drive,folder,sample,state:'pending',message:'Saved locally. Reconnect Drive in Settings → Storage & sync.'}
-  if(drive&&!navigator.onLine)return {drive,folder,sample,state:'offline',message:'Saved locally. Offline. Sync resumes when connected.'}
-  if(drive&&syncError)return {drive,folder,sample,state:'failed',message:syncError}
+  if(invalidated)return {drive,folder,state:'blocked',message:'Another tab changed the journal. Lock and reopen before editing.'}
+  if(drive&&!cloud.available())return {drive,folder,state:'pending',message:'Saved locally. Reconnect Drive in Settings → Storage & sync.'}
+  if(drive&&!navigator.onLine)return {drive,folder,state:'offline',message:'Saved locally. Offline. Sync resumes when connected.'}
+  if(drive&&syncError)return {drive,folder,state:'failed',message:syncError}
   const state=drive?(background.running()?'syncing':connected?'synced':'pending'):'local'
-  return {drive,folder,sample,state,message:message||(drive?'Drive sync pending.':'This browser only.')}
+  return {drive,folder,state,message:message||(drive?'Drive sync pending.':'This browser only.')}
 }
 async function save(changes){
-  if(!sample&&!keys)throw Error('Unlock the journal first.')
+  if(!keys)throw Error('Unlock the journal first.')
   await cache([...events,...changes])
   connected=false
   showConflicts()
   if(mode==='drive')void requestSync()
-  else if(!sample)notify('Saved in this browser.',true)
+  else notify('Saved in this browser.',true)
 }
 let usageRefresh,featureView,dismissedBudget=''
 function spendingNotice(){
@@ -1108,7 +1106,7 @@ async function changeProtection(action){
   function check(){
     checkTab()
     const state=chat.reloadState()
-    if(!keys||sample||document.hidden||$('screenLock').open||!$('options').open||$('privacyPanel').hidden)
+    if(!keys||document.hidden||$('screenLock').open||!$('options').open||$('privacyPanel').hidden)
       throw Error('Return to Privacy & Security and try again.')
     if(state&&Object.values(state).some(Boolean))throw Error('Finish Chat first. Copy temporary messages, clear drafts and choose New chat before switching.')
     if(recipient)throw Error('Finish the transfer or close Settings to discard the transfer code first.')
@@ -1298,7 +1296,6 @@ function loadStorage(){
     (saved.segmented?' · Stored in IndexedDB':'')+(bytes>=journalLimit*0.8?' · Near capacity. Export a backup now.':'')
 }
 function preferences(page,setup=false){
-  if(sample)return
   settings.status('photoSettings','Checking…')
   void showPhotoSettings()
   $('securityStatus').textContent=''
@@ -1541,7 +1538,7 @@ function transferAction(container,label,action){
   $(container).append(button)
 }
 transferAction('portableSource','Export transfer file',()=>task($('preferences'),async()=>{
-  if(!keys||sample)throw Error('Unlock your journal first.')
+  if(!keys)throw Error('Unlock your journal first.')
   checkTab()
   const status=$('portableStatus')
   status.textContent='Preparing encrypted transfer…'
@@ -1562,7 +1559,7 @@ $('download').onclick=()=>task($('preferences'),async()=>{
 })
 $('downloadChats').onclick=()=>task($('preferences'),async()=>{
   $('chatBackupStatus').textContent=''
-  if(!keys||sample)throw Error('Unlock the journal first.')
+  if(!keys)throw Error('Unlock the journal first.')
   downloadFile(await chat.backup(),'application/octet-stream','chats.enc')
   $('chatBackupStatus').textContent='Check your downloads for the .chats.enc file.'
 })
@@ -1634,7 +1631,7 @@ $('restoreForm').onsubmit=async e=>{
       if(!file||file.size>(transferring?portableLimit:journalLimit))throw Error('Choose a backup within the journal size limit.')
       const data=await file.text()
       if(transferring){
-        if(!keys||sample)throw Error('Unlock the destination first.')
+        if(!keys)throw Error('Unlock the destination first.')
         const plan=await planPortable(events,keys,chat,data,pass)
         checkTab()
         restorePlan={...plan,before:snapshot,slot,keys}
@@ -1664,7 +1661,7 @@ $('restoreForm').onsubmit=async e=>{
       const plan=restorePlan
       const check=()=>{
         checkTab()
-        if(slot!==plan.slot||keys!==plan.keys||sample||autoRunning||manualAI.running())
+        if(slot!==plan.slot||keys!==plan.keys||autoRunning||manualAI.running())
           throw Error('Destination changed or AI is busy. Cancel and review the file again.')
       }
       try{
@@ -1820,7 +1817,7 @@ function scheduleAllowed(schedule){
   return !protectedHere()&&autoApproved(schedule)&&scheduleConsent(localStorage,slot).allows(store.scheduleRevision(),scheduleRoutes()[schedule.model])
 }
 function readyForAI(schedule){
-  return !aiPrivacy?.manual&&!sample&&navigator.onLine&&apiFor(providerFor(schedule.model)).ready()
+  return !aiPrivacy?.manual&&navigator.onLine&&apiFor(providerFor(schedule.model)).ready()
 }
 async function reserve(report,schedule,retry){
   checkAIPrivacy(localStorage,slot,aiPrivacy)
@@ -1893,7 +1890,7 @@ const background=journalSync({
 })
 function autoCheck(){
   autoStatus(autoMessage)
-  if(protectedHere()||autoRunning||!keys||sample||busy||firstSync||background.running()||invalidated||document.hidden||document.querySelector('dialog[open]'))return
+  if(protectedHere()||autoRunning||!keys||busy||firstSync||background.running()||invalidated||document.hidden||document.querySelector('dialog[open]'))return
   const session=autoSession
   autoRunning=true
   void catchUp(session).catch(error=>{
@@ -1967,7 +1964,7 @@ async function catchUp(session){
 }
 const chat=chatView({
   profile:()=>({slot,keys,cache:photos(),paused:maximum().paused}),
-  drive:()=>!sample&&mode==='drive',
+  drive:()=>mode==='drive',
   async syncHistory(history,guard){
     const current={slot,account,anchor,keys,writer,folder:verified?.folder,cloud}
     const check=()=>{
@@ -2009,8 +2006,7 @@ function journalRequest(path,data){
   return store.api(path,data)
 }
 const manualAI=trackRequests(journalRequest)
-const refresh=mount({...store,api:manualAI.request,chat,photos,autoCheck,preferences,lock,install,exportReadable,aiEnabled:(feature='food')=>!aiPrivacy?.manual&&apiFor(providerFor(store.featureModel(feature).model)).ready(),download:()=>{
-  if(sample)throw Error('Backups are disabled in sample mode.')
+const refresh=mount({...store,api:manualAI.request,chat,photos,autoCheck,preferences,lock,exportReadable,aiEnabled:(feature='food')=>!aiPrivacy?.manual&&apiFor(providerFor(store.featureModel(feature).model)).ready(),download:()=>{
   $('download').click()
 }})
 function pull(){
