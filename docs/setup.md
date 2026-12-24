@@ -65,7 +65,7 @@ Older Workers may also have the encrypted `VIP_ACCESS` secret. Leave it in Cloud
 
 Keep deployment variables and binding identifiers outside Git. Set the runtime variables before deploying the Pages package. Preserve existing secrets, OAuth project, callback, database and rate limiter. The Worker and Pages share the membership secret. Never pass server secrets into the browser build. Do not initialize a new database for an upgrade.
 
-For a dashboard upload, start in a clean checkout with the public ID exported and Wrangler 4.176.0 on PATH. Run the verification commands in the [README](../README.md) first. Build the standalone Pages handler and Worker separately.
+Before any authorized dashboard upload, [check the disclosure](release-verification.md#prepare-a-disclosure-after-integration) against the previous upstream revision. Manual uploads do not produce upstream attestations. For a dashboard upload, start in a clean checkout with the public ID exported and Wrangler 4.176.0 on PATH. Run the verification commands in the [README](../README.md) first. Build the standalone Pages handler and Worker separately.
 
 ```sh
 out=$(mktemp -d)
@@ -80,12 +80,13 @@ Use an external Wrangler config with bindings and no entry point. The positional
 
 ## Approved GitHub releases
 
-[Verify Menumoir](../.github/workflows/verify.yml) runs tests, checksums and both Cloudflare bundle checks without credentials. Only a push to the upstream `main` can request production access. Pull requests and forks cannot start this deployment job.
+[Verify Menumoir](../.github/workflows/verify.yml) requires a [privacy and security disclosure](release-verification.md#prepare-a-disclosure-after-integration) for covered changes and runs tests, a static rebuild comparison, checksums and both Cloudflare bundle checks without deployment credentials. Only a push to the upstream `main` can request production access. Pull requests and forks cannot start this deployment job.
 
 1. Under **Settings → Environments → production**, require the maintainer as reviewer, disable administrator bypass and allow only the branch `main`. A sole maintainer needs permission to review their own pushes. Keep Cloudflare Git builds disconnected.
 2. Add `CLOUDFLARE_API_TOKEN` as an environment secret with Pages Write and Workers Scripts Write on the hosting account. These permissions cover other projects in the account. Rotate the token in Cloudflare and replace the GitHub secret before revoking the old token. Keep application secrets in Cloudflare. Set environment variables `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_PROJECT_NAME`, `VIP_WORKER_NAME` and `GOOGLE_CLIENT_ID`. Existing Worker settings supply the database and rate limit bindings. No database setup or migration runs.
-3. In **Actions → Verify Menumoir**, review the latest successful checks, commit and workflow changes. Choose **Review deployments → production → Approve and deploy** only for an authorized release. Cancel obsolete runs. After approval the job builds the exact SHA with Node 24.13.0 and locked Wrangler 4.176.0. It checks the live targets and the remote tip before publishing. Releases run one at a time.
+3. In **Actions → Verify Menumoir**, review the latest successful checks, commit, [disclosure](privacy-review.json) and workflow changes. Resolve any privacy, permissions, migration and cost decisions with the owner before approval. Choose **Review deployments → production → Approve and deploy** only for an authorized release. Cancel obsolete runs. After approval the job builds the exact SHA with Node 24.13.0 and locked Wrangler 4.176.0. It checks the live targets and the remote tip before publishing. Releases run one at a time.
 4. The Worker goes first, followed by the Pages package including Functions. Check the job result for both revisions, both manifests, both entry pages, the privacy page, service worker and synthetic OAuth redirect. Record the versions and check offline readiness privately. No real sign-in or AI call runs in CI.
+5. Check the separate signing job and [verify the release independently](release-verification.md#check-a-release-independently). Record the public manifest digest and attestation result. Signing happens after deployment. If it fails, report the release as unverified and inspect both live revisions before any retry.
 
 Publishing the two services is not atomic. On failure inspect both Cloudflare deployment histories before retrying. The version message records the short Git SHA and prior Pages and Worker IDs. If recovery is authorized, restore any changed Pages deployment first, then the previous Worker version at full traffic. Recheck both entry routes, relay, build and checksums. Preserve data and bindings.
 
@@ -95,7 +96,9 @@ Run the following from a clean checkout for a local rehearsal with no deployment
 npm ci --ignore-scripts --no-audit --no-fund
 npm run verify
 npm ci --prefix .github/deploy --ignore-scripts --no-audit --no-fund
-RUNNER_TEMP=$(mktemp -d) bash .github/deploy/package.sh
+export RUNNER_TEMP=$(mktemp -d)
+bash .github/deploy/package.sh
+node scripts/verify-static.mjs --package "$RUNNER_TEMP/menumoir/site"
 .github/deploy/node_modules/.bin/wrangler deploy vip/worker.mjs --name example-vip --compatibility-date 2026-01-15 --dry-run
 ```
 

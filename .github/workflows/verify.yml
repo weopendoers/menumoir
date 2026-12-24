@@ -17,13 +17,28 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 24.13.0
           package-manager-cache: false
+      - name: Require disclosures against the PR base or previous main
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          [[ "$BASE" =~ ^[0-9a-f]{40}$ ]]
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          # Bootstrap only from the last reviewed revision before the gate existed.
+          if [[ "$BASE" == d6028a42f160691e45996e902b5d662dd297054b ]]; then
+            node scripts/privacy-diff.mjs check "$BASE"
+          else
+            git show "$BASE:scripts/privacy-diff.mjs" > "$RUNNER_TEMP/privacy-diff.mjs"
+            node "$RUNNER_TEMP/privacy-diff.mjs" check "$BASE"
+          fi
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm run verify
+      - run: node scripts/verify-static.mjs --dir dist
       - name: Check both Cloudflare bundles without credentials
         run: |
           npm ci --prefix .github/deploy --ignore-scripts --no-audit --no-fund
@@ -33,6 +48,8 @@ jobs:
   deploy:
     name: Publish approved release
     needs: verify
+    outputs:
+      manifest: ${{ steps.package.outputs.manifest }}
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'weopendoers/menumoir'
     environment: production
     concurrency:
@@ -57,6 +74,12 @@ jobs:
           npm ci --prefix .github/deploy --ignore-scripts --no-audit --no-fund
           npm run build
           bash .github/deploy/package.sh
+      - name: Rebuild and check the packaged static files
+        id: package
+        run: |
+          node scripts/verify-static.mjs --package "$RUNNER_TEMP/menumoir/site"
+          digest=$(sha256sum "$RUNNER_TEMP/menumoir/site/checksums.txt" | cut -d' ' -f1)
+          echo "manifest=sha256:$digest" >> "$GITHUB_OUTPUT"
       - name: Check targets, publish Worker then Pages, verify live release
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -64,3 +87,19 @@ jobs:
           CLOUDFLARE_PROJECT_NAME: ${{ vars.CLOUDFLARE_PROJECT_NAME }}
           VIP_WORKER_NAME: ${{ vars.VIP_WORKER_NAME }}
         run: node .github/deploy/release.mjs
+
+  attest:
+    name: Sign the verified production manifest
+    needs: deploy
+    if: success() && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'weopendoers/menumoir'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3
+        with:
+          subject-name: checksums.txt
+          subject-digest: ${{ needs.deploy.outputs.manifest }}

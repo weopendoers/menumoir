@@ -1,0 +1,64 @@
+{
+  "evidence": {
+    "base": "d6028a42f160691e45996e902b5d662dd297054b",
+    "digest": "807b80a45e4a9560b5a3a6f79f8104bddc5c4efec8a78e8bbc5d58ca367580d7",
+    "changes": [
+      {
+        "path": ".github/workflows/verify.yml",
+        "change": "modified",
+        "categories": [
+          "network",
+          "permissions",
+          "encryption",
+          "aiPromptsAndFields",
+          "dependencies",
+          "costs",
+          "release"
+        ]
+      },
+      {
+        "path": "scripts/privacy-diff.mjs",
+        "change": "added",
+        "categories": [
+          "network",
+          "permissions",
+          "encryption",
+          "storage",
+          "aiPromptsAndFields",
+          "defaults",
+          "dependencies",
+          "costs",
+          "release"
+        ]
+      },
+      {
+        "path": "scripts/verify-static.mjs",
+        "change": "added",
+        "categories": [
+          "network",
+          "permissions",
+          "encryption",
+          "storage",
+          "aiPromptsAndFields",
+          "defaults",
+          "costs",
+          "release"
+        ],
+        "newHosts": [
+          "menumoir.weopendoers.org"
+        ]
+      }
+    ]
+  },
+  "disclosure": {
+    "aiPromptsAndFields": "The scanner recognizes changes to AI prompts and payloads. This release tooling sends no meal, chat or provider requests and changes no prompt.",
+    "costs": "Full-history checks and signing use GitHub Actions runner time. Provider models, prices, retries, quotas and user billing stay unchanged.",
+    "defaults": "Live inspection and signature verification are explicit CLI options. Journal, sync and AI defaults stay unchanged.",
+    "dependencies": "The signing job adds a commit-pinned GitHub provenance action. Community signature checks require GitHub CLI. No app package changes.",
+    "encryption": "SHA-256 binds the static manifest to GitHub provenance. The journal format, key handling and recovery behavior stay unchanged.",
+    "network": "Optional live checks read public files from menumoir.weopendoers.org without cookies. Signing and optional provenance checks use GitHub services. The app gains no network destination.",
+    "permissions": "Only a separate post-deploy job requests GitHub OIDC and attestation write access. It has no production environment, checkout or Cloudflare credentials. Browser and Drive permissions stay unchanged.",
+    "release": "PR and main checks require a disclosure tied to the actual diff. Only a successful approved upstream deployment can trigger signing. A signing failure leaves the deployed version live and unverified.",
+    "storage": "The checker reads Git objects and the verifier reads static files. The optional GitHub check writes a temporary public manifest and removes it on exit. Neither tool reads a journal."
+  }
+}
