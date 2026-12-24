@@ -12,6 +12,8 @@ env:
 
 jobs:
   verify:
+    outputs:
+      publish: ${{ steps.disclosures.outputs.publish }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -23,7 +25,8 @@ jobs:
         with:
           node-version: 24.13.0
           package-manager-cache: false
-      - name: Require disclosures against the PR base or previous main
+      - name: Require disclosures and release notes against the PR base or previous main
+        id: disclosures
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
@@ -32,9 +35,12 @@ jobs:
           # Bootstrap only from the last reviewed revision before the gate existed.
           if [[ "$BASE" == d6028a42f160691e45996e902b5d662dd297054b ]]; then
             node scripts/privacy-diff.mjs check "$BASE"
+            node scripts/check-release-notes.mjs "$BASE" >> "$GITHUB_OUTPUT"
           else
             git show "$BASE:scripts/privacy-diff.mjs" > "$RUNNER_TEMP/privacy-diff.mjs"
+            git show "$BASE:scripts/check-release-notes.mjs" > "$RUNNER_TEMP/check-release-notes.mjs"
             node "$RUNNER_TEMP/privacy-diff.mjs" check "$BASE"
+            node "$RUNNER_TEMP/check-release-notes.mjs" "$BASE" >> "$GITHUB_OUTPUT"
           fi
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm run verify
@@ -50,7 +56,7 @@ jobs:
     needs: verify
     outputs:
       manifest: ${{ steps.package.outputs.manifest }}
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'weopendoers/menumoir'
+    if: needs.verify.outputs.publish == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'weopendoers/menumoir'
     environment: production
     concurrency:
       group: menumoir-production
@@ -91,7 +97,7 @@ jobs:
   attest:
     name: Sign the verified production manifest
     needs: deploy
-    if: success() && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'weopendoers/menumoir'
+    if: success() && needs.deploy.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'weopendoers/menumoir'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

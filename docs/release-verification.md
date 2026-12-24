@@ -36,6 +36,14 @@ Require both the byte comparison and GitHub verification to succeed. A missing C
 
 The attestation covers the SHA-256 digest of the unchanged two-space `checksums.txt` file. It identifies the GitHub workflow and source revision. It provides no guarantee about code safety, contents served to another visitor, browser caches, host settings, response headers, unlisted routes, Pages Functions, Worker code, provider behavior or server data handling. Local checks compare generated host directives separately. The package check also requires the bundled `_worker.js` to exist. These three files remain outside the public manifest. An independent audit still needs to review the source, trusted checkout and release process.
 
+## Append release notes before drafting the disclosure
+
+For every PR or push with a change covered by the privacy comparison, append at least one entry to the `history` array in `src/release-notes.json`. Describe what users will see and explain privacy and cost effects, including any that stay unchanged. Stage the JSON with the product changes **before** generating privacy evidence. The notes themselves are covered.
+
+Keep every existing entry unchanged and in order. Use strictly increasing positive safe integers for `version`. Each entry needs nonblank string fields `title`, `changes`, `privacy` and `cost`, each at most 1,000 characters by JavaScript string length. Keep the top-level `compatibility` a positive safe integer that never decreases. History is limited to 256 entries. At that limit, plan a compatible history format change before another release. Deleting old notes will fail CI.
+
+The [release check](../scripts/check-release-notes.mjs) reads JSON blobs from the base and candidate Git trees without importing application code. It allows initialization only from the bootstrap commit below. A documentation or test-only comparison prints `publish=false` and still runs verification. It skips deployment and signing because even a documentation commit can change the embedded SHA and build ID. A valid covered comparison prints `publish=true`. Production still requires all existing checks and approval.
+
 ## Prepare a disclosure after integration
 
 Use the exact current PR base or pre-push upstream main SHA, including for a multi-commit push. Never substitute the previous local commit for a multi-commit comparison. Start from a branch containing that base with complete Git history. Stage only intended changes, including all integrated modules. The following example uses an already verified, up-to-date `origin/main`.
@@ -43,6 +51,7 @@ Use the exact current PR base or pre-push upstream main SHA, including for a mul
 ```sh
 BASE=$(git rev-parse --verify 'origin/main^{commit}')
 git diff --cached "$BASE"
+node scripts/check-release-notes.mjs "$BASE" --staged
 mkdir -p build
 node scripts/privacy-diff.mjs draft "$BASE" --staged > build/privacy-draft.json
 ```
@@ -56,16 +65,16 @@ git diff --cached -- docs/privacy-review.json
 node scripts/privacy-diff.mjs check "$BASE" --staged
 ```
 
-After committing, run `node scripts/privacy-diff.mjs check "$BASE"` against HEAD. Recreate and re-review the draft whenever the base or covered tree changes. For an already committed integration, omit `--staged` when drafting and use `git diff "$BASE" HEAD`. Missing or stale evidence, empty, duplicate or placeholder explanations and unavailable or unrelated bases fail the check. The digest binds changed paths and both sides' Git modes, object types and IDs. It excludes `docs/`, `test/`, root Markdown and `LICENSE`. Keep executable product inputs out of those exclusions.
+After committing, run `node scripts/check-release-notes.mjs "$BASE"` and `node scripts/privacy-diff.mjs check "$BASE"` against HEAD. Recreate and re-review the draft whenever the base or covered tree changes. For an already committed integration, omit `--staged` when drafting and use `git diff "$BASE" HEAD`. Missing or stale evidence, empty, duplicate or placeholder explanations and unavailable or unrelated bases fail the check. The digest binds changed paths and both sides' Git modes, object types and IDs. It excludes `docs/`, `test/`, root Markdown and `LICENSE`. Keep executable product inputs out of those exclusions.
 
 The [scanner](../scripts/privacy-diff.mjs) inspects both removed and added lines and sensitive filenames. Review network destinations, requested permissions, encryption and recovery, storage, AI prompts and payload fields, defaults, dependencies, costs and delivery changes. Hosts refer to changed lines and may be repeated on both sides. Dynamic destinations, renamed fields or indirect behavior can evade specific rules. All other covered files still require an assessment, including binary changes. A passing check establishes the presence and freshness of explanations. Only a reviewer can assess accuracy or grant approval.
 
 ## Publication and failure handling
 
-CI compares the PR merge result to the PR base, or the pushed tree to the push event's previous main SHA. It runs the checker from that base before installing packages. The one bootstrap base is `d6028a42f160691e45996e902b5d662dd297054b`, which predates the checker. For that transition review the candidate checker itself. Keep checker changes compatible with the previous policy during rollout. Review workflow changes independently. A repository workflow cannot enforce its own protection against replacement. Repository rules, environment approvals and authorization for material changes remain separate.
+CI compares the PR merge result to the PR base, or the pushed tree to the push event's previous main SHA. It runs the disclosure and release checkers from that base before installing packages. The one bootstrap base is `d6028a42f160691e45996e902b5d662dd297054b`, which predates both checkers. For that transition review the candidate checkers themselves. Keep checker changes compatible with the previous policy during rollout. Review workflow changes independently. A repository workflow cannot enforce its own protection against replacement. Repository rules, environment approvals and authorization for material changes remain separate.
 
 Follow the [approved production procedure](setup.md#approved-github-releases), including previous deployment IDs and rollback checks. The production job verifies the static package and exports only the public manifest digest to a separate signing job. The live checks include the exact `release.txt` response when listed in the package manifest. After successful publication and live checks, that job requests OIDC and attestation write permissions, with read-only contents access, no source checkout and no production secrets. It publishes GitHub build provenance for the approved digest. Pull requests, forks, failed jobs and skipped deployments cannot reach signing through this workflow.
 
 If signing fails, the release may already be live. Record it as unverified, inspect the failed job, confirm the approved SHA and current manifest, and review recovery with the maintainer. Avoid replaying deployment to retry signing. Treat unexpected live content as a release incident and follow the authorized rollback procedure. Manual uploads, local builds and forks receive no upstream signature.
 
-Run `node --test test/privacy-diff.test.mjs test/verify-static.test.mjs test/release.test.mjs` for synthetic Git, mock HTTP, simulated signature failures and deployment safeguards. These do not exercise real GitHub permissions, signing or production hosting. See the [GitHub action](https://github.com/actions/attest-build-provenance) and [CLI reference](https://cli.github.com/manual/gh_attestation_verify) before first use or upgrades.
+Run `node --test test/check-release-notes.test.mjs test/privacy-diff.test.mjs test/verify-static.test.mjs test/release.test.mjs` for synthetic Git, mock HTTP, simulated signature failures and deployment safeguards. These do not exercise real GitHub permissions, signing or production hosting. See the [GitHub action](https://github.com/actions/attest-build-provenance) and [CLI reference](https://cli.github.com/manual/gh_attestation_verify) before first use or upgrades.
