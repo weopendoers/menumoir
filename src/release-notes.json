@@ -158,6 +158,14 @@
       "changes": "Use the References and Leftovers buttons below Estimate nutrients to choose past meals or add photos of what was left. Both buttons are also available during follow-ups. A shorter reminder flags possible AI mistakes before you send.",
       "privacy": "Selecting a reference or photo does not send it to AI. The existing sharing controls and photo cache rules still apply.",
       "cost": "Selecting references and leftover photos is free. Sending an estimate or follow-up can use provider credits or VIP quota."
+    },
+    {
+      "version": 22,
+      "displayVersion": "1.8.2",
+      "title": "Open sample meals directly",
+      "changes": "The sample opens the currently published Menumoir release. You can explore the fictional journal without signing in or updating your personal journal first.",
+      "privacy": "Fictional meals, sample edits and drafts stay in page memory. The sample does not access your journal or change your installed version.",
+      "cost": "The sample requires no payment, provider credits or VIP quota."
     }
   ]
 }

@@ -1,14 +1,24 @@
 {
   "evidence": {
-    "base": "002cbdb8550b220bdf112e2d91faa0aa9362b1e1",
-    "digest": "9154a9a0d4abd5b835ae8e22d1b1a8bd9384295b8c9fb7c2e7ab7f283950264a",
+    "base": "d4fcf0360074456866e479ca868d0bf08943e8ce",
+    "digest": "6ea6096bb0eb5dd8ee8747af6bd0f83abbaf799d675bb1e4df5da079cd5bd517",
     "changes": [
       {
-        "path": "src/privacy.html",
+        "path": "build.mjs",
         "change": "modified",
         "categories": [
+          "permissions",
+          "storage",
           "defaults",
-          "costs"
+          "release"
+        ]
+      },
+      {
+        "path": "src/demo.html",
+        "change": "modified",
+        "categories": [
+          "storage",
+          "dependencies"
         ]
       },
       {
@@ -21,44 +31,22 @@
         ]
       },
       {
-        "path": "src/web/meal-estimate.mjs",
+        "path": "src/sample.mjs",
         "change": "modified",
         "categories": [
           "storage",
-          "aiPromptsAndFields",
           "defaults",
-          "costs"
-        ]
-      },
-      {
-        "path": "src/web/meal-flow.css",
-        "change": "modified",
-        "categories": [
-          "aiPromptsAndFields",
-          "costs"
-        ]
-      },
-      {
-        "path": "src/web/meal-picker.mjs",
-        "change": "modified",
-        "categories": [
-          "aiPromptsAndFields"
-        ]
-      },
-      {
-        "path": "src/web/style.css",
-        "change": "modified",
-        "categories": [
-          "defaults"
+          "dependencies"
         ]
       }
     ]
   },
   "disclosure": {
-    "aiPromptsAndFields": "References opens the existing local meal picker and Leftovers opens the existing file chooser. Neither button submits the form. Model inputs, photo grouping, reference details and review choices are unchanged.",
-    "costs": "The new reminder says AI can be wrong and that provider credits or quota may apply. Selection is local. The explicit estimate and follow-up actions still use the configured provider under the existing rates.",
-    "defaults": "Both meal tools are visible below the estimate and its reminder without expanding a disclosure. The current model and settings remain visible. No photos or references are selected automatically.",
-    "release": "Version 1.8.1 updates the shared meal form and documentation for standard and VIP users. Existing production targets, release workflow and compatibility requirements are unchanged.",
-    "storage": "The photo limit and cache note appear when photos are selected. Leftover photos remain excluded from the reusable photo cache. No new storage, retention or synchronization behavior."
+    "costs": "Exploring fictional meals uses no provider credits or VIP quota. The host serves public sample assets on the existing Menumoir origin.",
+    "defaults": "The sample now opens the published release by default. Installed journals keep their selected releases and existing update choices.",
+    "dependencies": "The build copies the shared sample module graph to separate static URLs. It adds no package, external service or runtime dependency.",
+    "permissions": "Menumoir keeps the existing content security policy and sign-in scopes. The sample asks for no permissions, credentials or consent.",
+    "release": "The new public sample assets are covered by the build checksums. They are served from the deployed release outside the offline journal manifest.",
+    "storage": "Sample entries, edits and drafts stay in page memory and reset on reload. Their asset requests no longer read the selected offline app cache."
   }
 }

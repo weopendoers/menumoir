@@ -1,6 +1,6 @@
 import {readFileSync,writeFileSync,mkdirSync,readdirSync} from 'node:fs'
 import {createHash} from 'node:crypto'
-import {resolve} from 'node:path'
+import {dirname,posix,resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {execFileSync} from 'node:child_process'
 import notes from './src/release-notes.json' with {type:'json'}
@@ -42,6 +42,25 @@ function samplePage(index){
     .replace(/type="(password|file)"/g,'$& disabled')
   return page('demo.html').replace('<!--sample-settings-->',()=>preview)
 }
+function addSampleAssets(files){
+  const svg=name=>'data:image/svg+xml;base64,'+Buffer.from(files[name]).toString('base64')
+  // Older workers intercept every .mjs, .svg and .png request in their scope.
+  // Give the hosted sample a separate set of URLs those workers leave alone.
+  function copy(path){
+    const alias='sample-assets/'+path.replace(/\.mjs$/,'.js')
+    if(Object.hasOwn(files,alias))return
+    files[alias]=''
+    files[alias]=files[path].replace(/(\b(?:from\s+|import\s*(?:\(\s*)?)['"])(\.{1,2}\/[\w./-]+)\.mjs(?=['"])/g,
+      (_match,prefix,dependency)=>{
+        copy(posix.join(posix.dirname(path),dependency+'.mjs'))
+        return prefix+dependency+'.js'
+      }).replace(/"\.\/(opendoers\.svg|harvest\.svg)"/g,(_match,name)=>'"'+svg(name)+'"')
+  }
+  copy('sample.mjs')
+  for(const name of Object.keys(files))if(/^sample(?:-[\w-]+)?\.mjs$/.test(name))delete files[name]
+  files['sample-assets/style.css']=files['style.css']
+  files['demo.html']=files['demo.html'].replace('SAMPLE_FAVICON',svg('brand.svg'))
+}
 export function bundle(clientId=process.env.GOOGLE_CLIENT_ID||'',customize){
   if(clientId&&!/^\d+-[a-zA-Z0-9_-]+\.apps\.googleusercontent\.com$/.test(clientId))throw Error('Expected a public Google web client ID.')
   const index=page()
@@ -61,6 +80,7 @@ export function bundle(clientId=process.env.GOOGLE_CLIENT_ID||'',customize){
     files[f]=readFileSync(new URL('assets/'+f,import.meta.url))
   files['notices.txt']=[file('assets/lucide-license.txt'),file('assets/DM-Sans-LICENSE.txt'),file('assets/marked-license.txt')].join('\n')
   if(customize)customize(files)
+  if(Object.hasOwn(files,'demo.html'))addSampleAssets(files)
   const source=customize?null:commit
   for(const name of ['index.html','demo.html','privacy.html'])
     if(Object.hasOwn(files,name))files[name]=files[name].replaceAll('<!--CURRENT_SOURCE-->',sourceLinks(source))
@@ -72,9 +92,9 @@ export function bundle(clientId=process.env.GOOGLE_CLIENT_ID||'',customize){
   // Give the browser a fresh stylesheet URL on an app switch. The offline
   // worker still verifies style.css by pathname in the selected release.
   for(const path of Object.keys(files).filter(name=>name.endsWith('.html')))files[path]=files[path].replaceAll('BUILD_ID',version)
-  // Keep the online demo entry outside the fixed HTML allowlist of installed workers.
-  // Its journal and interface modules are pinned with the rest of the selected app.
-  const shell=Object.keys(files).filter(name=>!['demo.html','notices.txt','oauth-return.html','oauth-return.js','connect.html','connect.js'].includes(name))
+  // The hosted sample uses the deployed build independently of the offline journal.
+  const shell=Object.keys(files).filter(name=>!name.startsWith('sample-assets/')&&
+    !['demo.html','notices.txt','oauth-return.html','oauth-return.js','connect.html','connect.js'].includes(name))
   const resources=Object.fromEntries(shell.sort().map(name=>[name,{
     bytes:Buffer.byteLength(files[name]),sha256:createHash('sha256').update(files[name]).digest('base64')
   }]))
@@ -87,7 +107,9 @@ export function bundle(clientId=process.env.GOOGLE_CLIENT_ID||'',customize){
   return files
 }
 if(resolve(process.argv[1]||'')===fileURLToPath(import.meta.url)){
-  mkdirSync('dist/vip',{recursive:true})
-  mkdirSync('dist/web',{recursive:true})
-  for(const [path,data] of Object.entries(bundle()))writeFileSync('dist/'+path,data)
+  for(const [path,data] of Object.entries(bundle())){
+    const target='dist/'+path
+    mkdirSync(dirname(target),{recursive:true})
+    writeFileSync(target,data)
+  }
 }

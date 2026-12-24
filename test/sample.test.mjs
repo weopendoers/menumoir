@@ -72,8 +72,12 @@ test('sample offers local drafts and schedules while rejecting every AI action',
 test('sample loads the same UI and journal without account, storage or network clients',async()=>{
   const files=bundle('123-example.apps.googleusercontent.com')
   const html=files['demo.html']
-  assert.match(html,/src="\.\/sample\.mjs"/)
+  assert.match(html,/src="\.\/sample-assets\/sample\.js\?build=[a-f0-9]{20}"/)
+  assert.match(html,/href="\.\/sample-assets\/style\.css\?build=[a-f0-9]{20}"/)
+  assert.match(html,/href="data:image\/svg\+xml;base64,/)
+  assert.match(html,/href="\.\/demo">Reload sample/)
   assert.doesNotMatch(html,/id="login"|src="\.\/app\.mjs"|BUILD_ID/)
+  assert.doesNotMatch(html,/check for updates|Menumoir 1\.1/)
   assert.doesNotMatch(html,/sample-bar|Edits reset on reload|Exit sample/)
   assert.match(html,/img-src 'self' blob: data:; connect-src 'none'/)
   assert.match(html,/form-action 'none'/)
@@ -89,15 +93,35 @@ test('sample loads the same UI and journal without account, storage or network c
     dependencies.add(path)
     const code=files[path]
     assert.doesNotMatch(code,/\b(?:localStorage|sessionStorage|indexedDB|fetch|XMLHttpRequest|serviceWorker)\b/,path)
+    assert.doesNotMatch(code,/\bsrc="[^"#]+\.(?:mjs|svg|png)"/,path)
     for(const [,dep] of code.matchAll(/(?:from |import\()['"]([^'"]+)['"]/g)){
-      visit(new URL(dep,'https://example.org/'+path).pathname.slice(1))
+      const url=new URL(dep,'https://example.org/'+path)
+      assert.equal(url.origin,'https://example.org')
+      assert.match(url.pathname,/^\/sample-assets\/.*\.js$/)
+      visit(url.pathname.slice(1))
     }
   }
-  visit('sample.mjs')
-  for(const key of ['web/app.mjs','journal.mjs','chat-view.mjs','settings.mjs','web/meal-estimate.mjs'])assert(dependencies.has(key))
-  for(const key of ['app.mjs','drive.mjs','chat.mjs','chat-history.mjs','chat-stream.mjs','photo-cache.mjs','client.mjs','openai.mjs','gemini.mjs'])assert(!dependencies.has(key))
-  const installed=installation(files)
+  visit('sample-assets/sample.js')
+  for(const key of ['web/app','journal','chat-view','settings','web/meal-estimate'])assert(dependencies.has('sample-assets/'+key+'.js'))
+  for(const key of ['app','drive','chat','chat-history','chat-stream','photo-cache','client','openai','gemini'])assert(!dependencies.has('sample-assets/'+key+'.js'))
+  assert.match(files['sample-assets/web/app.js'],/src="data:image\/svg\+xml;base64,/)
+  assert.match(files['sample-assets/web/overview.js'],/src="data:image\/svg\+xml;base64,/)
+  assert.equal(files['sample-assets/style.css'],files['style.css'])
+
+  // A pre-demo installation still controls /demo and its same-origin requests.
+  const older=bundle('',files=>{
+    for(const name of Object.keys(files))if(name==='demo.html'||name.startsWith('sample'))delete files[name]
+    files['style.css']+='\n/* Pinned stylesheet from a previous release. */'
+  })
+  const installed=installation(older)
   await installed.cycle()
+  installed.release(files)
+  assert.equal((await installed.serve('sample.mjs',{mode:'cors'})).status,503)
+  assert.equal(await (await installed.serve('style.css?build=latest',{mode:'cors'})).text(),older['style.css'])
   assert.equal(await installed.serve('demo'),undefined)
-  for(const key of dependencies)assert.equal(await (await installed.serve(key)).text(),files[key])
+  const offlineResources=JSON.parse(files['release.txt']).resources
+  for(const key of ['sample-assets/style.css',...dependencies]){
+    assert.equal(await installed.serve(key,{mode:'cors'}),undefined)
+    assert(!Object.hasOwn(offlineResources,key))
+  }
 })
