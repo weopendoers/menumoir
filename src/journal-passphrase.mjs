@@ -61,8 +61,8 @@ export function passphraseSetup($,save){
     if(!job||!dialog.open||job.busy)return
     error.textContent=''
     const newPass=next.value
-    if(Array.from(newPass.trim()).length<16){
-      error.textContent='Use at least 16 characters for your new passphrase.'
+    if(Array.from(newPass.trim()).length<6){
+      error.textContent='Use at least 6 characters for your new passphrase.'
       next.focus()
       return
     }

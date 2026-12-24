@@ -172,7 +172,7 @@
       "displayVersion": "1.8.3",
       "title": "Choose a passphrase for your journal",
       "changes": "Set and confirm a passphrase to create a journal, including when you start a backup restore. Change your passphrase or replace a previously generated recovery key in Privacy & Security.",
-      "privacy": "Choose at least 16 characters and keep your passphrase safe. Your browser uses it locally to unlock the journal. Earlier passphrases and recovery keys still work. Encrypted backups need the credential they were saved with.",
+      "privacy": "Use at least 6 characters. Short or common passphrases are easier to guess. Your browser uses it locally to unlock the journal. Earlier passphrases and recovery keys still work. Encrypted backups need the credential they were saved with.",
       "cost": "Journal setup and passphrase changes use no AI credits or VIP quota."
     }
   ]

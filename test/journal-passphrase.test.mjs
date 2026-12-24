@@ -81,7 +81,7 @@ test('a concurrent creation cannot replace the snapshot under an in-flight passp
 
 test('creating a journal checks length and exact confirmation before saving once',async()=>{
   let writes=0
-  const exact='  Fictional violet 雨 cloud  '
+  const exact='  A雨cde5  '
   const {$,setup,focused,submit}=form(async values=>{
     writes++
     assert.deepEqual(values,{create:true,restore:false,recovered:false,currentPass:'',newPass:exact})
@@ -91,9 +91,9 @@ test('creating a journal checks length and exact confirmation before saving once
   setup.start({create:true})
   assert.equal(focused(),'newPass')
   assert($('currentBox').hidden&&!$('currentPass').required)
-  $('newPass').value='  too short    '
+  $('newPass').value='  short  '
   await submit()
-  assert.match($('error').textContent,/16 characters/)
+  assert.match($('error').textContent,/6 characters/)
   assert.equal(focused(),'newPass')
   $('newPass').value=exact
   $('repeatPass').value=exact.trim()
@@ -141,7 +141,7 @@ test('cancel and page exit clear partially entered credentials without saving',(
 
 test('rotation retries with the current key and the confirmed passphrase',async()=>{
   const current='00000000-11111111-22222222-33333333-44444444-55555555-66666666-77777777'
-  const next='Fictional orbit maple basil'
+  const next='Bamboo'
   let writes=0
   const {$,setup,submit}=form(async values=>{
     assert.deepEqual(values,{create:false,restore:false,recovered:false,currentPass:current,newPass:next})
@@ -160,7 +160,7 @@ test('rotation retries with the current key and the confirmed passphrase',async(
 
 test('v1 rotation preserves old backup access, handles local commit failure and restores twice in isolation',async()=>{
   const pass='00000000-11111111-22222222-33333333-44444444-55555555-66666666-77777777'
-  const next='Fictional new olive creek',keys=await derive(pass),rotated=await derive(next)
+  const next='Plum72',keys=await derive(pass),rotated=await derive(next)
   const meal={name:'Test oats',source:'manual',notes:'',local:'2026-01-13T23:59',zone:'America/Los_Angeles',offset:'-08:00',amounts:{fiber:0}}
   const events=[]
   const add=(id,value)=>events.push(change(events,id,value))

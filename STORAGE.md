@@ -4,7 +4,7 @@
 
 ## Recovery keys
 
-**New journals.** Choose **Set up passphrase**. Enter and confirm a passphrase of at least 16 characters. Choose several unrelated words or use a password manager to generate and save it. Keep it separate from encrypted backups. Use it to unlock your journal and backups made with that passphrase.
+**New journals.** Choose **Set up passphrase**. Enter and confirm a passphrase of at least 6 characters. Short or common passphrases are easier to guess. A password manager can generate and save a longer passphrase. Keep it separate from encrypted backups. Use it to unlock your journal and backups made with that passphrase.
 
 The app uses the existing v1 salt, key derivation and encryption. Your browser uses the passphrase locally and keeps the derived key in memory while you use the journal. Google and OpenDoers cannot reset the passphrase. Browser code, updates, extensions and anyone using an unlocked session can access sensitive information. If you lose the passphrase and all working device access, you may lose access to the journal. An encrypted backup requires the credential used to create it.
 

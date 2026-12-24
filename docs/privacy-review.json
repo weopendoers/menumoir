@@ -1,7 +1,7 @@
 {
   "evidence": {
     "base": "d08779edb8c04fa6baa83c6a3a56b701806876c0",
-    "digest": "dbb7fbf768b3c1eeffb62cc804afcdf345aa7c4f6bdcd7e0c5fee962db9381af",
+    "digest": "032b75b0b0f69d33481720d82f49e849034c8d46bee00201cca593398f2a708c",
     "changes": [
       {
         "path": "src/app.mjs",
@@ -91,8 +91,8 @@
   "disclosure": {
     "aiPromptsAndFields": "Journal setup still opens the existing optional AI setup after creation. The form changes do not alter any prompts, request fields, recipients or AI consent.",
     "costs": "Creating, unlocking or changing the passphrase makes no paid request. Existing provider prices and membership quota rules remain in effect.",
-    "defaults": "New journals and restore destinations use a passphrase the user enters twice. The same form lets existing users intentionally replace a recovery key or passphrase, with a minimum of 16 characters after trimming for validation.",
-    "encryption": "The browser uses the exact entered passphrase with the existing v1 key derivation and encryption. Earlier credentials can open existing journals and backups. Read-back checks, interrupted-rotation recovery and the verified Face ID device path are preserved. User-chosen passphrases vary in strength, so the form recommends unrelated words or password-manager generation.",
+    "defaults": "New journals and restore destinations use a passphrase the user enters twice. The same form lets existing users intentionally replace a recovery key or passphrase, with a minimum of six characters after trimming for validation.",
+    "encryption": "The browser uses the exact entered passphrase with the existing v1 key derivation and encryption. Earlier credentials can open existing journals and backups. Read-back checks, interrupted-rotation recovery and the verified Face ID device path are preserved. User-chosen passphrases vary in strength, so the form explains that short or common passphrases are easier to guess.",
     "permissions": "Drive remains optional and requests the same Google scopes. Only earlier Google recovery enrollments can use legacy recovery. A successful passphrase change retires that recovery option for the current synced files.",
     "release": "The release notes explain passphrase setup, earlier credential support and backup access. The app update stays compatible with the existing journal format.",
     "storage": "The passphrase form uses local input fields and clears them on success, cancel and page exit. The app derives the journal key in the browser and does not send the passphrase to Google, OpenDoers or AI providers. Existing local and Drive snapshot locations and retention remain in effect."
