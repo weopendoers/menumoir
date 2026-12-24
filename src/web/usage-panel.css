@@ -1,0 +1,53 @@
+/* The settings rail can leave less space on a small desktop than on a phone. */
+#usageSettings{container-type:inline-size;font-size:14px;overflow-wrap:anywhere}
+#usageSettings .usage-calendar,#usageSettings .usage-line{display:flex;align-items:center;gap:8px;justify-content:space-between}
+#usageSettings .usage-line{flex-wrap:wrap}
+#usageSettings .usage-calendar{margin:-6px 0 10px;font-size:17px}
+#usageSettings .ib{width:44px;flex:none;background:var(--dialog-bg)}
+#usageSettings .ib:hover:not(:disabled){background:var(--mint)}
+#usageSettings .ib:disabled{cursor:default;opacity:.35}
+#usageSettings .usage-spend{background:var(--dialog-bg);border-radius:18px;padding:16px 18px;color:var(--green)}
+#usageSettings .usage-spend strong{display:block;font-size:34px;line-height:1.15;letter-spacing:-1px;color:var(--ink);margin:4px 0}
+#usageSettings .usage-spend .usage-line:not(:first-child){margin-top:10px}
+#usageSettings .usage-spend .usage-vip{padding-top:10px;border-top:1px solid #dce5d5}
+#usageSettings .bar{margin-top:6px;height:6px}
+#usageSettings .bar i{background:#447b5a}
+#usageSettings .usage-note{background:#fff3df;color:#80492c;padding:8px 12px;margin:8px 0;border-radius:12px;line-height:1.5}
+#usageSettings .usage-budget{margin:12px 0;border-block:1px solid var(--line)}
+#usageSettings .usage-budget summary{font-size:15px;font-weight:600;color:var(--green);border-top:0}
+#usageSettings .usage-budget[open]{padding-bottom:14px}
+#usageSettings fieldset{padding:0;margin:12px 0 0;border:0;display:flex;flex-wrap:wrap;column-gap:20px;min-width:0}
+#usageSettings legend{padding:0;font-weight:600;font-size:13px}
+#usageSettings fieldset .trust{margin:0}
+#usageSettings .usage-budget .usage-line{justify-content:flex-start;gap:12px;margin-top:12px}
+#usageSettings .usage-budget [role=status]{color:var(--green)}
+#usageSettings [role=alert]:empty{display:none}
+#usageSettings .usage-scope{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--dialog-bg);border-radius:14px;padding:4px}
+#usageSettings .usage-scope button{border-radius:10px;font-weight:600}
+#usageSettings .usage-scope [aria-pressed=true]{background:var(--green);color:white}
+#usageSettings .usage-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 16px;margin:8px 0 14px}
+#usageSettings dt{color:var(--muted);font-size:13px}
+#usageSettings dd{font-size:15px;font-weight:600;margin:0}
+#usageSettings [data-tokens] dd{font-size:19px;letter-spacing:-.4px}
+#usageSettings [data-analysis]>.usage-line{margin:20px 0 8px}
+#usageSettings [data-analysis] h3{font-size:16px}
+#usageSettings [data-analysis] .usage-line h3{margin:0}
+#usageSettings [data-analysis] select{width:auto;max-width:100%;margin:0}
+#usageSettings [data-analysis] summary{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,auto) 15px;gap:12px}
+#usageSettings [data-analysis] summary>b{text-align:right}
+#usageSettings [data-analysis] small{display:inline-block}
+#usageSettings [data-requests] small{display:block}
+#usageSettings details[open]>summary{color:var(--green)}
+#usageSettings details:not([open])>summary svg{transform:none}
+#usageSettings [data-analysis] details p{line-height:1.5;padding:0 0 10px}
+#usageSettings [data-more]{margin:6px auto}
+@container (max-width:355px){
+  #usageSettings .usage-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #usageSettings .usage-spend{padding:14px}
+  #usageSettings [data-analysis] summary{gap:8px}
+  #usageSettings [data-analysis] select{width:100%}
+}
+#usageSettings .usage-guide{margin:-10px 0 12px}
+#usageSettings .usage-guide summary{border:0;font-size:14px;color:var(--green)}
+#usageSettings .usage-guide p{line-height:1.5;margin-bottom:8px}
+#usageSettings [hidden]{display:none}

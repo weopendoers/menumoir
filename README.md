@@ -70,7 +70,11 @@ Each browser profile enrolls separately, even if a password manager syncs passke
 
 Run `node --test test/passkey.test.mjs test/cloud.test.mjs` for mocked credentials, failure paths, offline edits and cross-device synchronization. Before release, test real passkeys on supported devices with fictional journals, including cancellation, offline reopening, backgrounding and both entry routes.
 
-**Settings → AI** remembers Manual only, the VIP quota choice and personal OpenAI background processing per journal in this browser. Ordinary choices save immediately. Selecting a disconnected provider does not switch the active model until you connect a key. Use key applies the chosen key immediately. Locking still forgets session keys. A saved preference never grants VIP access or syncs a key. Other devices have separate choices. If the saved preferences cannot be read, AI stays off until you review and change them.
+### AI settings
+
+Open **Settings → AI → Provider & model** to choose the default provider, model and reasoning effort or Manual only. **AI features** lets you set different models and effort for food logging, Chat and target suggestions. Each runs on demand. Save those choices separately from the Yummary schedule. **Usage & cost** shows provider-reported token counts, saved rate estimates, separate VIP usage and optional monthly budget alerts or pauses. See [AI usage and cost](docs/ai-usage.md) for pricing, privacy and limitations.
+
+**Settings → AI** remembers Manual only, the VIP quota choice and personal OpenAI background processing per journal in this browser. Provider, model, meal guidance and background processing changes save immediately. Selecting a disconnected provider does not switch the active model until you connect a key. Use key applies the chosen key immediately. Locking still forgets session keys. A saved preference never grants VIP access or syncs a key. Other devices have separate choices. If the saved preferences cannot be read, AI stays off until you review and change them.
 
 ### Reloading and saving with Drive
 
@@ -106,11 +110,11 @@ The latest valid weekly cards supply longer periods, clipped by each record's lo
 
 ### Automatic Yummary
 
-Local summaries catch up while the journal is open. Automatic AI is preselected for personal keys and VIP access. Review the cost and provider once when reports are due or save your choice under **Yummary → Schedule**. First activation covers periods due in the last seven days. After that, the app catches up from that starting point. Closed apps do not run. The goal informs analysis but is omitted from report cards. A completed AI version skips the period, even after meal edits. Use Archive for intentional updates.
+Local summaries catch up while the journal is open. Automatic AI requires opt-in. Select daily, weekly, monthly, quarterly and annual periods independently in **Settings → AI → AI features** or **Yummary → Schedule**. Review the cost and provider once when reports are due or save your choice under **Yummary → Schedule**. First activation covers periods due in the last seven days. After that, the app catches up from that starting point. Closed apps do not run. The goal informs analysis but is omitted from report cards. A completed AI version skips the period, even after meal edits. Use Archive for intentional updates.
 
 The hosted Drive flow verifies sync and claims each period before contacting a provider. Initialize the membership database with both `vip/schema.sql` and `vip/yummary.sql`. All Drive accounts can reserve a period using the authenticated membership service. A reservation grants no VIP access. The database stores a combined account and period hash and timestamp. A missing coordinator blocks automatic Drive requests. Browser-only journals coordinate within the local profile. After an interrupted request, sync and check usage before manually retrying in Archive. Retries are blocked for five minutes and may cost extra.
 
-For an isolated UI rehearsal run `YUMMARY_TEST=1 PORT=47949 node test/restart.mjs` with a fresh loopback origin. Choose second for personal or guest for VIP. Unlock the fictional journal with `Test only journal`. Check that the preselected choice creates daily and weekly reports with mock responses, then reopen to verify no duplicate provider calls.
+For an isolated UI rehearsal run `YUMMARY_TEST=1 PORT=47949 node test/restart.mjs` with a fresh loopback origin. Choose second for personal or guest for VIP. Unlock the fictional journal with `Test only journal`. Enable automatic AI and check that it creates daily and weekly reports with mock responses. In **Usage & cost** verify 2,150 tokens per request and separate VIP value. Reopen to verify no duplicate provider calls.
 
 ### Yummary inputs and archive
 

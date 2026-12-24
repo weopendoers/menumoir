@@ -8,7 +8,11 @@ const groups={
   yourData:['target','drivePass','driveFolder'],
   privacyPanel:['dataRoutes','lockDelay','hidePreview','routeList'],
   backups:['readable','transfer','backupStatus'],
-  aiSettings:['provider','useBenefit','aiModel','aiEffort','backgroundAI'],
+  aiSettings:['provider','useBenefit','aiModel','aiEffort'],
+  guidanceSettings:['mealMode','foodModel'],
+  featureSettings:[],
+  usageSettings:[],
+  processingSettings:['backgroundAI'],
   photoSettings:['mealCache','chatCache'],
   offlineSettings:[]
 }
@@ -17,6 +21,10 @@ const actions={
   privacyPanel:['configureDevice','disableDevice','privacyChats','security'],
   backups:['download','import','driveBackup','exportJson','exportCsv','receive','receiveReports','chooseTransfer','replaceMeals'],
   aiSettings:['skipAI','connectKey','testKey','forget'],
+  guidanceSettings:['foodChoice'],
+  featureSettings:[],
+  usageSettings:[],
+  processingSettings:[],
   photoSettings:['clearPhotos'],
   offlineSettings:[]
 }

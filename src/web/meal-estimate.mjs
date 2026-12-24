@@ -1,3 +1,4 @@
+import {modelFields,bindModel,modelLabel} from './ai-features.mjs'
 import {applyUpdate,mealContext} from '../meal-follow-up.mjs'
 import {answerText,questionList} from './meal-guidance.mjs'
 import {historyView} from './meal-review.mjs'
@@ -51,10 +52,11 @@ export async function photoJpeg(file,edge=1600){
   if(jpeg.size>maxJpegBytes)throw Error('A converted photo is larger than 4 MB. Choose a smaller image.')
   return jpeg
 }
-export function estimateDialog({api,dialog,modal,editor,toast,writeDraft,clearDraft,keyHint,timestamp}){
+export function estimateDialog({api,featureModel,dialog,modal,editor,toast,writeDraft,clearDraft,keyHint,timestamp}){
 function photoDialog(files=[],time=null,description='',draft=null,entry=null,overrides={},pendingId=entry?.id??crypto.randomUUID(),follow=null){
   files=[...files]
   let failed=false,clarified
+  const estimateModel=featureModel('food')
   const fixed=entry?.followUp?.fixed||[]
   modal(follow?'Follow up':'Estimate a meal',`
   ${follow?`<div class="meal-context"><strong>${esc(entry.name)}</strong> · ${num(entry.nutrients.kcal)} kcal
@@ -76,6 +78,7 @@ function photoDialog(files=[],time=null,description='',draft=null,entry=null,ove
     `<p>Describe the meal, add up to ${maxPhotos} photos, or do both. Estimating sends these details to your selected AI provider for a paid estimate. Review the estimate before saving.</p>
     ${entry&&!entry.needsEstimate?'<p>Review the new name, notes and nutrients before saving changes to this meal.</p>':''}
     ${entry?.followUp?.turns?.length?'<p>Reanalyzing starts a new estimate and clears follow-ups when saved.</p>':''}`}
+  <p class="hint">${esc(modelLabel(estimateModel))}</p>
   <p role="status" aria-live="polite"></p><p role="alert" hidden></p>
   <div class="actions"><button type="submit" class="primary" disabled>${icon('Sparkles')}${follow?'Update estimate · paid':'Analyze · paid'}</button>
   ${follow?'':'<button type="button" class="outline" id="save-draft">Save text draft</button>'}
@@ -210,6 +213,7 @@ function photoDialog(files=[],time=null,description='',draft=null,entry=null,ove
     let sending=false
     try{
       const upload=new FormData()
+      upload.append('settings',JSON.stringify(estimateModel))
       const description=notes.value.trim()
       if(description)upload.append('description',description)
       const earlier=follow?.include?follow.files:[]
@@ -293,7 +297,7 @@ async function photoSettings(back){
   const loading=$('dialog [role=status]')
   let config
   try{
-    config=await api('photo-settings')
+    config=await api('ai-features')
     config.guidance=await api('meal-mode')
   }catch(error){
     if(dialog.open && loading.isConnected){
@@ -306,19 +310,13 @@ async function photoSettings(back){
     return
   }
   if(!dialog.open || !loading.isConnected)return
-  const {settings,defaults,models,efforts}=config
-  const options=(values,selected,labels={})=>values.map(value=>
-    `<option value="${esc(value)}"${value===selected?' selected':''}>${esc(labels[value]||value)}</option>`).join('')
+  const {defaults,overrides}=config
   modal('Analysis settings',`
-    <p>Set the model used for paid meal estimates. ${esc(keyHint)}</p>
-    <p>Meal guidance · ${esc(config.guidance.mode)}. Change it in Settings → AI.</p>
+    <p>Choose a model for paid estimates and follow-ups. ${esc(keyHint)}</p>
+    <p>Defaults · ${esc(modelLabel(defaults))}</p>
+    <p>Meal guidance · ${esc(config.guidance.mode)}. Change it in Settings → AI → Meal guidance.</p>
     <form class="photo-settings">
-      <div class="pair">
-        <label>AI model<select name="model" required ${models.length?'':'disabled'}>${models.includes(settings.model)?'':'<option value="">Choose model</option>'}${options(models,settings.model)}</select></label>
-        <label>Reasoning effort<select name="effort">${options(efforts,settings.effort,{
-          low:'Low',medium:'Medium',high:'High',xhigh:'Extra high',max:'Max',ultra:'Ultra',
-        })}</select></label>
-      </div>
+      ${modelFields('Food logging',config,overrides.food)}
       <p role="alert"></p>
       <div class="footer">
         <button type="button" class="link" id="scan-back">Back to meal</button>
@@ -328,24 +326,18 @@ async function photoSettings(back){
     </form>`)
   const form=$('dialog form')
   $('#scan-back').onclick=back
-  if(!models.length){
-    form.querySelector('[role=alert]').textContent='Connect a provider in Settings → AI first.'
-    for(const el of form.querySelectorAll('select,#restore-scan,[type=submit]'))el.disabled=true
-  }
+  const read=bindModel(form,config,overrides.food)
   $('#restore-scan').onclick=()=>{
-    form.elements.model.value=models.includes(defaults.model)?defaults.model:models[0]
-    form.elements.effort.value=defaults.effort
+    const model=form.querySelector('[data-model]')
+    model.value=''
+    model.onchange()
   }
   form.onsubmit=async event=>{
     event.preventDefault()
     const submit=form.querySelector('[type=submit]')
     submit.disabled=true
     try{
-      const {model,effort}=Object.fromEntries(new FormData(form))
-      if(settings.model!==model||settings.effort!==effort){
-        await api('photo-settings',{model,effort,previous:settings})
-        Object.assign(settings,{model,effort})
-      }
+      await api('ai-features',{previous:config,overrides:{food:read()}})
       if(dialog.open && form.isConnected) back()
       toast('Analysis settings saved')
     }catch(error){

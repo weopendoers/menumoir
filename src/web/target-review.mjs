@@ -9,9 +9,10 @@ export async function suggestTargets({api,modal,dialog,aiEnabled,preferences,ref
     toast('Write your nutrition goal first.')
     return
   }
-  if(!aiEnabled()){preferences('aiSettings');return}
+  if(!aiEnabled('targets')){preferences('aiSettings');return}
   const text=goal.value
-  const {settings}=await api('photo-settings')
+  const {defaults,overrides}=await api('ai-features')
+  const settings=overrides.targets||defaults
   const {goals}=await api('state?view=goal')
   modal('Suggest daily targets',`
     <p>Only the goal below will be sent to ${providerFor(settings.model)==='gemini'?'Gemini':'OpenAI'}. Your meals and journal history stay private.</p>

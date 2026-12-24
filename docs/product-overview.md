@@ -79,12 +79,22 @@ Check how many entries the cards cover. AI can miss or misclassify foods. Missin
 
 In **Yummary → Schedule**, choose local summaries or review the provider and cost before enabling automatic AI reports. The app catches up while open and unlocked. It skips periods that already have an AI report. Manual updates can cost extra, and earlier versions remain in Archive.
 
+## Choose when to use AI
+
+Open **Settings → AI** between **Journal** and **App**. In **Provider & model**, select Manual only, OpenAI or Gemini. Choose a default model and reasoning effort. In **AI features**, you can override them separately for food logging, Chat and target suggestions. These features send a request only when you ask. For example, use a lighter model for everyday estimates and a different model for Chat.
+
+The Yummary schedule in **AI features** is shared with **Yummary → Schedule**. Enable automatic AI only for the daily, weekly, monthly, quarterly or annual reports you want. Choose the model, reasoning effort, time and time zone. Newly enabled periods can catch up on the past seven days. Local summaries and manual generation remain available.
+
+**Usage & cost** shows reported input, output, reasoning and cache counts. Output already includes reasoning. Explore estimated USD by feature, provider, model, effort or day, and open a request to check the saved prices. VIP value stays separate. Choose an optional monthly personal budget, alerts at 50%, 80% and 100%, and whether to pause automatic or all personal requests. The default only sends an in-app reminder. Missing counts and in-flight or unsynced work can cause overspending. [How estimates work](ai-usage.md) explains the limits.
+
+Usage metadata starts with this release and stays in the encrypted journal, including for temporary chats. It syncs with Drive if enabled and appears in encrypted backups and readable JSON. The usage log excludes messages, photos and credentials.
+
 ## What stays on your device and what you share
 
 - **Journal.** Choose **This browser only** or sync encrypted files through your own **Google Drive**. After installation you can log meals and view charts offline. Reconnect to sync and wait for **Synced** before switching devices. Conflicting edits stay out of totals until you choose a version.
 - **Access and backups.** Keep your passphrase safe. Supported devices offer Face ID and automatic locking. Clearing site data can erase local records. Export an encrypted backup for recovery. Readable JSON and CSV downloads are plaintext. [Storage and recovery](../STORAGE.md) explains how to restore your journal.
 - **Photos.** Journal files exclude original photos. By default, the browser caches encrypted, compressed copies locally for a limited time. Clear or disable them in **Settings → Photo cache**. They stay out of Drive and backups.
-- **AI.** Personal requests go directly to OpenAI or Google Gemini. Invited users can use VIP quota through Menumoir's service and OpenAI. Requests can use paid credits, and provider retention policies apply. Personal OpenAI background processing stores requests and replies for recovery by default. You can turn it off under **Settings → AI**.
+- **AI.** Personal requests go directly to OpenAI or Google Gemini. Invited users can use VIP quota through Menumoir's service and OpenAI. Requests can use paid credits, and provider retention policies apply. Personal OpenAI background processing stores requests and replies for recovery by default. You can turn it off under **Settings → AI → Background processing**.
 - **Meal estimates.** The provider receives your submitted description, answers and photos, with instructions for the selected level of guidance and any leftover photos. Follow-ups also share the current meal, including notes, nutrient amounts, marked fields, the original description when available and up to 12 recent updates. You choose whether to include earlier meal photos.
 - **Reports.** AI reports share the full saved goal and nutrient statistics. Daily and weekly requests include meal names. Longer periods use food labels and counts. Reports exclude meal notes and photos.
 - **Chat.** By default, messages share your goal, daily targets, today's meals with notes and up to five prior exchanges, including available photos. Preview **Context** to choose entries, dates or nutrient totals. **No context** excludes journal data and earlier messages. A temporary chat skips saved history. [Chat controls](../CHAT.md) explain retention and encrypted sync.

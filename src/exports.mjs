@@ -1,4 +1,5 @@
 import {nutrients} from './web/nutrients.mjs'
+import {readBudget,usageRecords} from './usage.mjs'
 import {view} from './journal.mjs'
 
 // Restrict exports to the resolved journal view. Exclude drafts, connection
@@ -6,8 +7,13 @@ import {view} from './journal.mjs'
 export function readableJournal(events,format){
   const {entries,values,reports,conflicts}=view(events)
   if(conflicts.size)throw Error('Resolve conflicting records before exporting, or download an encrypted backup.')
-  if(format==='json')return JSON.stringify({entries,goals:values.goals||{},goalNote:values.goal||'',
-    reportSchedule:values.schedule||null,reports,units:nutrients},null,2)
+  if(format==='json'){
+    const requests=usageRecords(events)
+    const {version,...budget}=readBudget(events)
+    const aiUsage=requests.length||version?{requests,budget}:undefined
+    return JSON.stringify({entries,goals:values.goals||{},goalNote:values.goal||'',
+    reportSchedule:values.schedule||null,reports,units:nutrients,aiUsage},null,2)
+  }
   if(format!=='csv')throw Error('Unknown export format.')
   const keys=Object.keys(nutrients)
   const columns=['local','zone','offset','name','notes','source','needsEstimate']

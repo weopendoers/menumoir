@@ -1,7 +1,7 @@
 import {guidanceView,bindGuidance,scalePortion} from './meal-guidance.mjs'
 import {reviewHistory,historyView,changeView} from './meal-review.mjs'
 import {photoJpeg,estimateDialog,mealPhoto,descriptionOf} from './meal-estimate.mjs'
-import {autoApproved,autoDisclosure} from '../privacy-summary.mjs'
+import {scheduleFields,bindSchedule} from './ai-features.mjs'
 import {suggestTargets} from './target-review.mjs'
 import {nutrients as N} from './nutrients.mjs'
 import {$,icon,esc,num,zone,local,today,addDays,dayName,monthDay,groupByDay,total,completeNutrient,bar,empty,row,fields,readTargetInput,targetInputValue} from './ui.mjs'
@@ -11,7 +11,7 @@ import {sourcesView} from './profile-view.mjs'
 import {openFoodGuide} from './food-guide.mjs'
 import {openReports,yummaryView} from './health-summaries.mjs'
 
-export function mount({api,chat,photos,autoCheck,preferences,aiEnabled,lock,install,download,exportReadable,readDraft,writeDraft,clearDraft}){
+export function mount({api,featureModel,chat,photos,autoCheck,preferences,aiEnabled,lock,install,download,exportReadable,readDraft,writeDraft,clearDraft}){
 let unlocked=false
 const main=$('main'), header=$('header'), dialog=$('dialog')
 const brand=`<div class="brand">
@@ -263,35 +263,10 @@ function goalPage(){
 }
 function reportSchedule(){
   const previous=state.reportSchedule
-  const {time,zone:scheduleZone,model=state.reportDefaults.model,effort=state.reportDefaults.effort}=previous
-  const options=(values,selected)=>values.map(value=>
-    `<option value="${esc(value)}"${value===selected?' selected':''}>${esc(value)}</option>`).join('')
-  const connected=state.reportModels.includes(model)
-  modal('Yummary schedule',`<p>When your journal is open, Menumoir prepares local summaries after the start time.</p>
-    <form class="report-settings">
-      <label class="trust"><input type="checkbox" name="autoAI" aria-describedby="schedule-disclosure" ${previous.autoAI===undefined||autoApproved(previous)?'checked':''}> Auto-generate AI summaries</label>
-      <p class="foot" id="schedule-disclosure">${previous.autoAI&&!autoApproved(previous)?'Weekly reports now include meal names. Check the box to resume automatic AI. ':''}${esc(autoDisclosure)} First use covers periods due in the past seven days.</p>
-      <div class="pair">
-      <label>Start time<input type="time" name="time" value="${esc(time)}" required></label>
-      <label>Time zone<input name="zone" list="schedule-zones" value="${esc(scheduleZone)}" required></label>
-      <datalist id="schedule-zones">${[...new Set([scheduleZone,zone(),'UTC',...Intl.supportedValuesOf('timeZone')])].map(z=>'<option>'+esc(z)+'</option>').join('')}</datalist>
-    </div><div class="pair">
-      <label>AI model<select name="model" ${state.reportModels.length?'':'disabled'}>${connected?'':'<option value="">Keep saved setting</option>'}${options(state.reportModels,model)}</select></label>
-      <label>Reasoning effort<select name="effort">${options(state.reportEfforts,effort)}</select></label>
-    </div>
-    ${connected?'':'<p class="foot">The scheduled provider is disconnected. Choose an available model or reconnect in Settings → AI. Local summaries still work.</p>'}
-    <dl>
-      <dt>Daily</dt><dd>Yesterday’s meals</dd>
-      <dt>Monday</dt><dd>Previous Monday through Sunday</dd>
-      <dt>1st of each month</dt><dd>Previous calendar month</dd>
-      <dt>January, April, July and October 1</dt><dd>Previous calendar quarter</dd>
-      <dt>January 1</dt><dd>Previous calendar year</dd>
-    </dl></form>`)
-  const fields=dialog.querySelector('.report-settings').elements
-  fields.model.onchange=()=>{fields.effort.disabled=!fields.model.value}
-  fields.model.onchange()
-  submitForm('Save schedule',data=>api('report-schedule',{...data,model:data.model||model,
-    effort:data.model?data.effort:effort,autoAI:data.autoAI==='on',previous}))
+  const config={defaults:state.reportDefaults,models:state.reportModels,efforts:state.reportEfforts}
+  modal('Yummary schedule',`<form class="report-settings">${scheduleFields(previous,config,'schedule')}</form>`)
+  const readSchedule=bindSchedule(dialog.querySelector('.report-settings'),previous,config)
+  submitForm('Save schedule',()=>api('report-schedule',{...readSchedule(),previous}))
 }
 function refreshGoalNote(){
   const form=$('#goal-note')
@@ -600,7 +575,7 @@ function editor(e={}){
     $('[data-do=copy]').onclick=()=>editor({...e,...timestamp(),id:null,version:0,draft:null,photoDraft:null,followUp:undefined,previous:null,questions:[],assumptions:[]})
   }
 }
-const photoDialog=estimateDialog({api,dialog,modal,editor,toast,writeDraft,clearDraft,
+const photoDialog=estimateDialog({api,featureModel,dialog,modal,editor,toast,writeDraft,clearDraft,
   keyHint:'Add or remove a key under Settings → AI.',
   timestamp:()=>timestamp(page==='daily'?day:today())})
 function go(view){

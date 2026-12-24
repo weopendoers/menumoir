@@ -4,7 +4,7 @@ export const autoApproved=schedule=>schedule.autoAI===true&&schedule.dailyFoods=
 export const autoDisclosure='The scheduled provider receives your full goal, current and previous nutrient statistics and shorter summaries. Daily reports include meal names and categories. Weekly reports send a limited list of meal names with days and counts to create Food Profile and My foods in one request. Longer reports use AI food labels and counts. Notes and photos are excluded. Each request can use API credits or VIP quota. Longer requests can cost more.'
 
 // Only describe settings and routes. Never put content, identifiers or key values in the panel.
-export function dataRoutes({drive,synced,manual,providers,primary,chat,schedule,background}){
+export function dataRoutes({drive,synced,manual,providers,primary,targets=primary,chat,schedule,background}){
   const rows=[]
   rows.push(['Journal',drive?
     'Encrypted in this browser. Google Drive sync '+(synced?'complete.':'pending.'):
@@ -19,7 +19,7 @@ export function dataRoutes({drive,synced,manual,providers,primary,chat,schedule,
   }
   const enabled=!manual&&Object.values(providers).some(p=>p.ready)
   if(enabled){
-    rows.push(['Estimates',destination(primary)],['Chat',destination(chat)])
+    rows.push(['Estimates',destination(primary)],['Target suggestions',destination(targets)],['Chat',destination(chat)])
     const reports=schedule.autoAI===false?'Off':!autoApproved(schedule)?'Ask before sending meal names':destination(schedule.provider)
     rows.push(['Auto Yummary',reports])
     if(providers.openai.ready&&!providers.openai.vip)
@@ -29,7 +29,7 @@ export function dataRoutes({drive,synced,manual,providers,primary,chat,schedule,
   }else rows.push(['AI requests',manual?'Off · Manual only':'No AI connected'])
   rows.push(['API keys',keys.join('\n')||'No personal key loaded'])
   if(drive)rows.push(['Drive services','OpenDoers handles sign-in, checks membership and reserves automatic reports using a hash.'])
-  rows.push(['Usage analytics','No activity tracking in the app. Hosting and AI services may keep operational logs.'])
+  rows.push(['AI usage','Request metadata, including temporary chat usage, stays in your encrypted journal. No message text or photos in the usage log. Hosting and AI services may keep operational logs.'])
   return rows
 }
 

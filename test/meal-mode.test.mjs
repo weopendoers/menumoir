@@ -80,7 +80,7 @@ test('meal guidance and before/after counts reach the estimator, never target su
 test('both entry routes expose all three options with a label and help text in AI settings',()=>{
   const files=bundle()
   for(const route of ['index.html','vip/index.html']){
-    const panel=files[route].match(/<section id="aiSettings".*?<\/section>/s)[0]
+    const panel=files[route].match(/<section id="guidanceSettings".*?<\/section>/s)[0]
     assert.match(panel,/<label for="mealMode">Meal guidance<\/label>/)
     const select=panel.match(/<select id="mealMode" aria-describedby="mealModeHint">(.*?)<\/select>/s)[1]
     assert.deepEqual([...select.matchAll(/value="(\w+)"/g)].map(m=>m[1]),['quick','balanced','detailed'])

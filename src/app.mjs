@@ -18,6 +18,9 @@ import {updateReference,takeUpdate} from './update-session.mjs'
 import {verifyDevice} from './passkey.mjs'
 import {readAIPrivacy,checkAIPrivacy,saveAIPrivacy} from './ai-privacy.mjs'
 import {dataRoutes,cacheLocation,chatLocation,autoApproved,autoDisclosure} from './privacy-summary.mjs'
+import {usageMeter,budgetChanges,BudgetError} from './usage.mjs'
+import {usagePanel} from './web/usage-panel.mjs'
+import {featurePanel,modelLabel} from './web/ai-features.mjs'
 import {settingsNavigation} from './settings.mjs'
 import {faceIDReady,privacyControls} from './privacy-controls.mjs'
 import {deviceKey} from './device.mjs'
@@ -60,6 +63,7 @@ $('useBenefit').onchange=()=>{$('sessionKey').checked=true;$('apiKey').value='';
 function restoreAIPrivacy(){
   aiPrivacy=readAIPrivacy(localStorage,slot)
   if($('options').open)settingsSummary()
+  if($('options').open&&!$('processingSettings').hidden)loadProcessing()
   if($('options').open&&!$('aiSettings').hidden){
     $('preferences').querySelector('.error').textContent='AI settings changed in another tab. Close and reopen settings to review them.'
   }
@@ -77,6 +81,7 @@ function restoreKeys(values){
   if(!aiPrivacy.manual)provider=apiFor(selectedAI()).ready()?selectedAI():'none'
   if($('options').open){
     if(!$('aiSettings').hidden&&!$('apiKey').value)keyInfo()
+    if(!$('processingSettings').hidden)loadProcessing()
     settingsSummary()
   }
 }
@@ -308,11 +313,28 @@ $('verifyDrive').onclick=async()=>{
 }
 $('linkDrive').onclick=()=>linkDrive($('login'))
 $('linkSettings').onclick=()=>linkDrive($('preferences'))
-async function analyze(input){
+function metered(api,input,feature,automatic=false,options){
+  const {model,effort}=input,provider=providerFor(model),vip=!!api.managed
+  const test=feature==='test'
+  function validate(){
+    checkTab()
+    if(!keys||sample||!test&&aiPrivacy.manual||!api.ready()||api!==apiFor(provider,test))
+      throw Error('AI settings changed. Check the provider before sending.')
+    if(!navigator.onLine)throw Error('Offline. Reconnect to use AI.')
+  }
+  return meter.track({model,effort,provider,feature,automatic,vip},onUsage=>options?
+    api.chat(input,{...options,onUsage}):api.run(input,{onUsage}),
+    {queued:test,signal:options?.signal,validate})
+}
+function chatClient(model){
+  const api=apiFor(providerFor(model))
+  return {managed:api.managed,chat:(input,options)=>metered(api,input,'chat',false,options)}
+}
+async function analyze(input,{feature=input.targets?'targets':input.meal?'followUp':'food',automatic=false}={}){
   const id=providerFor(input.model)
   if(sample||aiPrivacy.manual||!apiFor(id).ready())throw Error('Enable '+(id==='gemini'?'Gemini':'OpenAI')+' in Settings → AI for this model.')
   if(!navigator.onLine)throw Error('Offline. Save as pending and estimate when you reconnect.')
-  return apiFor(id).run(input)
+  return metered(apiFor(id),input,feature,automatic)
 }
 
 function notify(text='',ok=false){
@@ -730,6 +752,13 @@ function resetJournal(keepGrant=false){
   stopSync()
   chat.reset()
   autoSession++
+  meter.reset()
+  dismissedBudget=''
+  $('budgetNotice').hidden=true
+  $('budgetNotice').querySelector('span').textContent=''
+  usageRefresh=featureView=null
+  $('usageSettings').replaceChildren()
+  $('featureSettings').replaceChildren()
   if($('autoNotice').open)$('autoNotice').close('cancel')
   attempted.clear()
   autoMessage=''
@@ -839,7 +868,21 @@ async function save(changes){
   if(mode==='drive')void requestSync()
   else if(!sample)notify('Saved in this browser.',true)
 }
+let usageRefresh,featureView,dismissedBudget=''
+function spendingNotice(){
+  const {alert,month,budget}=meter.state()
+  const key=month+budget.version+alert
+  const text=budget.conflict?'Review conflicting budgets in Settings → AI → Usage & cost.':
+    alert?'Estimated personal API cost reached '+alert+'% of your monthly budget. See Settings → AI → Usage & cost.':''
+  const box=$('budgetNotice')
+  box.hidden=!text||dismissedBudget===key
+  box.querySelector('span').textContent=text
+  box.querySelector('button').onclick=()=>{dismissedBudget=key;box.hidden=true}
+}
 function showConflicts(){
+  spendingNotice()
+  usageRefresh?.()
+  if($('options').open&&aiPrivacy)settingsSummary()
   const {conflicts}=summary(events,nowDay())
   $('conflicts').replaceChildren()
   for(const list of conflicts){
@@ -933,8 +976,8 @@ function showDataRoutes(){
     const api=apiFor(id)
     providers[id]={ready:api.ready(),vip:!!api.managed,key:client.ready(),synced:synced.has(id)}
   }
-  const model=chat.model()??store.modelSettings().model
-  const rows=dataRoutes({drive,synced:state==='synced',providers,primary:selectedAI(),
+  const model=chat.model()??store.featureModel('chat').model
+  const rows=dataRoutes({drive,synced:state==='synced',providers,primary:providerFor(store.featureModel('food').model),targets:providerFor(store.featureModel('targets').model),
     chat:model&&providerFor(model),
     schedule:{...schedule,provider:providerFor(schedule.model)},...aiPrivacy})
   const list=$('routeList')
@@ -956,12 +999,28 @@ const settings=settingsNavigation({
   enter(id){
     if(id==='privacyPanel')privacy.show()
     if(id==='aiSettings')loadAISettings()
+    if(id==='guidanceSettings'){
+      $('mealModeStatus').textContent=''
+      $('mealMode').value=previousMealMode=store.mealMode()
+      $('foodModel').textContent='Food logging · '+modelLabel(store.featureModel('food'))
+    }
+    if(id==='featureSettings')featureView=featurePanel($(id),{store,changed:settingsSummary})
+    if(id==='usageSettings')usageRefresh=usagePanel($(id),{
+      records:()=>meter.state().records,budget:()=>meter.state().budget,
+      saveBudget:(next,previous)=>store.serial(async()=>{
+        await save(budgetChanges(events,next,previous))
+        nextCheck=0
+      })
+    })
+    if(id==='processingSettings')loadProcessing()
     if(id==='offlineSettings')install($(id))
     if(id==='yourData')loadStorage()
   },
   leave(id){
     if(id==='privacyPanel')privacy.hide()
     if(id==='aiSettings')$('apiKey').value=''
+    if(id==='featureSettings'){featureView=null;$(id).replaceChildren()}
+    if(id==='usageSettings'){usageRefresh=null;$(id).replaceChildren()}
     if(id==='yourData'){
       $('drivePass').value=''
       $('target').value=mode
@@ -969,6 +1028,8 @@ const settings=settingsNavigation({
   },
   canLeave(id){
     if(busy)return false
+    if(id==='featureSettings'&&featureView)return featureView.canLeave()
+    if(id==='usageSettings'&&usageRefresh)return usageRefresh.canLeave()
     if(id==='aiSettings'&&$('apiKey').value)return confirm('Discard the unused API key?')
     if(id==='yourData'&&$('target').value!==mode)return confirm('Discard the pending storage change?')
     return true
@@ -983,6 +1044,17 @@ function settingsSummary(){
   settings.status('privacyPanel',faceIDReady(deviceRecord,keys)?'Face ID':deviceRecord?.verifier?'Restore':'Face ID off')
   settings.status('aiSettings',aiPrivacy.manual?'Manual only':!api.ready()?'Not connected':
     api.managed?'OpenAI VIP':id==='gemini'?'Gemini':'OpenAI')
+  const guidance=store.mealMode(),schedule=store.scheduleNow()
+  settings.status('guidanceSettings',guidance[0].toUpperCase()+guidance.slice(1))
+  const count=schedule.periods?.length??5
+  settings.status('featureSettings',autoApproved(schedule)?count+(count===1?' period':' periods'):schedule.autoAI===false?'On demand':'Review')
+  const {cost,records,month,budget}=meter.state()
+  const current=records.filter(row=>row.day.startsWith(month))
+  const vipOnly=current.length&&current.every(row=>row.vip)
+  const partial=current.some(row=>!row.vip&&row.cost==null)
+  settings.status('usageSettings',budget.conflict?'Review':vipOnly?'VIP only':partial&&!cost?'Incomplete':
+    (cost>0&&cost<.01?'<$0.01':'$'+cost.toFixed(2))+(partial?'*':''))
+  settings.status('processingSettings',canProcess()?(aiPrivacy.background?'On':'Off'):'Unavailable')
   let backup
   try{
     const time=Number(localStorage.getItem(slot+':drive-backup'))
@@ -994,15 +1066,12 @@ function settingsSummary(){
 function loadAISettings(){
   $('aiStatus').textContent=''
   previousModel=store.modelSettings()
-  $('mealModeStatus').textContent=''
-  $('mealMode').value=previousMealMode=store.mealMode()
   editingPrivacy=aiPrivacy
   $('useBenefit').checked=!aiPrivacy.personal
   $('provider').value=aiPrivacy.manual?'none':ai.managed?'openai':selectedAI()
   $('aiModel').replaceChildren()
   $('aiEffort').value=previousModel.effort
   $('sessionKey').checked=true
-  $('backgroundAI').checked=ai.background?.()??false
   keyInfo()
 }
 function loadStorage(){
@@ -1033,7 +1102,7 @@ $('testKey').onclick=()=>task($('preferences'),async()=>{
   result.textContent='Checking the selected API…'
   try{
     const test={description:'One medium raw banana, 118 g edible portion.',images:[],model:$('aiModel').value,effort:$('aiEffort').value}
-    const reply=await api.run(test,api===ai?{useBackground:$('backgroundAI').checked}:undefined)
+    const reply=await metered(api,test,'test')
     if(!Number.isFinite(reply.amounts.kcal))throw Error('The response did not contain calories.')
     result.textContent='API verified · '+reply.name+' · '+reply.amounts.kcal+' kcal'
     $('lastUsage').textContent=api.usage()
@@ -1044,7 +1113,6 @@ function keyInfo(){
   const id=editingAI(),api=apiFor(id,true),name=id==='gemini'?'Gemini':'OpenAI'
   $('checkResult').textContent=''
   $('memberChoice').hidden=id!=='openai'||!activePlan()
-  $('backgroundBox').hidden=api!==ai||!!api.managed
   $('checkBox').hidden=!api?.ready()
   $('keyBox').hidden=!api||!!api.managed||api.ready()
   $('forget').hidden=!api?.ready()
@@ -1118,8 +1186,7 @@ function changeKey(remove){
     if(!remove){
       // Use key takes effect immediately, even if the dialog is later dismissed.
       aiPrivacy=editingPrivacy=saveAIPrivacy(localStorage,slot,editingPrivacy,{
-        ...editingPrivacy,manual:false,personal:editingAI()==='openai'?!$('useBenefit').checked:editingPrivacy.personal,
-        background:editingAI()==='openai'?$('backgroundAI').checked:editingPrivacy.background
+        ...editingPrivacy,manual:false,personal:editingAI()==='openai'?!$('useBenefit').checked:editingPrivacy.personal
       })
       $('aiStatus').textContent='Key connected.'
     }
@@ -1138,7 +1205,7 @@ function saveAIChoice(){
       checkAIPrivacy(localStorage,slot,editingPrivacy)
       if(ready)await saveModel()
       aiPrivacy=editingPrivacy=saveAIPrivacy(localStorage,slot,editingPrivacy,{
-        background:$('backgroundAI').checked,
+        background:editingPrivacy.background,
         personal:!$('useBenefit').checked,
         manual:id==='none'||(!ready&&editingPrivacy.manual)
       })
@@ -1151,7 +1218,29 @@ function saveAIChoice(){
     }
   }).then(()=>control?.focus())
 }
-$('aiModel').onchange=$('aiEffort').onchange=$('backgroundAI').onchange=saveAIChoice
+$('aiModel').onchange=$('aiEffort').onchange=saveAIChoice
+$('foodChoice').onclick=()=>settings.go('featureSettings')
+function canProcess(){
+  return !aiPrivacy.manual&&apiFor('openai')===ai&&!ai.managed&&ai.ready()
+}
+function loadProcessing(){
+  editingPrivacy=aiPrivacy
+  $('backgroundAI').disabled=!canProcess()
+  $('backgroundAI').checked=canProcess()&&aiPrivacy.background
+  $('processingStatus').textContent=canProcess()?'':'Connect a personal OpenAI key to enable this option.'
+}
+$('backgroundAI').onchange=()=>{
+  const box=$('backgroundAI')
+  try{
+    if(!canProcess())throw Error('Check the connected provider.')
+    aiPrivacy=editingPrivacy=saveAIPrivacy(localStorage,slot,editingPrivacy,{...editingPrivacy,background:box.checked})
+    settingsSummary()
+    $('processingStatus').textContent='Saved.'
+  }catch(error){
+    loadProcessing()
+    $('processingStatus').textContent=error.message
+  }
+}
 $('mealMode').onchange=event=>{
   const control=event.currentTarget,mode=control.value
   const status=$('mealModeStatus')
@@ -1164,6 +1253,7 @@ $('mealMode').onchange=event=>{
       status.textContent=error.message
     }finally{
       control.value=previousMealMode=store.mealMode()
+      settingsSummary()
     }
   }).then(()=>control.focus())
 }
@@ -1401,7 +1491,10 @@ async function reserve(report,schedule,retry){
   checkTab()
   return granted
 }
-const store=journal({history:()=>events,save,sync:()=>requestSync(true),status,model:()=>defaultModel,connectedModels,analyze,reserve,deferReports:()=>firstSync})
+const meter=usageMeter({history:()=>events,save,serial:fn=>store.serial(fn),session:()=>autoSession,day:nowDay,warn:notify})
+const store=journal({history:()=>events,save,
+  checkBudget:({model,automatic})=>meter.check({automatic,vip:!!apiFor(providerFor(model)).managed}),
+  sync:()=>requestSync(true),status,model:()=>defaultModel,connectedModels,analyze,reserve,deferReports:()=>firstSync})
 const background=journalSync({
   history:()=>events,serial:store.serial,
   async exchange(snapshotEvents,guard){
@@ -1456,9 +1549,10 @@ function autoCheck(){
   if(autoRunning||!keys||sample||busy||firstSync||background.running()||invalidated||document.hidden||document.querySelector('dialog[open]'))return
   const session=autoSession
   autoRunning=true
-  void catchUp(session).catch(()=>{
+  void catchUp(session).catch(error=>{
     if(session!==autoSession)return
     nextCheck=Date.now()+60000
+    if(error instanceof BudgetError)return autoStatus(error.message)
     autoStatus('AI summaries paused. Check Drive and your AI settings. Review usage before retrying in Archive.')
   }).finally(()=>{autoRunning=false})
 }
@@ -1476,7 +1570,7 @@ async function catchUp(session){
     const dialog=$('autoNotice')
     const via=apiFor(providerFor(schedule.model)).managed?'VIP OpenAI quota':providerFor(schedule.model)==='gemini'?'your Gemini key':'your OpenAI key'
     const review=schedule.autoAI===true
-    $('autoAccept').checked=!review
+    $('autoAccept').checked=false
     $('autoInfo').textContent=reports.length+' due now using '+via+' ('+schedule.model+'). '+
       (review?'Weekly reports now include meal names. Check the box to resume automatic AI, or leave it unchecked to keep only local summaries.':
         'First use covers periods due in the past seven days.')
@@ -1542,10 +1636,10 @@ const chat=chatView({
   read:()=>view(events),
   check:checkTab,
   provider(){
-    return {...store.modelSettings(),names:connectedModels(),clientFor:model=>apiFor(providerFor(model))}
+    return {...store.featureModel('chat'),names:connectedModels(),clientFor:chatClient}
   }
 })
-const refresh=mount({...store,chat,photos,autoCheck,preferences,lock,install,exportReadable,aiEnabled:()=>!aiPrivacy?.manual&&apiFor(selectedAI()).ready(),download:()=>{
+const refresh=mount({...store,chat,photos,autoCheck,preferences,lock,install,exportReadable,aiEnabled:(feature='food')=>!aiPrivacy?.manual&&apiFor(providerFor(store.featureModel(feature).model)).ready(),download:()=>{
   if(sample)throw Error('Backups are disabled in sample mode.')
   $('download').click()
 }})

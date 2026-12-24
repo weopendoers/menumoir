@@ -59,7 +59,9 @@ function synthetic(route,body){
   const brief={highlights:['Synthetic '+route+' '+kind],concerns:[],patterns:['Example pattern'],actions:[]}
   const changes=kind==='weekly'?['Recorded energy was higher.']:[]
   console.log('Mock AI request',route,kind)
-  return {status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({...(kind==='daily'?{}:{foodProfile:'Chocolate-flavored protein appeared on one logged day.',
+  const usage={input_tokens:1200,output_tokens:950,total_tokens:2150,
+    input_tokens_details:{cached_tokens:400,cache_write_tokens:200},output_tokens_details:{reasoning_tokens:550}}
+  return {status:'completed',usage,output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({...(kind==='daily'?{}:{foodProfile:'Chocolate-flavored protein appeared on one logged day.',
     foodCards:[{name:'Chocolate-flavored protein',zh:'巧克力味蛋白',group:'Supplements',tip:'Compare protein per serving on the label.',tipZh:'按每份比较标签上的蛋白质含量。',refs:[0]}]}),brief,changes,overview:'Test '+route+' '+kind+'.',riskAction:'Review missing estimates before drawing conclusions.',patterns:['Sample pattern.'],riskAnalysis:['Example concern from fictional data.'],nextSteps:['Sample action.']})}]}]}
 }
 let renewals=0

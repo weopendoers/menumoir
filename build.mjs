@@ -14,7 +14,7 @@ export function bundle(clientId=process.env.GOOGLE_CLIENT_ID||'',customize){
   if(clientId&&!/^\d+-[a-zA-Z0-9_-]+\.apps\.googleusercontent\.com$/.test(clientId))throw Error('Expected a public Google web client ID.')
   const files={
     'index.html':page(),
-    'style.css':file('src/web/style.css')+'\n'+file('src/ui.css')+'\n'+file('src/chat.css')+'\n'+file('src/web/food-guide.css')+'\n'+file('src/web/yummary.css'),
+    'style.css':file('src/web/style.css')+'\n'+file('src/ui.css')+'\n'+file('src/chat.css')+'\n'+file('src/web/food-guide.css')+'\n'+file('src/web/yummary.css')+'\n'+file('src/web/ai-features.css')+'\n'+file('src/web/usage-panel.css'),
     'client.mjs':'export const clientId='+JSON.stringify(clientId)+'\n'
   }
   for(const key of ['privacy.html','oauth-return.html','oauth-return.js','update.html','update.js','connect.html','connect.js','manifest.webmanifest'])files[key]=file('src/'+key)

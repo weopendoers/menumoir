@@ -1,8 +1,10 @@
 # Menumoir Chat
 
-Use **Chat** to ask about a meal or compare labels. Open **Settings → AI** to choose an existing OpenAI or Gemini configuration. Eligible accounts can select VIP OpenAI.
+Use **Chat** to ask about a meal or compare labels. Open **Settings → AI → Provider & model** to choose an existing OpenAI or Gemini configuration. Eligible accounts can select VIP OpenAI.
 
 Swipe right across the conversation or tap **Chat history** to open the sidebar. Swipe left, tap outside it, choose **Close** or press Escape to dismiss it. Start swipes away from the screen edges. Tables and code blocks keep their horizontal scrolling.
+
+Use **Settings → AI → AI features** for a saved Chat model and effort. [Usage & cost](docs/ai-usage.md) saves request metadata in the encrypted journal even when history is off or a chat is temporary. Chat text and images stay out of the usage log.
 
 Choose the model and reasoning effort beside **Send** under your message. These choices apply to Chat in this tab until you choose **Use defaults** in **Chat history**, change the underlying model settings, lock or reload. They leave estimates, targets and Yummary unchanged.
 
@@ -32,7 +34,7 @@ Formatting runs locally with the [Marked lexer](src/marked.mjs) and a [restricte
 
 Drive journals sync saved chats by default. For existing browser-only conversations, open the sidebar, select **Sync encrypted chats with Google Drive** and save. Pausing leaves earlier Drive copies intact. Check the sidebar for sync status before clearing local data. Offline writes sync after reconnection. Keep Chats.enc and Chats-*.enc in the private Menumoir folder. Each writing device updates its own encrypted snapshot. The app merges turns by unique ID, orders chats by activity and applies the latest retention setting. Renames and context selections have independent timestamps. Deletion and retention evictions leave encrypted IDs so older replicas cannot restore removed chats. Offline copies and previous Drive revisions may retain older text. Browser quotas and the encrypted snapshot limit of 3,500,000 bytes still apply. If sync fails, keep the local copy and review the limit.
 
-The default personal OpenAI model is GPT 6.2 Sol. GPT 6.1 Terra and GPT 6 Luna are also available to projects with access. Background processing is on by default for personal OpenAI keys. OpenAI stores requests and responses for recovery, including images, journal data, estimates, targets and automatic Yummary reports. To turn it off, uncheck **Allow OpenAI background processing** under **Settings → AI**. The choice stays with this journal in this browser across locks and reloads. Temporary chats, Gemini and VIP stay on foreground requests. A dropped OpenAI chat stream can resume from a completed response after an ID arrives. The app requests deletion after retrieval. Closing or reloading the app can prevent recovery and cleanup. Never assume a failed connection means a request was free.
+The default personal OpenAI model is GPT 6.2 Sol. GPT 6.1 Terra and GPT 6 Luna are also available to projects with access. Background processing is on by default for personal OpenAI keys. OpenAI stores requests and responses for recovery, including images, journal data, estimates, targets and automatic Yummary reports. To turn it off, uncheck **Allow background processing** under **Settings → AI → Background processing**. The choice stays with this journal in this browser across locks and reloads. Temporary chats, Gemini and VIP stay on foreground requests. A dropped OpenAI chat stream can resume from a completed response after an ID arrives. The app requests deletion after retrieval. Closing or reloading the app can prevent recovery and cleanup. Never assume a failed connection means a request was free.
 
 ## Verification
 

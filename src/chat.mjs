@@ -174,7 +174,7 @@ function createChat({slot,keys,cache},provider,read,check,photoJpeg,drive,syncHi
     if(!chat.turns.length){
       feed.innerHTML=`<div class="chat-welcome"><img src="/harvest.svg" alt="">
         <h2>${chat.temporary?'Temporary chat':'What’s on your mind?'}</h2>
-        ${chat.temporary?'<p>This conversation stays out of your history.</p>':''}
+        ${temporary()?'<p>This conversation stays out of your history. Usage &amp; cost records request metadata only.</p>':''}
         <p>Review what you share in Context before sending.</p></div>`
     }
     for(const turn of chat.turns)bubble(turn)

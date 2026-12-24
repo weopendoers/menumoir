@@ -4,6 +4,8 @@
 
 ## What changes on save
 
+- [AI usage and budget metadata](docs/ai-usage.md) sync with the journal and appear in encrypted backups and readable JSON. Each request creates an inactive metadata pair before dispatch and another at completion under the same random ID. Restoring repeated snapshots counts that ID once. A separate reserved ID stores budget history. Older readers retain these v1 revisions without treating them as active schedules. Update every device for budget enforcement.
+
 - Small journals keep the original encrypted v1 snapshot in local storage. When the encrypted file exceeds 2,000,000 characters or the browser rejects a write for lack of space, the app tries IndexedDB. The first save can be an automatic local summary.
 - [Local storage](src/local-journal.mjs) groups up to 128 revisions in each encrypted block. It reuses unchanged blocks, reads new blocks back and then replaces the encrypted index in local storage. Both stores are necessary to reopen a segmented journal. Keep all site data intact.
 - **Settings → Storage & sync** shows the encrypted size and warns at 80% of the 96 MiB journal limit. Quotas, memory, browser eviction and space needed during a save can limit storage earlier. The app keeps revision history. It does not compact it automatically.

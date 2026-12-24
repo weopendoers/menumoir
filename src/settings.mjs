@@ -1,6 +1,6 @@
 const $=id=>document.getElementById(id)
 
-// The index and the detail pane share the same six sections at both widths.
+// The index and the detail pane share the same sections at both widths.
 export function settingsNavigation({icon,enter,leave,canLeave}){
   const dialog=$('options'),body=$('settingsBody'),index=$('settingsIndex'),title=$('settingsTitle')
   const phone=matchMedia('(max-width: 780px)')
@@ -75,5 +75,5 @@ export function settingsNavigation({icon,enter,leave,canLeave}){
     else if(selected&&(index.contains(document.activeElement)||document.activeElement===document.body))$(selected).focus()
   })
   function status(id,value){rows.get(id).querySelector('small').textContent=value}
-  return {open,close,status}
+  return {open,close,status,go}
 }

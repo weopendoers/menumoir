@@ -76,7 +76,7 @@
   </div>
 </section>
 <header></header>
-<section id="journal" hidden><div id="message" role="status"></div><div id="archiveWarning" role="status" hidden></div><div id="conflicts"></div></section>
+<section id="journal" hidden><div id="message" role="status"></div><div id="budgetNotice" hidden><span role="status"></span> <button type="button" class="link">Dismiss</button></div><div id="archiveWarning" role="status" hidden></div><div id="conflicts"></div></section>
 <main></main><dialog></dialog><div id="toast" role="status"></div>
 <dialog id="autoNotice" aria-labelledby="autoTitle">
   <form method="dialog">
@@ -100,6 +100,8 @@
   <aside id="settingsIndex" aria-label="Settings categories">
     <h3>Journal</h3>
     <div class="setting-group" id="journalSettings"></div>
+    <h3>AI</h3>
+    <div class="setting-group" id="intelligenceSettings"></div>
     <h3>App</h3>
     <div class="setting-group" id="appSettings"></div>
     <button type="button" id="adminSettings" class="link" hidden>Manage invitations</button>
@@ -175,7 +177,7 @@
       <button type="button" class="link" id="driveBackup" hidden>Save a backup to Drive</button>
       <p class="hint" id="backupStatus" role="status"></p>
       <details id="readable"><summary>Export readable data<i data-icon="ChevronDown"></i></summary>
-        <p class="hint">These files are unencrypted. JSON includes meals, goals and reports. CSV includes meals and nutrients. Use an encrypted backup to restore your journal.</p>
+        <p class="hint">These files are unencrypted. JSON includes meals, goals, reports and AI usage metadata. CSV includes meals and nutrients. Use an encrypted backup to restore your journal.</p>
         <div class="row"><button type="button" class="outline" id="exportJson">Export JSON</button>
           <button type="button" class="outline" id="exportCsv">Export CSV</button></div>
       </details>
@@ -193,7 +195,7 @@
         </div>
       </details>
     </section>
-    <section id="aiSettings" data-category="app" data-title="AI" data-symbol="Sparkles" hidden>
+    <section id="aiSettings" data-category="intelligence" data-title="Provider &amp; model" data-symbol="Sparkles" hidden>
       <div id="setupIntro" hidden>
         <p>Add a key for estimates and goal suggestions, or keep logging manually.</p>
         <button type="button" class="link" id="skipAI">Skip for now</button>
@@ -201,7 +203,7 @@
       <label for="provider">AI provider</label>
       <select id="provider"><option value="none">Manual only</option><option value="openai">OpenAI API</option><option value="gemini">Google Gemini API</option></select>
       <label class="trust" id="memberChoice" hidden><input type="checkbox" id="useBenefit" checked> Use VIP OpenAI quota</label>
-      <p class="hint" id="aiCost">Automatic AI reports can use API credits or VIP quota.</p>
+      <p class="hint" id="aiCost">AI requests can use API credits or VIP quota. Usage &amp; cost saves request metadata in your encrypted journal, including for temporary chats.</p>
       <p id="model" class="hint"></p>
       <p id="aiStatus" role="status" class="hint"></p>
       <p class="hint" id="lastUsage"></p>
@@ -225,8 +227,16 @@
           <label for="aiModel">AI model<select id="aiModel"></select></label>
           <label for="aiEffort">Reasoning effort<select id="aiEffort"></select></label>
         </div>
-        <p class="hint">Defaults for Chat, estimates and target suggestions. Yummary uses these settings unless customized in Schedule.</p>
+        <p class="hint">Set individual models and the Yummary schedule under AI features.</p>
       </div>
+      <div id="checkBox" hidden>
+        <p class="hint">Test with a fictional banana. This makes one paid request and saves no meal.</p>
+        <button type="button" class="outline" id="testKey">Test API · paid</button>
+        <p role="status" id="checkResult"></p>
+      </div>
+      <button type="button" class="outline" id="forget" hidden>Remove API key</button>
+    </section>
+    <section id="guidanceSettings" data-category="intelligence" data-title="Meal guidance" data-symbol="Utensils" hidden>
       <label for="mealMode">Meal guidance</label>
       <select id="mealMode" aria-describedby="mealModeHint">
         <option value="quick">Quick</option>
@@ -235,16 +245,18 @@
       </select>
       <p class="hint" id="mealModeHint">Quick skips optional questions. Balanced asks up to one question when the answer could change the estimate substantially. Detailed asks up to two. You can skip questions or request a paid update.</p>
       <p class="hint" id="mealModeStatus" role="status"></p>
-      <div id="backgroundBox" hidden>
-        <label class="trust"><input type="checkbox" id="backgroundAI" checked> Allow OpenAI background processing</label>
-        <p class="hint">OpenAI stores requests and replies for recovery, including photos and automatic Yummary reports. Menumoir requests deletion after retrieval. Return to this tab to finish. Excludes temporary chats. Saved for this journal in this browser.</p>
-      </div>
-      <div id="checkBox" hidden>
-        <p class="hint">Test with a fictional banana. This makes one paid request and saves no meal.</p>
-        <button type="button" class="outline" id="testKey">Test API · paid</button>
-        <p role="status" id="checkResult"></p>
-      </div>
-      <button type="button" class="outline" id="forget" hidden>Remove API key</button>
+      <p class="hint" id="foodModel"></p>
+      <button type="button" id="foodChoice" class="link">Change food logging model</button>
+    </section>
+    <section id="featureSettings" data-category="intelligence" data-title="AI features" data-symbol="Settings2" hidden>
+    </section>
+    <section id="usageSettings" data-category="intelligence" data-title="Usage &amp; cost" data-symbol="ChartColumn" hidden>
+    </section>
+    <section id="processingSettings" data-category="intelligence" data-title="Background processing" data-symbol="RefreshCw" hidden>
+      <label class="trust"><input type="checkbox" id="backgroundAI" checked> Allow background processing</label>
+      <p class="hint" id="processingStatus" role="status"></p>
+      <p class="hint">Available for personal OpenAI requests only. Gemini, VIP and temporary chats are excluded. Your choice applies to this journal in this browser.</p>
+      <p class="hint">OpenAI stores requests and replies for recovery, including photos and automatic Yummary reports. Menumoir requests deletion after retrieval. Return to this tab to finish.</p>
     </section>
     <section id="photoSettings" data-category="app" data-title="Photo cache" data-symbol="Camera" hidden>
       <label class="trust"><input type="checkbox" id="mealCache"> Keep recent meal photos</label>

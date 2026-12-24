@@ -9,7 +9,7 @@
 #welcome .hint,#options .hint{font-size:13px;color:var(--muted);line-height:1.45;margin:8px 0}
 #options .row{display:flex;gap:12px;flex-wrap:wrap}
 #options .wide{width:100%;margin-top:15px}
-#archiveWarning:not([hidden]),#message:not(:empty),#conflicts .alert{padding:12px;background:#fff3df;color:#80492c;text-align:center}
+#budgetNotice:not([hidden]),#archiveWarning:not([hidden]),#message:not(:empty),#conflicts .alert{padding:12px;background:#fff3df;color:#80492c;text-align:center}
 #conflicts button{padding:8px;margin:auto;overflow-wrap:anywhere;max-width:100%}
 #options .error,#welcome .error{color:#9e3d20}
 #welcome select,#options select{width:100%;margin-top:5px}
@@ -224,7 +224,7 @@ html.covered{overflow:hidden}
 #setupIntro p{color:inherit;font-size:14px;line-height:1.5}
 #settingsBody #skipAI{font-weight:600}
 #settingsBody #dataRoutes a{min-height:44px}
-#backgroundBox,#checkBox,#modelSettings{margin:18px 0 0;border-top:1px solid var(--line);padding-top:8px}
+#checkBox,#modelSettings{margin:18px 0 0;border-top:1px solid var(--line);padding-top:8px}
 #dataRoutes summary{border-top:0;padding-top:0}
 #dataRoutes dl{background:var(--dialog-bg)}
 #dataRoutes .link{display:flex}

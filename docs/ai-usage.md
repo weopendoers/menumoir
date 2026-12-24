@@ -1,0 +1,32 @@
+# AI usage and cost
+
+Open **Settings → AI → Usage & cost**. Each journal has its own monthly history. Use the arrows for previous months, choose a breakdown and expand a row for counts and the average per priced request. Request details show the time in UTC, the effective model, reasoning effort, outcome and saved rates. Monthly totals use the local calendar day when the request began. Earlier versions did not collect this history.
+
+## What gets counted
+
+- Food logging covers new estimates and reanalysis. Follow-ups, target suggestions, Chat, API tests and each Yummary period have separate rows. Manual and automatic reports show their trigger in the details.
+- Menumoir records one attempt before generation. Stream events, background retrievals, cleanup and Drive retries do not start new attempts. Stopping, disconnecting or rejecting an invalid answer can still incur charges. When final usage is unavailable, the record remains unpriced. A pending attempt after reopening is never automatically resent by the meter.
+- Input includes cached reads and cache writes. Output includes reasoning. Gemini reports thoughts separately, so Menumoir adds them to visible output or uses total minus input when available. Reasoning appears separately for reference and never increases the total twice.
+- A dash means unavailable. An asterisk marks a partial total. Missing cache details use regular input prices. A complete month-to-date estimate projects the daily average over the full month, including the current partial day. VIP shows equivalent list value separately.
+
+## Prices
+
+The [price table](../src/usage.mjs) uses standard paid API rates checked December 23, 2026. Sources are [OpenAI pricing](https://developers.openai.com/api/docs/pricing), [prompt caching](https://developers.openai.com/api/docs/guides/prompt-caching) and [Gemini API pricing](https://ai.google.dev/gemini-api/docs/pricing). The meter has no billing account access. Taxes, credits, free tiers, special contracts, provider rounding and later price changes may affect actual invoices.
+
+Each completed attempt stores its own USD rates per million tokens. Multiply ordinary input, cached reads, cache writes and output by their respective rates, add the four products and divide by one million. Ordinary input excludes both cache categories. Standard OpenAI pricing here assumes the default cache duration. Above 272,000 input tokens, input rates double and output rates increase by half. The Gemini 3.8 Flash promotion ends at the January 1, 2027 UTC boundary in the app. To update pricing, change the table for future requests and update the boundary tests. Historical totals use saved rates.
+
+A fictional GPT 6.2 Sol request with 1,200 input tokens including 400 cached reads and 200 writes, plus 950 output including 550 reasoning, uses 2,150 tokens. Its estimated cost is $0.01124.
+
+## Monthly budget
+
+A blank or zero budget leaves controls off. Enter a positive USD amount and choose alerts at 50%, 80% and 100%. The default action only notifies you inside the journal. You can pause automatic AI or all personal requests at the limit. VIP remains available. Only known personal costs count. The next month starts a new total.
+
+A request can cross the limit. Concurrent requests, missing costs, offline devices, delayed sync and older clients can also exceed it. Automatic reports may catch up when spending resumes. Resolve conflicting offline budget edits by saving a reviewed budget. Until then personal requests pause on updated clients. Use provider controls for account-wide limits.
+
+## Privacy and recovery
+
+The encrypted journal holds local request IDs, time, feature, automatic or on-demand trigger, provider, VIP status, model, effort, outcome, counts, rates and budget settings. This includes metadata for temporary chats. Usage records exclude messages, meals, goals, photos, API keys, provider response IDs and error text. Clearing chat history leaves usage records intact. Drive journals sync this metadata encrypted. Encrypted backups and readable JSON include it. Meal CSV excludes it. No separate analytics service receives the log.
+
+Update every device before relying on budgets or feature choices. Older clients ignore inactive metadata, may overwrite model overrides and cannot enforce spending limits. A selective Yummary schedule appears off to those clients.
+
+Run `node --test test/{ai-features,token-usage,usage,usage-panel}.test.mjs` with Node 24.13 and Bash or Zsh. The tests use synthetic data and mocked services.

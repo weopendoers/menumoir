@@ -13,6 +13,8 @@ test('the panel distinguishes personal, VIP, chat overrides, scheduled and disab
   const direct=describe()
   assert.equal(direct.Estimates,'Direct to OpenAI')
   assert.equal(direct.Chat,'Direct to Google Gemini')
+  assert.equal(describe({targets:'gemini'})['Target suggestions'],'Direct to Google Gemini')
+  assert.match(direct['AI usage'],/temporary chat usage/)
   assert.doesNotMatch(direct['Shared with AI'],/VIP/)
   assert.match(direct['API keys'],/OpenAI · encrypted copy in Drive\nGemini · this tab only/)
   assert.match(direct['OpenAI background processing'],/^On/)
