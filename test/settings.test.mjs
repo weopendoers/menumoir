@@ -80,7 +80,7 @@ test('settings details contain only their own actions, with one lock on the inde
       assert.deepEqual(ids,actions[id],id)
       for(const key of ids)assert.equal(html.split('id="'+key+'"').length,2,key)
     }
-    assert.match(html,/id="installContent"[\s\S]*id="installAction"[\s\S]*id="installStatus"/)
+    assert.match(html,/id="installContent"[\s\S]*id="installStatus"[\s\S]*id="updateMode"[\s\S]*id="checkUpdate"[\s\S]*id="verifyUpdate"[\s\S]*id="installAction"/)
   }
   assert.match(files['app.mjs'],/if\(id==='offlineSettings'\)install\(\$\(id\)\)/)
   assert.match(files['install.mjs'],/container.append\(document.getElementById\('installContent'\)\)/)

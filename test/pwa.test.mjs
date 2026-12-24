@@ -1,10 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {createHash} from 'node:crypto'
-import vm from 'node:vm'
+import {installation,scope} from './update-worker.mjs'
 import {bundle} from '../build.mjs'
 const site=bundle()
-const scope='https://example.org/preview/'
 test('portable manifest, icons, imports, standalone mode and no sensitive files in the release',()=>{
   const manifest=JSON.parse(site['manifest.webmanifest'])
   assert.equal(manifest.scope,'./')
@@ -27,52 +25,31 @@ test('portable manifest, icons, imports, standalone mode and no sensitive files 
   assert.throws(()=>bundle('not-a-client-id'))
 })
 test('offline worker precaches all local dependencies, never handles API or credential traffic and isolates old caches',async()=>{
-  const listeners={},seen=new Set(),removed=[]
-  const cache={
-    put:async url=>seen.add(url),
-    match:async url=>seen.has(url)?{cached:url}:null
-  }
-  let activated=false
-  const env={URL,Request,Response,self:{skipWaiting:async()=>{activated=true},registration:{scope},location:new URL(scope),clients:{claim:async()=>{}},addEventListener:(name,cb)=>listeners[name]=cb},
-    caches:{open:async()=>cache,keys:async()=>['another-site','menumoir-pwa:'+scope+':old'],delete:async key=>removed.push(key)}}
-  env.fetch=async(url,options)=>{
-    const path=url.split('?')[0].slice(scope.length)
-    assert(url.startsWith(scope)&&Object.hasOwn(site,path))
-    assert.equal(options.integrity,'sha256-'+createHash('sha256').update(site[path]).digest('base64'))
-    assert.equal(options.cache,'no-store')
-    return new Response(site[path])
-  }
-  vm.runInNewContext(site['sw.js'],env)
-  for(const step of ['install','activate']){
-    let promise
-    listeners[step]({waitUntil:p=>promise=p})
-    await promise
-  }
-  assert(activated)
-  assert.deepEqual(removed,['menumoir-pwa:'+scope+':old'])
-  for(const name of Object.keys(site).filter(k=>k.endsWith('.mjs')))assert(seen.has(scope+name),name)
-  const serve=async(url,options)=>{
-    let result
-    listeners.fetch({request:new Request(url,options),respondWith:p=>result=p})
-    return result
-  }
-  assert.equal((await serve(scope)).cached,scope+'index.html')
-  assert.equal((await serve(scope+'#daily'))?.cached,scope+'index.html')
-  assert.equal((await serve(scope+'vip/#daily'))?.cached,scope+'vip/index.html')
-  assert.equal((await serve(scope+'privacy')).cached,scope+'privacy.html')
-  assert.equal(await serve(scope+'app.mjs',{headers:{Authorization:'Bearer test'}}),undefined)
+  const app=installation(site),old='menumoir-pwa:'+scope+':old'
+  app.stores.set('another-site',new Map())
+  app.stores.set(old,new Map())
+  await app.cycle()
+  assert(app.claimed())
+  assert(!app.stores.has(old))
+  assert(app.stores.has('another-site'))
+  app.verifyRequests()
+  const {serve}=app
+  for(const name of Object.keys(site).filter(k=>k.endsWith('.mjs')))assert.equal(await (await serve(name)).text(),site[name],name)
+  for(const [path,file] of [['','index.html'],['#daily','index.html'],['vip/#daily','vip/index.html'],['privacy','privacy.html']])
+    assert.equal(await (await serve(path)).text(),site[file])
+  assert.equal(await serve('app.mjs',{headers:{Authorization:'Bearer test'}}),undefined)
   assert.equal(await serve('https://api.openai.com/v1/responses',{method:'POST'}),undefined)
   assert.equal(await serve('https://www.googleapis.com/drive/v3/files'),undefined)
-  assert.equal(await serve(scope+'?secret=example'),undefined)
-  assert.equal(await serve(scope+'?secret=example#daily'),undefined)
-  assert.equal(await serve(scope+'oauth-return.html#code'),undefined)
-  assert.equal(await serve(scope+'connect.html'),undefined)
-  activated=false
-  env.fetch=async()=>{throw Error('Integrity mismatch')}
-  let failure
-  listeners.install({waitUntil:p=>failure=p})
-  await assert.rejects(failure,/Integrity mismatch/)
-  assert(!activated)
+  for(const path of ['oauth-return.html#code','oauth-return?code=example','oauth/session','connect.html','connect.js','oauth/member'])
+    assert.equal(await serve(path),undefined)
+  // Query strings cannot bypass the pin and never enter Cache Storage.
+  for(const path of ['?secret=example','?secret=example#daily','vip/?secret=example']){
+    assert.equal(await (await serve(path)).text(),site[path.startsWith('vip/')?'vip/index.html':'index.html'])
+    for(const store of app.stores.values())assert([...store.keys()].every(key=>!key.includes('secret')))
+  }
+  const broken=installation({...site,'app.mjs':'wrong file'})
+  await assert.rejects(broken.cycle(),/integrity/)
+  assert(!broken.claimed())
   assert.notEqual(site['sw.js'],bundle('123-example.apps.googleusercontent.com')['sw.js'])
 })
 

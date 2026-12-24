@@ -37,6 +37,10 @@ To keep one version under your control, [pin an offline copy](docs/portability.m
 
 The browser can log meals and display local charts offline after installation. Sync, sign-in and AI require a connection. A closed app cannot guarantee scheduled work. Estimates vary with lighting, portions and ingredients. Review them before saving. The journal does not retain photos. Selected photos or text go to the chosen provider when you request an estimate. Provider charges may apply.
 
+### Choose app updates
+
+Open **Settings → App updates & offline** or **Install & updates** before unlocking. **Ask before switching** is the default. You can check manually, enable automatic updates, review cumulative changes, verify saved files, skip a build or schedule a switch for the next launch. Save edits and close all Menumoir windows first. [Version choices and limits](docs/product-overview.md#app-updates-on-this-device) explain offline rollback and what the browser can still change.
+
 ### Review a meal estimate
 
 Choose **Settings → AI → Meal guidance**. Quick skips optional questions. Balanced, the default, asks at most one question when the answer could substantially change the estimate. Detailed allows up to two. The preference travels with your encrypted journal. Changing models from an older client can reset it to Balanced.
@@ -65,7 +69,7 @@ Existing passphrases still work. To switch or rotate, sync every device, export 
 Open **Settings → Privacy & Security → Set up Face ID**. Confirm the recovery key or passphrase once, create a passkey and verify it. A compatible platform authenticator and WebAuthn PRF support are required. If setup fails, the previous setting remains in effect. A browser that was already trusted will still open automatically.
 
 - Menumoir requests Face ID automatically when opening a locked journal. If the browser requires a tap or you cancel, choose **Unlock with Face ID** to retry. The system may allow a passcode or another screen lock. Use your recovery key or passphrase if the passkey is unavailable. That fallback leaves device protection in place.
-- After Face ID unlocks the journal, **Reload** in the update banner can continue that session once in the same tab. The service worker keeps the non-exportable key in memory for up to ten seconds. If the worker restarts, the handoff expires or protection changes, expect a new check. Ordinary refreshes still request verification.
+- With Face ID on, reopening after an update requires verification again. The update process does not transfer journal keys or session API keys to the new app.
 - **Auto-lock** is off without Face ID. With Face ID on, it locks a running session after two minutes away by default. Enter a whole number of minutes, or 0 to lock immediately on leaving. Returning after the timeout starts verification automatically. The tab keeps its work and keys in memory. **Hide app preview** covers content during the delay when the browser reports that the app is hidden. Operating system previews can appear sooner.
 - **Lock journal** ends the open session. With Face ID on, the protected key and encrypted Drive grant stay available for verified reopening. With ordinary trust, locking removes trust.
 - **Turn off Face ID** needs the current recovery key or passphrase and fresh verification with the enrolled passkey. It removes the stored device key. Menumoir cannot delete the passkey from your password manager.

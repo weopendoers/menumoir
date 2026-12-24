@@ -16,7 +16,6 @@ import {prepareSend,cancelReview,scheduleDisclosure,delivery} from './ai-review.
 import {runStructured} from './structured-run.mjs'
 import {connect} from './authorize.mjs'
 import {setupInstall} from './install.mjs'
-import {updateReference,takeUpdate} from './update-session.mjs'
 import {verifyDevice} from './passkey.mjs'
 import {readAIPrivacy,checkAIPrivacy,saveAIPrivacy,scheduleConsent} from './ai-privacy.mjs'
 import {dataRoutes,cacheLocation,chatLocation,autoApproved,autoDisclosure} from './privacy-summary.mjs'
@@ -434,7 +433,7 @@ window.addEventListener('storage',e=>{if(e.key===slot||e.key===null){
   if(!$('journal').hidden&&!sample){invalidated=true;notify('Another tab changed the journal. Lock and reopen before editing.')}
   else if(!$('welcome').hidden)startScreen()
 }})
-function startScreen({skipTrust=false,selected=false,launch=false,update}={}){
+function startScreen({skipTrust=false,selected=false,launch=false}={}){
   privacy.prompt.cancel()
   if($('protect').open)setupKey.cancel()
   snapshot=readCache()
@@ -467,7 +466,7 @@ function startScreen({skipTrust=false,selected=false,launch=false,update}={}){
         passFallback=!!$('password').value
         driveControls()
         if(launch&&canUseDevice()&&!passFallback)privacy.prompt.request(()=>{
-          if(record===deviceRecord&&!keys&&!busy&&!passFallback&&canUseDevice())unlockWithFaceID(update)
+          if(record===deviceRecord&&!keys&&!busy&&!passFallback&&canUseDevice())unlockWithFaceID()
         })
         return
       }
@@ -489,26 +488,18 @@ $('usePass').onclick=()=>{
   $('password').focus()
 }
 const lockMarker=()=>localStorage.getItem(slot+':lock')
-function updateSession(){
-  if(busy||invalidated||sample||$('journal').hidden||!privacy.canReload(deviceRecord)||
-    !faceIDReady(deviceRecord,keys)||!canUseDevice()||accounts.previous()!==slot)return
-  checkTab()
-  return {revision:deviceRecord.revision,lock:lockMarker(),keys:{key:keys.key,salt:keys.salt}}
-}
 $('deviceOpen').onclick=()=>unlockWithFaceID()
-function unlockWithFaceID(update){
+function unlockWithFaceID(){
   privacy.prompt.cancel()
   return task($('login'),async()=>{
     const record=deviceRecord,lock=lockMarker()
     if(!canUseDevice())throw Error('Use your recovery key or passphrase to reopen.')
-    const saved=update&&await takeUpdate(update,record.revision,lock)
-    const unlocked=faceIDReady(record,saved)?saved:await verifyDevice(slot,record)
+    const unlocked=await verifyDevice(slot,record)
     const latest=await deviceKey(slot,'get')
     // Recheck after decrypting local blocks, before publishing the session.
     await resumeTrusted(unlocked,()=>{
       if(document.hidden||record!==deviceRecord||latest?.revision!==record.revision||
         lock!==lockMarker()||!canUseDevice())throw Error('Reopen and verify again.')
-      privacy.verified(record)
     })
   })
 }
@@ -1062,7 +1053,7 @@ const settings=settingsNavigation({
     return true
   }
 })
-const install=setupInstall(value=>settings.status('offlineSettings',value),updateSession)
+const install=setupInstall(value=>settings.status('offlineSettings',value))
 $('skipAI').onclick=settings.close
 function settingsSummary(){
   const id=selectedAI(),api=apiFor(id)
@@ -1735,9 +1726,8 @@ window.addEventListener('offline',()=>{refresh.sync(status());privacy.refreshSum
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)void pull()})
 setInterval(()=>{if(!document.hidden)void pull()},120000)
 try{
-  const update=updateReference()
   const pending=returning()
-  startScreen({skipTrust:!!pending,launch:!pending,update})
+  startScreen({skipTrust:!!pending,launch:!pending})
   if(pending)linkDrive($('login'),pending.switching,pending)
 }catch(e){
   startScreen({skipTrust:true})

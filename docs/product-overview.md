@@ -118,6 +118,18 @@ Open **Settings → Privacy & Security → Privacy Center**. Expand **Where your
 
 See [Privacy and data use](https://menumoir.weopendoers.org/privacy) for details.
 
+## App updates on this device
+
+Open **Settings → App updates & offline**, or select **Install & updates** on the welcome screen. An installed app shows **App updates & offline** there. Both entry links share the choice within one browser storage area. Another browser or home-screen installation can have separate storage. The choice stays out of Drive and journal backups.
+
+- **Ask before switching** checks when you open or return online. The app saves a verified download separately and offers **Review**. If you missed several releases, read their changes, privacy effects and costs together. **Remind tomorrow** holds the reminder for 24 hours. **Skip this version** survives closing every window. You can still choose a skipped build while it is available.
+- **Manual checks only** waits for **Check for updates**. **Automatic** opts into scheduling compatible newer releases after a check. A skipped build stays skipped. Checks request public files from the app host and can use mobile data. They send no journal or keys and make no AI calls.
+- Choose **Use on next launch** or cancel a scheduled change. Finish pending work, save edits and close every Menumoir tab and window. Reopen either entry link, even offline. An open editor is never reloaded by the updater. Face ID checks again. Ordinary device trust can still reopen a journal automatically.
+- Expand a version to see its source commit when available and the SHA-256 hash of its release manifest. **Verify saved files** checks the local app, pending download and previous version offline. If verification fails, keep your data intact and check again online. A damaged download cannot replace your current app.
+- Under **Previous version**, choose **Use previous version on next launch** to return to the last compatible app and switch to manual checks. Back up first. This changes app code only. It cannot undo journal edits, restore deleted records or roll back server changes. Older versions may miss fixes or lose access to online services.
+
+The browser can update the service worker independently. First visits and the first upgrade from older workers still rely on the host. Hashes from the same host cannot independently establish who supplied the code. Storage eviction or clearing site data can remove saved versions, choices and browser-only journals. Keep encrypted backups. See [setup and recovery](setup.md#app-release-verification).
+
 ## Explore the project
 
 Menumoir is a progressive web app (PWA). You can [run it locally with fictional data](../README.md#run-locally) or follow the [setup guide](setup.md) to host your own version. You can also [keep a specific version offline](portability.md#pin-a-local-copy) and choose when to replace it. The [MIT license](../LICENSE) covers the code and technical documentation. See the [reuse terms](../README.md#license) for artwork, branding and third-party materials.

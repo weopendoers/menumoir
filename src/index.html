@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="app-build" content="BUILD_ID">
 <title>Menumoir</title><link rel="icon" href="./brand.svg">
 <meta http-equiv="Content-Security-Policy" content="SECURITY_POLICY">
 <meta name="description" content="Keep a food journal, set daily targets and see how your meals add up. Log meals by hand or use AI for estimates. Sync your encrypted journal with Google Drive.">
@@ -26,7 +27,7 @@
 </head>
 <body>
 <!--icons-->
-<div hidden role="status" id="updateBanner">Update ready. Save edits first.<button type="button" class="outline">Reload</button></div>
+<div hidden role="status" id="updateBanner"><span></span><button type="button" class="outline">Review</button></div>
 <section class="card login" id="welcome">
 <div class="brand">
   <a href="#daily" aria-label="Menumoir">
@@ -316,7 +317,7 @@
       <p class="hint" role="status" id="photoUsage"></p>
       <button type="button" class="outline" id="clearPhotos">Clear photo cache</button>
     </section>
-    <section id="offlineSettings" data-category="app" data-title="Install &amp; offline" data-symbol="Smartphone" hidden>
+    <section id="offlineSettings" data-category="app" data-title="App updates &amp; offline" data-symbol="Smartphone" hidden>
     </section>
   </div>
 </form>
@@ -419,13 +420,32 @@
 <dialog id="install" aria-labelledby="installTitle">
   <div class="caption"><h2 id="installTitle">Install Menumoir</h2><button type="button" class="ib" data-close aria-label="Close"><i data-icon="X"></i></button></div>
   <div id="installContent">
+    <p role="status" id="installStatus">Preparing offline access…</p>
+    <section id="appUpdates" hidden aria-label="App updates">
+      <label for="updateMode">Updates on this device</label>
+      <select id="updateMode" aria-describedby="modeHint">
+        <option value="ask">Ask before switching</option>
+        <option value="manual">Manual checks only</option>
+        <option value="automatic">Automatic</option>
+      </select>
+      <p id="modeHint"></p>
+      <div class="update-actions">
+        <button type="button" class="outline" id="checkUpdate">Check for updates</button>
+        <button type="button" class="outline" id="verifyUpdate">Verify saved files</button>
+      </div>
+      <p id="updateResult" role="status"></p>
+      <div id="updateDetails"></div>
+      <details><summary>What these checks cover</summary>
+        <p>Checks compare saved app files with SHA-256 hashes from this host. The browser can replace the service worker, and first visits load code from the host. A compromised host can also replace hashes. These controls cannot verify the server or freeze its services.</p>
+        <p>Both entry links share this choice within one browser storage area. Private browsing, another installation or clearing site data can reset it. Save a backup before changing devices.</p>
+      </details>
+    </section>
     <div id="instructions">
       <p>On iPhone or iPad, open this site in Safari, tap Share, then Add to Home Screen. Choose Open as Web App if shown.</p>
       <p>On Android or desktop, choose Install app or Add to Home Screen in the browser menu.</p>
       <p>Install before starting your journal. An installed app may have separate storage. Sync or export before moving between browsers.</p>
       <button type="button" class="primary" id="installAction" hidden>Install app</button>
     </div>
-    <p role="status" id="installStatus">Preparing offline access…</p>
   </div>
 </dialog>
 <script type="module" src="./app.mjs"></script>

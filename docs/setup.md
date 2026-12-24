@@ -34,6 +34,22 @@ The app identifies its own files by private properties. A same-named folder cann
 
 The updated browser requests a legacy wrapping key only after confirming that the selected Drive account still has a v1 recovery copy and the user chooses that path. The session function accepts the explicit legacy request with a renewal ticket. The older enrollment request no longer returns a wrapping key. Update the client and function together. The service verifies Google identity. Only the browser checks journal enrollment. It cannot open a migrated current key from its account-specific value alone. See [recovery keys](../STORAGE.md#recovery-keys) for old copies, interruptions and recovery boundaries.
 
+## App release verification
+
+Before each release append a numbered entry in [release notes](../src/release-notes.mjs) with user-visible changes, privacy implications and costs. Keep earlier entries in increasing order. Increase the compatibility number **before** an incompatible journal or storage change. This updater blocks switching between different formats. Plan a separately reviewed and verified migration for that boundary.
+
+The build writes a deterministic `release.txt` JSON manifest for the offline app. It contains the build ID, full Git commit for clean source inputs, compatibility number, release history and SHA-256 digest and size for each file. Edited, customized or unversioned source can show no commit. The app displays the SHA-256 of this manifest. Compare it with the `release.txt` row in `checksums.txt` from the **same** build. The live host may already offer a different version. Use the same commit, public OAuth ID and Node version to reproduce it. The existing checksum list also covers the service worker and online-only static pages. Neither list authenticates the host, runtime services or a future worker.
+
+The browser controls the initial page and worker installation. A worker predating these choices upgrades once after old windows close. That legacy cache cannot serve as a verified rollback. Later workers preserve the selected build in scope-specific Cache Storage. Only a complete, verified download can be scheduled. Navigation switches the stored selection after checking for open app windows and rechecking the files. Old tabs never receive a forced reload. Each installation retains the selected build, at most one previous build and one pending download. Allow extra room for a replacement download. Limits are 256 files, 4 MiB per file, 16 MiB per app, 256 KiB per manifest and 256 release notes. Checks on open or return use a five-minute minimum interval. An explicit check bypasses it.
+
+If loading fails, try `/update.html` on the same installation to cancel a scheduled change or choose the verified previous build. Keep site storage intact. The recovery page also requires intact cached recovery files. If no compatible version remains, keep encrypted backups and obtain help before changing browser storage. Server-side rollback is a separate operation.
+
+Run `node --test test/pwa.test.mjs test/update*.test.mjs` for synthetic cache, concurrency, UI and recovery checks. For an interactive rehearsal use `node test/update-preview.mjs` on a fresh loopback origin. Open [the main route](http://127.0.0.1:48519/) and [the VIP route](http://127.0.0.1:48519/vip/) in separate windows. No sign-in is needed. Repeat at a phone width and desktop width, including keyboard navigation and expanded hashes.
+
+1. Wait for offline readiness. Enter `2` in the terminal and check for updates. Skip the release, close both windows and reopen. The same build should still run without prompting.
+2. Enter `3`, check and confirm that both fictional changes appear. Schedule it. While one tab stays open, the other route should still show build 1. Enter `offline`, close both windows and reopen. Build 3 should run from cache.
+3. Verify saved files, schedule the previous version and reopen offline. Build 1 should run with manual checks enabled. An explicit offline check should show a retry message. Stop the server with Ctrl+C.
+
 ## Optional hosting
 
 1. Use your own HTTPS origins, Google Cloud project and OAuth web client. Enable the Drive API. Request only `drive.file` and `drive.appdata`. Register the exact origins and the relay origin followed by `/oauth-return`. The [Google scope guide](https://developers.google.com/workspace/drive/api/guides/api-specific-auth) covers consent. Changing OAuth projects changes the app data namespace.

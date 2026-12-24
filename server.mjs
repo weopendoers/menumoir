@@ -19,12 +19,14 @@ if(rehearsal){
     const result={note:'Synthetic review only.',targets:[{key:'fiber',value:28,reason:'Test fiber.'},{key:'protein',value:50,reason:'Test protein.'}]}
     return Response.json({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify(result)}]}]})
   }`)
-  preview['index.html']=files['index.html'].replace('<body>', '<body><b>Simulated API · Test data only</b>')
 
   const script=files['drive.mjs'].replace('Menumoir PWA v1.enc','Menumoir PWA QA v1.enc')
   if(script===files['drive.mjs'])throw Error('QA isolation failed.')
   preview['drive.mjs']=qa['drive.mjs']=script
-  preview['sw.js']=bundle(undefined,output=>{for(const path of ['index.html','drive.mjs','openai.mjs'])output[path]=preview[path]})['sw.js']
+  Object.assign(preview,bundle(undefined,output=>{
+    output['index.html']=output['index.html'].replace('<body>', '<body><b>Simulated API · Test data only</b>')
+    for(const path of ['drive.mjs','openai.mjs'])output[path]=preview[path]
+  }))
   qa['recovery-drive.mjs']=script.replace('Menumoir PWA QA v1.enc','Menumoir PWA QA recovery v1.enc')
   qa['index.html']=readFileSync(new URL('test/live.html',import.meta.url))
   qa['live.mjs']=readFileSync(new URL('test/live.mjs',import.meta.url))

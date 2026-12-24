@@ -1,75 +1,302 @@
-// Generated cache IDs change whenever any shipped resource changes.
-const prefix='menumoir-pwa:'+self.registration.scope+':'
-const cacheName=prefix+'__RELEASE__'
-const absolute=path=>new URL(path,self.registration.scope).href
-const integrity=__FILES__
-const shell=Object.keys(integrity).map(absolute)
-async function install(){
-  const cache=await caches.open(cacheName)
-  // A stale edge response must never activate a mixture of app releases.
-  await Promise.all(Object.entries(integrity).map(async([name,digest])=>{
-    const url=absolute(name)
-    const response=await fetch(url+'?asset='+encodeURIComponent(digest),{
-      cache:'no-store',integrity:digest,credentials:'omit',mode:'same-origin'
-    })
-    if(!response.ok)throw Error('Unavailable app file: '+name)
-    await cache.put(url,response)
-  }))
-  await self.skipWaiting()
+// The browser owns the worker lifecycle. A newer bootstrap must keep serving
+// the selected application, even after the last client closes.
+const bootstrap=__BOOTSTRAP__
+const scope=self.registration.scope
+const absolute=path=>new URL(path,scope).href
+const prefix='menumoir-pwa:'+scope+':'
+const catalog=prefix+'choices-v1'
+const pointer=absolute('.app-choice')
+const cacheName=release=>prefix+'app-'+release.hash
+const version=release=>release.history.at(-1).version
+const entries=['index.html','vip/index.html']
+const required=[...entries,'app.mjs','client.mjs','install.mjs','updates.mjs','style.css','privacy.html','update.html','update.js']
+const modes=['ask','manual','automatic']
+const failures={
+  invalid:'Unsupported or damaged release information. Keep this version and try again later.',
+  integrity:'File verification failed. No new version was activated. Check your connection and retry.',
+  network:'Could not reach the update service. Reconnect and try again.',
+  storage:'Could not access offline storage. Check free space and site storage permissions.',
+  stale:'The version or choice changed in another window. Review the latest details.',
+  incompatible:'This version has a different storage format. Back up your journal and review the release instructions.'
 }
-self.addEventListener('install',event=>{
-  event.waitUntil(install())
-})
-self.addEventListener('activate',event=>{
-  event.waitUntil((async()=>{
-    for(const name of await caches.keys())if(name.startsWith(prefix)&&name!==cacheName)await caches.delete(name)
-    await self.clients.claim()
-  })())
-})
+function fail(code){throw Error(code)}
+function validate(manifest){
+  const {schema,build,commit,compatibility,history,resources}=manifest
+  if(schema!==1||typeof build!=='string'||!/^[a-f0-9]{20}$/.test(build)||
+    commit!==null&&(typeof commit!=='string'||!/^[a-f0-9]{40}$/.test(commit))||
+    !Number.isSafeInteger(compatibility)||compatibility<1||!Array.isArray(history)||!history.length||
+    history.length>256||!resources||required.some(key=>!Object.hasOwn(resources,key)))fail('invalid')
+  let last=0
+  for(const note of history){
+    if(!Number.isSafeInteger(note.version)||note.version<=last||['title','changes','privacy','cost'].some(key=>
+      typeof note[key]!=='string'||!note[key].trim()||note[key].length>1000))fail('invalid')
+    last=note.version
+  }
+  let size=0
+  const files=Object.entries(resources)
+  if(files.length>256)fail('invalid')
+  for(const [path,item] of files){
+    if(!/^(?:web\/[\w-]+\.mjs|[\w-]+\.mjs|(?:vip\/)?index\.html|(?:privacy|update)\.html|update\.js|style\.css|manifest\.webmanifest|[\w-]+\.(?:svg|png))$/.test(path)||
+      !Number.isSafeInteger(item.bytes)||item.bytes<1||item.bytes>4194304||
+      typeof item.sha256!=='string'||!/^[A-Za-z0-9+/]{43}=$/.test(item.sha256))fail('invalid')
+    size+=item.bytes
+  }
+  if(size>16777216)fail('invalid')
+}
+async function describe(manifest){
+  validate(manifest)
+  const bytes=new TextEncoder().encode(JSON.stringify(manifest))
+  if(bytes.length>262144||Object.hasOwn(manifest,'hash'))fail('invalid')
+  const digest=await crypto.subtle.digest('SHA-256',bytes)
+  return {...manifest,hash:Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('')}
+}
+async function read(){
+  const response=await (await caches.open(catalog)).match(pointer)
+  if(!response)return null
+  const state=await response.json()
+  if(!modes.includes(state.mode)||!state.current||!Array.isArray(state.skipped))fail('storage')
+  return state
+}
+async function save(state){
+  state.revision++
+  await (await caches.open(catalog)).put(pointer,Response.json(state))
+}
+async function collect(state){
+  const keep=[state.current,state.previous,state.pending].filter(Boolean).map(cacheName)
+  for(const key of await caches.keys()){
+    if(key.startsWith(prefix)&&key!==catalog&&!keep.includes(key))await caches.delete(key)
+  }
+}
+// Only one active worker changes the pointer. Installing workers never write
+// an existing installation. Keep a failed transaction from blocking the queue.
+let tail=Promise.resolve()
+function serialize(work){
+  const result=tail.then(work)
+  tail=result.catch(()=>{})
+  return result
+}
+
+async function download(url,integrity,signal=AbortSignal.timeout(15000)){
+  try{
+    const response=await fetch(url,{cache:'no-store',credentials:'omit',mode:'same-origin',
+      referrerPolicy:'no-referrer',integrity,signal})
+    if(response.status===200)return response
+  }catch{}
+  fail(integrity?'integrity':'network')
+}
+async function limited(response,limit){
+  if(!response?.body||!response.headers.has('content-encoding')&&Number(response.headers.get('content-length'))>limit)fail('integrity')
+  const reader=response.body.getReader(),bytes=new Uint8Array(limit)
+  let length=0
+  for(;;){
+    const {done,value}=await reader.read()
+    if(done)return bytes.subarray(0,length)
+    if(length+value.length>limit){await reader.cancel();fail('integrity')}
+    bytes.set(value,length)
+    length+=value.length
+  }
+}
+async function latest(){
+  const bytes=await limited(await download(absolute('release.txt')),262144)
+  try{
+    const text=new TextDecoder().decode(bytes),manifest=JSON.parse(text)
+    if(JSON.stringify(manifest)!==text)fail('invalid')
+    return await describe(manifest)
+  }catch{fail('invalid')}
+}
+async function checkFile(response,item){
+  const bytes=await limited(response,item.bytes)
+  if(bytes.length!==item.bytes)fail('integrity')
+  const digest=await crypto.subtle.digest('SHA-256',bytes)
+  if(btoa(String.fromCharCode(...new Uint8Array(digest)))!==item.sha256)fail('integrity')
+  return bytes
+}
+async function verify(release,install=false){
+  const {hash,...manifest}=release
+  if((await describe(manifest)).hash!==hash)fail('integrity')
+  const cache=await caches.open(cacheName(release))
+  const files=Object.entries(release.resources),signal=install&&AbortSignal.timeout(60000)
+  // Limit concurrent downloads and finish outstanding writes before cleanup.
+  let error
+  async function run(){
+    while(files.length&&!error){
+      const [name,item]=files.pop(),url=absolute(name)
+      try{
+        const integrity='sha256-'+item.sha256
+        const response=install?await download(url+'?asset='+encodeURIComponent(integrity),integrity,signal):await cache.match(url)
+        const bytes=await checkFile(response,item)
+        if(entries.includes(name)&&!new TextDecoder().decode(bytes).includes('<meta name="app-build" content="'+release.build+'">'))fail('integrity')
+        if(!install)continue
+        // Store a non-redirected response, including for canonical HTML routes.
+        const headers=new Headers(response.headers)
+        for(const key of ['content-encoding','content-length','vary'])headers.delete(key)
+        await cache.put(url,new Response(bytes,{headers}))
+      }catch(e){error=e}
+    }
+  }
+  await Promise.all(Array.from({length:6},run))
+  if(error)throw error
+}
+async function install(){
+  if(await read())return
+  const current=await describe(bootstrap)
+  try{
+    await verify(current,true)
+    await save({current,mode:'ask',revision:0,skipped:[]})
+  }catch(e){await caches.delete(cacheName(current));throw e}
+}
+self.addEventListener('install',event=>event.waitUntil(install()))
+self.addEventListener('activate',event=>event.waitUntil((async()=>{
+  const state=await read()
+  if(!state)fail('storage')
+  await collect(state)
+  await self.clients.claim()
+})()))
+
+function entry(url){
+  const path=url.pathname.slice(new URL(scope).pathname.length)
+  return ({'':'index.html','vip/':'vip/index.html',privacy:'privacy.html',update:'update.html'})[path]||path
+}
+function inScope(url){return url.origin===self.location.origin&&url.href.startsWith(scope)}
+async function alone(event){
+  const windows=await self.clients.matchAll({type:'window',includeUncontrolled:true})
+  return !windows.some(client=>{
+    const url=new URL(client.url)
+    return client.id!==event.resultingClientId&&inScope(url)&&entries.includes(entry(url))
+  })
+}
+async function launch(event){
+  const state=await read()
+  if(!state.planned||!await alone(event))return state.current
+  const next=state[state.planned]
+  try{
+    if(!next||next.compatibility!==state.current.compatibility)fail('incompatible')
+    await verify(next)
+  }catch{
+    state.warning='The selected version failed verification. Kept your current app.'
+    state.planned=null
+    await save(state).catch(()=>{})
+    return state.current
+  }
+  const previous=state.current
+  if(state.planned==='previous'){
+    state.mode='manual'
+    state.skipped=[...new Set([...state.skipped,previous.hash])]
+  }
+  Object.assign(state,{current:next,previous,pending:null,planned:null,warning:'',later:0})
+  // A full disk must not strand a user at startup. The old pointer and
+  // both caches remain valid if the single metadata write fails.
+  try{await save(state)}catch{return previous}
+  await collect(state).catch(()=>{})
+  return next
+}
+async function serve(event,path){
+  const state=await read()
+  const app=state.planned&&entries.includes(path)&&event.request.mode==='navigate'?
+    await serialize(()=>launch(event)):state.current
+  const item=app.resources[path]
+  if(!item)fail('integrity')
+  const cached=await (await caches.open(cacheName(app))).match(absolute(path))
+  const bytes=await checkFile(cached,item)
+  return new Response(bytes,{headers:cached.headers})
+}
 self.addEventListener('fetch',event=>{
-  const r=event.request
-  if(r.method!=='GET'||r.headers.has('Authorization'))return
-  const url=new URL(r.url)
-  if(url.origin!==self.location.origin||url.search)return
-  // Routes like #daily select a view within the same cached document.
-  url.hash=''
-  const path=url.href===self.registration.scope?absolute('index.html'):
-    url.href===absolute('vip/')?absolute('vip/index.html'):
-    url.href===absolute('privacy')?absolute('privacy.html'):url.href
-  if(!shell.includes(path))return
-  event.respondWith(caches.open(cacheName).then(async cache=>{
-    const found=await cache.match(path)
-    if(!found)return fetch(r)
-    // Static hosts can canonicalize index.html and other HTML routes.
-    if(found.redirected&&r.mode==='navigate')return new Response(found.body,{headers:found.headers,status:found.status})
-    return found
-  }))
+  const request=event.request,url=new URL(request.url)
+  if(request.method!=='GET'||request.headers.has('Authorization')||!inScope(url))return
+  const path=entry(url)
+  // Always use the pinned shell for app routes, even with query parameters.
+  // OAuth, API, and session requests are never stored or intercepted.
+  if(!Object.hasOwn(bootstrap.resources,path)&&!/\.(?:mjs|svg|png)$/.test(path))return
+  event.respondWith(serve(event,path).catch(()=>new Response(
+    'Saved app unavailable. Keep site data intact. Open '+absolute('update.html')+' to check the previous version.',
+    {status:503,headers:{'Content-Type':'text/plain'}})))
 })
 
-// A new worker claims the old page before it shows the update banner.
-// Hold only its non-exportable key in memory until the replacement loads.
-const updates=new Map()
-self.addEventListener('message',event=>{
-  const {source,data,ports}=event
-  const reply=ports?.[0]
-  if(!reply||source?.type!=='window'||source.frameType!=='top-level'||!data?.id)return
-  const url=new URL(source.url)
-  if(url.origin!==self.location.origin||!url.href.startsWith(self.registration.scope))return
-  const {type,id,revision,lock,keys}=data
-  if(type==='prepare-update'){
-    if(!revision||keys?.key?.extractable!==false||updates.has(id))return
-    const created=Date.now()
-    const timer=setTimeout(()=>updates.delete(id),10000)
-    updates.set(id,{revision,lock,keys,created,timer,path:url.pathname,from:source.id})
-    reply.postMessage(true)
-  }else if(type==='take-update'){
-    const item=updates.get(id)
-    if(!item)return reply.postMessage(null)
-    updates.delete(id)
-    clearTimeout(item.timer)
-    const age=Date.now()-item.created
-    const valid=age>=0&&age<10000&&source.id!==item.from&&url.pathname===item.path&&
-      revision===item.revision&&lock===item.lock
-    reply.postMessage(valid?item.keys:null)
+function automatic(state){
+  const {current,pending,previous,skipped,later,mode}=state
+  return mode==='automatic'&&pending&&!skipped.includes(pending.hash)&&!(later>Date.now())&&
+    pending.compatibility===current.compatibility&&version(pending)>version(current)&&
+    pending.hash!==previous?.hash
+}
+async function check(state,explicit){
+  if(state.planned||!explicit&&state.mode==='manual')return
+  const candidate=await latest()
+  if(candidate.hash===state.current.hash)state.pending=null
+  else{
+    if(candidate.build===state.current.build)fail('invalid')
+    if(candidate.hash!==state.pending?.hash)state.later=0
+    if(state.previous?.hash===candidate.hash)await verify(candidate)
+    else{
+      try{await verify(candidate)}catch{await verify(candidate,true)}
+    }
+    state.pending=candidate
+    // Never silently downgrade or cross a data format boundary.
+    if(automatic(state))state.planned='pending'
   }
+  state.checked=Date.now()
+  state.warning=''
+}
+async function command(data){
+  const state=await read()
+  if(!state)fail('storage')
+  const {action,revision,mode,hash}=data
+  if(action==='status')return state
+  if(action==='verify'){
+    await verify(state.current)
+    if(state.pending)await verify(state.pending)
+    if(state.previous)await verify(state.previous)
+    return state
+  }
+  if(revision!==state.revision)fail('stale')
+  try{
+    if(action==='mode'&&modes.includes(mode)){
+      state.mode=mode
+      if(state.planned==='pending'&&mode!=='automatic')state.planned=null
+      if(!state.planned&&automatic(state)){await verify(state.pending);state.planned='pending'}
+    }else if(action==='cancel'){
+      state.planned=null
+      if(state.mode==='automatic')state.mode='ask'
+    }else if(state.planned)fail('stale')
+    else if(action==='check'||action==='poll'){
+      if(action==='poll'&&(state.mode==='manual'||Date.now()-state.checked<300000))return state
+      await check(state,action==='check')
+    }else if(action==='rollback'&&state.previous&&state.previous.hash===hash){
+      if(state.previous.compatibility!==state.current.compatibility)fail('incompatible')
+      await verify(state.previous)
+      state.planned='previous'
+    }else if(state.pending&&hash===state.pending.hash){
+      if(action==='later')state.later=Date.now()+86400000
+      else if(action==='skip')state.skipped=[...new Set([...state.skipped,hash])]
+      else if(action==='accept'){
+        if(state.pending.compatibility!==state.current.compatibility)fail('incompatible')
+        await verify(state.pending)
+        state.planned='pending'
+        state.skipped=state.skipped.filter(value=>value!==hash)
+      }else fail('invalid')
+    }else fail('stale')
+    await save(state)
+  }catch(e){await collect(await read()).catch(()=>{});throw e}
+  await collect(state).catch(()=>{})
+  return state
+}
+self.addEventListener('message',event=>{
+  const {source,data,ports}=event,reply=ports?.[0]
+  if(!reply||source?.type!=='window'||source.frameType!=='top-level'||data?.type!=='app-choice-v1')return
+  const url=new URL(source.url)
+  if(!inScope(url)||![...entries,'update.html'].includes(entry(url)))return
+  const respond=async()=>{
+    try{
+      const state=await command(data)
+      reply.postMessage({state})
+      if(state.revision!==data.revision&&!['status','verify'].includes(data.action)){
+        for(const client of await self.clients.matchAll({type:'window'})){
+          if(client.id!==source.id)client.postMessage({type:'app-choice-changed'})
+        }
+      }
+    }catch(e){
+      reply.postMessage({error:failures[e.message]||failures.storage})
+    }
+  }
+  // Reads can immediately show the last committed state during a download.
+  event.waitUntil(data.action==='status'?respond():serialize(respond))
 })

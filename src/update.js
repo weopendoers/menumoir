@@ -1,17 +1,26 @@
-async function upgrade(){
-  const sw=navigator.serviceWorker
-  const reg=await sw.register('./sw.js',{scope:'./',updateViaCache:'none'})
-  await reg.update()
-  const worker=reg.installing||reg.waiting||reg.active
-  if(!worker)throw Error()
-  await new Promise((resolve,reject)=>{
-    const check=()=>{
-      if(worker.state==='activated')resolve()
-      if(worker.state==='redundant')reject(Error())
-    }
-    worker.addEventListener('statechange',check)
-    check()
-  })
-  location.replace('./')
+import {requestChoice} from './updates.mjs'
+
+const status=document.querySelector('[role=status]'),previous=document.getElementById('previous')
+async function recovery(){
+  const service=navigator.serviceWorker
+  if(!service?.controller){
+    status.textContent='No installed app controls here. Open Menumoir online to install.'
+    return
+  }
+  const state=await requestChoice(service.controller,'status')
+  const available=state.previous?.compatibility===state.current.compatibility
+  status.textContent='Current build '+state.current.build+'. '+(state.planned?'A change is scheduled.':
+    available?'Previous build '+state.previous.build+'. Switching back enables manual checks.':'No compatible previous build saved.')
+  previous.hidden=!state.planned&&!available
+  if(state.planned)previous.textContent='Cancel version change'
+  previous.onclick=async()=>{
+    previous.disabled=true
+    try{
+      await requestChoice(service.controller,state.planned?'cancel':'rollback',state,{hash:state.previous?.hash})
+      status.textContent=state.planned?'Version change canceled. Reopen this page to review saved builds.':'Verified. The previous version will open on the next launch.'
+      previous.hidden=true
+    }catch(e){status.textContent=e.message}
+    finally{previous.disabled=false}
+  }
 }
-upgrade().catch(()=>{document.querySelector('[role=status]').textContent='Could not update. Reconnect and try again. Your saved journals are unchanged.'})
+recovery().catch(e=>{status.textContent=e.message})

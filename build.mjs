@@ -2,6 +2,19 @@ import {readFileSync,writeFileSync,mkdirSync,readdirSync} from 'node:fs'
 import {createHash} from 'node:crypto'
 import {resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
+import {execFileSync} from 'node:child_process'
+import {compatibility,history} from './src/release-notes.mjs'
+
+function sourceCommit(){
+  const git=(...args)=>execFileSync('git',args,{cwd:new URL('.',import.meta.url),encoding:'utf8',stdio:['ignore','pipe','ignore']}).trim()
+  try{
+    if(git('rev-parse','--show-prefix')||git('status','--porcelain','--','assets','build.mjs','src'))return null
+    const sha=git('rev-parse','HEAD')
+    if(/^[a-f0-9]{40}$/.test(sha))return sha
+  }catch{} // Source archives and customized previews have no verified checkout.
+  return null
+}
+const commit=sourceCommit()
 
 const file=name=>readFileSync(new URL(name,import.meta.url),'utf8')
 export const policy="default-src 'none'; base-uri 'none'; form-action 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self' https://www.googleapis.com https://api.openai.com https://generativelanguage.googleapis.com; manifest-src 'self'; worker-src 'self'"
@@ -28,13 +41,17 @@ export function bundle(clientId=process.env.GOOGLE_CLIENT_ID||'',customize){
   if(customize)customize(files)
   files['vip/index.html']=files['index.html'].replace('<head>','<head><base href="/">').replace("base-uri 'none'","base-uri 'self'")
   const worker=file('src/sw.js')
-  const hash=createHash('sha256').update(worker)
+  const source=customize?null:commit
+  const hash=createHash('sha256').update(worker).update(source||'')
   for(const [key,data] of Object.entries(files))hash.update(key).update(data)
   const version=hash.digest('hex').slice(0,20)
-  files['privacy.html']=files['privacy.html'].replace('BUILD_ID',version)
-  const shell=Object.keys(files).filter(name=>!['notices.txt','oauth-return.html','oauth-return.js','update.html','update.js','connect.html','connect.js'].includes(name))
-  const integrity=Object.fromEntries(shell.map(name=>[name,'sha256-'+createHash('sha256').update(files[name]).digest('base64')]))
-  files['sw.js']=worker.replace('__RELEASE__',version).replace('__FILES__',JSON.stringify(integrity))
+  for(const path of ['index.html','vip/index.html','privacy.html'])files[path]=files[path].replace('BUILD_ID',version)
+  const shell=Object.keys(files).filter(name=>!['notices.txt','oauth-return.html','oauth-return.js','connect.html','connect.js'].includes(name))
+  const resources=Object.fromEntries(shell.sort().map(name=>[name,{
+    bytes:Buffer.byteLength(files[name]),sha256:createHash('sha256').update(files[name]).digest('base64')
+  }]))
+  files['release.txt']=JSON.stringify({schema:1,build:version,commit:source,compatibility,history,resources})
+  files['sw.js']=worker.replace('__BOOTSTRAP__',()=>files['release.txt'])
   if(!customize)files['_routes.json']=JSON.stringify({version:1,include:['/oauth/session','/oauth/member','/oauth-return'],exclude:[]})
   files['_headers']='/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin\n  X-Frame-Options: DENY\n  Cache-Control: no-cache\n  Permissions-Policy: microphone=(), geolocation=()\n'
   files['checksums.txt']=Object.keys(files).sort().filter(path=>!path.startsWith('_')).map(path=>

@@ -1,96 +1,221 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import vm from 'node:vm'
+import {createHash} from 'node:crypto'
 import {bundle} from '../build.mjs'
-import {seal,unseal} from '../src/core.mjs'
+import {installation,scope} from './update-worker.mjs'
+import {changes,requestChoice} from '../src/updates.mjs'
 
-const site=bundle()
-const scope='https://example.org/'
-const key=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt'])
-const keys={key,salt:btoa('0123456789abcdef')}
-const session={revision:crypto.randomUUID(),lock:null,keys}
-
-// Run the shipped page helper and worker with real MessagePorts and a
-// non-exportable key. Each navigation creates a different window client.
-function setup(path='/'){
-  const listeners={},timers=new Set()
-  let now=100,reloads=0
-  const self={location:new URL(scope),registration:{scope},addEventListener:(name,fn)=>listeners[name]=fn}
-  vm.runInNewContext(site['sw.js'],{self,URL,Date:{now:()=>now},
-    setTimeout:fn=>{timers.add(fn);return fn},clearTimeout:fn=>timers.delete(fn)})
-  const source={type:'window',frameType:'top-level',id:'old',url:new URL(path,scope).href}
-  const controller={postMessage:(data,ports)=>listeners.message({data:structuredClone(data),ports,source})}
-  const history={state:{view:'daily'},replaceState(state){this.state=state}}
-  const navigation={type:'reload'}
-  const env={crypto,navigator:{serviceWorker:{controller}},history,document:{hidden:false},
-    performance:{getEntriesByType:()=>[navigation]},location:{reload(){reloads++}},
-    MessageChannel,setTimeout,clearTimeout}
-  vm.runInNewContext(site['update-session.mjs'].replaceAll('export ',''),env)
-  const prepare=async(current=()=>session)=>{
-    await env.reloadUpdate(current)
-    return history.state.menumoirUpdate
-  }
-  const take=(id,record=session)=>env.takeUpdate(id,record.revision,record.lock)
-  return {prepare,take,source,env,navigation,timers,advance:ms=>now+=ms,reloads:()=>reloads}
+const first=bundle('')
+function release(n,compatibility=1){
+  const site=bundle('',files=>{
+    files['app.mjs']+='\n// Version '+n
+    files['index.html']=files['index.html'].replace('<title>','<title>Version '+n+' ')
+  })
+  const manifest=JSON.parse(site['release.txt'])
+  for(let i=1;i<n;i++)manifest.history.push({...manifest.history.at(-1),version:manifest.history.at(-1).version+1,title:'Test '+(i+1)})
+  manifest.compatibility=compatibility
+  site['release.txt']=JSON.stringify(manifest)
+  return site
+}
+const second=release(2),third=release(3)
+async function setup(){
+  const app=installation(first)
+  await app.cycle()
+  app.release(second)
+  return app
+}
+const hashOf=site=>createHash('sha256').update(site['release.txt']).digest('hex')
+const body=async(app,path)=>await (await app.serve(path)).text()
+async function stage(app){
+  const state=await app.send('check',await app.send())
+  return app.send('accept',state,{hash:state.pending.hash})
 }
 
-test('banner reload continues a verified session once on either entry route',async()=>{
-  for(const path of ['/#daily','/vip/']){
-    const {prepare,take,source,env,timers,reloads}=setup(path)
-    const id=await prepare()
-    assert.equal(reloads(),1)
-    assert.match(id,/^[a-f0-9-]{36}$/)
-    assert.deepEqual({...env.history.state},{view:'daily',menumoirUpdate:id})
-    source.id='new'
-    assert.equal(env.updateReference(),id)
-    assert.equal(env.updateReference(),undefined)
-    assert.deepEqual({...env.history.state},{view:'daily'})
-    const result=await take(id)
-    assert.equal(result.key.extractable,false)
-    assert.deepEqual((await unseal(await seal([],keys),result)).events,[])
-    assert.equal(await take(id),null)
-    assert.equal(timers.size,0)
+test('Ask pins both routes and all assets across browser worker upgrades, reminders and durable skips',async()=>{
+  const app=await setup()
+  let state=await app.send()
+  assert.equal(state.mode,'ask')
+  assert.equal(state.current.hash,hashOf(first))
+  app.requests.length=0
+  app.boot(second)
+  await app.cycle()
+  assert.equal(app.requests.length,0)
+  app.source.url=scope+'vip/#daily'
+  state=await app.send('poll',state)
+  assert.equal(state.pending.hash,hashOf(second))
+  app.verifyRequests()
+  const hash=state.pending.hash
+  state=await app.send('later',state,{hash})
+  app.boot()
+  assert.equal((await app.send()).later,state.later)
+  app.advance(86400001)
+  state=await app.send('poll',state)
+  assert(state.later<state.checked)
+  state=await app.send('skip',state,{hash})
+  app.boot()
+  await app.cycle()
+  state=await app.send('mode',state,{mode:'automatic'})
+  state=await app.send('check',state)
+  assert.deepEqual(state.skipped,[hash])
+  assert(!state.planned)
+  assert.equal(await body(app,'vip/#daily'),first['vip/index.html'])
+  assert.equal(await body(app,'?query=1'),first['index.html'])
+  assert.equal(await body(app,'app.mjs'),first['app.mjs'])
+  app.release(third)
+  state=await app.send('check',state)
+  assert.equal(state.planned,'pending')
+  assert.deepEqual(changes(state.current,state.pending).map(item=>item.title),['Test 2','Test 3'])
+  state=await app.send('cancel',state)
+  assert.equal(state.mode,'ask')
+  assert.equal(await body(app,''),first['index.html'])
+})
+
+test('manual avoids checks, approval requires exact revision and hash, active tabs defer a switch, rollback works offline',async()=>{
+  const app=await setup()
+  app.requests.length=0
+  let state=await app.send('mode',await app.send(),{mode:'manual'})
+  app.boot()
+  state=await app.send('poll',state)
+  assert.equal(app.requests.length,0)
+  const old=state
+  state=await app.send('check',state)
+  await assert.rejects(app.send('accept',old,{hash:state.pending.hash}),/changed/)
+  await assert.rejects(app.send('accept',state,{hash:'wrong'}),/changed/)
+  app.windows.push('vip/#daily','')
+  app.online(false)
+  state=await app.send('accept',state,{hash:state.pending.hash})
+  assert.equal(state.planned,'pending')
+  assert.equal(await body(app,''),first['index.html'])
+  app.windows.pop()
+  assert.equal(await body(app,'vip/'),first['vip/index.html'])
+  assert.equal(await body(app,'app.mjs'),first['app.mjs'])
+  assert(app.notifications.some(item=>item.type==='app-choice-changed'))
+  app.windows.length=0
+  app.boot()
+  const pages=await Promise.all(['vip/',''].map(path=>body(app,path)))
+  assert.deepEqual(pages,[second['vip/index.html'],second['index.html']])
+  assert.equal(await body(app,'app.mjs'),second['app.mjs'])
+  state=await app.send('verify')
+  assert.equal(state.previous.hash,hashOf(first))
+  app.source.url=scope+'update.html'
+  await app.send('rollback',state,{hash:state.previous.hash})
+  app.boot()
+  assert.equal(await body(app,''),first['index.html'])
+  state=await app.send()
+  assert.equal(state.mode,'manual')
+  assert.deepEqual(state.skipped,[hashOf(second)])
+  assert.equal(state.previous.hash,hashOf(second))
+})
+
+test('new workers never exchange keys, force reloads or override the previous worker while a client is open',async()=>{
+  const app=await setup()
+  assert(!Object.hasOwn(first,'update-session.mjs'))
+  for(const code of ['app.mjs','sw.js','install.mjs','updates.mjs']){
+    assert.doesNotMatch(first[code],/menumoirUpdate|prepare-update|take-update|skipWaiting|location.reload/)
+  }
+  assert.match(first['app.mjs'],/const unlocked=await verifyDevice\(slot,record\)/)
+  for(const type of ['prepare-update','take-update']){
+    app.worker.postMessage({type,id:'test',keys:{key:{extractable:false}}},[{postMessage:()=>assert.fail('unexpected key exchange')}])
+  }
+  await assert.rejects(requestChoice({postMessage(){throw Error()}},'status'),/unavailable/)
+  for(const field of [{url:'https://other.example/'},{url:scope+'connect.html'},{frameType:'nested'},{type:'worker'}]){
+    const original={...app.source}
+    Object.assign(app.source,field)
+    app.worker.postMessage({type:'app-choice-v1',action:'status'},[{postMessage:()=>assert.fail('untrusted client')}])
+    Object.assign(app.source,original)
   }
 })
 
-test('old client, wrong route, lock, new enrollment, timeout and clock reversal fail closed',async()=>{
-  for(const change of ['same client','route','lock','revision','expired','rollback','timer']){
-    const {prepare,take,source,advance,timers}=setup()
-    const id=await prepare()
-    const record={...session}
-    if(change!=='same client')source.id='new'
-    if(change==='route')source.url=scope+'vip/'
-    if(change==='lock'||change==='revision')record[change]=crypto.randomUUID()
-    if(change==='expired')advance(10000)
-    if(change==='rollback')advance(-1)
-    if(change==='timer')for(const expire of timers)expire()
-    assert.equal(await take(id,record),null,change)
-    assert.equal(await take(id),null,change)
+test('offline, bad files, invalid releases and quota errors cannot replace the installed app',async()=>{
+  const app=await setup(),state=await app.send()
+  app.online(false)
+  await assert.rejects(app.send('check',state),/Reconnect/)
+  app.online(true)
+  app.full(true)
+  await assert.rejects(app.send('check',state),/storage/)
+  app.full(false)
+  app.release({...second,'style.css':'tampered'})
+  await assert.rejects(app.send('check',state),/verification failed/)
+  for(const change of [m=>m.schema=2,m=>m.history[0].privacy='',m=>m.resources['../app.mjs']=m.resources['app.mjs'],
+    m=>m.resources['app.mjs'].bytes=2**24,m=>m.commit='unknown',m=>delete m.resources['vip/index.html']]){
+    const manifest=JSON.parse(second['release.txt'])
+    change(manifest)
+    app.release({...second,'release.txt':JSON.stringify(manifest)})
+    await assert.rejects(app.send('check',state),/Unsupported/)
   }
+  app.release({...second,'release.txt':'x'.repeat(262145)})
+  await assert.rejects(app.send('check',state),/verification/)
+  assert.equal((await app.send()).revision,state.revision)
+  assert.equal(await body(app,''),first['index.html'])
+  assert.equal(app.stores.size,2)
+  app.release(release(4,2))
+  const incompatible=await app.send('check',state)
+  await assert.rejects(app.send('accept',incompatible,{hash:incompatible.pending.hash}),/storage format/)
 })
 
-test('only visible reloads consume an update reference and ordinary visits never receive it',async()=>{
-  for(const type of ['navigate','back_forward','hidden']){
-    const {prepare,env,navigation}=setup()
-    await prepare()
-    if(type==='hidden')env.document.hidden=true
-    else navigation.type=type
-    assert.equal(env.updateReference(),undefined)
-    assert.equal(env.history.state.menumoirUpdate,undefined)
-  }
+test('damaged candidate is rejected again at launch and a damaged rollback cannot run',async()=>{
+  const app=await setup()
+  let state=await stage(app)
+  app.corrupt(state.pending)
+  await assert.rejects(app.send('verify'),/verification/)
+  assert.equal(await body(app,''),first['index.html'])
+  assert.match((await app.send()).warning,/failed verification/)
+  await stage(app)
+  assert.equal(await body(app,'vip/'),second['vip/index.html'])
+  state=await app.send()
+  app.corrupt(state.previous)
+  await assert.rejects(app.send('rollback',state,{hash:state.previous.hash}),/verification/)
+  assert.equal(await body(app,''),second['index.html'])
 })
 
-test('locked sessions and missing or incompatible workers use the regular reload path',async()=>{
-  for(const mode of ['locked','missing','unsupported']){
-    const {prepare,env,reloads,timers}=setup()
-    if(mode==='missing')env.navigator.serviceWorker.controller=null
-    if(mode==='unsupported')env.navigator.serviceWorker.controller.postMessage=()=>{throw Error()}
-    assert.equal(await prepare(()=>mode==='locked'?undefined:session),undefined)
-    assert.equal(reloads(),1)
-    assert.equal(timers.size,0)
-  }
-  const {prepare,reloads}=setup()
-  let calls=0
-  assert.equal(await prepare(()=>++calls===1?session:null),undefined)
-  assert.equal(reloads(),0)
+test('racing windows cannot approve an unseen version or overwrite a newer preference',async()=>{
+  const app=await setup()
+  const state=await app.send('check',await app.send())
+  app.release(third)
+  const [next,stale]=await Promise.allSettled([
+    app.send('check',state),app.send('accept',state,{hash:state.pending.hash})
+  ])
+  assert.equal(next.value.pending.hash,hashOf(third))
+  assert.equal(stale.status,'rejected')
+  assert.equal((await app.send()).current.hash,hashOf(first))
+  assert.equal(app.stores.size,3)
+})
+
+test('missing or modified installed code fails closed instead of loading the latest from the network',async()=>{
+  const app=await setup()
+  const state=await app.send()
+  app.requests.length=0
+  app.corrupt(state.current)
+  assert.equal((await app.serve('app.mjs?new')).status,503)
+  assert.equal((await app.serve('missing.mjs')).status,503)
+  assert.equal(await body(app,'update.html'),first['update.html'])
+  assert.equal(app.requests.length,0)
+  await assert.rejects(app.send('verify'),/verification failed/)
+})
+
+test('a worker with only the legacy protocol cannot leave the update view waiting indefinitely',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']})
+  const error=assert.rejects(requestChoice({postMessage(){}},'status'),/close all Menumoir windows/)
+  t.mock.timers.tick(6000)
+  await error
+})
+
+test('quota failure writing a launch decision leaves the original app usable until a successful retry',async()=>{
+  const app=await setup()
+  await stage(app)
+  app.full(true)
+  assert.equal(await body(app,'vip/'),first['vip/index.html'])
+  assert.equal(await body(app,'app.mjs'),first['app.mjs'])
+  assert.equal((await app.send()).current.hash,hashOf(first))
+  app.full(false)
+  assert.equal(await body(app,''),second['index.html'])
+})
+
+test('a manifest cannot claim the wrong build ID for a verified document',async()=>{
+  const app=await setup()
+  const manifest=JSON.parse(second['release.txt'])
+  manifest.build='f'.repeat(20)
+  app.release({...second,'release.txt':JSON.stringify(manifest)})
+  await assert.rejects(app.send('check',await app.send()),/verification failed/)
+  assert.equal((await app.send()).current.hash,hashOf(first))
 })
