@@ -2,26 +2,32 @@ import {categories,nutrients} from './nutrients.mjs'
 import {esc,icon,readTargetInput,targetInputValue} from './ui.mjs'
 import {modelNames,geminiNames,providerFor} from '../api.mjs'
 
+const needsVerification=({key,value,fromGoal})=>value!=null&&value!==nutrients[key].reference&&fromGoal!==true
+
 export function targetReview(targets,goals){
-  const rows=targets.map(({key,value,reason})=>{
+  const rows=targets.map(target=>{
+    const {key,value,reason}=target
     const {group,name,limit,unit,kind,reference}=nutrients[key]
     const current=goals[key]??reference
     const range=kind==='range'
     const title=name+(limit?' limit':range?' range':kind==='minimize'?' · aim low':'')
     const changed=value!=null&&targetInputValue(current)!==targetInputValue(value)
-    const source=value==null?'No suggested value':value===reference?'Label reference':'From your goal'
+    const verify=needsVerification(target)
+    const source=value==null?'No suggested value':value===reference?'Label reference':
+      verify?'Check against your goal':'From your goal'
     const status=goals[key]!=null?'Current: '+targetInputValue(current)+' '+unit:
       changed&&reference!=null?'Reference: '+reference+' '+unit:''
     const type=range?'type="text" placeholder="Min–max"':
       `type="number" inputmode="decimal" min="${kind==='minimize'?0:0.000001}" step="any" placeholder="—"`
-    return {group,changed,reason,html:`<div class="suggested-row">
-      <label class="trust"><input type="checkbox" name="use.${key}" ${!changed?'disabled':goals[key]==null?'checked':''}>
+    return {group,changed,reason,verify,html:`<div class="suggested-row">
+      <label class="trust"><input type="checkbox" name="use.${key}" ${!changed?'disabled':goals[key]==null&&!verify?'checked':''}>
         <span>${title}<small>${source}${status?'<br>'+status:''}</small></span></label>
       <span class="draft-amount"><input aria-label="Suggested ${title} (${unit})" name="n.${key}" ${type}
         value="${esc(targetInputValue(value))}"><small>${unit}</small></span>
       ${reason?'<p>'+esc(reason)+'</p>':''}</div>`}
   })
   const changes=rows.filter(row=>row.changed).length
+  const verify=rows.some(row=>row.changed&&row.verify)
   const groups=categories.map((group,index)=>{
     const items=rows.filter(row=>row.group===group)
     const expanded=items.some(row=>row.changed||row.reason)||(!changes&&index===0)
@@ -31,7 +37,8 @@ export function targetReview(targets,goals){
   return `<form id="reviewTargets" novalidate>
     <p><strong>${rows.length} reviewed · ${changes} proposed change${changes===1?'':'s'}</strong></p>
     <p>Edit any value to select it. Existing custom targets stay unchecked. Blank fields stay unchanged.</p>
-    <label class="trust"><input type="checkbox" id="allChanges">Select all changes</label>
+    ${verify?'<p>Check the nutrient, amount and unit for suggestions marked “Check against your goal”. Select them individually to apply them.</p>':''}
+    <label class="trust"><input type="checkbox" id="allChanges">${verify?'Select all verified changes':'Select all changes'}</label>
     ${groups}
     <div class="footer"><button type="button" data-do="close">Cancel</button>
       <button type="submit" class="primary">Apply selected</button><p role="alert"></p></div>
@@ -42,14 +49,19 @@ function bindReview({form,targets,goals,api,dialog,refresh,toast}){
   const submit=form.querySelector('[type=submit]')
   const alert=form.querySelector('[role=alert]')
   const all=form.querySelector('#allChanges')
-  const items=targets.map(({key})=>({key,box:form.elements['use.'+key],input:form.elements['n.'+key]}))
+  const items=targets.map(target=>{
+    const {key}=target
+    return {key,box:form.elements['use.'+key],input:form.elements['n.'+key],verify:needsVerification(target)}
+  })
+  const bulk=items.filter(item=>!item.verify)
   function count(){
-    const available=items.filter(item=>!item.box.disabled).length
+    const available=bulk.filter(item=>!item.box.disabled).length
+    const selectedForBulk=bulk.filter(item=>item.box.checked).length
     const selected=items.filter(item=>item.box.checked).length
     all.disabled=!available
     all.closest('label').hidden=!available
-    all.checked=!!available&&selected===available
-    all.indeterminate=selected>0&&selected<available
+    all.checked=!!available&&selectedForBulk===available
+    all.indeterminate=selectedForBulk>0&&selectedForBulk<available
     submit.disabled=!selected
     submit.textContent=selected?'Apply selected ('+selected+')':'Apply selected'
     alert.textContent=''
@@ -57,7 +69,7 @@ function bindReview({form,targets,goals,api,dialog,refresh,toast}){
   count()
   form.oninput=event=>{
     if(event.target===all){
-      for(const {box} of items)if(!box.disabled)box.checked=all.checked
+      for(const {box} of bulk)if(!box.disabled)box.checked=all.checked
     }else if(event.target.name.startsWith('n.')){
       const input=event.target,key=input.name.slice(2)
       const box=form.elements['use.'+key]
