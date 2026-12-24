@@ -885,9 +885,11 @@ function recordRecovery(linked,questions,storage=mode){
 function showRecoveryStatus(){
   const state=recoveryStatus()
   const pending=!!localStorage.getItem(rotationSlot())
-  $('recoveryStatus').textContent=pending?'Online recovery update pending. Reconnect to finish.':
-    state?.count?state.count+' security '+(state.count===1?'question':'questions')+' saved.':
-    state?'Online reset is off.':'Review security questions and Face ID for this journal.'
+  const supported=recoverySupported()
+  $('enrollRecovery').disabled=!supported
+  $('recoveryStatus').textContent=!supported?'Unavailable here':pending?'Reconnect to finish':
+    state?.count?'On · '+state.count+(state.count===1?' question':' questions'):
+    state?'Off':'Check setup'
 }
 function offerRecovery(reason){
   if(!$('recoveryOffer').open){
@@ -1631,7 +1633,7 @@ const settings=settingsNavigation({
   enter(id){
     if(id==='privacyPanel'){
       privacy.show()
-      $('dataRoutes').open=true
+      showRecoveryStatus()
       $('maximumError').textContent=''
       showMaximum()
       void activity.refresh()
@@ -1756,8 +1758,6 @@ function preferences(page,{setup=false,restore=false}={}){
   settings.status('photoSettings','Checking…')
   void showPhotoSettings()
   $('securityStatus').textContent=''
-  showRecoveryStatus()
-  $('enrollRecovery').hidden=!recoverySupported()
   welcomeSetup=setup
   $('restoreIntro').hidden=!restore
   $('backupStatus').textContent=''

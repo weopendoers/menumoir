@@ -1,86 +1,44 @@
 {
   "evidence": {
-    "base": "f60c64302776c513f9c38b099a63e32ae26613de",
-    "digest": "8a2fb32c03fcd16c4f2d82b8365cc20d0452667366978b8a924756808ca62a92",
+    "base": "142118e1aaa90f30e4e2454b4ba854fee58d5c65",
+    "digest": "ab1b13fbe00f67e7190afd92e341c10bb1248055b6854bc9929d6dc0669f4ded",
     "changes": [
+      {
+        "path": "scripts/pinned-build.mjs",
+        "change": "modified",
+        "categories": [
+          "permissions",
+          "storage",
+          "release"
+        ]
+      },
       {
         "path": "src/app.mjs",
         "change": "modified",
         "categories": [
-          "network",
-          "permissions",
           "encryption",
           "storage",
           "aiPromptsAndFields",
-          "defaults",
-          "costs"
-        ]
-      },
-      {
-        "path": "src/drive-folder.mjs",
-        "change": "modified",
-        "categories": [
-          "encryption",
-          "storage"
-        ]
-      },
-      {
-        "path": "src/drive.mjs",
-        "change": "modified",
-        "categories": [
-          "permissions",
-          "encryption",
-          "storage",
-          "aiPromptsAndFields",
-          "defaults",
-          "costs"
+          "defaults"
         ]
       },
       {
         "path": "src/index.html",
         "change": "modified",
         "categories": [
+          "permissions",
           "encryption",
           "storage",
+          "aiPromptsAndFields",
           "defaults",
           "costs"
         ]
       },
       {
-        "path": "src/journal-sync.mjs",
+        "path": "src/privacy-controls.mjs",
         "change": "modified",
         "categories": [
-          "storage",
           "defaults"
-        ]
-      },
-      {
-        "path": "src/local-credentials.mjs",
-        "change": "added",
-        "categories": [
-          "permissions",
-          "encryption",
-          "storage",
-          "aiPromptsAndFields"
-        ]
-      },
-      {
-        "path": "src/privacy-summary.mjs",
-        "change": "modified",
-        "categories": [
-          "encryption",
-          "storage"
-        ]
-      },
-      {
-        "path": "src/privacy.html",
-        "change": "modified",
-        "categories": [
-          "permissions",
-          "encryption",
-          "storage",
-          "defaults",
-          "costs"
         ]
       },
       {
@@ -89,21 +47,38 @@
         "categories": [
           "encryption",
           "storage",
-          "defaults",
           "costs",
           "release"
+        ]
+      },
+      {
+        "path": "src/sample-settings.mjs",
+        "change": "modified",
+        "categories": [
+          "encryption",
+          "storage",
+          "defaults"
+        ]
+      },
+      {
+        "path": "src/ui.css",
+        "change": "modified",
+        "categories": [
+          "permissions",
+          "encryption",
+          "storage",
+          "defaults"
         ]
       }
     ]
   },
   "disclosure": {
-    "aiPromptsAndFields": "On-demand estimates, Chat and targets can use a personal key while Drive sync is pending. The selected provider receives the same fields as before. Scheduled and manual Drive reports retain their sync and reservation checks.",
-    "costs": "Saving a browser key makes no AI call. Personal requests can incur charges before usage from another device is available. Existing spending controls use the current local totals.",
-    "defaults": "Session-only storage remains the default. Saving in this browser and saving on Drive are separate choices. Maximum Privacy permits session keys only.",
-    "encryption": "The journal key protects a separate authenticated browser credential bound to the journal slot and provider. Journal changes and full backups use the existing encrypted v1 format.",
-    "network": "An open foreground journal checks Drive file versions between full syncs. Small edits can transfer a bounded changes file with the required revision history. Browser-only keys go only to their provider when used.",
-    "permissions": "Drive scopes, account checks and VIP authorization stay unchanged. Anyone who unlocks this journal in the same browser can use its saved personal key.",
-    "release": "Version 1.11 explains optional local retention, provider charges and incremental Drive sync. The release keeps storage compatibility 1 and adds no new service or secret.",
-    "storage": "Encrypted browser keys survive reload, lock and logout. Remove browser and Drive copies separately. Browser keys are excluded from backups and exports. A Password change requires re-entry. Keep all Drive journal files together."
+    "aiPromptsAndFields": "The AI references appear in existing privacy explanations moved lower in Settings. The app sends the same prompts and fields to the configured provider.",
+    "costs": "Reading the reordered settings and expanding local privacy information do not send AI requests or consume any provider credits or VIP quota.",
+    "defaults": "Privacy explanations now start closed, including Where your data goes in the sample. Face ID, Google recovery and Maximum Privacy still reflect saved choices.",
+    "encryption": "Face ID and password changes use their existing dialogs and journal protection. The status row reads the saved Google recovery state and does not change recovery material.",
+    "permissions": "Google recovery opens the existing security question editor on supported installations. This change adds no Google scopes or device permissions.",
+    "release": "Append version 1.11.1 for the settings layout and keep compatibility at 1. The personal copy still excludes hosted services and describes its local-only behavior.",
+    "storage": "The expanded data summary reads the same journal configuration and local cache statuses on demand. Journal storage, sync and retention policies stay as configured."
   }
 }

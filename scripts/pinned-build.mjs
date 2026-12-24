@@ -27,8 +27,8 @@ function pinMaximum(files){
     'Resume your previous local Chat history settings?')
   let page=replace(files['index.html'],'<div id="installContent">',
     '<div id="installContent"><select hidden disabled id="updateMode" aria-label="Fixed version"><option value="manual" selected>Fixed version</option></select><p role="alert" id="updateResult"></p>')
-  page=replace(page,/<p id="maximumScope">[\s\S]+?(?=<div id="maximumResumeBox")/,
-    '<p id="maximumScope">Pause new photo caching and Chat history. Existing files keep their usual retention. This copy always blocks Drive, AI and online updates.</p>')
+  page=replace(page,/<p id="maximumScope" class="hint">[\s\S]+?(?=<div id="maximumResumeBox")/,
+    '<p id="maximumScope" class="hint">Pause new photo caching and Chat history. Existing files keep their usual retention. This copy always blocks Drive, AI and online updates.</p>')
   files['index.html']=replace(page,/<div><label [^>]*><input [^>]*id="maximumKeys"[^>]*>.*?<\/label><\/div>/,'')
     .replace('Choose what to resume. Each change disconnects active AI keys and clears automatic AI approval.','Choose which local settings to resume.')
 }
@@ -68,7 +68,8 @@ function customize(files,commit){
     .replaceAll('Install Menumoir','Personal copy &amp; offline')
     .replace('App updates &amp; offline','Personal copy &amp; offline')
     .replace('<a>Meet Menumoir</a>','')
-    .replace('<h3>Privacy Center</h3>','<h3>Privacy Center</h3><p>'+scope+' Hosted service descriptions below apply to the standard edition.</p>')
+  files['index.html']=replace(files['index.html'],/<details id="dataRoutes">\s+<summary>[^<]+<i data-icon="ChevronDown"><\/i><\/summary>/,
+    '<details id="dataRoutes"><summary>Where your data goes<i data-icon="ChevronDown"></i></summary><p>'+scope+' Hosted service descriptions below apply to the standard edition.</p>')
   if(files['maximum-privacy.mjs'])pinMaximum(files)
   if(files['portable.mjs']){
     files['index.html']=files['index.html'].replace('Move to another account','Move between local journals')

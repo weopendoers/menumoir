@@ -150,22 +150,33 @@
       <button type="button" class="primary" id="applyStorage" hidden>Apply storage change</button>
     </section>
     <section id="privacyPanel" class="device-panel" data-category="journal" data-title="Privacy &amp; Security" data-symbol="ShieldCheck" hidden>
-      <h3>Privacy Center</h3>
-      <details class="source-review">
-        <summary>Source &amp; privacy changes<i data-icon="ChevronDown"></i></summary>
-        <p>Compare the code saved here with the latest version. GitHub links open outside the app.</p>
-        <div class="source-links"><!--CURRENT_SOURCE--></div>
-        <div data-privacy-tools="offlineSettings backups"></div>
-        <a class="link" href="./privacy.html#verify" target="_blank" rel="noopener noreferrer">Privacy history, signatures &amp; limits ↗</a>
+      <div class="privacy-device">
+        <h3>Face ID <span id="deviceState">Off</span></h3>
+        <div class="privacy-device-actions">
+          <button type="button" class="link" id="configureDevice" aria-haspopup="dialog">Set up Face ID</button>
+          <button type="button" class="link" id="disableDevice" aria-haspopup="dialog" hidden>Turn off Face ID</button>
+        </div>
+      </div>
+      <p class="error" role="alert"></p>
+      <details id="recoveryOptions">
+        <summary>Recovery options<i data-icon="ChevronDown"></i></summary>
+        <p>Choose Forgot password? on the unlock screen to verify Face ID on an enrolled device or sign in to your linked Google account and answer a saved security question.</p>
+        <p>Your original Password or recovery key unlocks older backups. For a browser-only journal, keep the original browser data or an encrypted backup.</p>
       </details>
+      <div class="privacy-links">
+        <button type="button" id="security" aria-haspopup="dialog"><i data-icon="KeyRound"></i>Change password<i data-icon="ChevronRight"></i></button>
+        <button type="button" id="enrollRecovery" aria-haspopup="dialog" aria-labelledby="googleRecoveryLabel" aria-describedby="recoveryStatus"><i data-icon="ShieldCheck"></i><span id="googleRecoveryLabel">Google recovery</span><span id="recoveryStatus">Not set up</span><i data-icon="ChevronRight"></i></button>
+      </div>
+      <p id="securityStatus" class="hint" role="status"></p>
       <section aria-label="Maximum Privacy">
         <label class="trust"><input type="checkbox" id="maximumPrivacy" aria-describedby="maximumScope maximumStatus"> Maximum Privacy</label>
         <p id="maximumStatus" role="status"></p>
-        <p id="maximumScope">Keep this journal in this browser. Disconnect active AI keys and start with AI off. You can add a personal key for this tab and review each paid request directly to OpenAI or Gemini.</p>
+        <p id="maximumScope" class="hint">Keep new journal entries in this browser and review every AI request.</p>
         <details>
-          <summary>What changes and what stays</summary>
+          <summary>What Maximum Privacy changes<i data-icon="ChevronDown"></i></summary>
+          <p>Enabling this disconnects active AI keys and starts with AI off. You can add a personal key for this tab and review each paid request directly to OpenAI or Gemini.</p>
           <p>No VIP, background processing, paid repair, automatic Yummary, saved API keys, key sync, new photo cache entries or saved chats. Only manual app update checks are allowed for all journals here. A queued update may be canceled. Your browser still manages the service worker.</p>
-          <p>Earlier Drive files, encrypted keys, saved chats and cached photos remain subject to their usual retention. Online Password recovery is optional and managed separately for this browser copy. Journal changes stay in this browser.</p>
+          <p>Earlier Drive files, encrypted keys, saved chats and cached photos remain subject to their usual retention. Google recovery is optional and managed separately for this browser copy. Journal changes stay in this browser.</p>
           <p>AI usage and any enabled local activity log remain in this browser. Keep an encrypted backup and its Password or recovery key separately. Turning this off does not restore earlier approvals.</p>
         </details>
         <div id="maximumResumeBox" hidden>
@@ -176,6 +187,35 @@
         </div>
         <p role="alert" id="maximumError"></p>
       </section>
+      <details id="deviceOptions">
+        <summary>Device lock options<i data-icon="ChevronDown"></i></summary>
+        <p id="deviceInfo"></p>
+        <label class="trust"><input id="endAway" type="checkbox" aria-describedby="endAwayHint"> End session when away</label>
+        <p id="endAwayHint">Uses Lock journal, even without Face ID. Clears session keys and discards unsaved edits and temporary chats. Pending saves finish first. If the browser pauses, locking can wait until you return. With this off, Face ID auto-lock covers the screen and keeps the session in memory.</p>
+        <div id="autoLock" hidden>
+          <label for="lockDelay">Auto-lock (minutes)</label>
+          <input id="lockDelay" type="number" inputmode="numeric" min="0" step="1" required disabled aria-describedby="delayHint">
+          <p id="delayHint">Lock after this many minutes away. Enter 0 to lock immediately. Reopening a closed journal always requires verification.</p>
+        </div>
+        <label class="trust"><input type="checkbox" id="hidePreview"> Hide app preview</label>
+        <p>Cover the journal when you leave. Your system may capture a preview before the cover appears.</p>
+      </details>
+      <div class="privacy-links">
+        <button type="button" id="privacyChats" aria-haspopup="dialog"><i data-icon="ListFilter"></i>Chat history<i data-icon="ChevronRight"></i></button>
+      </div>
+      <p id="privacyError" class="error" role="alert"></p>
+      <details id="activityPanel">
+        <summary>Data activity <span id="activityState"></span><i data-icon="ChevronDown"></i></summary>
+        <label class="trust"><input type="checkbox" id="activityEnabled" aria-describedby="activityScope"> Keep an activity log</label>
+        <p id="activityScope">Up to 50 events for this journal, encrypted in this browser only. Never synced or exported. Turning this off keeps earlier events. Changing the journal key clears them.</p>
+        <p>See when and why data moves, who receives it and the last known result. Includes unlocks, Drive and membership checks, report reservations, transfers, updates and AI requests including temporary chats. VIP requests also check your Google account ID and email.</p>
+        <p>Only while unlocked. Sign-in, closing the tab or switching accounts can leave gaps. A request does not prove delivery or billing. A deletion acknowledgment does not guarantee removal from all provider records. Clearing this list leaves AI usage records intact.</p>
+        <div class="activity-actions">
+          <p id="activityFeedback" role="status"></p>
+          <button type="button" id="clearActivity" class="link">Clear activity</button>
+        </div>
+        <ol id="activityList" aria-label="Recent activity"></ol>
+      </details>
       <details id="dataRoutes">
         <summary>Where your data goes<i data-icon="ChevronDown"></i></summary>
         <p>This journal in this browser. These local checks show configured routes without contacting a provider.</p>
@@ -205,7 +245,7 @@
           <p>For Drive journals, the app sends a hashed period identifier to Menumoir before both manual and automatic AI requests for Yummary. This applies even with your own API key. The reservation excludes the key and journal content. Cloudflare D1 stores a combined account and period hash and the reservation time. An existing reservation blocks another automatic request for that period. A manual retry is possible after five minutes and may cost extra.</p>
           <p>Personal AI prompts go directly to the provider. Code delivered by the host, including future updates, could read unlocked data and keys in use.</p>
           <div data-privacy-tools="offlineSettings"></div>
-          <p>Review the source and privacy changes below before switching versions.</p>
+          <p>Open Source &amp; privacy changes before switching versions.</p>
         </details>
         <a class="link" href="./privacy.html" target="_blank" rel="noopener noreferrer">Privacy and data use ↗</a>
       </details>
@@ -222,7 +262,7 @@
         <details>
           <summary>Keys &amp; account access<i data-icon="ChevronDown"></i></summary>
           <p>Lock, log out or reload to clear keys in use. If you chose to save a key in this browser or sync it to Drive, it can load again after unlock. Use Provider &amp; model to remove each saved copy. Older revisions and other devices can retain copies. Revoke exposed keys at the provider.</p>
-          <p>Manage security questions under Password recovery. Earlier backups may still open with old credentials. Logging out removes saved access here. It leaves the journal, Google sign-in and system passkey in place.</p>
+          <p>Manage security questions under Google recovery. Earlier backups may still open with old credentials. Logging out removes saved access here. It leaves the journal, Google sign-in and system passkey in place.</p>
           <div data-privacy-tools="aiSettings"></div>
         </details>
         <details>
@@ -244,44 +284,13 @@
           <div data-privacy-tools="processingSettings"></div>
         </details>
       </details>
-      <details id="activityPanel">
-        <summary>Data activity <span id="activityState"></span><i data-icon="ChevronDown"></i></summary>
-        <label class="trust"><input type="checkbox" id="activityEnabled" aria-describedby="activityScope"> Keep an activity log</label>
-        <p id="activityScope">Up to 50 events for this journal, encrypted in this browser only. Never synced or exported. Turning this off keeps earlier events. Changing the journal key clears them.</p>
-        <p>See when and why data moves, who receives it and the last known result. Includes unlocks, Drive and membership checks, report reservations, transfers, updates and AI requests including temporary chats. VIP requests also check your Google account ID and email.</p>
-        <p>Only while unlocked. Sign-in, closing the tab or switching accounts can leave gaps. A request does not prove delivery or billing. A deletion acknowledgment does not guarantee removal from all provider records. Clearing this list leaves AI usage records intact.</p>
-        <div class="activity-actions">
-          <p id="activityFeedback" role="status"></p>
-          <button type="button" id="clearActivity" class="link">Clear activity</button>
-        </div>
-        <ol id="activityList" aria-label="Recent activity"></ol>
+      <details class="source-review">
+        <summary>Source &amp; privacy changes<i data-icon="ChevronDown"></i></summary>
+        <p>Compare the code saved here with the latest version. GitHub links open outside the app.</p>
+        <div class="source-links"><!--CURRENT_SOURCE--></div>
+        <div data-privacy-tools="offlineSettings backups"></div>
+        <a class="link" href="./privacy.html#verify" target="_blank" rel="noopener noreferrer">Privacy history, signatures &amp; limits ↗</a>
       </details>
-      <section>
-        <h3>Face ID <span id="deviceState"></span></h3>
-        <p id="deviceInfo"></p>
-        <button type="button" class="outline wide" id="configureDevice">Set up Face ID</button>
-        <button type="button" class="link wide" id="disableDevice" hidden>Turn off Face ID</button>
-      </section>
-      <section>
-        <label class="trust"><input id="endAway" type="checkbox" aria-describedby="endAwayHint"> End session when away</label>
-        <p id="endAwayHint">Uses Lock journal, even without Face ID. Clears session keys and discards unsaved edits and temporary chats. Pending saves finish first. If the browser pauses, locking can wait until you return. With this off, Face ID auto-lock covers the screen and keeps the session in memory.</p>
-        <div id="autoLock" hidden>
-          <label for="lockDelay">Auto-lock (minutes)</label>
-          <input id="lockDelay" type="number" inputmode="numeric" min="0" step="1" required disabled aria-describedby="delayHint">
-          <p id="delayHint">Lock after this many minutes away. Enter 0 to lock immediately. Reopening a closed journal always requires verification.</p>
-        </div>
-        <label class="trust"><input type="checkbox" id="hidePreview"> Hide app preview</label>
-        <p>Cover the journal when you leave. Your system may capture a preview before the cover appears.</p>
-      </section>
-      <p class="error" role="alert"></p>
-      <div class="privacy-links">
-        <button type="button" id="privacyChats" aria-haspopup="dialog"><i data-icon="ListFilter"></i>Chat history<i data-icon="ChevronRight"></i></button>
-        <button type="button" id="enrollRecovery" aria-haspopup="dialog"><i data-icon="ShieldCheck"></i>Password recovery<i data-icon="ChevronRight"></i></button>
-        <button type="button" id="security" aria-haspopup="dialog"><i data-icon="KeyRound"></i>Change password<i data-icon="ChevronRight"></i></button>
-      </div>
-      <p id="privacyError" class="error" role="alert"></p>
-      <p id="recoveryStatus" class="hint"></p>
-      <p id="securityStatus" class="hint" role="status"></p>
     </section>
     <section id="backups" data-category="journal" data-title="Backups &amp; export" data-symbol="Download" hidden>
       <p class="hint" id="restoreIntro" hidden>Your new journal is ready. Choose Import backup and select your journal .enc file. Enter the original Password or recovery key to preview the changes.</p>

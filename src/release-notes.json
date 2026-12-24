@@ -198,6 +198,14 @@
       "changes": "Choose Save encrypted in this browser under Settings → AI → Provider & model. After unlock you can estimate meals, chat and ask for targets while Drive syncs. Small journal edits can travel in a separate changes file. Keep all journal files together.",
       "privacy": "Keys stay in this tab by default. A saved browser key is separate from your journal and backups. Anyone who can unlock this journal here can use it. Drive key sync remains optional. Remove saved copies separately under Provider & model.",
       "cost": "Saving a key makes no AI request. Provider charges still apply. Until sync finishes, recent spending from other devices may be missing. Drive checks file versions more often while the app is visible."
+    },
+    {
+      "version": 27,
+      "displayVersion": "1.11.1",
+      "title": "Find face unlock and recovery faster",
+      "changes": "Face ID, Recovery options and Change password are at the top of Privacy & Security. Google recovery shows its setup status and sits just above Maximum Privacy. Expand the sections below for device lock options, data activity and privacy details.",
+      "privacy": "The same controls still manage Face ID, password changes, security questions and Maximum Privacy. Opening Privacy & Security uses local settings. Data sharing and retention choices continue to apply as configured.",
+      "cost": "This layout change adds no requests to AI providers and uses no AI credits or VIP quota."
     }
   ]
 }

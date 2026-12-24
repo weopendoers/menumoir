@@ -1,6 +1,6 @@
 # Privacy Center
 
-Open **Settings → Privacy & Security → Privacy Center**. **Where your data goes** opens with the current journal, device access, available AI routes and automatic report status when applicable. Expand a recipient to see the relevant controls. Reviewing these settings uses local state. It costs no AI credits and makes no test request. Other work, including sync or an approved schedule, can continue independently.
+Open **Settings → Privacy & Security**. Below **Face ID**, **Recovery options**, **Change password**, **Google recovery** and **Maximum Privacy**, expand **Where your data goes** to see the current journal, device access, available AI routes and automatic report status when applicable. Expand a recipient to see the relevant controls. Reviewing these settings uses local state. It costs no AI credits and makes no test request. Other work, including sync or an approved schedule, can continue independently.
 
 A connected route describes the current configuration. It cannot establish that a key still works or that a service is reachable. See **This device & Google Drive** for the most recent membership and recovery checks. A missed key sync leaves the Drive copy unverified. Reconnect and sync before relying on it. A local storage error means the app could not inspect the setting.
 
@@ -21,7 +21,7 @@ Open **Retention & deletion** for shortcuts. Choosing a shortcut opens the exist
 ## Before leaving
 
 1. Save edits. Sync all devices and test separate encrypted journal and chat backups with the original secret in an isolated browser. See [restore instructions](portability.md).
-2. Remove any browser or synced keys you no longer want. Use **Change password** to update the current journal. Open **Password recovery** to review or remove security questions. Earlier credentials can still work on old copies.
+2. Remove any browser or synced keys you no longer want. Use **Change password** to update the current journal. Open **Google recovery** to review or remove security questions. Earlier credentials can still work on old copies.
 3. Stop sync on every device before removing Drive files. Check the Menumoir folder, Backups, Trash and hidden app data. Revoking Google access leaves existing files in place.
 4. Review downloaded files and external copies. Clear site data only after checking every journal in this browser. This can destroy unsynced work. Logging out leaves encrypted files and may leave a system passkey.
 5. After an error, check storage, reconnect and inspect the result before trying again. An offline device can still hold data. The client cannot certify erasure at Google, an AI service, D1 or in operational logs.
