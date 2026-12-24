@@ -19,6 +19,7 @@
 <a href="#chat">Chat &amp; photos</a>
 <a href="#ai">AI &amp; costs</a>
 <a href="#vip">VIP service</a>
+<a href="#feedback">Feedback</a>
 <a href="#exit">Take your data</a>
 </div>
 <section id="data-flow">
@@ -119,6 +120,9 @@
 <h2 id="vip">VIP invitations</h2>
 <p>The main app and /vip/ use the same Drive journal and settings. Each authenticated request to <code>/oauth/member</code> makes a fresh Google Drive account lookup for the ID and email address. This happens for status checks, invitations, VIP operations and report reservations, including those for personal AI keys. The Pages service checks administrator access and forwards an account hash and admin flag to the Worker. The server stores invitation and account hashes and the time of redemption in Cloudflare D1. The administrator can generate single-use invitations and see totals. Membership does not grant access to anyone else’s journal.</p>
 <p>VIP OpenAI requests go through Menumoir’s Cloudflare services to OpenAI using the owner’s quota. The services process the submitted content without saving it in the invitation database. VIP use starts off. Invited users can select Use VIP OpenAI quota under Settings → AI → Provider &amp; model. Older clients saved default VIP and background choices alongside unrelated changes. Review both choices again after upgrading. Personal API calls go directly to the selected provider. The old shared invitation link has been retired.</p>
+<h2 id="feedback">Feedback</h2>
+<p>Choose <strong>Send feedback</strong> from the welcome screen or Settings → App. Sending is optional and needs no account. The request sends your selected category, message, optional reply email, app build and a random submission ID to Menumoir on Cloudflare. The app attaches no journal entries, photos, chats, credentials or account identifiers. Please keep those details out of your message.</p>
+<p>A separate, private Cloudflare D1 database stores the submission and the time it arrived. OpenDoers receives an email alert with the feedback type and a link to the private dashboard. The message and any reply email stay in the database. Authorized maintainers use it to review feedback and may reply if you include an email. Cloudflare can process ordinary connection metadata. The feedback database has no IP address field. Sending uses no AI credits. Feedback is kept for review and follow-up with no automatic expiry. <a href="https://weopendoers.org/contact/" target="_blank" rel="noopener noreferrer">Contact OpenDoers</a> to request removal.</p>
 <h2 id="exit">Sharing and retention</h2>
 <p>Open <strong>Privacy Center → Retention &amp; deletion</strong> for storage, chat, activity, keys and background controls. After an error, check the current setting and sync state before retrying. Keep a known good backup until you have checked the outcome.</p>
 <p>Cloudflare D1 records for invitations and Yummary reservations have no automatic expiry or user deletion control in this app. Clearing local data, revoking Google access and removing Drive files leave these records intact. Contact OpenDoers about membership or reservation records. Contact the AI provider about its own retention.</p>

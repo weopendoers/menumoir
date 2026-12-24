@@ -1,7 +1,7 @@
 {
   "evidence": {
-    "base": "142118e1aaa90f30e4e2454b4ba854fee58d5c65",
-    "digest": "ab1b13fbe00f67e7190afd92e341c10bb1248055b6854bc9929d6dc0669f4ded",
+    "base": "d14239b4819dbbb3330a74c28dda25305f1961bb",
+    "digest": "a8ff975d4ef2ac7034013fee3e4206b3e7bd362ce850396195ce40b19067b0fc",
     "changes": [
       {
         "path": "scripts/pinned-build.mjs",
@@ -78,7 +78,7 @@
     "defaults": "Privacy explanations now start closed, including Where your data goes in the sample. Face ID, Google recovery and Maximum Privacy still reflect saved choices.",
     "encryption": "Face ID and password changes use their existing dialogs and journal protection. The status row reads the saved Google recovery state and does not change recovery material.",
     "permissions": "Google recovery opens the existing security question editor on supported installations. This change adds no Google scopes or device permissions.",
-    "release": "Append version 1.11.1 for the settings layout and keep compatibility at 1. The personal copy still excludes hosted services and describes its local-only behavior.",
+    "release": "Append version 1.12.1 for the settings layout and keep compatibility at 1. The personal copy still excludes hosted services and describes its local-only behavior.",
     "storage": "The expanded data summary reads the same journal configuration and local cache statuses on demand. Journal storage, sync and retention policies stay as configured."
   }
 }

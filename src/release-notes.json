@@ -201,7 +201,15 @@
     },
     {
       "version": 27,
-      "displayVersion": "1.11.1",
+      "displayVersion": "1.12",
+      "title": "Send feedback to OpenDoers",
+      "changes": "Send feedback from the welcome screen or Settings → App. Pick a type and write a message. Enter a reply email only if you want to hear back. No account is required.",
+      "privacy": "Sending shares your category, message, optional email, app build and a submission ID with OpenDoers through a private Cloudflare database. The service records the submission time. An alert to OpenDoers contains the category and a link to the private dashboard. No journal data is attached.",
+      "cost": "Feedback needs a network connection and uses no AI credits or VIP quota."
+    },
+    {
+      "version": 28,
+      "displayVersion": "1.12.1",
       "title": "Find face unlock and recovery faster",
       "changes": "Face ID, Recovery options and Change password are at the top of Privacy & Security. Google recovery shows its setup status and sits just above Maximum Privacy. Expand the sections below for device lock options, data activity and privacy details.",
       "privacy": "The same controls still manage Face ID, password changes, security questions and Maximum Privacy. Opening Privacy & Security uses local settings. Data sharing and retention choices continue to apply as configured.",

@@ -6,6 +6,7 @@ import {stripVTControlCharacters} from 'node:util'
 
 const check=(ok,message)=>{if(!ok)throw Error(message)}
 const site='https://menumoir.weopendoers.org'
+const alertsName='menumoir-feedback-alerts'
 
 export function workerConfig(name,settings,domain){
   const {bindings,compatibility_date,compatibility_flags}=settings
@@ -59,6 +60,9 @@ export async function verifySite(relay,read,send=fetch){
   const response=await send(relay+'/oauth-return?state='+state,{redirect:'manual',signal:AbortSignal.timeout(10000)})
   check(response.status===303&&response.headers.get('location')===site+'/vip/#mmreturn='+state+'&code=',
     'Unexpected OAuth relay redirect')
+  const feedback=await send(site+'/api/feedback',{method:'POST',body:'{}',redirect:'error',
+    headers:{Origin:site,'Content-Type':'application/json'},signal:AbortSignal.timeout(10000)})
+  check(feedback.status===400,'Feedback endpoint did not reject an empty submission')
 }
 
 async function waitForUpdate(fn){
@@ -72,9 +76,10 @@ async function waitForUpdate(fn){
 
 export async function release(env,send=fetch,exec=execFileSync){
   const {CLOUDFLARE_ACCOUNT_ID:account,CLOUDFLARE_API_TOKEN:token,CLOUDFLARE_PROJECT_NAME:project,
-    VIP_WORKER_NAME:worker,GITHUB_SHA:sha,GITHUB_REF:ref,RUNNER_TEMP:temp}=env
+    VIP_WORKER_NAME:worker,FEEDBACK_ALERT_TO:recipient,GITHUB_SHA:sha,GITHUB_REF:ref,RUNNER_TEMP:temp}=env
   check(ref==='refs/heads/main'&&token&&/^[a-f0-9]{32}$/.test(account)&&
     [project,worker].every(s=>s&&/^[a-z0-9-]+$/.test(s)),'Check production environment settings')
+  check(/^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/.test(recipient??''),'Configure the verified feedback alert recipient')
   const dir=join(temp,'menumoir')
   const read=file=>readFileSync(join(dir,'site',file),'utf8')
   const wrangler=resolve('.github/deploy/node_modules/.bin/wrangler')
@@ -98,11 +103,25 @@ export async function release(env,send=fetch,exec=execFileSync){
     vars.MEMBERSHIP_SERVICE?.value?.startsWith('https://'+worker+'.')&&vars.GOOGLE_CLIENT_SECRET&&vars.MEMBERSHIP_SECRET,
     'Check production OAuth and membership settings')
   const config=workerConfig(worker,await api(script+'/settings'),await api(script+'/subdomain'))
+  const databases=current.deployment_configs.production.d1_databases
+  const feedbackId=databases?.FEEDBACK_DB?.id
+  check(/^[a-f0-9-]{36}$/.test(feedbackId??'')&&
+    feedbackId!==databases?.PASSWORD_RECOVERY_DB?.id&&feedbackId!==config.d1_databases[0].database_id,
+    'Bind a separate production FEEDBACK_DB before publishing')
+  const alertsConfig={
+    name:alertsName,compatibility_date:'2026-12-01',workers_dev:false,preview_urls:false,
+    observability:{enabled:false},triggers:{crons:['* * * * *']},
+    d1_databases:[{binding:'FEEDBACK_DB',database_id:feedbackId}],
+    send_email:[{name:'FEEDBACK_EMAIL',destination_address:recipient,allowed_sender_addresses:['feedback@weopendoers.org']}],
+    vars:{FEEDBACK_ALERT_TO:recipient,
+      FEEDBACK_DASHBOARD_URL:'https://dash.cloudflare.com/'+account+'/workers/d1/databases/'+feedbackId+'/console'}
+  }
   const previous=activeVersion(await api(script+'/deployments'))
   const previousPages=current.canonical_deployment.id
   // Keep private identifiers in Cloudflare version metadata and out of public Actions logs.
   const message=sha.slice(0,12)+' prior Pages '+previousPages+' Worker '+previous
   const configPath=join(dir,'vip.json')
+  const alertsPath=join(dir,'feedback-alerts.json')
   function run(label,args,cwd){
     console.log(label)
     try{
@@ -110,15 +129,25 @@ export async function release(env,send=fetch,exec=execFileSync){
     }catch(error){
       // Wrangler output can contain private settings. Only report numeric API errors.
       const code=stripVTControlCharacters(String(error.stdout)+' '+String(error.stderr)).match(/\[code: (\d+)\]/i)?.[1]
-      throw Error(label+' failed'+(code?' (Cloudflare code '+code+')':'')+'. Inspect both Cloudflare histories before retrying.')
+      throw Error(label+' failed'+(code?' (Cloudflare code '+code+')':'')+'. Inspect Cloudflare deployment histories before retrying.')
     }
   }
   writeFileSync(configPath,JSON.stringify(config),{mode:0o600,flag:'wx'})
   try{
+    writeFileSync(alertsPath,JSON.stringify(alertsConfig),{mode:0o600,flag:'wx'})
     const args=['deploy','vip/worker.mjs','--config',configPath,'--keep-vars']
+    const alertsArgs=['deploy','feedback/worker.mjs','--config',alertsPath]
     run('Check Worker package',[...args,'--dry-run'])
+    run('Check feedback alert Worker package',[...alertsArgs,'--dry-run'])
     const git=(...args)=>exec('git',args,{encoding:'utf8',timeout:20000}).trim()
     checkRevision(sha,git('rev-parse','HEAD'),git('ls-remote','origin','refs/heads/main').split(/\s/)[0])
+    const alertOutput=run('Publish feedback alert Worker',[...alertsArgs,'--message',sha])
+    const alertVersion=stripVTControlCharacters(alertOutput).match(/Current Version ID:\s*([0-9a-f-]{36})/i)?.[1]
+    check(alertVersion,'Check the feedback alert Worker version in Cloudflare before continuing')
+    await waitForUpdate(async()=>check(
+      activeVersion(await api('/workers/scripts/'+alertsName+'/deployments'))===alertVersion,
+      'Feedback alert Worker version not active'
+    ))
     const output=run('Publish Worker',[...args,'--message',message])
     const version=stripVTControlCharacters(output).match(/Current Version ID:\s*([0-9a-f-]{36})/i)?.[1]
     check(version&&version!==previous,'Check the Worker version in Cloudflare before continuing')
@@ -130,8 +159,11 @@ export async function release(env,send=fetch,exec=execFileSync){
       check(live.id!==previousPages&&live.deployment_trigger.metadata.commit_hash===sha,'Pages revision mismatch')
       await verifySite(relay,read,send)
     })
-    console.log('Verified Worker, Pages, both entry routes, offline worker and OAuth relay for '+sha)
-  }finally{rmSync(configPath,{force:true})}
+    console.log('Verified Workers, Pages, both entry routes, offline worker and OAuth relay for '+sha)
+  }finally{
+    rmSync(configPath,{force:true})
+    rmSync(alertsPath,{force:true})
+  }
 }
 
 if(import.meta.main)await release(process.env)

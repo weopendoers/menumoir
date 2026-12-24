@@ -225,3 +225,7 @@ Menumoir is a progressive web app (PWA). You can [run it locally with fictional 
 ## Review privacy before opening a journal
 
 Open **Privacy and data use** from the welcome screen. Use the topic links to check destinations, device access, costs and the steps to take before leaving. Under **Verify the app**, expand **Check the public record on GitHub** to inspect notice revisions, test results and the separate service code. The notice is available offline after installation. GitHub links require a connection.
+
+## Send feedback
+
+Choose **Send feedback** from the welcome screen or under **Settings → App**. Select a type, enter a message and optionally include an email for a reply. You can send without signing in. Menumoir includes the app build with the text you enter. OpenDoers receives it in a private Cloudflare database. A maintainer receives an email alert with the type and a link to the private dashboard. Your message and optional reply email stay in the database. Keep journal details and credentials out of your message. After an error, you can retry with the same draft while the form stays open. Feedback needs a connection and uses no AI credits.

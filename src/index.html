@@ -78,6 +78,7 @@
   <div class="welcome-links">
     <a class="link" href="https://weopendoers.org/everyday-ai/meet-menumoir/" target="_blank" rel="noopener noreferrer">Meet Menumoir</a>
     <a class="link" href="./privacy.html" target="_blank" rel="noopener noreferrer">Privacy and data use</a>
+    <button type="button" class="link" data-open-feedback aria-haspopup="dialog">Send feedback</button>
   </div>
   <div class="source-links"><!--CURRENT_SOURCE--></div>
 </section>
@@ -109,7 +110,9 @@
     <h3>AI</h3>
     <div class="setting-group" id="intelligenceSettings"></div>
     <h3>App</h3>
-    <div class="setting-group" id="appSettings"></div>
+    <div class="setting-group" id="appSettings">
+      <button type="button" data-open-feedback aria-haspopup="dialog"><i data-icon="Pencil"></i><span>Send feedback</span><small></small><i data-icon="ChevronRight"></i></button>
+    </div>
     <button type="button" id="adminSettings" class="link" hidden>Manage invitations</button>
     <div class="session-actions">
       <button type="button" id="lockHere" class="link" aria-describedby="lockNote"><i data-icon="LockKeyhole"></i>Lock journal</button>
@@ -436,6 +439,32 @@
     </section>
   </div>
 </form>
+</dialog>
+<dialog id="feedback" aria-labelledby="feedbackTitle">
+  <div class="feedback-heading">
+    <h2 id="feedbackTitle">Send feedback</h2>
+    <button type="button" class="ib" data-close aria-label="Close feedback" autofocus><i data-icon="X"></i></button>
+  </div>
+  <form id="feedbackForm">
+    <fieldset>
+      <label for="feedbackCategory">Type</label>
+      <select id="feedbackCategory" name="category">
+        <option value="other">Other</option>
+        <option value="bug">Report a problem</option>
+        <option value="suggestion">Suggest an improvement</option>
+      </select>
+      <label for="feedbackMessage">What would you like us to know?</label>
+      <p class="hint" id="feedbackBugHint" hidden>Tell us what you were doing, what you expected, and what happened.</p>
+      <textarea id="feedbackMessage" name="message" rows="5" maxlength="2000" required aria-describedby="feedbackBugHint feedbackPrivacy"></textarea>
+      <label for="feedbackEmail">Reply email (optional)</label>
+      <input id="feedbackEmail" name="email" type="email" autocomplete="email" maxlength="254">
+      <p class="hint" id="feedbackPrivacy">Your message, app build and any email you enter go to OpenDoers privately. Leave out journal details, passwords and API keys. <a href="./privacy.html#feedback" target="_blank" rel="noopener noreferrer">Feedback privacy</a></p>
+      <button type="submit" class="primary">Send feedback</button>
+    </fieldset>
+  </form>
+  <p class="hint" role="status"></p>
+  <p class="error" role="alert"></p>
+  <button type="button" class="outline" id="feedbackDone" data-close hidden>Done</button>
 </dialog>
 <dialog id="invitation" class="member" aria-labelledby="inviteTitle">
   <form id="redeem">

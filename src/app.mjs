@@ -33,6 +33,7 @@ import {usageMeter,budgetChanges,BudgetError} from './usage.mjs'
 import {usagePanel} from './web/usage-panel.mjs'
 import {featurePanel,modelLabel} from './web/ai-features.mjs'
 import {settingsNavigation} from './settings.mjs'
+import {setupFeedback} from './feedback.mjs'
 import {activityPanel} from './privacy-activity.mjs'
 import {receiveAccess} from './reload-access.mjs'
 import {faceIDReady,privacyControls} from './privacy-controls.mjs'
@@ -50,6 +51,7 @@ import { material, importMaterial, seal, unseal, historyExtends, mergeHistory, c
 const $=id=>document.getElementById(id)
 const icon=id=>'<svg class="icon" aria-hidden="true"><use href="#'+id+'"/></svg>'
 document.querySelectorAll('[data-icon]').forEach(el=>el.outerHTML=icon(el.dataset.icon))
+setupFeedback()
 const pad=n=>String(n).padStart(2,'0')
 const dateKey=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())
 const nowDay=()=>dateKey(new Date())
