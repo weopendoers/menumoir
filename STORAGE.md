@@ -41,13 +41,13 @@ In **Settings → Privacy & Security → Data activity**, recording starts off f
 
 The log never enters journal revisions, synced chat history, Drive files, encrypted backups or readable exports. Run `node --test test/privacy-activity.test.mjs test/privacy-summary.test.mjs test/cloud.test.mjs` with synthetic data.
 
-## Overview preferences
+## Overview and Trends preferences
 
-Opening a journal without preferences uses defaults and adds no layout revisions. [Overview storage](src/overview.mjs) reserves a separate ID outside the meal and setting ID ranges. A changed layout adds two revisions in one atomic save. The first carries versioned metadata in a v1-compatible schedule object. The second immediately marks that ID inactive. This keeps older v1 readers from rejecting an unknown setting kind or applying the metadata as a schedule. Never persist either revision separately or prune the parent. The actual report schedule has a different ID and history.
+Opening a journal without preferences uses defaults and adds no layout revisions. [Layout storage](src/overview.mjs) reserves separate IDs for Overview and Trends outside the meal and setting ID ranges. Trends stores an ordered list of metric keys. The time window and temporary selection stay in memory. A changed layout adds two revisions in one atomic save. The first carries versioned metadata in a v1-compatible schedule object. The second immediately marks that ID inactive. This keeps older v1 readers from rejecting an unknown setting kind or applying the metadata as a schedule. Never persist either revision separately or prune the parent. The actual report schedule has a different ID and history.
 
-New clients compare the inactive heads for this ID before saving. Identical layouts agree. Different layouts can be reconciled in **Overview → Customize** without blocking meals or reports. Very early clients can show concurrent inactive revisions as conflicting deletions. Use an updated client to choose the layout. Unknown layout versions remain in history and cannot be overwritten here. Encrypted backups include these revisions. Readable exports exclude them.
+New clients compare the inactive heads for each ID before saving. Identical layouts agree. Different layouts can be reconciled in **Overview → Customize** or **Trends → Customize** without blocking meals or reports. Very early clients can show concurrent inactive revisions as conflicting deletions. Use an updated client to choose the layout. Unknown layout versions remain in history and cannot be overwritten here. Encrypted backups include these revisions. Readable exports exclude them.
 
-Run `node --test test/overview.test.mjs test/cloud.test.mjs` for isolated layout and simulated Drive checks. For a trusted Git archive extracted as below, run `node test/overview-legacy.mjs "$previous/$revision"` against 56787f9, 8dd19a3 or f14d3f9. Expect one PASS per version after a failed save, retry, legacy read, meal edit and encrypted round trip.
+Run `node --test test/overview.test.mjs test/trends.test.mjs test/cloud.test.mjs test/journal-sync.test.mjs` for isolated layout and simulated Drive checks. For a trusted Git archive extracted as below, run `node test/overview-legacy.mjs "$previous/$revision"` against 56787f9, 8dd19a3 or f14d3f9. Expect one PASS per version after a failed save, retry, legacy read, meal edit and encrypted round trip.
 
 ## Recover a journal
 

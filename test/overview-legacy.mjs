@@ -44,7 +44,11 @@ async function rehearse(root){
   const interrupted=current(async()=>{throw Error('Simulated storage failure')})
   await assert.rejects(interrupted.api('overview',update),/Simulated storage failure/)
   assert.deepEqual(events,originalEvents)
+  const trends={previous:[],layout:['kcal','protein','saturatedFat']}
+  await assert.rejects(interrupted.api('trends',trends),/Simulated storage failure/)
+  assert.deepEqual(events,originalEvents)
   await store.api('overview',update)
+  await store.api('trends',trends)
   assert.deepEqual(events.slice(0,originalEvents.length),originalEvents)
   const saved=events
   const upgraded=await seal(saved,opened.keys)
@@ -64,12 +68,14 @@ async function rehearse(root){
   assert.deepEqual(events,reopened.events)
   const after=await current(assert.fail).api(daily)
   assert.deepEqual(after.overview.layout,layout)
+  const restored=await current(assert.fail).api('state?view=trends&day='+day)
+  assert.deepEqual(restored.trends.layout,trends.layout)
   assert.deepEqual(after.reportSchedule,state.reportSchedule)
   assert.deepEqual(after.goals,state.goals)
   assert.equal(after.entries.length,1)
   assert.deepEqual(after.entries[0].nutrients,{kcal:225,fiber:0})
   assert.equal(view(events).conflicts.size,0)
-  console.log('PASS v1 Overview round trip, failed save, legacy read and edit, schedule, goals, reports and deletion')
+  console.log('PASS v1 Overview and Trends round trip, failed save, legacy read and edit, schedule, goals, reports and deletion')
 }
 
 if(import.meta.main){

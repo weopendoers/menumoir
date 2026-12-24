@@ -1,7 +1,7 @@
 {
   "evidence": {
-    "base": "e197f0b6b5ab63228493f94535b9e804d19a420f",
-    "digest": "2fcbc0e5333cb3bc3be8de57b6ecc135c7b64e7e896305714b2466eea5d86803",
+    "base": "c4804256cdaf064fc7c6527b1bb2eca362653adf",
+    "digest": "29b426f5aa9bc56e0929c6b8baa12b4e0918a0b951256ff43b2fceacc72f3213",
     "changes": [
       {
         "path": "src/journal.mjs",
@@ -11,9 +11,34 @@
         ]
       },
       {
+        "path": "src/overview.mjs",
+        "change": "modified",
+        "categories": [
+          "defaults",
+          "costs"
+        ]
+      },
+      {
+        "path": "src/portable.mjs",
+        "change": "modified",
+        "categories": [
+          "costs"
+        ]
+      },
+      {
+        "path": "src/privacy.html",
+        "change": "modified",
+        "categories": [
+          "encryption",
+          "storage"
+        ]
+      },
+      {
         "path": "src/release-notes.json",
         "change": "modified",
         "categories": [
+          "permissions",
+          "encryption",
           "storage",
           "costs",
           "release"
@@ -23,7 +48,9 @@
         "path": "src/web/app.mjs",
         "change": "modified",
         "categories": [
-          "aiPromptsAndFields"
+          "storage",
+          "aiPromptsAndFields",
+          "defaults"
         ]
       },
       {
@@ -34,21 +61,37 @@
         ]
       },
       {
+        "path": "src/web/overview.mjs",
+        "change": "modified",
+        "categories": [
+          "storage",
+          "defaults"
+        ]
+      },
+      {
         "path": "src/web/style.css",
         "change": "modified",
         "categories": [
-          "network",
+          "defaults"
+        ]
+      },
+      {
+        "path": "src/web/trend-window.mjs",
+        "change": "added",
+        "categories": [
+          "permissions",
           "defaults"
         ]
       }
     ]
   },
   "disclosure": {
-    "aiPromptsAndFields": "Goal now lists Trends alongside Overview and the daily review. This edits help text only. AI prompts, fields, consent and recipients stay the same.",
-    "costs": "Drawing guides in the browser uses no AI calls, quota or paid services. Existing cost controls are unchanged.",
-    "defaults": "Daily intake now displays the current saved target or the same daily reference as Overview. Clearing a target restores the reference where available. No settings or default values change.",
-    "network": "The stylesheet draws dashed lines and adapts the metric picker on narrow screens. It loads no external assets and adds no network requests.",
-    "release": "Version 1.4 advances the update sequence to 16. Compatibility stays at 1 and the existing update choices remain available.",
-    "storage": "Trends reads goals already loaded with the journal. The comparison adds no history, writes or retention and leaves sync, encryption and backups unchanged."
+    "aiPromptsAndFields": "Trends uses recorded totals in the browser. Chart choices and date windows add no fields to AI prompts or requests.",
+    "costs": "Customizing and browsing charts makes no paid calls and leaves report schedules and billing unchanged.",
+    "defaults": "Trends starts with Calories and seven days. Only saving a changed layout records a preference. The selected dates and window length stay in memory.",
+    "encryption": "The metric list uses the existing encrypted journal and backup format with a separate inactive record. Key handling and recovery are unchanged.",
+    "permissions": "No new scopes or device permissions are requested. Layouts sync only through a journal already linked to Google Drive.",
+    "release": "Version 1.5 explains the saved chart order and optional sync. Earlier clients can retain the preference while editing the journal.",
+    "storage": "Saved Trends metric keys and their order travel with journal revisions and encrypted backups. Browser-only journals keep them local unless exported."
   }
 }

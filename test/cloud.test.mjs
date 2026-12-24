@@ -652,6 +652,41 @@ test('encrypted Overview order syncs, concurrent edits survive offline and conve
   for(const f of m.files.values())assert.doesNotMatch(f.contents,/overview|secondary|additional/)
 })
 
+test('Trends keeps both offline orders until resolved, even after replay and restart',async()=>{
+  const {trendChanges,trendState}=await import('../src/overview.mjs')
+  const original=['kcal','fiber'],layouts=[['fiber','protein','sodium'],['sodium','protein','fiber']]
+  const baseline=[change([],food,meal),...trendChanges([],original)]
+  // Replay the very same revisions in both delivery orders.
+  const edits=layouts.map(layout=>trendChanges(baseline,layout))
+  let conflict
+  for(const order of [[0,1],[1,0]]){
+    const m=mock(),clients=[m.client(),m.client()],writers=[initial(),initial()]
+    const sync=async i=>Object.assign(writers[i],await clients[i].sync(writers[i]))
+    writers[0].events=baseline
+    await sync(0)
+    await sync(1)
+    for(const [i,writer] of writers.entries()){
+      assert.deepEqual(trendState(writer.events).layout,original)
+      writer.events=[...writer.events,...edits[i]]
+    }
+    for(const i of [...order,order[0]])await sync(i)
+    conflict??=trendState(writers[0].events)
+    assert.deepEqual(new Set(conflict.conflicts),new Set(layouts))
+    for(const writer of writers)assert.deepEqual(trendState(writer.events),conflict)
+    const resolution=trendChanges(writers[0].events,layouts[1])
+    writers[0].events.push(...resolution)
+    await sync(0)
+    for(const [i,writer] of writers.entries()){
+      const reopened=await m.client().sync({...writer,events:[...baseline,...edits[i]]})
+      assert.deepEqual(trendState(reopened.events),{
+        layout:layouts[1],conflicts:[],incompatible:false,revisions:[resolution.at(-1).rev]})
+      assert.equal(reopened.events.length,baseline.length+edits.flat().length+resolution.length)
+      assert.deepEqual(summary(reopened.events,'').meals[0].value,meal)
+    }
+    for(const file of m.files.values())assert.doesNotMatch(file.contents,/"(trends|sodium|protein|fiber)"/)
+  }
+})
+
 test('automatic approval follows the encrypted key file across reloads but never a replacement or removal',async()=>{
   const m=mock(),a=m.client(),b=m.client()
   const key='sk-'+'q'.repeat(24)

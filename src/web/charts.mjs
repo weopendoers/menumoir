@@ -1,29 +1,33 @@
 import {nutrients as N} from './nutrients.mjs'
 import {icon,num,addDays,short,esc,total,completeNutrient,groupOptions,groupByDay,dayName} from './ui.mjs'
+import {trendHeading,windowStart} from './trend-window.mjs'
 
-const ranges=[[7,'7D'],[30,'30D'],[90,'90D'],[180,'6M'],[365,'1Y'],[0,'All']]
 const span=(a,b)=>(Date.parse(b)-Date.parse(a))/86400000+1
 const metricFor=key=>N[key]||{unit:'meals',name:'Meal count'}
 const plural=(n,label)=>num(n)+' '+label+(n===1?'':'s')
 const unitFor=(metric,value)=>metric.unit==='meals'&&value===1?'meal':metric.unit
-const dateFormat=new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'})
 const monthFormat=new Intl.DateTimeFormat('en-US',{month:'short',year:'2-digit',timeZone:'UTC'})
 const mean=days=>days.length?days.reduce((sum,d)=>sum+d.value,0)/days.length:null
 const peak=days=>days.reduce((max,d)=>Math.max(max,d.value??0),0)
 
-// Preserve month ends, otherwise exclude the same day N months ago (clamped).
-function firstDay(end,range){
-  if(range<=90)return addDays(end,1-range)
-  const date=new Date(end),day=date.getUTCDate()
-  const monthEnd=addDays(end,1).endsWith('-01')
-  date.setUTCMonth(date.getUTCMonth()-(range===180?6:12)+1,0)
-  date.setUTCDate((monthEnd?date.getUTCDate():Math.min(day,date.getUTCDate()))+1)
-  return date.toISOString().slice(0,10)
+function measure(date,rows,key){
+  return {date,rows,value:total(rows,key),complete:key==='count'||completeNutrient(rows,key)}
 }
-
 function daysWithEntries(entries,key){
   return Object.entries(groupByDay(entries)).sort(([a],[b])=>a.localeCompare(b))
-    .map(([date,rows])=>({date,rows,value:total(rows,key),complete:key==='count'||completeNutrient(rows,key)}))
+    .map(([date,rows])=>measure(date,rows,key))
+}
+
+function bucket(from,to,chunk){
+  const filled=chunk.filter(d=>d.value!=null)
+  return {from,to,chunk,value:mean(filled),filled:filled.length}
+}
+
+// All charts share date boundaries and meal rows. Only their totals differ.
+function forMetric(data,key){
+  const items=data.items.map(({from,to,chunk})=>bucket(from,to,chunk.map(d=>measure(d.date,d.rows,key))))
+  const recorded=items.flatMap(item=>item.chunk)
+  return {...data,items,recorded,known:recorded.filter(d=>d.value!=null)}
 }
 
 // Only occupied dates are stored. Even a sparse history spanning centuries
@@ -31,7 +35,7 @@ function daysWithEntries(entries,key){
 export function trendData(entries,end,range,key){
   const all=daysWithEntries(entries,key)
   if(range===0&&!all.length)return {days:0,recorded:[],known:[],items:[],unit:'day'}
-  const start=range===0?all[0].date:firstDay(end,range)
+  const start=range===0?all[0].date:windowStart(end,range)
   if(range===0)end=all.at(-1).date
   const days=span(start,end)
   const recorded=all.filter(d=>d.date>=start&&d.date<=end)
@@ -53,8 +57,7 @@ export function trendData(entries,end,range,key){
     }
     const chunk=[]
     while(cursor<recorded.length&&recorded[cursor].date<=to)chunk.push(recorded[cursor++])
-    const filled=chunk.filter(d=>d.value!=null)
-    items.push({from,to,chunk,value:mean(filled),filled:filled.length})
+    items.push(bucket(from,to,chunk))
     if(to===end)break
     from=addDays(to,1)
   }
@@ -90,11 +93,28 @@ function dailyGuides(key,value){
 
 const guideNumber=value=>value.toLocaleString('en-US',{maximumSignificantDigits:15})
 
-export function charts(entries,end,range,key,goals={}){
-  const data=trendData(entries,end,range,key)
-  const {days,recorded,known,items,unit}=data
+export function charts(entries,end,range,metric,goals={},trends={layout:['kcal'],conflicts:[]}){
+  const {layout,conflicts,incompatible}=trends
+  const quick=metric==='count'||Object.hasOwn(N,metric)
+  const keys=quick?[metric,...(layout.length>1?layout.filter(k=>k!==metric):[])]:layout
+  const data=trendData(entries,end,range,keys[0])
+  const multi=keys.length>1
+  const {unit}=data
+  const hint=unit==='day'?'':'Each bar shows the daily average for '+(unit.endsWith('s')?unit:'one '+unit)+'. '
+  const message=incompatible?'Update Menumoir to edit your Trends layout.':
+    conflicts.length?'Different charts were saved on your devices. Open Customize to choose a layout.':''
+  return `${trendHeading(data,range)}
+    ${message?`<p class="trend-warning" role="status">${message}</p>`:''}
+    <p class="trend-hint">${hint}${range?'Swipe or drag a chart to shift dates. ':''}Select a column for details.</p>
+    <div class="trend-charts${multi?' multiple':''}">
+      ${keys.map((key,i)=>chartCards(i?forMetric(data,key):data,range,key,goals,multi,i===keys.length-1)).join('')}
+    </div>`
+}
+
+function chartCards(data,range,key,goals,multi,last){
+  const {days,recorded,known,items}=data
   const complete=known.filter(day=>day.complete).length
-  const density=range>=180||(range===0&&days>90)
+  const density=days>90
   const count=recorded.reduce((sum,i)=>sum+i.rows.length,0)
   const metric=metricFor(key)
   const average=mean(known),high=known.length?peak(known):null
@@ -155,21 +175,23 @@ export function charts(entries,end,range,key,goals={}){
       }
       return `<button ${target} title="${esc(caption)}" aria-label="${esc(caption)}">${marks}</button>`
     }).join('')
-    return `<div class="plot" style="--days:${items.length||1}"><div class="scale">${ticks.map(t=>'<span>'+t+'</span>').join('')}</div>
+    return `<div class="plot${range?' pannable':''}" style="--days:${items.length||1}"><div class="scale">${ticks.map(t=>'<span>'+t+'</span>').join('')}</div>
       <div class="columns">${columns}${timing?'':lines}</div><div class="ticks">${labels}</div>
+      ${range?'<output class="trend-preview" hidden></output>':''}
       ${!(timing?recorded:known).length?'<span class="noData">' + (timing?'No meals logged':'No data for this metric') + '</span>':''}</div>`
   }
-  return `<div class="heading"><div><h1>Trends</h1><small>${days?dateFormat.formatRange(new Date(data.start),new Date(data.end)):'No history yet'}</small></div>
-    <div class="seg">${ranges.map(([n,text])=>`<button data-range="${n}" class="${range===n?'active':''}">${text}</button>`).join('')}</div></div>
-    <section class="card chart"><div class="caption"><h2>${icon('ChartColumn')}${key==='count'?'Meal count':'Daily intake'}</h2>
-    <select id="metric" aria-label="Metric"><option value="count" ${key==='count'?'selected':''}>Meal count</option>${groupOptions(key)}</select></div>
+  const picker=multi?'':`<select id="metric" aria-label="Metric"><option value="count" ${key==='count'?'selected':''}>Meal count</option>${groupOptions(key)}</select>`
+  const title=multi||key==='count'?metric.name:'Daily intake'
+  const card=`<section class="card chart" aria-label="${metric.name}" data-chart="${key}">
+    <div class="caption"><h2>${icon('ChartColumn')}${title}</h2>${picker}${multi?legend:''}</div>
     <div class="stats"><div>Daily average<b>${num(average)} <small>${unitFor(metric,average)}</small></b></div><div>Daily high<b>${num(high)} <small>${unitFor(metric,high)}</small></b></div><div>Days logged<b>${recorded.length} <small>/ ${num(days)}</small></b></div></div>
     <div class="chart-notes">
       ${key==='count'?'<p class="coverage">Average uses logged days.</p>':`<p class="coverage">Average uses ${plural(known.length,'day')} with values · ${complete} complete with no pending estimates. ${complete<known.length?'Striped bars include partial totals.':''}</p>`}
-      ${legend}
+      ${multi?'':legend}
     </div>
-    ${graph()}<p>${unit==='day'?'':'Each bar shows the daily average for '+(unit.endsWith('s')?unit:'one '+unit)+'. '}Select a column for details.</p></section>
-    <section class="card chart"><div class="caption"><h2>${icon('Clock3')}Meal timing</h2><span>${plural(recorded.length,'day')} · ${plural(count,'meal')}</span></div>
+    ${graph()}</section>`
+  if(!last)return card
+  return card+`<section class="card chart timing" data-chart="${multi?'count':key}"><div class="caption"><h2>${icon('Clock3')}Meal timing</h2><span>${plural(recorded.length,'day')} · ${plural(count,'meal')}</span></div>
     <p>${density?'Darker marks indicate more meals in the same local hour within each period.':'Each dot marks a meal in local time.'}${count?' Average of '+plural(count/recorded.length,'meal')+' per logged day.':''}</p>
     ${graph(true)}</section>`
 }

@@ -1,3 +1,4 @@
+import {bindTrendDrag,editWindow,shiftEnd} from './trend-window.mjs'
 import {logAgain} from './meal-picker.mjs'
 import {guidanceView,bindGuidance,scalePortion} from './meal-guidance.mjs'
 import {reviewHistory,historyView,changeView} from './meal-review.mjs'
@@ -27,7 +28,7 @@ const brand=`<div class="brand">
 </div>`
 let logEntries=[],logBefore=null,logSeq=0,logTimer
 let fromDate='',toDate=''
-let state,day=today(),range=7,metric='kcal',query='',page='daily',lastDay=day,seq=0,toastTimer,loading=0
+let state,day=today(),trendEnd='',range=7,metric='',query='',page='daily',lastDay=day,seq=0,toastTimer,loading=0
 const targetChanges=new Map(), targetExpected=new Map()
 let savingTargets=false,targetError=''
 const tabs={daily:['House','Overview'],log:['NotebookText','Food log'],trends:['ChartNoAxesCombined','Trends'],
@@ -75,6 +76,7 @@ async function refresh(force=false){
     const view=selectedView()
     if(lastDay!==today()){
       if(day===lastDay)day=today()
+      if(trendEnd===lastDay)trendEnd=today()
       lastDay=today()
       force=true
     }
@@ -88,8 +90,16 @@ async function refresh(force=false){
         return
       }
     }
-    const next=await api('state?'+new URLSearchParams({view,day:view==='summaries'?lastDay:day,range,metric,...(view==='summaries'?{kind:reportKind,from:reportFrom}:{})}))
+    if(view==='trends')trendEnd=shiftEnd(trendEnd||day,range||7,0)
+    const date=view==='summaries'?lastDay:view==='trends'?trendEnd:day
+    const next=await api('state?'+new URLSearchParams({view,day:date,range,metric,...(view==='summaries'?{kind:reportKind,from:reportFrom}:{})}))
     if(req!==seq)return
+    // A temporary metric must not mask a layout synced from another device.
+    if(metric&&state?.trends&&next.trends&&state.trends.revisions.join()!==next.trends.revisions.join()){
+      metric=''
+      return refresh(true)
+    }
+    if(view!=='trends')metric=''
     page=view
     const changed=state?.revision!==next.revision
     const summariesChanged=view==='summaries'&&JSON.stringify(state?.selected)!==JSON.stringify(next.selected)
@@ -244,9 +254,26 @@ function render(){
     $('#log-from').onchange=dates
     $('#log-to').onchange=dates
   }
-  if($('#date'))$('#date').onchange=e=>{if(e.target.value){day=e.target.value;void refresh(true)}}
-  if($('#metric'))$('#metric').onchange=e=>{metric=e.target.value;void refresh(true)}
+  if($('#date'))$('#date').onchange=e=>{if(e.target.value){trendEnd=day=e.target.value;void refresh(true)}}
+  if(page==='trends'){
+    const picker=$('#metric')
+    if(picker)picker.onchange=e=>{metric=e.target.value;void changeWindow(trendEnd,range,'#metric')}
+    const days=Number($('.trend-dates')?.dataset.days)
+    for(const plot of main.querySelectorAll('.pannable')){
+      bindTrendDrag(plot,trendEnd,range,days,end=>changeWindow(end,range))
+    }
+  }
   if($('#goal-note'))bindGoalNote()
+}
+async function changeWindow(end,nextRange,focus){
+  trendEnd=end
+  range=nextRange
+  await refresh(true)
+  if(page==='trends'&&focus){
+    const button=main.querySelector(focus)
+    const target=button&&!button.disabled?button:main.querySelector('[data-window]')
+    target?.focus({preventScroll:true})
+  }
 }
 function summariesPage(){
   return `<div class="heading summaries-heading"><div><h1>Yummary</h1>
@@ -599,6 +626,9 @@ function go(view){
 const actions={
   customize:()=>state.overview.incompatible?toast('Update Menumoir to edit your layout.'):
     customize({overview:state.overview,modal,dialog,api,refresh,toast}),
+  'customize-trends':()=>state.trends.incompatible?toast('Update Menumoir to edit this layout.'):
+    customize({trends:state.trends,modal,dialog,api,toast,sample:state.sync.sample,
+      refresh:()=>{metric='';return refresh(true)}}),
   'toggle-more':()=>{
     moreOpen=!moreOpen
     $('#more-nutrients').hidden=!moreOpen
@@ -606,7 +636,7 @@ const actions={
   },
   suggest:()=>suggestTargets({api,modal,dialog,aiEnabled,preferences,refresh,toast}),
   add:openLogChoices,manual:()=>editor(),photo:()=>photoDialog(),close:()=>dialog.close(),goals:settings,
-  prev:()=>{day=addDays(day,-1);return refresh(true)},next:()=>{day=addDays(day,1);return refresh(true)},today:()=>{day=today();return refresh(true)},
+  prev:()=>{trendEnd=day=addDays(day,-1);return refresh(true)},next:()=>{trendEnd=day=addDays(day,1);return refresh(true)},today:()=>{trendEnd=day=today();return refresh(true)},
   'resume-draft':async()=>{
     const draft=readDraft()
     if(draft){
@@ -692,10 +722,19 @@ document.addEventListener('click',async event=>{
       if(entry)editor(entry)
     }
     if(d.metric){metric=d.metric;go('trends')}
-    if(d.range){range=Number(d.range);await refresh(true)}
+    if(d.range)await changeWindow(trendEnd,Number(d.range),`[data-range="${d.range}"]`)
+    if(d.shift){
+      const end=d.shift==='today'?today():shiftEnd(trendEnd,range,Number(d.shift))
+      await changeWindow(end,range,`[data-shift="${d.shift}"]`)
+    }
+    if(d.window!=null){
+      const days=Number($('.trend-dates')?.dataset.days||7)
+      editWindow(modal,dialog,trendEnd,days,(end,k)=>changeWindow(end,k,'.seg [data-window]'))
+    }
     if(d.period){
       const [from,to]=d.period.split(',')
-      const {detail}=await api('period?'+new URLSearchParams({from,to,metric}))
+      const key=button.closest('[data-chart]').dataset.chart
+      const {detail}=await api('period?'+new URLSearchParams({from,to,metric:key}))
       modal(from+' to '+to,detail)
     }
     if(d.day){day=d.day;go('daily')}
@@ -711,6 +750,7 @@ function resetView(){
     reportKind='daily';reportFrom='';showProfile=false;sourceKey='protein'
     loading=0
     unlocked=false;seq++;logSeq++;clearTimeout(logTimer);targetChanges.clear();targetExpected.clear()
+    trendEnd=metric='';range=7
     query=fromDate=toDate=targetError='';logEntries=[];logBefore=null;state=null
     $('#archiveWarning').textContent=''
     dialog.close();dialog.replaceChildren();main.replaceChildren();header.replaceChildren();$('#toast').textContent=''

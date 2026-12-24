@@ -118,6 +118,14 @@
       "changes": "Compare intake with your current target or daily reference. Teal marks “At least” and orange marks “At most”. Ranges show both lines. Change your targets in Goal.",
       "privacy": "Charts use the meals and targets already in your journal. The comparison runs on your device and shares no additional data.",
       "cost": "Viewing target lines makes no AI requests and uses no credits."
+    },
+    {
+      "version": 17,
+      "displayVersion": "1.5",
+      "title": "Compare charts and swipe through Trends",
+      "changes": "Use Customize to show several metrics in your preferred order. Choose Custom for an exact number of days. Swipe or drag any chart to move them all together, or use the arrows to move one day.",
+      "privacy": "Saved metric choices and order are included in your encrypted journal, backups and optional Google Drive sync. Browsing dates stay in memory. No new permissions or AI data sharing.",
+      "cost": "Viewing and arranging charts uses no AI credits."
     }
   ]
 }

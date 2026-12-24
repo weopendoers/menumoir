@@ -1,4 +1,4 @@
-import {defaultLayout} from '../overview.mjs'
+import {defaultLayout,defaultTrends} from '../overview.mjs'
 import {nutrients as N} from './nutrients.mjs'
 import {bar,completeNutrient,groupOptions,icon,num,total} from './ui.mjs'
 
@@ -42,15 +42,22 @@ export function selectMetric(keys,index,key){
   return next
 }
 
-export function customize({overview,modal,dialog,api,refresh,toast}){
-  let keys=ordered(overview.layout)
-  const conflict=overview.conflicts.length>0
-  const names=layout=>[N[layout.primary].name,layout.secondary.map(k=>N[k].name).join(', '),
-    layout.additional.map(k=>N[k].name).join(', ')].filter(Boolean).join(' / ')
-  modal('Customize Overview',`<form class="layout-editor">
+export function customize({overview,trends,sample,modal,dialog,api,refresh,toast}){
+  const current=trends||overview,section=trends?'Trends':'Overview'
+  const keysOf=layout=>trends?[...layout]:ordered(layout)
+  const name=k=>k==='count'?'Meal count':N[k].name
+  const first=trends?0:4
+  let keys=keysOf(current.layout)
+  const conflict=current.conflicts.length>0
+  const names=layout=>trends?layout.map(name).join(', '):[N[layout.primary].name,layout.secondary.map(name).join(', '),
+    layout.additional.map(name).join(', ')].filter(Boolean).join(' / ')
+  const help=trends?'Add a chart for each metric and use the arrows to reorder them. Meal timing stays at the end. '+
+    (sample?'Changes last until you reload.':'Your selection syncs with your journal when you use Google Drive.'):
+    'Choose what to show. Selecting an item already on the list swaps its position. Your targets stay the same.'
+  modal('Customize '+section,`<form class="layout-editor">
     ${conflict?`<p>Different layouts were saved. Choose one to edit and save across devices.</p>
-      ${overview.conflicts.map((layout,i)=>`<button type="button" class="outline" data-choice="${i}">${names(layout)}</button>`).join('')}`:''}
-    <p>Choose what to show. Selecting an item already on the list swaps its position. Your targets stay the same.</p>
+      ${current.conflicts.map((layout,i)=>`<button type="button" class="outline" data-choice="${i}">${names(layout)}</button>`).join('')}`:''}
+    <p>${help}</p>
     <div class="layout-slots"></div>
     <div class="footer"><button type="button" class="link" data-reset>Restore defaults</button>
       <button type="submit" class="primary">${icon('Check')}Save</button><p role="alert"></p></div></form>`)
@@ -59,17 +66,19 @@ export function customize({overview,modal,dialog,api,refresh,toast}){
   save.disabled=conflict
   function paint(focus){
     const remaining=Object.keys(N).filter(k=>!keys.includes(k))
+    const count=trends&&!keys.includes('count')
+    const add=trends?'Add metric':'Add nutrient'
     const select=(i,label)=>`<select aria-label="${label}" data-slot="${i}">${groupOptions(keys[i])}</select>`
-    const move=(i,dir)=>`<button type="button" data-move="${dir}" aria-label="Move ${N[keys[i]].name} ${dir<0?'up':'down'}"
-      ${(dir<0?i===4:i===keys.length-1)?'disabled':''}>${icon('ChevronDown')}</button>`
-    slots.innerHTML=`<h3>Primary</h3>${select(0,'Primary nutrient')}
+    const move=(i,dir)=>`<button type="button" data-move="${dir}" aria-label="Move ${name(keys[i])} ${dir<0?'up':'down'}"
+      ${(dir<0?i===first:i===keys.length-1)?'disabled':''}>${icon('ChevronDown')}</button>`
+    const top=trends?'<h3>Charts</h3>':`<h3>Primary</h3>${select(0,'Primary nutrient')}
       <h3>Secondary</h3>${keys.slice(1,4).map((_,i)=>select(i+1,'Secondary nutrient '+(i+1))).join('')}
-      <h3>More nutrients</h3>
-      ${keys.slice(4).map((k,i)=>`<div class="layout-row" data-index="${i+4}">
-        <span>${N[k].name}</span>${move(i+4,-1)}${move(i+4,1)}
-        <button type="button" data-remove aria-label="Remove ${N[k].name}">${icon('X',17)}</button></div>`).join('')}
-      ${remaining.length?`<select aria-label="Add nutrient" data-add><option value="">+ Add nutrient</option>
-        ${groupOptions(null,remaining)}</select>`:''}`
+      <h3>More nutrients</h3>`
+    slots.innerHTML=top+keys.slice(first).map((k,i)=>`<div class="layout-row" data-index="${i+first}">
+        <span>${name(k)}</span>${move(i+first,-1)}${move(i+first,1)}
+        <button type="button" data-remove aria-label="Remove ${name(k)}" ${keys.length===1?'disabled':''}>${icon('X',17)}</button></div>`).join('')+
+      (remaining.length||count?`<select aria-label="${add}" data-add><option value="">+ ${add}</option>
+        ${count?'<option value="count">Meal count</option>':''}${groupOptions(null,remaining)}</select>`:'')
     if(focus)slots.querySelector(focus)?.focus()
   }
   paint()
@@ -77,7 +86,7 @@ export function customize({overview,modal,dialog,api,refresh,toast}){
     if(target.hasAttribute('data-add')){
       if(!target.value)return
       keys.push(target.value)
-      paint(keys.length===Object.keys(N).length?'.layout-row:last-child [data-remove]':'[data-add]')
+      paint(keys.length===Object.keys(N).length+Number(!!trends)?'.layout-row:last-child [data-remove]':'[data-add]')
     }else{
       const index=Number(target.dataset.slot)
       keys=selectMetric(keys,index,target.value)
@@ -88,20 +97,20 @@ export function customize({overview,modal,dialog,api,refresh,toast}){
     const b=event.target.closest('button')
     if(!b||b.disabled)return
     if(b.hasAttribute('data-reset')||b.hasAttribute('data-choice')){
-      keys=ordered(overview.conflicts[b.dataset.choice]||defaultLayout)
+      keys=keysOf(current.conflicts[b.dataset.choice]||(trends?defaultTrends:defaultLayout))
       form.querySelectorAll('[data-choice]').forEach(item=>item.setAttribute('aria-pressed',String(item===b)))
       save.disabled=false
-      paint('[data-slot="0"]')
+      paint(trends?'[data-add]':'[data-slot="0"]')
       dialog.scrollTop=0
     }else if(b.closest('.layout-row')){
       const index=Number(b.closest('.layout-row').dataset.index)
       if(b.hasAttribute('data-remove')){
         keys.splice(index,1)
-        paint(keys.length===4?'[data-add]':'[data-index="'+Math.min(index,keys.length-1)+'"] [data-remove]')
+        paint(keys.length===first||keys.length===1?'[data-add]':'[data-index="'+Math.min(index,keys.length-1)+'"] [data-remove]')
       }else{
         const dest=index+Number(b.dataset.move)
         keys=selectMetric(keys,dest,keys[index])
-        paint('[data-index="'+dest+'"] [data-move="'+(dest===4?1:dest===keys.length-1?-1:b.dataset.move)+'"]')
+        paint('[data-index="'+dest+'"] [data-move="'+(dest===first?1:dest===keys.length-1?-1:b.dataset.move)+'"]')
       }
     }
   }
@@ -111,12 +120,13 @@ export function customize({overview,modal,dialog,api,refresh,toast}){
     save.disabled=true
     form.inert=true
     try{
-      await api('overview',{previous:overview.revisions,layout:{primary:keys[0],secondary:keys.slice(1,4),additional:keys.slice(4)}})
+      const layout=trends?keys:{primary:keys[0],secondary:keys.slice(1,4),additional:keys.slice(4)}
+      await api(trends?'trends':'overview',{previous:current.revisions,layout})
       if(!form.isConnected||!dialog.open)return
       dialog.close()
       await refresh(true)
-      document.querySelector('[data-do=customize]')?.focus({preventScroll:true})
-      toast('Overview saved.')
+      document.querySelector(trends?'[data-do=customize-trends]':'[data-do=customize]')?.focus({preventScroll:true})
+      toast(section+' saved.')
     }catch(error){
       form.inert=false
       save.disabled=false

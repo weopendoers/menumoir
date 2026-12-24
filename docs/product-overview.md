@@ -20,7 +20,7 @@ After a few weeks, check **Trends** for days with higher or lower fiber totals. 
 | --- | --- |
 | **Overview** | Choose a date, customize the nutrients you see, compare totals with targets and review the meal timeline. |
 | **Food log** | Search by text or date, edit a saved meal, add missing nutrient values or revisit an entry waiting for an estimate. |
-| **Trends** | Explore nutrient intake, meal counts and meal timing from seven days to your full history. Check days logged, daily averages and highs. Striped bars include partial totals. |
+| **Trends** | Explore nutrient intake, meal counts and meal timing over a custom window or your full history. Check days logged, daily averages and highs. Striped bars include partial totals. |
 | **Yummary** | Read daily, weekly, monthly, quarterly and yearly reports. Compare periods and revisit saved versions in **Archive**. |
 | **Goal** | Write a personal goal and set daily amounts, ranges or upper limits. You can ask AI to suggest targets based on your goal and review them before applying them. |
 | **Chat** | Ask follow-up questions, compare label photos or discuss selected records. Chat can read what you share but cannot edit your journal. |
@@ -33,9 +33,17 @@ On phones, **More nutrients** appears above **Meal timeline**. Collapse it to re
 
 The layout travels with the encrypted journal, including Drive sync and encrypted backups. Browser-only journals stay local. After independent offline edits, open **Customize** to choose which layout to keep and save it. The open or closed state lasts for the current session. Layout choices do not change meal data, calculations or AI requests.
 
+## Compare charts in Trends
+
+Open **Trends → Customize**. Keep Calories, choose **Add metric** to add Protein and then Saturated fat, and select **Save**. The arrows change the order. Each chart keeps its own units and daily target. Meal timing appears once at the end. With just one chart, the metric picker lets you explore another nutrient temporarily.
+
+Your saved chart list and order sync through the same encrypted Google Drive journal and travel with encrypted backups. Browser-only journals stay local. If devices saved different layouts offline, choose one in **Customize** and save it. The sample resets on reload.
+
+Choose **Custom** or tap the date range. Enter the number of days and the last date to include. For example, a 14-day window ending June 15 starts June 2. Swipe or drag any chart right for earlier dates or left for later ones. A longer drag moves more days. Use the arrows beside the dates to move one day, or **Today** to return to the latest window. The window changes all charts together and stays on this device for the session. **6M** and **1Y** use calendar months. **All** shows the full history and stays fixed.
+
 ## Compare intake with a daily target
 
-In **Trends**, select a nutrient under **Daily intake**. The dashed line shows your current target from **Goal** across the whole chart, even for dates before you set it. Clear the target to see the daily reference if one exists. Weekly and monthly bars show daily averages, so the line stays at the same daily amount.
+In **Trends**, choose a nutrient. The dashed line shows your current target from **Goal** across the whole chart, even for dates before you set it. Clear the target to see the daily reference if one exists. Weekly and monthly bars show daily averages, so the line stays at the same daily amount.
 
 Teal means **At least**, as for fiber. Orange means **At most**, as for sodium. A range shows both lines. Calories use **Aim for** and trans fat uses **Aim near**. Meal count, meal timing and nutrients without a target or reference have no line.
 

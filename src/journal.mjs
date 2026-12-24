@@ -1,4 +1,4 @@
-import {overviewState,overviewChanges} from './overview.mjs'
+import {overviewState,overviewChanges,trendState,trendChanges} from './overview.mjs'
 import {validGuidanceMode} from './meal-guidance.mjs'
 import {mealKey,newestMealFirst,searchMeals} from './meal-search.mjs'
 import {mealReferences,maxReferences} from './meal-references.mjs'
@@ -12,6 +12,7 @@ import {initialStart,candidates,periodId} from './automatic.mjs'
 import {isStale} from './yummary-transfer.mjs'
 import {defaultModel,defaultEffort,modelNames,geminiNames,providerFor,efforts} from './api.mjs'
 import {choices,change} from './core.mjs'
+import {trendRange} from './web/trend-window.mjs'
 import {charts,periodDetail} from './web/charts.mjs'
 import {today,zone} from './web/ui.mjs'
 import {clock,resolveTime} from './web/time.mjs'
@@ -363,7 +364,10 @@ export function journal({history,save,sync,status,analyze,model,scheduleRoutes,s
             result.entries=entries.filter(e=>date(e)===day)
             result.overview=overviewState(history())
             break
-          case 'trends':result.chart=charts(entries,day,Number(p.get('range')||7),metric,goals);break
+          case 'trends':
+            result.trends=trendState(history())
+            result.chart=charts(entries,day,trendRange(p.get('range')||'7'),p.get('metric'),goals,result.trends)
+            break
           case 'summaries':{
             const kind=p.get('kind')
             if(!kind){
@@ -409,12 +413,14 @@ export function journal({history,save,sync,status,analyze,model,scheduleRoutes,s
         await save(changes)
         return entry.value
       }
-      case 'overview':{
-        const current=overviewState(history())
+      case 'overview':
+      case 'trends':{
+        const [readLayout,changes]=name==='overview'?[overviewState,overviewChanges]:[trendState,trendChanges]
+        const current=readLayout(history())
         check(same(current.revisions,data.previous))
         if(current.incompatible)throw Error('Update Menumoir to edit this layout.')
         if(!current.conflicts.length&&same(current.layout,data.layout))return
-        await save(overviewChanges(history(),data.layout))
+        await save(changes(history(),data.layout))
         return
       }
       case 'goal':

@@ -8,7 +8,7 @@ import {mergeChats,revise} from '../src/chat-merge.mjs'
 import {historyStore} from '../src/chat-history.mjs'
 import {defaults} from '../src/chat-context.mjs'
 import {view} from '../src/journal.mjs'
-import {defaultLayout,overviewChanges,overviewState} from '../src/overview.mjs'
+import {defaultLayout,overviewChanges,overviewState,trendChanges,trendState} from '../src/overview.mjs'
 import {budgetChanges,readBudget} from '../src/usage.mjs'
 import {autoApproved} from '../src/privacy-summary.mjs'
 import {exportPortable,planPortable} from '../src/portable.mjs'
@@ -22,7 +22,7 @@ const enabled={time:'06:30',zone:'UTC',autoAI:false,selectiveAI:true,periods:['w
 const events=[meal,removed,change([removed],removed.id,null),setting('goal','Test goal'),setting('goals',{protein:90}),
   setting('report',{generatedAt:'2026-11-06T12:00:00Z',days:1}),setting('photo',{model:'example',guidance:'quick'}),
   setting('schedule',enabled,'00000000-0000-4000-8000-000000000003'),
-  ...overviewChanges([],defaultLayout),...budgetChanges([],{limit:42,action:'notify',alerts:[50]},readBudget([]))]
+  ...trendChanges([],['protein','kcal','saturatedFat']),...overviewChanges([],defaultLayout),...budgetChanges([],{limit:42,action:'notify',alerts:[50]},readBudget([]))]
 const thread={id:uuid(),title:'Synthetic chat',choice:defaults(),turns:[{id:uuid(),text:'Breakfast?',answer:'Oats',photos:1}]}
 const saved=revise(mergeChats(),{limit:'all',chats:[thread]})
 saved.deleted.push(uuid())
@@ -113,6 +113,8 @@ test('one file restores a complete history and chats into a fresh account with d
   assert.equal(state.values.goals.protein,90)
   assert.equal(readBudget(recovered).limit,42)
   assert.deepEqual(overviewState(recovered).layout,defaultLayout)
+  assert.deepEqual(trendState(recovered).layout,['protein','kcal','saturatedFat'])
+  assert.match(plan.message,/File includes 1 deletion revisions/)
   assert.equal(f.rows.get('source'),original)
   assert.equal(f.revoked,1)
   await assert.rejects(openLocal(f.copies.get('target'),source))

@@ -1,7 +1,7 @@
 import {checkEnvelope,journalLimit} from './api.mjs'
 import {change,mergeHistory,seal,unseal} from './core.mjs'
 import {view} from './journal.mjs'
-import {overviewState} from './overview.mjs'
+import {overviewState,trendState} from './overview.mjs'
 import {readBudget} from './usage.mjs'
 import {readChats,exportChats} from './chat-backup.mjs'
 
@@ -40,7 +40,7 @@ export async function exportPortable(events,keys,chat){
 function pauseSchedule(next,state){
   const data=state.values.schedule
   if(!data||!data.autoAI&&!data.selectiveAI)return
-  // Keep conflict branches intact and leave inactive Overview, budget and
+  // Keep conflict branches intact and leave inactive layout, budget and
   // usage metadata alone. A fresh revision also invalidates other devices'
   // approvals tied to an existing destination schedule.
   const row=[...state.current.values()].find(e=>e.value?.kind==='schedule'&&e.value.data===data)
@@ -69,15 +69,16 @@ export async function planPortable(events,keys,chat,file,pass){
   const changed=journalChanged||chats.changed
   if(changed)pauseSchedule(next,state)
   const metadata=new Set(rows.filter(e=>e.value?.kind==='schedule'&&
-    (e.value.data.overview||e.value.data.usageV1||e.value.data.budgetV1)).map(e=>e.id))
+    (e.value.data.overview||e.value.data.trends||e.value.data.usageV1||e.value.data.budgetV1)).map(e=>e.id))
   const removed=rows.filter(e=>!e.value&&!metadata.has(e.id)).length
-  const overview=overviewState(next)
+  const overview=overviewState(next),trends=trendState(next)
   const message=[
     'File · '+source.entries.length+' meals · '+source.reports.length+' Yummary reports · '+source.entries.reduce((n,e)=>n+Object.keys(e.nutrients).length,0)+' nutrient values.',
     'Goal notes: '+Number(!!source.values.goal)+' · Daily targets: '+Object.keys(source.values.goals||{}).length+'.',
     'Journal revisions: '+added+' new · '+(rows.length-added)+' existing. File includes '+removed+' deletion revisions.',
     enriched?'Restores missing follow-up details.':'',
     overview.conflicts.length||overview.incompatible?'Review conflicting or incompatible Overview settings.':'',
+    trends.conflicts.length||trends.incompatible?'Review conflicting or incompatible Trends settings.':'',
     readBudget(next).conflict?'Review conflicting budgets in Usage & cost.':'',
     'Journal conflicts after merge: '+state.conflicts.size+'.'+(state.conflicts.size?' Choose versions before using totals.':''),
     state.unusable.size?'Incompatible settings remain in history. New summaries will pause.':'',

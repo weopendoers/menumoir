@@ -110,6 +110,45 @@ test('failed upload survives refresh and a retry includes saves made during the 
   assert.deepEqual(d.pending,[true,false])
 })
 
+test('offline Trends edits survive restart and a second reorder while the retry is in flight',async()=>{
+  const {trendChanges,trendState}=await import('../src/overview.mjs')
+  const original=['kcal','fiber'],added=['kcal','fiber','sodium'],reordered=['sodium','kcal','fiber']
+  const baseline=[base,...trendChanges([],original)]
+  let remote=baseline
+  const first=device(baseline)
+  const trends=async d=>(await d.store.api('state?view=trends&day='+day)).trends
+  await first.store.api('trends',{layout:added,previous:trendState(remote).revisions})
+  const done=first.sync.request()
+  first.requests[0].reject(Error('Offline'))
+  await done
+  assert.deepEqual(first.errors,['Offline'])
+  assert.deepEqual(trendState(remote).layout,original)
+  const d=device(await first.read())
+  const saved=await trends(d)
+  assert.deepEqual(saved.layout,added)
+  assert.deepEqual(saved,trendState(first.requests[0].snapshot))
+  const retry=d.sync.request()
+  await tick()
+  await d.store.api('trends',{layout:reordered,previous:saved.revisions})
+  const latest=await trends(d)
+  assert.deepEqual(latest.layout,reordered)
+  remote=combine(remote,d.requests[0].snapshot)
+  assert.deepEqual(trendState(remote),saved)
+  d.requests[0].reply(remote)
+  await d.second
+  assert.deepEqual(d.pending,[true])
+  remote=combine(remote,d.requests[1].snapshot)
+  d.requests[1].reply(remote)
+  await retry
+  assert.deepEqual(d.pending,[true,false])
+  assert.deepEqual(d.errors,[])
+  assert.deepEqual(trendState(remote),latest)
+  assert.equal(remote.length,baseline.length+4) // Each layout save adds two revisions.
+  const persisted=await d.read()
+  assert.deepEqual(persisted,remote)
+  assert.deepEqual(await trends(device(persisted)),latest)
+})
+
 test('a late response cannot enter another session or replace a newer snapshot',async()=>{
   const d=device()
   const old=d.sync.request()
