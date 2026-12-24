@@ -39,6 +39,8 @@
 <p>Browser code, updates and extensions can access a key while it is in use. Choose a trusted device and a restricted project key. You can also log manually without a key.</p>
 </section>
 <h2 id="verify">Check this build</h2>
+
+<p>Open <strong>Verify release signature</strong> in App updates &amp; offline. Choose a <a href="https://github.com/weopendoers/menumoir/blob/main/docs/verify-in-app.md" rel="noreferrer">GitHub signature bundle and matching checksums</a>. The app checks the release and saved files locally. You can also <a href="https://github.com/weopendoers/menumoir/blob/main/docs/independent-release.md" rel="noreferrer">build a fixed personal copy</a> without Drive, AI or hosted updates.</p>
 <p>Client build <code>BUILD_ID</code></p>
 <div class="source-links"><!--CURRENT_SOURCE--></div>
 <p>Current source refers to the Git revision recorded when this page was built. A local or customized build can lack a revision. The latest source can be newer. Opening a GitHub link sends a request to GitHub.</p>
@@ -60,6 +62,10 @@
 <h2 id="device">On your device</h2>
 <p>Meals, times, notes, goals, drafts, targets, summaries and their revision history are encrypted in your browser using your recovery key or existing passphrase. Storage preferences, random file identifiers and offline app files stay on this device. Your last Drive verification time, folder ID, folder and journal names and encrypted file count also stay in the browser. OpenDoers cannot retrieve your original passphrase.</p>
 <h2>Privacy &amp; Security</h2>
+
+<p><strong>Maximum Privacy</strong> switches the journal to this browser and sets manual updates across this installation. It leaves older copies in place. New chats are temporary, new photos are not cached and AI starts off. If you choose a personal key, approved requests still send data to that provider. The browser can still contact the host.</p>
+<p><strong>End session when away</strong> also works without Face ID. It clears open session keys and can discard unsaved edits and temporary chats. Saving or browser suspension may delay the lock. Device protection settings remain in place.</p>
+<p><strong>Move to another account</strong> in Backups &amp; export packages encrypted journal history and saved chats. Review the destination and conflicts before merging. The destination can sync the merged data to its Drive. Original copies remain. Protect the file and keep the source key separately. API keys and photo files stay out of the transfer.</p>
 <p>Browsers trusted by older versions may still open the original journal automatically for anyone using this profile. Lock journal removes this trust. New setups require a key or device verification.</p>
 <p><strong>Face ID</strong> is optional. It protects a local copy of the journal key using a passkey. When you reopen a locked journal, Menumoir requests verification automatically. The system may allow a passcode or another screen lock. Menumoir never receives biometric data. Someone who can verify with your device may open the journal. Your password manager may sync passkeys. Each browser keeps its own settings, credential identifier, verification data and protected journal key. These stay out of Drive and backups.</p>
 <p>You can still use the recovery key, existing passphrase or previously enabled Google recovery. Turning off Face ID requires your recovery key or passphrase and fresh device verification. It removes the stored device key. Your password manager may retain the passkey.</p>

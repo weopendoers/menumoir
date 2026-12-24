@@ -35,6 +35,13 @@
       "changes": "Search your whole food log in Log again, or choose up to three reference meals for an estimate, follow-up or reanalysis. Use numbers like #1 to describe what changed. Matching copies appear once in the pickers. Your food log keeps every meal.",
       "privacy": "Search stays on your device. When you confirm an AI request, selected references share names, notes, nutrient amounts and manual field markers with your provider through your usual route. Reference photos and follow-up histories stay out. Saving or closing clears your selections.",
       "cost": "Log again and search use no AI. References add context to the same request. More text can cost more. Each follow-up or reanalysis can use API credits or VIP quota."
+    },
+    {
+      "version": 6,
+      "title": "Privacy controls and encrypted transfers",
+      "changes": "Review access, retention and source links in Privacy Center. Move encrypted journal history and saved chats to another account with a preview and read-back check. Check the release signature in App updates & offline. A separate fixed personal copy is available from source.",
+      "privacy": "Maximum Privacy switches to local storage and manual updates for this installation. It starts with AI off and pauses new chat and photo storage. Existing copies remain. Activity recording and ending a session when away are optional. Ending a session discards unsaved edits. A transfer can sync encrypted data to the destination Drive.",
+      "cost": "These controls use no AI credits. Downloads and Drive sync use data. If you choose a personal AI key, the provider can charge for approved requests."
     }
   ]
 }

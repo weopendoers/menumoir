@@ -36,6 +36,8 @@ The updated browser requests a legacy wrapping key only after confirming that th
 
 ## App release verification
 
+See [local signature verification](verify-in-app.md) for the saved release and [independent builds](independent-release.md) for the fixed personal edition and witness records.
+
 Before each release append a numbered entry in [release notes](../src/release-notes.json) with user-visible changes, privacy implications and costs. Keep earlier entries in increasing order. Increase the compatibility number **before** an incompatible journal or storage change. This updater blocks switching between different formats. Plan a separately reviewed and verified migration for that boundary.
 
 The build writes a deterministic `release.txt` JSON manifest for the offline app. It contains the build ID, full Git commit for clean source inputs, compatibility number, release history and SHA-256 digest and size for each file. Edited, customized or unversioned source can show no commit. The app displays the SHA-256 of this manifest. Compare it with the `release.txt` row in `checksums.txt` from the **same** build. The live host may already offer a different version. Use the same commit, public OAuth ID and Node version to reproduce it. The existing checksum list also covers the service worker and online-only static pages. Neither list authenticates the host, runtime services or a future worker.

@@ -61,6 +61,8 @@ Lock, reload and unlock with the new recovery key. Compare the same records agai
 
 ## Understand the formats
 
+[Account transfers](account-transfer.md) combine encrypted journal history and saved chats. Use them to merge into another journal. CSV can prefix a cell with an apostrophe to prevent a spreadsheet interpreting it as a formula. Use JSON to read original text.
+
 | File | Contents and limits |
 | --- | --- |
 | Journal v1 `.enc` | Full revision history, including edits, deletions, settings, drafts, reports and usage metadata. Each revision has an immutable `rev`, stable record `id`, `parents`, `edited` and `value`. A null value marks deletion. Conflicting heads stay out of totals until resolved. |

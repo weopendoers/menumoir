@@ -117,6 +117,8 @@ Usage metadata starts with this release and stays in the encrypted journal, incl
 
 ## What stays on your device and what you share
 
+Open [Privacy Center](privacy-center.md) to inspect who can access your data, find cleanup controls and compare the current source with the latest revision. [Maximum Privacy](maximum-privacy.md) keeps new records local and makes updates manual across this installation. [End session when away](device-lock.md) can discard unsaved work. For a new account, [transfer saved chats and journal history together](account-transfer.md) and review conflicts before merging.
+
 - **Journal.** Choose **This browser only** or sync encrypted files through your own **Google Drive**. After installation you can log meals and view charts offline. Reconnect to sync and wait for **Synced** before switching devices. Conflicting edits stay out of totals until you choose a version.
 - **Access and backups.** Save your generated recovery key offline, separately from backups. Hide it and enter the full copy to verify it. Use it on a new device and set up Face ID and automatic locking on supported devices. Existing passphrases still work. In **Settings → Privacy & Security → Recovery key**, replace your key or move off previously enabled Google recovery. Google and OpenDoers cannot reset a new key. Keep earlier secrets for old backups. Clearing site data can erase local records. Export an encrypted backup for recovery. Readable JSON and CSV downloads are plaintext. [Storage and recovery](../STORAGE.md) explains how to restore your journal.
 - **Saved conversations.** Under **Settings → Backups & export**, use **Export encrypted chats** separately. **Import chats** previews changes and deletions. Merged chats follow the destination limit and sync with Drive if chat sync is on. [Local recovery](portability.md) shows how to verify journal and chat files and read them offline without an account.
@@ -133,6 +135,8 @@ Open **Settings → Privacy & Security → Privacy Center**. Expand **Where your
 See [Privacy and data use](https://menumoir.weopendoers.org/privacy) for details.
 
 ## App updates on this device
+
+[Check the signature and saved files](verify-in-app.md) with a GitHub bundle and matching checksums. To work without hosted updates, [build a personal copy](independent-release.md) and keep its file separate from your journal backups.
 
 Open **Settings → App updates & offline** or choose **Install & updates** on the welcome screen. An installed app shows **App updates & offline** there. Expand **Current release** to see the running build, release notes, source commit when available and SHA-256 hash of the release manifest. Both entry links share your choice within one browser storage area. Another browser or home-screen installation can have separate storage. Choices stay out of Drive and backups.
 
