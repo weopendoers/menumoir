@@ -1,75 +1,228 @@
 {
   "evidence": {
-    "base": "f01550252fd56cbde1e706de27a06f2f1547c929",
-    "digest": "f276e8cd9eafcdbd520fef267eba92df39cd31d703241dd38eb00acdcb354ccb",
+    "base": "8df4feae40bdcdb9bf6bdf427770bd96b42b6782",
+    "digest": "e2563a57895a4bc741eb11f57c38539c2d1d89f42ed8fdda7268f3db3ef7a5e7",
     "changes": [
+      {
+        "path": "build.mjs",
+        "change": "modified",
+        "categories": [
+          "network",
+          "release"
+        ],
+        "newHosts": [
+          "github.com"
+        ]
+      },
+      {
+        "path": "scripts/independent-release.mjs",
+        "change": "added",
+        "categories": [
+          "network",
+          "encryption",
+          "storage",
+          "aiPromptsAndFields",
+          "defaults",
+          "dependencies",
+          "costs",
+          "release"
+        ]
+      },
+      {
+        "path": "scripts/pinned-build.mjs",
+        "change": "added",
+        "categories": [
+          "network",
+          "permissions",
+          "encryption",
+          "storage",
+          "aiPromptsAndFields",
+          "defaults",
+          "costs",
+          "release"
+        ],
+        "newHosts": [
+          "github.com"
+        ]
+      },
+      {
+        "path": "scripts/pinned-host.mjs",
+        "change": "added",
+        "categories": [
+          "network",
+          "encryption",
+          "storage",
+          "aiPromptsAndFields",
+          "defaults",
+          "costs",
+          "release"
+        ],
+        "newHosts": [
+          "127.0.0.1"
+        ]
+      },
+      {
+        "path": "scripts/pinned-install.mjs",
+        "change": "added",
+        "categories": [
+          "network",
+          "permissions",
+          "storage",
+          "defaults",
+          "costs",
+          "release"
+        ]
+      },
+      {
+        "path": "scripts/pinned-worker.js",
+        "change": "added",
+        "categories": [
+          "network",
+          "permissions",
+          "storage",
+          "release"
+        ]
+      },
+      {
+        "path": "src/accounts.mjs",
+        "change": "modified",
+        "categories": [
+          "permissions",
+          "storage"
+        ]
+      },
+      {
+        "path": "src/activity-scope.mjs",
+        "change": "added",
+        "categories": [
+          "permissions",
+          "storage"
+        ]
+      },
+      {
+        "path": "src/ai-privacy.mjs",
+        "change": "modified",
+        "categories": [
+          "storage",
+          "aiPromptsAndFields",
+          "defaults"
+        ]
+      },
       {
         "path": "src/ai-review.mjs",
         "change": "modified",
         "categories": [
+          "permissions",
           "aiPromptsAndFields",
           "defaults"
         ]
       },
       {
-        "path": "src/api.mjs",
+        "path": "src/app.mjs",
         "change": "modified",
         "categories": [
+          "permissions",
+          "encryption",
           "storage",
           "aiPromptsAndFields",
           "defaults",
+          "dependencies",
           "costs"
         ]
       },
       {
-        "path": "src/journal.mjs",
-        "change": "modified",
-        "categories": [
-          "storage",
-          "aiPromptsAndFields",
-          "defaults",
-          "costs"
-        ]
-      },
-      {
-        "path": "src/meal-references.mjs",
+        "path": "src/attest-sigstore.mjs",
         "change": "added",
         "categories": [
+          "network",
+          "encryption",
+          "storage",
           "aiPromptsAndFields",
+          "defaults",
+          "costs"
+        ],
+        "newHosts": [
+          "actions.github.io",
+          "github.com",
+          "in-toto.io",
+          "slsa.dev",
+          "token.actions.githubusercontent.com"
+        ]
+      },
+      {
+        "path": "src/attest.mjs",
+        "change": "added",
+        "categories": [
+          "encryption",
+          "storage",
+          "aiPromptsAndFields",
+          "defaults"
+        ]
+      },
+      {
+        "path": "src/background.mjs",
+        "change": "modified",
+        "categories": [
+          "storage",
           "defaults",
           "costs"
         ]
       },
       {
-        "path": "src/meal-search.mjs",
+        "path": "src/chat-backup.mjs",
+        "change": "modified",
+        "categories": [
+          "storage",
+          "aiPromptsAndFields"
+        ]
+      },
+      {
+        "path": "src/chat-history.mjs",
+        "change": "modified",
+        "categories": [
+          "storage",
+          "aiPromptsAndFields"
+        ]
+      },
+      {
+        "path": "src/chat-stream.mjs",
+        "change": "modified",
+        "categories": [
+          "permissions",
+          "aiPromptsAndFields"
+        ]
+      },
+      {
+        "path": "src/chat.mjs",
+        "change": "modified",
+        "categories": [
+          "storage",
+          "aiPromptsAndFields",
+          "defaults"
+        ]
+      },
+      {
+        "path": "src/index.html",
+        "change": "modified",
+        "categories": [
+          "network",
+          "permissions",
+          "encryption",
+          "storage",
+          "aiPromptsAndFields",
+          "defaults",
+          "costs"
+        ],
+        "newHosts": [
+          "github.com",
+          "weopendoers.org"
+        ]
+      },
+      {
+        "path": "src/maximum-privacy.mjs",
         "change": "added",
         "categories": [
-          "storage",
-          "aiPromptsAndFields",
-          "defaults"
-        ]
-      },
-      {
-        "path": "src/membership.mjs",
-        "change": "modified",
-        "categories": [
-          "storage",
-          "aiPromptsAndFields",
-          "costs"
-        ]
-      },
-      {
-        "path": "src/privacy-summary.mjs",
-        "change": "modified",
-        "categories": [
-          "aiPromptsAndFields",
-          "defaults"
-        ]
-      },
-      {
-        "path": "src/privacy.html",
-        "change": "modified",
-        "categories": [
+          "permissions",
           "encryption",
           "storage",
           "aiPromptsAndFields",
@@ -78,11 +231,110 @@
         ]
       },
       {
+        "path": "src/membership.mjs",
+        "change": "modified",
+        "categories": [
+          "permissions",
+          "storage",
+          "defaults",
+          "costs"
+        ]
+      },
+      {
+        "path": "src/offline-auth.mjs",
+        "change": "modified",
+        "categories": [
+          "permissions",
+          "storage",
+          "aiPromptsAndFields"
+        ]
+      },
+      {
+        "path": "src/openai.mjs",
+        "change": "modified",
+        "categories": [
+          "permissions",
+          "aiPromptsAndFields",
+          "defaults",
+          "costs"
+        ]
+      },
+      {
+        "path": "src/photo-cache.mjs",
+        "change": "modified",
+        "categories": [
+          "storage",
+          "defaults"
+        ]
+      },
+      {
+        "path": "src/portable.mjs",
+        "change": "added",
+        "categories": [
+          "permissions",
+          "encryption",
+          "storage",
+          "aiPromptsAndFields",
+          "defaults",
+          "costs"
+        ]
+      },
+      {
+        "path": "src/privacy-activity.mjs",
+        "change": "modified",
+        "categories": [
+          "permissions",
+          "encryption",
+          "storage",
+          "aiPromptsAndFields",
+          "defaults",
+          "costs"
+        ]
+      },
+      {
+        "path": "src/privacy-controls.mjs",
+        "change": "modified",
+        "categories": [
+          "storage",
+          "aiPromptsAndFields",
+          "defaults"
+        ]
+      },
+      {
+        "path": "src/privacy-summary.mjs",
+        "change": "modified",
+        "categories": [
+          "encryption",
+          "storage",
+          "defaults",
+          "costs"
+        ]
+      },
+      {
+        "path": "src/privacy.html",
+        "change": "modified",
+        "categories": [
+          "network",
+          "permissions",
+          "encryption",
+          "storage",
+          "aiPromptsAndFields",
+          "defaults",
+          "costs"
+        ],
+        "oldHosts": [
+          "github.com"
+        ],
+        "newHosts": [
+          "github.com"
+        ]
+      },
+      {
         "path": "src/release-notes.json",
         "change": "modified",
         "categories": [
-          "aiPromptsAndFields",
-          "defaults",
+          "encryption",
+          "storage",
           "costs",
           "release"
         ]
@@ -97,49 +349,53 @@
         ]
       },
       {
-        "path": "src/web/app.mjs",
+        "path": "src/sw.js",
         "change": "modified",
         "categories": [
-          "aiPromptsAndFields",
-          "defaults"
+          "storage",
+          "defaults",
+          "release"
         ]
       },
       {
-        "path": "src/web/meal-estimate.mjs",
-        "change": "modified",
+        "path": "src/transparency.mjs",
+        "change": "added",
         "categories": [
           "encryption",
           "storage",
-          "aiPromptsAndFields",
-          "defaults",
-          "costs"
+          "defaults"
         ]
       },
       {
-        "path": "src/web/meal-picker.mjs",
-        "change": "added",
-        "categories": [
-          "storage",
-          "aiPromptsAndFields",
-          "defaults",
-          "costs"
-        ]
-      },
-      {
-        "path": "src/web/style.css",
+        "path": "src/ui.css",
         "change": "modified",
         "categories": [
+          "storage",
           "defaults"
+        ]
+      },
+      {
+        "path": "src/updates.mjs",
+        "change": "modified",
+        "categories": [
+          "permissions",
+          "encryption",
+          "storage",
+          "defaults",
+          "costs"
         ]
       }
     ]
   },
   "disclosure": {
-    "aiPromptsAndFields": "Estimates, reanalysis and follow-ups can now include up to three selected meals in order. OpenAI or Gemini receives names, notes, nutrient amounts and manual field markers, directly or via the existing VIP service for OpenAI. The app excludes reference photos, history, IDs and timestamps. Review the actual request before sending. A reference-only follow-up can revise or clarify. The model can explain the comparison.",
-    "costs": "Searching and copying locally use no AI. References lengthen the existing request and may increase token costs. Each confirmed update can spend API credit or VIP quota. Repair and retry still require separate review and can incur charges.",
-    "defaults": "Reference selection starts empty and stays visible during editing. The pickers show five recent names by default. Search results combine identical name, notes and nutrient amounts. The Food log timeline retains every occurrence.",
-    "encryption": "No key, encryption or backup format changes. References to encryption in the meal form and privacy notice describe existing draft and journal protection.",
-    "release": "Release 5 adds local search in Log again and reference selection on both app routes. The VIP Worker uses the same meal request rules. Current update choices and permissions are unchanged.",
-    "storage": "The selection and comparison explanation stay in memory until the edit ends. Search reads the unlocked journal locally. Saved notes and follow-up text can still mention references. A reference-only turn saves a generic label. Activity can flag context use if enabled. Provider retention and optional background recovery still apply."
+    "aiPromptsAndFields": "No new prompt fields. Maximum Privacy starts with AI off and blocks automatic AI reports, paid repairs, VIP and background processing. A personal key can still send reviewed requests including chosen context and photos directly to the provider.",
+    "costs": "No new fee or quota. File transfers, local checks and cleanup controls need no AI credits. Provider charges can apply to approved AI work. Existing requests may still finish and incur charges.",
+    "defaults": "Maximum Privacy, local activity recording and ending a session when away require opt-in. Maximum Privacy switches this journal to browser storage and sets manual updates for this installation. Turning it off does not restore earlier sharing choices.",
+    "dependencies": "No new runtime packages. Local signature checks use Web Crypto and embedded public verification material. The optional personal build uses Git and Node.",
+    "encryption": "Transfer files keep journal revisions and saved chats encrypted. The destination reads them with the source secret locally, merges and checks data under its own key. Legacy Google recovery is unchanged. Ending a session drops open keys but protected device copies can remain.",
+    "network": "Source and attestation links contact GitHub when opened. Local verification does not upload chosen files. A confirmed transfer can sync encrypted history to the destination Drive. Browser update traffic can still reach the host. The separate personal copy uses loopback only.",
+    "permissions": "No new Google scopes, service credentials or deployment permissions. Choose files and confirm a destination before merging. A suspended browser or unfinished save can delay a timed lock.",
+    "release": "Check the recorded Git revision and verify GitHub provenance and current cached files locally with matching inputs. The host still supplies the initial code and service worker. The optional fixed personal build is unsigned and requires manual replacement.",
+    "storage": "An optional encrypted log keeps up to 50 local events including service checks, requests and observed outcomes. It can have gaps. Maximum Privacy pauses new photo caching and saved chats. Old copies remain. Transfers omit API keys, raw photos, temporary chats and the log. Ending a session discards unsaved work."
   }
 }
