@@ -1,23 +1,14 @@
 {
   "evidence": {
-    "base": "b22a200ee945a0b969975203a10bef491adc045f",
-    "digest": "8575c0106513099ecbf7e994c2342f27c134db80ddd46cf9cd46c6bc8b7b80ed",
+    "base": "42b690622becc56d1adab54bd53120eda6a68c4c",
+    "digest": "1b6538fe2cb9511dfac93fc5a2f692c4088b1cb0b2d79a5de29a19ab1c60ca68",
     "changes": [
       {
-        "path": "src/ai-review.mjs",
+        "path": "src/app.mjs",
         "change": "modified",
         "categories": [
-          "storage",
           "aiPromptsAndFields",
           "defaults",
-          "costs"
-        ]
-      },
-      {
-        "path": "src/chat-dialogs.mjs",
-        "change": "modified",
-        "categories": [
-          "aiPromptsAndFields",
           "costs"
         ]
       },
@@ -25,33 +16,77 @@
         "path": "src/chat.mjs",
         "change": "modified",
         "categories": [
-          "aiPromptsAndFields",
-          "costs"
+          "aiPromptsAndFields"
         ]
       },
       {
         "path": "src/index.html",
         "change": "modified",
         "categories": [
-          "permissions",
-          "defaults",
-          "costs"
+          "defaults"
+        ]
+      },
+      {
+        "path": "src/install.mjs",
+        "change": "modified",
+        "categories": [
+          "other"
+        ]
+      },
+      {
+        "path": "src/privacy.html",
+        "change": "modified",
+        "categories": [
+          "storage",
+          "defaults"
         ]
       },
       {
         "path": "src/release-notes.json",
         "change": "modified",
         "categories": [
+          "costs",
+          "release"
+        ]
+      },
+      {
+        "path": "src/reload-guard.mjs",
+        "change": "added",
+        "categories": [
+          "storage",
+          "defaults"
+        ]
+      },
+      {
+        "path": "src/sw.js",
+        "change": "modified",
+        "categories": [
+          "network",
+          "permissions",
+          "encryption",
+          "storage",
+          "aiPromptsAndFields",
           "defaults",
           "costs",
           "release"
         ]
       },
       {
-        "path": "src/web/ai-features.mjs",
+        "path": "src/ui.css",
         "change": "modified",
         "categories": [
+          "defaults"
+        ]
+      },
+      {
+        "path": "src/updates.mjs",
+        "change": "modified",
+        "categories": [
+          "network",
+          "encryption",
+          "storage",
           "aiPromptsAndFields",
+          "defaults",
           "costs"
         ]
       },
@@ -59,57 +94,20 @@
         "path": "src/web/app.mjs",
         "change": "modified",
         "categories": [
-          "aiPromptsAndFields",
-          "costs"
-        ]
-      },
-      {
-        "path": "src/web/food-guide.mjs",
-        "change": "modified",
-        "categories": [
-          "costs"
-        ]
-      },
-      {
-        "path": "src/web/health-summaries.mjs",
-        "change": "modified",
-        "categories": [
-          "aiPromptsAndFields",
-          "costs"
-        ]
-      },
-      {
-        "path": "src/web/meal-estimate.mjs",
-        "change": "modified",
-        "categories": [
-          "aiPromptsAndFields",
-          "defaults",
-          "costs"
-        ]
-      },
-      {
-        "path": "src/web/profile-view.mjs",
-        "change": "modified",
-        "categories": [
-          "costs"
-        ]
-      },
-      {
-        "path": "src/web/target-review.mjs",
-        "change": "modified",
-        "categories": [
-          "defaults",
-          "costs"
+          "aiPromptsAndFields"
         ]
       }
     ]
   },
   "disclosure": {
-    "aiPromptsAndFields": "Only user-facing text changed. The same prompts, selected history, goal, meal details and photos go to the provider shown in the preview. No request payload or recipient changed.",
-    "costs": "Buttons and routine hints no longer repeat billing labels. The review identifies personal provider rates or VIP quota before Send. Usage estimates, budgets, retry limits and automatic report cost review still work as before.",
-    "defaults": "No settings changed. AI repair and automatic reports still require opt-in. Cancel remains the default focus in the request review.",
-    "permissions": "The response repair checkbox has a shorter label. Its description still explains credit or quota use. No new access is requested and each manual send still needs confirmation.",
-    "release": "Release 3 simplifies the text for AI actions on both entry routes. The update mechanism, data format and server code are unchanged.",
-    "storage": "Review and follow-up text refers to existing journal content. This change adds no stored fields and leaves local encryption, sync and provider retention choices intact."
+    "aiPromptsAndFields": "The update guard checks for unfinished AI operations, drafts and unsaved Chat state locally. No journal content is sent by these checks. Providers, fields and prompts are unchanged.",
+    "costs": "Downloading public app files can use mobile data. Switching versions makes no AI request and consumes no VIP quota. Wait for active requests before reloading.",
+    "defaults": "Ask before switching remains the default. Skip, defer, manual checks and scheduled updates remain available. Reloading now requires a deliberate choice.",
+    "encryption": "Switching versions transfers no session keys or unsubmitted secrets. Existing device trust and unlock rules still apply. Journal encryption, recovery and backup formats are unchanged.",
+    "network": "Update checks use this host as before. A same-origin navigation carries a short-lived random reload identifier in the URL. It contains no journal data or keys. The app removes it on startup when possible.",
+    "other": "Only one journal window may switch immediately. The app checks for pending work before and after verification. Save edits first. Older clients can schedule the first switch and reopen once.",
+    "permissions": "No new browser, Google Drive, account or server permissions. The existing service worker checks open app windows and validates the chosen download again before switching.",
+    "release": "Release 4 adds Update & Reload, file progress and confirmation against the selected build and manifest. The user can still keep the current version. Neither entry route forces an update.",
+    "storage": "The worker holds a single-use reload identifier in memory for up to 15 seconds of validity. Tab storage records the target build, release number and manifest hash for confirmation, then clears them. Existing app caches keep the previous version."
   }
 }
