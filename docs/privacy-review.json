@@ -1,7 +1,7 @@
 {
   "evidence": {
     "base": "67d25236ef50016beac50eef9ea8e5cccbfd2faa",
-    "digest": "524134f0503c72cc113fbf351a65ac4e9567e65aaa6741ad18dc6f43aaa28f69",
+    "digest": "0c3786273733943c8d8c6d6951139d26d5e19fd99587181372e8b4f7857ee71c",
     "changes": [
       {
         "path": "src/app.mjs",
@@ -246,7 +246,7 @@
     ]
   },
   "disclosure": {
-    "aiPromptsAndFields": "When Drive sync changes the open conversation’s sharing settings or removes it, the next send offers a review of the recipient, new photo count, journal context and prior turns. The user can inspect Context or cancel with the draft intact. A confirmed send uses the existing provider route. Comparing target suggestions with the goal, inspecting meal versions and refreshing local Yummary statistics run in the browser without AI requests.",
+    "aiPromptsAndFields": "When Drive sync changes the open conversation’s sharing settings or removes it, the next send offers a review of the recipient, selected journal context and counts for new photos and prior turns. The user can inspect Context or cancel with the draft intact. A confirmed send uses the existing provider route. Comparing target suggestions with the goal, inspecting meal versions and refreshing local Yummary statistics run in the browser without AI requests.",
     "costs": "Chat sends, AI estimates, target suggestions and Update with AI can use provider credits or VIP quota. Chat sharing review, unsaved meal confirmation, target draft verification, conflict comparison, follow-up recovery and local Yummary recalculation make no paid requests. Ordinary sync and downloads can use network data.",
     "defaults": "The first Drive merge leaves existing browser-only chats local unless the user opts in with a separate unchecked box. Target suggestions that need verification start unchecked and are skipped by bulk selection. Meal conflict details start collapsed. Keep editing is the initial action in the discard prompt.",
     "encryption": "The journal and separate chat snapshots use their existing encrypted formats and journal key. Drive sync or import can preserve a complete same-ID meal revision when an old copy omitted follow-ups or manual protections. Backup import reads the saved copy back. Photos still follow their existing local cache rules.",
