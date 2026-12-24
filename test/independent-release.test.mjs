@@ -27,7 +27,12 @@ test('personal copy uses a closed module graph, local attribution and manual ent
   assert.ok(page.includes(commit))
   assert.doesNotMatch(page,/value="(?:drive|openai|gemini)"|id="appUpdates"|CURRENT_SOURCE/)
   assert.equal(text('client.mjs'),'export const clientId=""\n')
-  assert.match(text('ai-privacy.mjs'),/readAIPrivacy\(\)\{return \{manual:true/)
+  assert.doesNotMatch(text('app.mjs'),/\[value=drive\]|transferAction\('portableSwitch'/)
+  if(files['portable.mjs']){
+    assert.match(page,/Move between local journals/)
+    assert.match(text('app.mjs'),/transferAction\('portableSource'/)
+    assert.match(text('app.mjs'),/transferAction\('portableTarget'/)
+  }
   assert.match(text('license.txt'),/OpenDoers/)
   assert.match(text('notices.txt'),/Lucide/i)
   assert.equal(text('open-'+commit+'.html'),page)
@@ -39,6 +44,54 @@ test('personal copy uses a closed module graph, local attribution and manual ent
       assert.ok(Object.hasOwn(files,path),name+' imports '+path)
     }
   }
+})
+
+test('personal settings keep AI manual and preserve privacy changes without an update service',async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'personal-privacy-'))
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  for(const name of ['ai-privacy.mjs','maximum-privacy.mjs','photo-cache.mjs']){
+    if(files[name])writeFileSync(join(dir,name),text(name))
+  }
+  const {readAIPrivacy,checkAIPrivacy}=await import(join(dir,'ai-privacy.mjs'))
+  const slot='fictional',values=new Map([[slot+':ai-privacy',JSON.stringify({
+    manual:false,background:true,personal:false,repair:true,explicit:true
+  })]])
+  const storage={get length(){return values.size},key:i=>[...values.keys()][i],getItem:k=>values.get(k)??null,
+    setItem:(k,v)=>values.set(k,v),removeItem:k=>values.delete(k)}
+  const read=()=>readAIPrivacy(storage,slot)
+  const before=read()
+  assert.deepEqual(before,{manual:true,personal:true,background:false,repair:false})
+  assert.equal(files['updates.mjs'],undefined)
+  if(!files['maximum-privacy.mjs'])return
+  const page=text('index.html')
+  for(const id of ['maximumPrivacy','maximumResume','maximumPhotos','updateResult'])assert.ok(page.includes('id="'+id+'"'))
+  assert.match(page,/<select hidden disabled id="updateMode"[^>]*><option value="manual" selected>/)
+  assert.doesNotMatch(page,/id="maximumKeys"|add a personal key for this tab/)
+  const {changeMaximum,maximumState,manualUpdates,protectUpdates}=await import(join(dir,'maximum-privacy.mjs'))
+  const {photoCache}=await import(join(dir,'photo-cache.mjs'))
+  const select={disabled:true,value:'manual',options:[{value:'manual'}],addEventListener(){}}
+  globalThis.document={getElementById:id=>{assert.equal(id,'updateMode');return select}}
+  globalThis.window={addEventListener(){}}
+  t.after(()=>{delete globalThis.document;delete globalThis.window})
+  const guard=protectUpdates(storage,slot,select,undefined)
+  await guard.verify()
+  const change=action=>changeMaximum({storage,slot,action,previous:maximumState(storage,slot),
+    manualOnly:manualUpdates,makeLocal(){},check(){}})
+  const active=await change('enable')
+  await guard.verify()
+  assert.ok(active.enabled&&active.paused&&active.photosPaused)
+  assert.equal(read().epoch,active.epoch)
+  checkAIPrivacy(storage,slot,read())
+  assert.throws(()=>checkAIPrivacy(storage,slot,before),/another tab/)
+  const photos=photoCache(slot,{},()=>assert.fail('unexpected write'),Date.now,()=>{},active.photosPaused)
+  assert.equal(await photos.put('meal','owner','example',[]),false)
+  const disabled=await change('disable')
+  assert.ok(!disabled.enabled&&disabled.paused&&disabled.photosPaused)
+  assert.equal((await change('paused')).photosPaused,true)
+  assert.equal((await change('photosPaused')).photosPaused,false)
+  assert.equal(read().manual,true)
+  select.disabled=false
+  await assert.rejects(change('enable'),/Check the personal copy/)
 })
 
 test('host verifies its payload and only serves fixed resources on the exact loopback address',t=>{

@@ -13,13 +13,33 @@ function replace(text,pattern,value){
   return result
 }
 
+// Preserve the journal's privacy generation, paused caches and cross-tab checks.
+// This worker has no update protocol, even when offline caching is unavailable.
+function pinMaximum(files){
+  let privacy=replace(files['maximum-privacy.mjs'],"import {requestChoice} from './updates.mjs'",'')
+  privacy=replace(privacy,/export async function manualUpdates\([^)]*\)\{[\s\S]+?\n\}/,
+    "export async function manualUpdates(){\n  const mode=document.getElementById('updateMode')\n"+
+    "  if(!mode?.disabled||mode.value!=='manual'||mode.options.length!==1)throw Error('Check the personal copy before continuing.')\n}")
+  files['maximum-privacy.mjs']=privacy.replace('Reopen online and check App updates.','Check the personal copy.')
+  let app=replace(files['app.mjs'],"$('target').querySelector('[value=drive]').disabled=restricted","$('target').disabled=true")
+  app=replace(app,",maximumKeys:'keysPaused'",'')
+  files['app.mjs']=app.replace('Resume your previous Chat history settings? Eligible saved chats can sync when connected to Drive.',
+    'Resume your previous local Chat history settings?')
+  let page=replace(files['index.html'],'<div id="installContent">',
+    '<div id="installContent"><select hidden disabled id="updateMode" aria-label="Fixed version"><option value="manual" selected>Fixed version</option></select><p role="alert" id="updateResult"></p>')
+  page=replace(page,/<p id="maximumScope">[\s\S]+?(?=<div id="maximumResumeBox")/,
+    '<p id="maximumScope">Pause new photo caching and Chat history. Existing files keep their usual retention. This copy always blocks Drive, AI and online updates.</p>')
+  files['index.html']=replace(page,/<div><label [^>]*><input [^>]*id="maximumKeys"[^>]*>.*?<\/label><\/div>/,'')
+    .replace('Choose what to resume. Each change disconnects active AI keys and clears automatic AI approval.','Choose which local settings to resume.')
+}
+
 function customize(files,commit){
   for(const name of ['connect.html','connect.js','oauth-return.html','oauth-return.js','update.html','update.js','updates.mjs'])delete files[name]
   files['authorize.mjs']="export function connect(){throw Error('Drive is disabled in this copy.')}\n"
   files['offline-auth.mjs']="export {connect as begin,connect as exchange} from './authorize.mjs'\nexport const returning=()=>undefined,sameTab=()=>false\n"
   files['install.mjs']=replace(read('pinned-install.mjs'),'__PINNED_COMMIT__',commit)
-  files['ai-privacy.mjs']=replace(files['ai-privacy.mjs'],/export function readAIPrivacy\([^)]*\)\{[\s\S]+?\n\}/,
-    'export function readAIPrivacy(){return {manual:true,personal:true,background:false,repair:false}}')
+  files['ai-privacy.mjs']=replace(files['ai-privacy.mjs'],'export function readAIPrivacy(',
+    'export function readAIPrivacy(storage,slot){return {...savedPrivacy(storage,slot),manual:true,personal:true,background:false,repair:false}}\nfunction savedPrivacy(')
   files['app.mjs']=replace(files['app.mjs'],/^\$\('sample'\)\.onclick=.*$/m,"$('sample').hidden=true")
   files['web/food-guide.mjs']=replace(files['web/food-guide.mjs'],/const link=\(url,title\)=>.+/,'const link=(_url,title)=>title')
   files['chat-answer.mjs']=replace(files['chat-answer.mjs'],/function link\(token\)\{[\s\S]+?\n\}/,
@@ -47,6 +67,15 @@ function customize(files,commit){
     .replace('App updates &amp; offline','Personal copy &amp; offline')
     .replace('<a>Meet Menumoir</a>','')
     .replace('<h3>Privacy Center</h3>','<h3>Privacy Center</h3><p>'+scope+' Hosted service descriptions below apply to the standard edition.</p>')
+  if(files['maximum-privacy.mjs'])pinMaximum(files)
+  if(files['portable.mjs']){
+    files['index.html']=files['index.html'].replace('Move to another account','Move between local journals')
+      .replace('1. Sync and close other devices.','1. Finish edits and close other tabs.')
+      .replace('2. Switch Google account or open another journal.','2. Open the destination journal in a separate browser profile.')
+      .replace('To go back, switch to the original account or lock and choose the previous saved journal.','To go back, reopen the original profile.')
+    files['app.mjs']=replace(files['app.mjs'],/if\(clientId\)transferAction\('portableSwitch'.*\nelse \$\('portableSwitch'\)\.textContent=.*/,
+      "$('portableSwitch').textContent='This copy only imports and exports local files.'")
+  }
   if(/<option value="(?:drive|openai|gemini)"|href="(?:https?:|\/\/)/i.test(files['index.html']))throw Error('Unexpected online option.')
   files['style.css']+='\n#sample,#keyBox,#checkBox,#memberChoice,[aria-controls="processingSettings"],[aria-controls="repairSettings"],[aria-controls="featureSettings"],[aria-controls="guidanceSettings"]{display:none!important}\n'
   files['manifest.webmanifest']=JSON.stringify({...JSON.parse(files['manifest.webmanifest']),name:title,short_name:'Menumoir local',description:scope})
