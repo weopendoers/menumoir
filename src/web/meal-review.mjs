@@ -2,9 +2,11 @@ import {esc,icon,num} from './ui.mjs'
 import {nutrients as N} from './nutrients.mjs'
 import {historyOf,manualFields} from '../meal-follow-up.mjs'
 
+const amount=value=>value===''?null:Number(value)
+
 export function reviewHistory(entry,form){
   const changed=Array.from(form.querySelectorAll('input[name^="n."]'))
-    .filter(input=>input.value!==input.defaultValue).map(input=>input.name.slice(2))
+    .filter(input=>amount(input.value)!==amount(input.defaultValue)).map(input=>input.name.slice(2))
   const fixed=manualFields(entry,changed)
   if(entry.followUp||fixed.length)return historyOf({...entry.followUp,fixed})
 }

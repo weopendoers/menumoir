@@ -2,6 +2,7 @@ import {bindTrendDrag,editWindow,shiftEnd} from './trend-window.mjs'
 import {logAgain} from './meal-picker.mjs'
 import {guidanceView,bindGuidance,scalePortion} from './meal-guidance.mjs'
 import {reviewHistory,historyView,changeView} from './meal-review.mjs'
+import {mealDismissal} from './meal-dismissal.mjs'
 import {photoJpeg,estimateDialog,mealPhoto,descriptionOf} from './meal-estimate.mjs'
 import {scheduleFields,bindSchedule} from './ai-features.mjs'
 import {suggestTargets} from './target-review.mjs'
@@ -16,6 +17,8 @@ import {openReports,yummaryView} from './health-summaries.mjs'
 export function mount({api,featureModel,chat,photos,autoCheck,preferences,aiEnabled,lock,download,exportReadable,readDraft,writeDraft,clearDraft}){
 let unlocked=false
 const main=$('main'), header=$('header'), dialog=$('dialog')
+const meal=mealDismissal(dialog)
+let viewHash=location.hash
 const brand=`<div class="brand">
   <a href="${location.pathname}#daily" aria-label="Menumoir">
     <svg class="bowl" aria-hidden="true"><use href="/icons.svg#Menumoir"/></svg>
@@ -65,7 +68,7 @@ function toast(text){
 const btn=(action,label,ico,cls='')=>`<button type="button" class="${cls}" data-do="${action}">${ico?icon(ico):''}${label}</button>`
 const ib=(action,ico,label)=>`<button type="button" class="ib" title="${label}" aria-label="${label}" data-do="${action}">${icon(ico)}</button>`
 function selectedView(){
-  const name=location.hash.slice(1)
+  const name=viewHash.slice(1)
   return Object.hasOwn(tabs,name)?name:'daily'
 }
 async function refresh(force=false){
@@ -121,7 +124,7 @@ async function refresh(force=false){
   }catch(e){
     if(req!==seq)return
     if(e.status===403||!state){
-      state=null; dialog.close();header.innerHTML=''
+      state=null; meal.clear(); dialog.close();header.innerHTML=''
       document.title='Menumoir · Reconnect'
       main.innerHTML=`<section class="login card">${brand}<p>${esc(e.message)}</p>${btn('retry','Reconnect','RefreshCw','primary')}
         </section>`
@@ -367,6 +370,7 @@ function explainNutrient(button){
   panel.scrollIntoView({block:'nearest'})
 }
 function modal(title,content){
+  meal.track(null)
   dialog.innerHTML=`<div class="caption"><h2>${title}</h2>${ib('close','X','Close')}</div>${content}`
   if(!dialog.open)dialog.showModal()
   dialog.scrollTop=0
@@ -374,7 +378,7 @@ function modal(title,content){
 function nutrientValues(data){
   return Object.fromEntries([...data].filter(([k,v])=>k.startsWith('n.')&&v!=='').map(([k,v])=>[k.slice(2),Number(v)]))
 }
-function submitForm(label,onSave,left=''){
+function submitForm(label,onSave,left='',freeze=false){
   const f=$('dialog form')
   f.insertAdjacentHTML('beforeend',`<p role="alert"></p><div class="footer">${left}<button class="primary" type="submit">${icon('Check')}${label}</button></div>`)
   f.onsubmit=async event=>{
@@ -382,19 +386,25 @@ function submitForm(label,onSave,left=''){
     const fields=new FormData(f),data=Object.fromEntries(fields)
     const values=nutrientValues(fields)
     const submit=f.querySelector('[type=submit]')
+    if(submit.disabled)return
     submit.disabled=true
+    if(freeze)f.inert=true
     try{
       submit.textContent='Saving…'
       const warning=await onSave(data,values)
+      if(!dialog.open||!f.isConnected)return
+      meal.clear()
       dialog.close()
       const info=(await api('status')).sync
       toast(typeof warning==='string'?warning:info.state==='syncing'?'Saved locally.':info.message)
       await refresh(true)
     }catch(e){
+      if(!dialog.open||!f.isConnected)return
       const alert=f.querySelector(':scope > [role=alert]')
       alert.textContent=e.message
       submit.textContent=label
       submit.disabled=false
+      if(freeze)f.inert=false
       const offsets=e.message.match(/[+-]\d{2}:\d{2}/g)
       if(offsets?.length===2){
         f.querySelector('.offset')?.remove()
@@ -507,8 +517,12 @@ function openLogChoices(){
     dialog.querySelector('[name=name]').focus({preventScroll:true})
   })
 }
-dialog.addEventListener('close',()=>{if(!dialog.open)dialog.replaceChildren()})
-function editor(e={}){
+dialog.addEventListener('close',()=>{
+  if(dialog.open)return
+  meal.clear()
+  dialog.replaceChildren()
+})
+function editor(e={},session){
   const cache=photos?.(),review=e.photoDraft
   const edit=!!e.version, id=e.id||crypto.randomUUID(), t=e.local?e:timestamp(page==='daily'?day:today())
   const pending=Boolean(e.needsEstimate)
@@ -537,9 +551,13 @@ function editor(e={}){
     <label>Ingredients and notes<textarea name="notes" maxlength="4000" rows="2" placeholder="Portions, sauces, cooking method…">${esc(e.notes)}</textarea></label>
     <details${edit||e.source==='photo'||e.source==='text'?' open':''}><summary>Nutrients ${icon('ChevronDown',16)}</summary>
     <p class="foot">Leave unknown values blank.</p>${fields(e.nutrients||{})}</details>
-    ${edit&&pending?'<label class="pending-option"><input type="checkbox" name="needsEstimate" checked> Still needs an estimate</label>':''}</form>`)
+    ${edit&&pending?`<label class="pending-option"><input type="checkbox" name="needsEstimate" ${e.pendingSelection===false?'':'checked'}> Still needs an estimate</label>`:''}</form>`)
+  const form=$('dialog form'),follow=$('[data-do=follow-up]'),estimate=$('[data-do=estimate-entry]')
+  form.elements.notes.value=e.notes??''
+  const initialLocal=form.elements.local.value,initialZone=form.elements.zone.value
+  const entryTime=({local,zone,offset})=>({local,zone,offset:offset||(local===initialLocal&&zone===initialZone?t.offset:undefined)})
   submitForm(edit?'Save changes':pending?'Save as pending':'Save entry',async(d,nutrients)=>{
-    const saved=await api('entry',{id,version:e.version||0,source:e.source||'manual',local:d.local,zone:d.zone,offset:d.offset||((d.local===t.local&&d.zone===t.zone)?t.offset:undefined),
+    const saved=await api('entry',{id,version:e.version||0,source:e.source||'manual',...entryTime(d),
       name:d.name,notes:d.notes,nutrients,followUp:reviewHistory(e,form),draft:e.draft,needsEstimate:pending&&(!edit||d.needsEstimate==='on')})
     day=saved.local.slice(0,10)
     query=''
@@ -551,10 +569,23 @@ function editor(e={}){
         if(cached===false&&(await cache.inspect()).meal)return 'Meal saved. Photos expired or exceeded the cache limit.'
       }catch{return 'Meal saved. Photos could not be cached.'}
     }
-  },edit?btn('remove','Delete','Trash2','danger')+btn('copy','Log again','Copy','link'):'')
-  const form=$('dialog form'),follow=$('[data-do=follow-up]'),estimate=$('[data-do=estimate-entry]')
+  },edit?btn('remove','Delete','Trash2','danger')+btn('copy','Log again','Copy','link'):'',true)
+  let deleting=false
+  const snapshot=()=>{
+    const fields=new FormData(form)
+    const data=Object.fromEntries(fields)
+    const invalid=[...form.elements].filter(field=>field.validity?.badInput).map(field=>field.name)
+    return JSON.stringify([data.name,data.notes,entryTime(data),
+      pending&&(!edit||data.needsEstimate==='on'),e.source||'manual',nutrientValues(fields),
+      reviewHistory(e,form),!!review,invalid])
+  }
+  const initial=snapshot()
+  session??={initial,unsaved:!edit&&Boolean(e.name||review)}
+  const changed=()=>session.unsaved||snapshot()!==session.initial
+  const reopen=next=>editor(next,session)
+  meal.track(changed,()=>deleting||form.querySelector('[type=submit]').disabled)
   if(e.previous){
-    $('[data-do=undo-update]').onclick=()=>editor(e.previous)
+    $('[data-do=undo-update]').onclick=()=>meal.leave(()=>reopen(e.previous),{check:()=>snapshot()!==initial})
     form.oninput=event=>{
       if(!event.target.name.startsWith('n.'))return
       const amounts=nutrientValues(new FormData(form))
@@ -564,38 +595,43 @@ function editor(e={}){
   }
   bindGuidance(e,analyzeMeal)
   async function analyzeMeal(update,answer='',percent=0){
-    if(update&&!form.reportValidity())return
-    const data=new FormData(form)
-    const local=data.get('local')||t.local,zone=data.get('zone')||t.zone
-    const time={local,zone,offset:data.get('offset')||(local===t.local&&zone===t.zone?t.offset:undefined)}
-    const nutrients=nutrientValues(data)
+    if(!form.reportValidity())return
+    let files=review?.files
+    if(!percent&&!files){
+      files=[]
+      if(edit){
+        for(const button of [estimate,follow])if(button)button.disabled=true
+        try{files=(await cache?.get('meal',id,id)??[]).map(mealPhoto)}
+        catch{files=[]}
+        if(!dialog.open||!form.isConnected)return
+        for(const button of [estimate,follow])if(button)button.disabled=false
+        if(!form.reportValidity())return
+      }
+    }
+    const fields=new FormData(form),data=Object.fromEntries(fields)
+    const time=entryTime(data)
+    const nutrients=nutrientValues(fields)
     const followUp=reviewHistory(e,form)
     const overrides=Object.fromEntries((followUp?.fixed||[]).map(k=>[k,nutrients[k]??null]))
-    const current={...e,...time,id,source:e.source||'manual',name:data.get('name'),notes:data.get('notes'),nutrients,followUp}
-    if(update){
-      const original=review?.description??(current.notes.startsWith('Meal description: ')?descriptionOf(current):'')
-      current.followUp=followUp?.turns.length?followUp:{...followUp,turns:[],original}
-    }
+    const current={...e,...time,id,source:e.source||'manual',name:data.name,notes:data.notes,nutrients,followUp,
+      pendingSelection:data.needsEstimate==='on'}
     if(percent){
       try{
         const updated=scalePortion(current,percent)
-        editor({...current,...updated,previous:current,questions:[],assumptions:[],usage:''})
+        reopen({...current,...updated,previous:current,questions:[],assumptions:[],usage:''})
       }catch(error){$('.meal-portion [role=alert]').textContent=error.message}
       return
     }
-    let files=review?.files
-    if(!files&&!edit)files=[]
-    if(!files){
-      for(const button of [estimate,follow])if(button)button.disabled=true
-      try{files=(await cache?.get('meal',id,id)??[]).map(mealPhoto)}
-      catch{files=[]}
-      if(!dialog.open||!form.isConnected)return
-    }
+    const flow={editor:reopen,entryChanged:changed()}
     if(update){
-      photoDialog([],time,answer,e.draft,current,overrides,id,{files})
+      const original=review?.description??(current.notes.startsWith('Meal description: ')?descriptionOf(current):'')
+      const context={...current,followUp:followUp?.turns.length?followUp:{...followUp,turns:[],original}}
+      photoDialog({time,description:answer,draft:e.draft,entry:context,overrides,pendingId:id,follow:{files},
+        flow:{...flow,priorEntry:current}})
       return
     }
-    photoDialog(files,time,review?.description??descriptionOf(current,files.length>0),e.draft,current,overrides,id)
+    photoDialog({files,time,description:review?.description??descriptionOf(current,files.length>0),draft:e.draft,
+      entry:current,overrides,pendingId:id,flow})
     if(!files.length&&e.source==='photo')$('dialog [role=status]').textContent='No photo available on this device. Use the description or add photos.'
   }
   if(estimate)estimate.onclick=()=>analyzeMeal(false)
@@ -604,24 +640,42 @@ function editor(e={}){
     $('[data-do=remove]').onclick=async event=>{
       const b=event.currentTarget
       if(!b.dataset.confirm){b.dataset.confirm='yes';b.textContent='Confirm?';return}
-      try{b.disabled=true;b.textContent='Deleting…';await api('remove',{id,version:e.version});dialog.close()
-        try{await cache?.remove('meal',new Set([id]));toast('Entry deleted')}
-        catch{toast('Entry deleted. Photo cleanup pending.')}
-        await refresh(true)}
-      catch(err){b.disabled=false;b.textContent='Confirm?';$('dialog form > [role=alert]').textContent=err.message}
+      meal.leave(async()=>{
+        try{
+          deleting=true;form.inert=true;b.disabled=true;b.textContent='Deleting…'
+          await api('remove',{id,version:e.version})
+          const visible=dialog.open&&form.isConnected
+          if(visible)closeMeal()
+          let message='Entry deleted'
+          try{await cache?.remove('meal',new Set([id]))}
+          catch{message='Entry deleted. Photo cleanup pending.'}
+          if(visible&&unlocked){toast(message);await refresh(true)}
+        }catch(err){
+          if(!form.isConnected)return
+          form.inert=false;b.disabled=false;b.textContent='Confirm?';form.querySelector(':scope > [role=alert]').textContent=err.message
+        }finally{deleting=false}
+      })
     }
-    $('[data-do=copy]').onclick=()=>editor({...e,...timestamp(),id:null,version:0,draft:null,photoDraft:null,references:[],referenceUse:undefined,followUp:undefined,previous:null,questions:[],assumptions:[]})
+    $('[data-do=copy]').onclick=()=>meal.leave(()=>editor({...e,...timestamp(),id:null,version:0,draft:null,photoDraft:null,references:[],
+      referenceUse:undefined,followUp:undefined,previous:null,questions:[],assumptions:[]}))
   }
 }
-const photoDialog=estimateDialog({api,featureModel,dialog,modal,editor,toast,writeDraft,clearDraft,
+const photoDialog=estimateDialog({api,featureModel,dialog,modal,meal,toast,writeDraft,clearDraft,
+  editor:(entry,estimated)=>editor(entry,estimated?{unsaved:true}:undefined),
   keyHint:'Add or remove a key under Settings → AI.',
   draftMessage:()=>state.sync.sample?'Text draft saved until you reload.':'Text draft saved in the encrypted journal.',
   timestamp:()=>timestamp(page==='daily'?day:today())})
-function go(view){
+function closeMeal(){
+  meal.clear()
   dialog.close()
-  if(page===view)void refresh(true)
-  else location.hash=view
-  scrollTo(0,0)
+}
+function go(view){
+  meal.leave(()=>{
+    closeMeal()
+    if(page===view)void refresh(true)
+    else location.hash=view
+    scrollTo(0,0)
+  })
 }
 const actions={
   customize:()=>state.overview.incompatible?toast('Update Menumoir to edit your layout.'):
@@ -635,21 +689,24 @@ const actions={
     $('[data-do=toggle-more]').setAttribute('aria-expanded',String(moreOpen))
   },
   suggest:()=>suggestTargets({api,modal,dialog,aiEnabled,preferences,refresh,toast}),
-  add:openLogChoices,manual:()=>editor(),photo:()=>photoDialog(),close:()=>dialog.close(),goals:settings,
+  add:openLogChoices,manual:()=>editor(),photo:()=>photoDialog(),close:()=>meal.leave(closeMeal),goals:settings,
   prev:()=>{trendEnd=day=addDays(day,-1);return refresh(true)},next:()=>{trendEnd=day=addDays(day,1);return refresh(true)},today:()=>{trendEnd=day=today();return refresh(true)},
   'resume-draft':async()=>{
     const draft=readDraft()
     if(draft){
+      const choices=dialog.querySelector('.entry-choices')
       let entry
       try{entry=await api('draft-entry',draft)}
       catch(error){
+        if(!dialog.open||!choices?.isConnected)return
         if(error.status!==409)throw error
         if(confirm('This meal or draft changed. Discard the saved draft and reopen the meal?'))await clearDraft(draft)
-        dialog.close()
+        if(choices.isConnected)dialog.close()
         return
       }
+      if(!dialog.open||!choices?.isConnected)return
       const time=draft.time?.local?draft.time:null
-      photoDialog([],time,draft.text,draft,entry)
+      photoDialog({time,description:draft.text,draft,entry})
     }
   },
   more:()=>{if($('#results')?.getAttribute('aria-busy')!=='true'&&logBefore)return loadLog(logBefore)},
@@ -670,7 +727,7 @@ const actions={
     ${btn('logout','Exit sample','ArrowRight','link')}</div>`):preferences('yourData'),
   'reset-sample':()=>location.reload(),
   settings:()=>preferences(),
-  providers:()=>{if(dialog.open)dialog.close();preferences('aiSettings')},
+  providers:()=>meal.leave(()=>{if(dialog.open)closeMeal();preferences('aiSettings')}),
   backup:download,
   logout:()=>{
     lock()
@@ -740,8 +797,27 @@ document.addEventListener('click',async event=>{
     if(d.day){day=d.day;go('daily')}
   }catch(err){toast(err.message)}
 })
-dialog.addEventListener('cancel',()=>{if($('#target-form'))document.activeElement.blur()})
-window.onhashchange=()=>{void refresh(true);scrollTo(0,0)}
+dialog.addEventListener('cancel',event=>{
+  if($('#target-form'))document.activeElement.blur()
+  // Escape in the reference picker returns to the meal without leaving it.
+  if(!meal.active()||dialog.querySelector(':scope > .meal-picker'))return
+  event.preventDefault()
+  meal.leave(closeMeal)
+})
+window.onhashchange=()=>{
+  if(location.hash===viewHash)return
+  const navigate=()=>{
+    if(meal.active())closeMeal()
+    viewHash=location.hash
+    void refresh(true)
+    scrollTo(0,0)
+  }
+  const keep=()=>{
+    if(location.hash!==viewHash)history.pushState(history.state,'',location.pathname+location.search+viewHash)
+  }
+  if(meal.active())meal.leave(navigate,{keep})
+  else navigate()
+}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&state)refresh()})
 setInterval(()=>{if(!document.hidden&&state)refresh()},8000)
 
@@ -753,9 +829,18 @@ function resetView(){
     trendEnd=metric='';range=7
     query=fromDate=toDate=targetError='';logEntries=[];logBefore=null;state=null
     $('#archiveWarning').textContent=''
+    meal.clear()
+    viewHash=location.hash
     dialog.close();dialog.replaceChildren();main.replaceChildren();header.replaceChildren();$('#toast').textContent=''
 }
-const resume=()=>{if(!unlocked)day=lastDay=today();unlocked=true;return refresh(!state||page!=='goal')}
+const resume=()=>{
+  if(!unlocked){
+    day=lastDay=today()
+    viewHash=location.hash
+  }
+  unlocked=true
+  return refresh(!state||page!=='goal')
+}
 resume.update=()=>refresh()
 resume.sync=info=>{
   if(!unlocked||!state)return
