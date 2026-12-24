@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {bundle} from '../build.mjs'
+import {appVersion} from '../src/versions.mjs'
+import {nextVersion} from './next-version.mjs'
 import {installation} from './update-worker.mjs'
 import {setupUpdates} from '../src/updates.mjs'
 import {setupInstall} from '../src/install.mjs'
@@ -152,11 +154,11 @@ test('locking a journal keeps the saved installation mode when reopening Install
 
 const site=bundle('')
 const current={...JSON.parse(site['release.txt']),hash:'a'.repeat(64)}
-const number=current.history.at(-1).version+1
+const next=nextVersion(current.history.at(-1))
 const pending={...current,build:'f'.repeat(20),hash:'b'.repeat(64),history:[...current.history,
-  {version:number,title:'New tools',changes:'Better controls.',privacy:'No new sharing.',cost:'No additional fees.'}]}
+  {...next,title:'New tools',changes:'Better controls.',privacy:'No new sharing.',cost:'No additional fees.'}]}
 const state={mode:'ask',current,pending,revision:7,skipped:[]}
-const target={version:number,build:pending.build,hash:pending.hash}
+const target={version:next.version,build:pending.build,hash:pending.hash}
 const updated={...state,current:pending,pending:null,previous:current}
 const newSite={...site,'release.txt':JSON.stringify(pending)}
 const href='https://example.org/vip/?demo=1#daily'
@@ -170,6 +172,44 @@ function worker(snapshot=state,handle){
     else handle(data,port)
   }}}
 }
+
+test('review and rollback show public versions for old and new notes together',async t=>{
+  const old={...current,history:current.history.slice(0,9)}
+  const {get,ready,text}=view(t,worker({...state,current:old}),site)
+  await ready
+  assert.equal(get('updateBanner').querySelector('span').textContent,'Version '+next.displayVersion+' is ready to review.')
+  assert(text().includes('Current version 0.9 · '+old.build))
+  assert(text().includes('Version 1 · '+current.history[9].title))
+  assert(text().includes('Version '+next.displayVersion+' · New tools'))
+  await t.test('previous version',async t=>{
+    const {get,ready,text}=view(t,worker({...updated,previous:old,planned:'previous'}),newSite)
+    await ready
+    assert.equal(get('updateBanner').querySelector('span').textContent,'Version 0.9 scheduled for next launch.')
+    assert(text().includes('Next launch · Version 0.9'))
+    assert(text().includes('Previous version 0.9 · '+old.build))
+    assert(text().includes('Current version '+next.displayVersion+' · '+pending.build))
+  })
+})
+
+test('recovery shows public versions beside exact build IDs',async t=>{
+  const {get,ready}=view(t,worker(updated),newSite)
+  await ready
+  const status=control('p')
+  document.querySelector=()=>status
+  await import('../src/update.js')
+  await t.waitFor(()=>assert(!get('previous').hidden))
+  assert.equal(status.textContent,'Current version '+next.displayVersion+' · Build '+pending.build+
+    '. Previous version '+appVersion(current)+' · Build '+current.build+'. Switching back enables manual checks.')
+})
+
+test('an unlabeled update from an older worker never shows the sequence as a version',async t=>{
+  const download=structuredClone(pending)
+  delete download.history.at(-1).displayVersion
+  const {get,ready,text}=view(t,worker({...state,pending:download}),site)
+  await ready
+  assert.equal(get('updateBanner').querySelector('span').textContent,'Update is ready to review.')
+  assert(text().includes('Version unavailable · New tools'))
+})
 
 test('file progress does not complete a request or enable duplicate clicks',async t=>{
   const started=Promise.withResolvers()
@@ -247,10 +287,10 @@ test('only the first matching startup shows success, and poll, status and openin
   await ready
   assert.equal(location.href,href)
   assert.equal(storage.size,0)
-  assert.match(get('installStatus').textContent,new RegExp('Current release '+number+' · Previous release '+(number-1)))
+  assert.equal(get('installStatus').textContent,'Current version '+next.displayVersion+' · Previous version '+appVersion(current)+' · Ready offline')
   const notice=get('updateNotice')
   assert(!notice.hidden)
-  assert.match(notice.querySelector('span').textContent,new RegExp('now using Release '+number))
+  assert.equal(notice.querySelector('span').textContent,'Menumoir updated. You’re now using Version '+next.displayVersion+'.')
   notice.querySelector('button').onclick()
   install(get('offlineSettings'))
   navigator.onLine=true
@@ -262,7 +302,7 @@ test('only the first matching startup shows success, and poll, status and openin
 test('a legacy switch shows the release history without claiming a fresh reload',async t=>{
   const {get,ready}=view(t,worker(updated),newSite)
   await ready
-  assert.match(get('installStatus').textContent,/Current release .*Previous release/)
+  assert.match(get('installStatus').textContent,/Current version .*Previous version/)
   assert(get('updateNotice').hidden)
 })
 

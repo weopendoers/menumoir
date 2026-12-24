@@ -2,17 +2,18 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createHash} from 'node:crypto'
 import {bundle} from '../build.mjs'
+import {nextVersion} from './next-version.mjs'
 import {installation,scope} from './update-worker.mjs'
 import {changes,requestChoice} from '../src/updates.mjs'
 
 const first=bundle('')
 function release(n,compatibility=1,variant=''){
   const site=bundle('',files=>{
-    files['app.mjs']+='\n// Version '+n+variant
-    files['index.html']=files['index.html'].replace('<title>','<title>Version '+n+' ')
+    files['app.mjs']+='\n// Fixture '+n+variant
+    files['index.html']=files['index.html'].replace('<title>','<title>Fixture '+n+' ')
   })
   const manifest=JSON.parse(site['release.txt'])
-  for(let i=1;i<n;i++)manifest.history.push({...manifest.history.at(-1),version:manifest.history.at(-1).version+1,title:'Test '+(i+1)})
+  for(let i=1;i<n;i++)manifest.history.push({...manifest.history.at(-1),...nextVersion(manifest.history.at(-1)),title:'Test '+(i+1)})
   manifest.compatibility=compatibility
   site['release.txt']=JSON.stringify(manifest)
   return site

@@ -6,6 +6,8 @@ import {tmpdir} from 'node:os'
 import {dirname,join} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {checkHistory} from '../scripts/check-release-notes.mjs'
+import {displayVersion} from '../src/versions.mjs'
+import notes from '../src/release-notes.json' with {type:'json'}
 
 const bootstrap='d6028a42f160691e45996e902b5d662dd297054b'
 const note=version=>({version,title:'Example',changes:'Updated offline files.',privacy:'No new recipients.',cost:'No new charges.'})
@@ -29,9 +31,35 @@ test('only the bootstrap commit permits initialization, and previous entries are
   checkHistory(bootstrap,previous,{...next,compatibility:3,history:[...next.history,note(9)]})
 })
 
+test('the published history maps the original ten releases without rewriting them',()=>{
+  checkHistory(bootstrap,undefined,notes)
+  assert.deepEqual(notes.history.slice(0,10).map(displayVersion),
+    ['0.1','0.2','0.3','0.4','0.5','0.6','0.7','0.8','0.9','1'])
+  for(const item of notes.history.slice(10))assert.equal(displayVersion(item),item.displayVersion)
+})
+
+test('new notes need compact, strictly increasing public versions independent of the sequence',()=>{
+  const base={compatibility:1,history:[note(9),note(10)]}
+  const candidate=(...labels)=>({...base,history:[...base.history,
+    ...labels.map((displayVersion,i)=>({...note(i+11),displayVersion}))]})
+  const labels=['1.0.1','1.0.9','1.0.10','1.1','1.9','1.10','1.10.1','2','2.0.1','10']
+  const valid=candidate(...labels)
+  checkHistory(bootstrap,base,valid)
+  assert.deepEqual(valid.history.slice(2).map(displayVersion),labels)
+  for(const value of [undefined,null,1.1,{},['1.1'],'','v2',' 2','2.0','1.1.0','1.01','1.0.01',
+    '01.1','1.2.3.4','1.1-beta','1.2+3','1..2','1.-1','1.9007199254740992','0.9']){
+    const invalid=candidate(value)
+    assert.throws(()=>checkHistory(bootstrap,base,invalid),/displayVersion/)
+    assert.equal(displayVersion(invalid.history.at(-1)),'unavailable')
+  }
+  for(const labels of [['1'],['1.1','1.1'],['1.10','1.9'],['2','1.99.99'],['1.1.10','1.1.9']])
+    assert.throws(()=>checkHistory(bootstrap,base,candidate(...labels)),/increase/)
+  assert.throws(()=>checkHistory(bootstrap,candidate('1.1'),candidate('1.2','2')),/Preserve/)
+})
+
 test('rejects invalid release fields, history lengths, version order and compatibility',()=>{
   const check=history=>checkHistory(bootstrap,undefined,{compatibility:1,history})
-  const full=Array.from({length:256},(_,i)=>note(i+1))
+  const full=Array.from({length:256},(_,i)=>i<10?note(i+1):{...note(i+1),displayVersion:'1.'+(i-9)})
   check(full)
   for(const invalid of [undefined,null,{},[],[...full,note(257)]])assert.throws(()=>check(invalid),/256/)
   for(const value of [0,-1,1.5,Number.MAX_SAFE_INTEGER+1,'2',null,false]){

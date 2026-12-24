@@ -1,6 +1,8 @@
 import {requestChoice} from './updates.mjs'
+import {appVersion} from './versions.mjs'
 
 const status=document.querySelector('[role=status]'),previous=document.getElementById('previous')
+const build=app=>'version '+appVersion(app)+' · Build '+app.build
 async function recovery(){
   const service=navigator.serviceWorker
   if(!service?.controller){
@@ -9,8 +11,8 @@ async function recovery(){
   }
   const state=await requestChoice(service.controller,'status')
   const available=state.previous?.compatibility===state.current.compatibility
-  status.textContent='Current build '+state.current.build+'. '+(state.planned?'A change is scheduled.':
-    available?'Previous build '+state.previous.build+'. Switching back enables manual checks.':'No compatible previous build saved.')
+  status.textContent='Current '+build(state.current)+'. '+(state.planned?'A change is scheduled.':
+    available?'Previous '+build(state.previous)+'. Switching back enables manual checks.':'No compatible previous build saved.')
   previous.hidden=!state.planned&&!available
   if(state.planned)previous.textContent='Cancel version change'
   previous.onclick=async()=>{

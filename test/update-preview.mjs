@@ -3,6 +3,7 @@
 import {createServer} from 'node:http'
 import {extname} from 'node:path'
 import {bundle} from '../build.mjs'
+import {nextVersion} from './next-version.mjs'
 import notes from '../src/release-notes.json' with {type:'json'}
 const {history}=notes
 const port=Number(process.env.PORT||48519)
@@ -11,7 +12,7 @@ const types={'.txt':'text/plain','.webmanifest':'application/manifest+json','.ht
   '.mjs':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.png':'image/png'}
 function build(n){
   const start=history.length
-  for(let i=2;i<=n;i++)history.push({version:history.at(-1).version+1,title:'Rehearsal '+i,
+  for(let i=2;i<=n;i++)history.push({...nextVersion(history.at(-1)),title:'Rehearsal '+i,
     changes:'Fictional change '+i+'.',privacy:'Local test only.',cost:'No charge.'})
   const output=bundle('',files=>{
     files['index.html']=files['index.html'].replace(/connect-src [^;]+;/,"connect-src 'self';").replace('<title>Menumoir','<title>Test '+n+' · Menumoir')

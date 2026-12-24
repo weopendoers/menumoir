@@ -1,5 +1,6 @@
 import {activityScope} from './activity-scope.mjs'
 import {verifyRelease} from './attest.mjs'
+import {appVersion,displayVersion} from './versions.mjs'
 
 const $=id=>document.getElementById(id)
 const hints={
@@ -25,7 +26,7 @@ export function requestChoice(worker,action,state,extra={},onProgress=()=>{}){
   })
 }
 export function changes(current,pending){
-  const from=current.history.at(-1).version
+  const from=sequence(current)
   const notes=pending.history.filter(note=>note.version>from)
   return notes.length?notes:[pending.history.at(-1)]
 }
@@ -49,13 +50,17 @@ function details(root,label,app){
 }
 function note(root,item){
   const box=add(root,'div','','release-note')
-  add(box,'strong','Release '+item.version+' · '+item.title)
+  add(box,'strong','Version '+displayVersion(item)+' · '+item.title)
   add(box,'p',item.changes)
   add(box,'p','Privacy · '+item.privacy)
   add(box,'p','Cost · '+item.cost)
 }
 
-const version=app=>app.history.at(-1).version
+const sequence=app=>app.history.at(-1).version
+function updateName(app){
+  const value=appVersion(app)
+  return value==='unavailable'?'Update':'Version '+value
+}
 const targetKey='menumoir-reload-target-v1'
 const ticketParam='mm-reload'
 function takeTarget(){
@@ -101,12 +106,13 @@ export function setupUpdates(report,show,reloadBlocker=()=>'',manualRequired=()=
   let target=takeTarget()
   function confirmLaunch(current){
     if(!target)return
-    const switched=current?.build===build&&build===target.build&&current.hash===target.hash&&version(current)===target.version
+    const switched=current?.build===build&&build===target.build&&current.hash===target.hash&&sequence(current)===target.version
     target=null
     notice.className=switched?'':'error'
     notice.hidden=false
-    notice.querySelector('span').textContent=switched?'Menumoir updated. You’re now using Release '+version(current)+'.':
-      'Could not confirm the update. Check the current release in Install & updates before trying again.'
+    notice.querySelector('span').textContent=switched?
+      'Menumoir updated.'+(appVersion(current)==='unavailable'?'':' You’re now using Version '+appVersion(current)+'.'):
+      'Could not confirm the update. Check the current version in Install & updates before trying again.'
   }
   if(!service||!window.isSecureContext){
     confirmLaunch()
@@ -137,24 +143,24 @@ export function setupUpdates(report,show,reloadBlocker=()=>'',manualRequired=()=
     $('modeHint').textContent=paused?
       'Automatic checks paused here. Manual mode is not saved yet. Free up storage if needed. '+retry:hints[state.mode]
     banner.hidden=!(planned||offer||warning)
-    banner.querySelector('span').textContent=warning||(planned?'Release '+version(state[planned])+' scheduled for next launch.':
-      offer?'Release '+version(pending)+' is ready to review.':'')
-    report(planned?'Scheduled':offer?'Review':warning?'Check':'Ready','Current release '+version(current)+
-      (previous&&version(previous)!==version(current)?' · Previous release '+version(previous):'')+' · Ready offline')
+    banner.querySelector('span').textContent=warning||(planned?updateName(state[planned])+' scheduled for next launch.':
+      offer?updateName(pending)+' is ready to review.':'')
+    report(planned?'Scheduled':offer?'Review':warning?'Check':'Ready','Current version '+appVersion(current)+
+      (previous&&sequence(previous)!==sequence(current)?' · Previous version '+appVersion(previous):'')+' · Ready offline')
     root.replaceChildren()
     if(warning)add(root,'p',warning)
     if(checked)add(root,'p','Last checked '+new Date(checked).toLocaleString())
     if(planned){
-      add(root,'strong','Next launch · Release '+version(state[planned]))
+      add(root,'strong','Next launch · Version '+appVersion(state[planned]))
       add(root,'p','Save edits and finish pending work. Close every Menumoir tab and app window, then reopen. Your journal stays in place. Session keys are not transferred.')
       button(root,'Cancel version change','cancel')
     }
     if(pending){
       const compatible=pending.compatibility===current.compatibility
       add(root,'h3',skip?'Skipped update':defer?'Reminder set for '+new Date(later).toLocaleString():'Changes since your version')
-      if((state.highest&&pending.hash!==state.highest.hash)||pending.history.at(-1).version<=current.history.at(-1).version)
-        add(root,'p','This release number was already seen with different files, or an earlier version is being offered. Review it before switching.')
-      else if(!pending.history.some(item=>item.version===current.history.at(-1).version))
+      if((state.highest&&pending.hash!==state.highest.hash)||sequence(pending)<=sequence(current))
+        add(root,'p','This update has different files than before, or an earlier version is being offered. Review it before switching.')
+      else if(!pending.history.some(item=>item.version===sequence(current)))
         add(root,'p','The available release history may be incomplete.')
       for(const item of changes(current,pending))note(root,item)
       details(root,'Verified download',pending)
@@ -170,10 +176,10 @@ export function setupUpdates(report,show,reloadBlocker=()=>'',manualRequired=()=
         }
       }
     }
-    const installed=details(root,'Current release '+version(current),current)
+    const installed=details(root,'Current version '+appVersion(current),current)
     note(installed,current.history.at(-1))
     if(previous){
-      const backup=details(root,'Previous release '+version(previous),previous)
+      const backup=details(root,'Previous version '+appVersion(previous),previous)
       add(backup,'p','Switching back changes only the app. It cannot undo journal edits or server changes. Back up first. Automatic checks will stop.')
       if(!planned&&previous.compatibility===current.compatibility)button(backup,'Use previous version on next launch','rollback',previous.hash)
     }
@@ -201,7 +207,7 @@ export function setupUpdates(report,show,reloadBlocker=()=>'',manualRequired=()=
     url.searchParams.set(ticketParam,next.reloadTicket)
     if(blocked())return
     try{
-      window.sessionStorage.setItem(targetKey,JSON.stringify({build:pending.build,version:version(pending),hash:pending.hash}))
+      window.sessionStorage.setItem(targetKey,JSON.stringify({build:pending.build,version:sequence(pending),hash:pending.hash}))
       window.location.replace(url.href)
     }catch{
       try{window.sessionStorage.removeItem(targetKey)}catch{}
@@ -310,7 +316,7 @@ export function setupUpdates(report,show,reloadBlocker=()=>'',manualRequired=()=
       if(navigating)setTimeout(()=>{
         navigating=false
         try{window.sessionStorage.removeItem(targetKey)}catch{}
-        problem('Reload did not finish. Check the current release and try again.',true)
+        problem('Reload did not finish. Check the current version and try again.',true)
         unlock()
       },20000)
       else await unlock()

@@ -13,6 +13,8 @@ import {createInterface} from 'node:readline'
 import {parseArgs} from 'node:util'
 import {pathToFileURL} from 'node:url'
 import {bundle} from '../build.mjs'
+import {displayVersion} from '../src/versions.mjs'
+import {nextVersion} from './next-version.mjs'
 import notes from '../src/release-notes.json' with {type:'json'}
 
 const {values:options}=parseArgs({options:{release2:{type:'string'},'self-test':{type:'boolean'}}})
@@ -33,7 +35,7 @@ async function release2(directory){
   assert.equal(git('rev-parse','HEAD'),'b22a200ee945a0b969975203a10bef491adc045f','Wrong Release 2 commit.')
   assert.equal(git('status','--porcelain','--ignored','--','build.mjs','src','assets'),'','Release 2 inputs must be clean.')
   const old=await import(pathToFileURL(join(cwd,'build.mjs')))
-  const files=preview(old.bundle,'Release 2')
+  const files=preview(old.bundle,'Legacy')
   assert.equal(manifest(files).history.at(-1).version,2)
   return files
 }
@@ -51,8 +53,7 @@ function preview(build,label){
 }
 function syntheticNext(){
   const {history}=notes
-  const version=history.at(-1).version+1
-  history.push({version,title:'Rehearsal '+version,changes:'Fictional update for reload testing.',
+  history.push({...nextVersion(history.at(-1)),title:'Rehearsal',changes:'Fictional update for reload testing.',
     privacy:'Test data stays in this browser.',cost:'No charge.'})
   try{return preview(bundle,'Next')}finally{history.pop()}
 }
@@ -155,7 +156,7 @@ async function selfTest(){
 
 for(const [name,site] of stages){
   const {history,build}=manifest(site)
-  console.log(name,'· Release',history.at(-1).version,'·',build)
+  console.log(name,'· Version',displayVersion(history.at(-1)),'·',build)
 }
 if(options['self-test'])await selfTest()
 else{

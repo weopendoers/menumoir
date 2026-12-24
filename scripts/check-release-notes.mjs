@@ -21,13 +21,30 @@ function readNotes(tree){
   catch{throw Error('Invalid UTF-8 JSON at '+path)}
 }
 
+// CI runs this checker from the trusted base in isolation. Never import the
+// candidate's UI helper. Compare numeric components, so 1.10 follows 1.9.
+function nextDisplayVersion(item,previous){
+  const label=item.displayVersion
+  const parts=typeof label==='string'?label.split('.').map(Number):[]
+  ensure(parts.length>=1&&parts.length<=3&&parts.every(n=>Number.isSafeInteger(n)&&n>=0)&&
+    parts[0]>0&&parts.at(-1)>0&&parts.join('.')===label,
+    'Release '+item.version+' needs a compact displayVersion string such as 1.0.1, 1.1 or 2')
+  const [major,minor=0,patch=0]=parts
+  const current=[major,minor,patch]
+  const index=current.findIndex((n,i)=>n!==previous[i])
+  ensure(index!==-1&&current[index]>previous[index],'Each displayVersion must increase')
+  return current
+}
+
 function validate(notes){
   ensure(positive(notes?.compatibility),'Expected a positive integer compatibility number')
   ensure(Array.isArray(notes.history)&&notes.history.length>=1&&notes.history.length<=256,
     'Expected 1 to 256 release notes')
-  let last=0
+  let last=0,display=[1,0,0]
   for(const item of notes.history){
     ensure(positive(item?.version)&&item.version>last,'Release versions must be strictly increasing positive integers')
+    if(item.version>10)display=nextDisplayVersion(item,display)
+    else ensure(!Object.hasOwn(item,'displayVersion'),'Do not relabel historical notes in the manifest')
     for(const key of ['title','changes','privacy','cost']){
       const text=item[key]
       ensure(typeof text==='string'&&text.trim()&&text.length<=1000,
