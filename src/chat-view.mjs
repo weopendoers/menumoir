@@ -3,17 +3,20 @@ import {renderAnswer,copyCode} from './chat-answer.mjs'
 import {chatSelection,quickControls,showModels} from './chat-model.mjs'
 import {icon,esc} from './web/ui.mjs'
 import {maxPhotos} from './web/photo-limits.mjs'
-import {defaults,noContext,sharedJournal,priorWithPhotos,priorTurns} from './chat-context.mjs'
+import {defaults,noContext,sameSharing,sharedJournal,recentMessages,priorWithPhotos,priorTurns} from './chat-context.mjs'
 import {maxContext,maxMessage} from './chat-limits.mjs'
 import {exportChats,readChats,planChats} from './chat-backup.mjs'
 import {mergeChats,revise,updated,browserOnly} from './chat-merge.mjs'
-import {contextDialog,historyDialog,photoDialog} from './chat-dialogs.mjs'
+import {contextDialog,historyDialog,photoDialog,sharingDialog} from './chat-dialogs.mjs'
 import {historySwipe} from './chat-swipe.mjs'
 
-export function chatView({profile,provider,read,check,drive=()=>false,syncHistory,historyStore,pausedNotice}){
+const hasHistory=history=>!!(history.chats.length||history.deleted?.length||history.changed||history.limit!==5)
+
+export function chatView({profile,provider,read,check,drive=()=>false,driveAnchor=()=>false,syncHistory,historyStore,pausedNotice}){
   let session,encode
+  const firstLocal=()=>!drive()&&!driveAnchor()
   const current=(autoSync=true)=>session??=createChat(profile(),{provider,read,check,photoJpeg:file=>encode(file),
-    drive,syncHistory,autoSync,historyStore,pausedNotice})
+    drive,firstLocal,syncHistory,autoSync,historyStore,pausedNotice})
   return {
     show(main,photoJpeg){
       encode=photoJpeg
@@ -30,7 +33,15 @@ export function chatView({profile,provider,read,check,drive=()=>false,syncHistor
       const {slot,keys,paused}=profile()
       if(paused)return {limit:0,local:true}
       const {initial}=await historyStore(slot,keys)
-      return {limit:initial.limit,local:browserOnly(initial)}
+      return {limit:initial.limit,local:browserOnly(initial)||firstLocal()&&hasHistory(initial)}
+    },
+    migrationCount:()=>current(false).migrationCount(),
+    async migrateToDrive(count,migrate){
+      const history=await current(false).stageMigration(count)
+      await migrate()
+      // A key change can reopen the session. The parked history remains local
+      // across that transition, even when journal sync immediately starts Chat.
+      if(history)await current(false).approveMigration(history)
     },
     backup:options=>current(false).backup(options),
     async review(file,pass,options){
@@ -41,7 +52,7 @@ export function chatView({profile,provider,read,check,drive=()=>false,syncHistor
     reset(){session?.dispose();session=encode=null}
   }
 }
-function createChat({slot,keys,cache,paused=false,sendNotice},{provider,read,check,photoJpeg,drive,syncHistory,autoSync,historyStore,pausedNotice}){
+function createChat({slot,keys,cache,paused=false,sendNotice},{provider,read,check,photoJpeg,drive,firstLocal,syncHistory,autoSync,historyStore,pausedNotice}){
   const gallery=chatPhotos(cache)
   const selection=chatSelection(provider)
   const root=document.createElement('section')
@@ -83,6 +94,7 @@ function createChat({slot,keys,cache,paused=false,sendNotice},{provider,read,che
       </div>
     </div>
     <button class="chat-sharing" id="chat-sharing" aria-haspopup="dialog" title="Change context">Chat goes to your AI provider. <span>Context</span></button>
+    <p class="chat-scope-change" role="status" hidden></p>
     <p class="chat-status" role="status"></p>
     <p class="chat-error" role="alert"></p>
     <dialog class="chat-dialog" aria-label="Chat options"></dialog>`
@@ -91,7 +103,7 @@ function createChat({slot,keys,cache,paused=false,sendNotice},{provider,read,che
   let history,store,request,disposed=false,loading=true,saving=false,converting=false
   const fresh=temporary=>({id:crypto.randomUUID(),title:'',temporary,turns:[],
     choice:paused||!store?noContext():structuredClone(store.newChatContext??defaults())})
-  let chat=fresh(false),images=[]
+  let chat=fresh(false),images=[],scopeChange=''
   const busy=()=>loading||saving||converting||!!request
   const temporary=()=>paused||chat.temporary||!history?.limit
   const atEnd=()=>feed.scrollHeight-feed.clientHeight-feed.scrollTop<64
@@ -113,6 +125,9 @@ function createChat({slot,keys,cache,paused=false,sendNotice},{provider,read,che
     const attention=drive()&&(local||syncFailed)
     find('.history').classList.toggle('attention',attention)
     find('.history').title=paused?pausedNotice:attention?'Chat history · Check Drive sync':'Chat history'
+    const scope=find('.chat-scope-change')
+    scope.hidden=!scopeChange
+    scope.textContent=scopeChange?scopeChange+' Review what will be shared before sending.':''
   }
   feed.onclick=event=>{
     const button=event.target.closest('.chat-copy')
@@ -198,6 +213,7 @@ function createChat({slot,keys,cache,paused=false,sendNotice},{provider,read,che
     if((input.value||images.length||temporary()&&chat.turns.length)&&!confirm('Leave this chat and discard unsaved messages and photos?'))return false
     gallery.reset()
     chat=structuredClone(next)
+    scopeChange=''
     input.value=status.textContent=error.textContent=''
     images=[]
     thumbnails()
@@ -210,17 +226,21 @@ function createChat({slot,keys,cache,paused=false,sendNotice},{provider,read,che
     if(!chat.turns.length){chat.temporary=!chat.temporary;render()}
     else pick(fresh(!chat.temporary))
   }
-  find('.chat-sharing').onclick=find('.context').onclick=()=>contextDialog(dialog,chat,read,async(choice,preference)=>{
-    const saved=!temporary()&&history.chats.some(c=>c.id===chat.id)
-    if(saved){
-      const chats=history.chats.map(c=>c.id===chat.id?{...c,choice}:c)
-      await persist({...history,chats},local,preference)
-    }else if(preference!==undefined)await persist(history,local,preference)
-    if(disposed)return
-    chat.choice=choice
-    status.textContent=''
-    refresh()
-  },!!store&&!paused)
+  function openContext(){
+    contextDialog(dialog,chat,read,async(choice,preference)=>{
+      const saved=!temporary()&&history.chats.some(c=>c.id===chat.id)
+      if(saved){
+        const chats=history.chats.map(c=>c.id===chat.id?{...c,choice}:c)
+        await persist({...history,chats},local,preference)
+      }else if(preference!==undefined)await persist(history,local,preference)
+      if(disposed)return
+      chat.choice=choice
+      scopeChange=''
+      status.textContent=''
+      refresh()
+    },!!store&&!paused)
+  }
+  find('.chat-sharing').onclick=find('.context').onclick=openContext
   let local=false,syncing=false,pending=false,syncFailed=false,syncState=''
   const location=()=>!drive()?store?.location??'Encrypted in this browser.':local?'Encrypted in this browser. Enable sync to merge these chats with Drive.':
     syncState||'Waiting for Google Drive.'
@@ -234,21 +254,17 @@ function createChat({slot,keys,cache,paused=false,sendNotice},{provider,read,che
     try{await cache.remove('chat',new Set(value.deleted))}
     catch{if(!disposed)error.textContent='Photo cleanup pending. Check browser storage.'}
   }
-  async function persist(next,deviceOnly=local,preference){
+  async function persist(next,deviceOnly=local||firstLocal()&&hasHistory(next),preference){
     saving=true
     refresh()
     try{
       check()
-      // A default for future chats is local, even when saved from a temporary chat.
-      if(next===history){
-        await store.save({...history,deviceOnly},preference)
-        return
-      }
-      const value=revise(history,next)
+      const value=next===history?history:revise(history,next)
       await store.save({...value,deviceOnly},preference)
+      local=deviceOnly
+      if(next===history)return
       history=value
       await purgeDeleted(value)
-      local=deviceOnly
       state('')
     }finally{saving=false;refresh()}
     void sync()
@@ -305,9 +321,14 @@ function createChat({slot,keys,cache,paused=false,sendNotice},{provider,read,che
   function refreshConversation(before,merged){
     const current=merged.chats.find(c=>c.id===chat.id)
     if(current||before.chats.some(c=>c.id===chat.id)){
-      if(!current||JSON.stringify(current.choice)!==JSON.stringify(chat.choice))
-        status.textContent='This chat changed. Review Context before sending.'
-      chat=current?structuredClone(current):fresh(false)
+      if(!current){
+        scopeChange='This conversation was removed. Your draft is in a new chat.'
+        // Keep the draft's sharing choices after a deletion, including No context.
+        chat={...fresh(false),choice:chat.choice}
+      }else{
+        if(!sameSharing(current.choice,chat.choice))scopeChange='The sharing settings for this chat changed.'
+        chat=structuredClone(current)
+      }
       render()
     }
   }
@@ -318,7 +339,7 @@ function createChat({slot,keys,cache,paused=false,sendNotice},{provider,read,che
     await persist(next,deviceOnly)
     const current=history.chats.find(c=>c.id===chat.id)
     if(current)chat.title=current.title
-    else if(wasSaved){chat=fresh(false);render()}
+    else if(wasSaved){chat=fresh(false);scopeChange='';render()}
     else if(chat.turns.length)chat.temporary=true
     refresh()
   }
@@ -377,10 +398,10 @@ function createChat({slot,keys,cache,paused=false,sendNotice},{provider,read,che
     }
   }
   find('.stop').onclick=()=>request?.abort()
-  find('.send').onclick=send
-  async function send(){
+  find('.send').onclick=()=>send()
+  async function send(approval){
     const draft=input.value,text=draft.trim(),photos=images
-    if(busy()||(!text&&!images.length))return
+    if(busy()||dialog.open||(!text&&!images.length))return
     status.textContent=error.textContent=''
     if(sendNotice){error.textContent=sendNotice;return}
     const {ready,label,client,model,effort,names}=selection.current()
@@ -409,8 +430,14 @@ function createChat({slot,keys,cache,paused=false,sendNotice},{provider,read,che
     }
     try{
       check()
-      const {context}=sharedJournal(read(),chat.choice)
+      const {context,labels}=sharedJournal(read(),chat.choice)
       if(context.length>maxContext)throw Error('Choose fewer meals or switch to a nutrient summary.')
+      if(scopeChange&&(!approval||approval.context!==context||approval.model!==model||approval.effort!==effort||approval.label!==label)){
+        const prior=recentMessages(chat.turns,priorTurns(chat.choice)).length/2
+        sharingDialog(dialog,{reason:scopeChange,label,context,labels,prior,photos:photos.length,
+          viewContext:openContext,send:()=>send({context,model,effort,label})})
+        return
+      }
       // A later change to the shared retention policy must never save an
       // exchange started while saving was disabled.
       if(temporary())chat.temporary=true
@@ -433,7 +460,7 @@ function createChat({slot,keys,cache,paused=false,sendNotice},{provider,read,che
       check()
       await client.chat({model,effort,text,images:photos.map(p=>p.src),context,history:prior},{signal,temporary:temporary(),validate(){
         const next=selection.current()
-        if(disposed||next.label!==label||next.effort!==effort||sharedJournal(read(),chat.choice).context!==context)
+        if(disposed||next.model!==model||next.label!==label||next.effort!==effort||sharedJournal(read(),chat.choice).context!==context)
           throw Error('Chat changed. Review the context and model again.')
       },append:delta=>{
         if(disposed||signal.aborted)return
@@ -470,6 +497,7 @@ function createChat({slot,keys,cache,paused=false,sendNotice},{provider,read,che
     }
     if(disposed)return
     request=null
+    scopeChange=''
     chat.turns.push(turn)
     chat.title||=text.slice(0,70)||'Photo question'
     let saved=false
@@ -502,7 +530,7 @@ function createChat({slot,keys,cache,paused=false,sendNotice},{provider,read,che
     store=value
     chat=fresh(false)
     const old=value.initial
-    local=browserOnly(old)
+    local=browserOnly(old)||firstLocal()&&hasHistory(old)
     history=mergeChats(old)
     void purgeDeleted(history)
   }).catch(()=>{error.textContent='History unavailable. Chats are temporary until you reopen the journal.'})
@@ -510,6 +538,37 @@ function createChat({slot,keys,cache,paused=false,sendNotice},{provider,read,che
   function ready(){
     check()
     if(disposed||!history||!store||busy()||editing())throw Error('Chat is busy or unavailable. Try again shortly.')
+  }
+  async function migrationCount(){
+    await loaded
+    check()
+    if(disposed||!history)throw Error('Chat history is unavailable. Reopen the journal and try again.')
+    return paused?0:history.chats.length
+  }
+  async function stageMigration(count){
+    await loaded
+    ready()
+    if(!firstLocal()||count&&(paused||count!==history.chats.length))
+      throw Error('Chat history changed. Review the storage choice and try again.')
+    if(!hasHistory(history))return
+    if(paused){
+      // Park this history without resuming it or changing its saved settings.
+      const parking=await historyStore(slot,keys,undefined,()=>{
+        check()
+        if(disposed||!firstLocal())throw Error('Journal changed. Review the storage choice again.')
+      })
+      await parking.save({...parking.initial,deviceOnly:true})
+      local=true
+    }else await persist(history,true)
+    if(count)return history
+  }
+  async function approveMigration(expected){
+    await loaded
+    ready()
+    if(paused||!drive()||!local||JSON.stringify(history)!==JSON.stringify(expected))
+      throw Error('Journal merged. Your saved chats stayed in this browser. Review sync in Chat history.')
+    await persist(history,false)
+    void sync()
   }
   async function backup({allowEmpty=false}={}){
     await loaded
@@ -579,7 +638,7 @@ function createChat({slot,keys,cache,paused=false,sendNotice},{provider,read,che
       }
     }
   }
-  return {root,refresh,refreshPhotos,sync,backup,review,
+  return {root,refresh,refreshPhotos,sync,migrationCount,stageMigration,approveMigration,backup,review,
     // The chat root can be detached while another tab in the app is visible.
     reloadState(){
       const saved=history?.chats.find(c=>c.id===chat.id)

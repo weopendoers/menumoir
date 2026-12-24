@@ -87,6 +87,17 @@ export function sharedJournal({values,entries},choice,day=today()){
 // Send only recent complete pairs from this conversation. Older photos and
 // journal attachments never become part of the text transcript.
 export const priorTurns=choice=>choice.previous===false?0:choice.prior??5
+export function sameSharing(a,b){
+  if(!!a.goal!==!!b.goal||!!a.targets!==!!b.targets||a.period!==b.period||priorTurns(a)!==priorTurns(b))return false
+  if(a.period==='none')return true
+  if(a.detail!==b.detail)return false
+  if(a.period==='selected'){
+    const ids=new Set(a.ids),other=new Set(b.ids)
+    return ids.size===other.size&&[...ids].every(id=>other.has(id))
+  }
+  if(a.period==='custom'&&(a.from!==b.from||a.to!==b.to))return false
+  return !['custom','week','month'].includes(a.period)||includesToday(a)===includesToday(b)
+}
 export function recentMessages(turns,prior=5,selected=[]){
   if(!Number.isInteger(prior)||prior<0||prior>40)throw Error('Choose 0 to 40 prior turns.')
   const messages=[]

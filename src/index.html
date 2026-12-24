@@ -137,6 +137,10 @@
         <p id="migrationNote" hidden>Encrypted history copied and verified. Your original hidden files are still in Drive.</p>
       </div>
       <div id="drivePassBox"><label for="drivePass">Drive recovery key or passphrase</label><input id="drivePass" type="password" autocomplete="current-password" placeholder="For an existing Drive journal"></div>
+      <div id="driveChatMigration" hidden>
+        <label><input id="driveChatSync" type="checkbox" aria-describedby="driveChatHint"> <span id="driveChatLabel"></span></label>
+        <p id="driveChatHint" class="hint">Chats sync as separate encrypted files. Leave this unchecked to keep them in this browser. You can enable sync later in Chat history.</p>
+      </div>
       <button type="button" class="primary" id="applyStorage" hidden>Apply storage change</button>
     </section>
     <section id="privacyPanel" class="device-panel" data-category="journal" data-title="Privacy &amp; Security" data-symbol="ShieldCheck" hidden>

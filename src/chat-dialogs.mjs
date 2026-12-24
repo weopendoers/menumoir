@@ -8,11 +8,26 @@ const rangeDate=new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',tim
 
 function open(dialog,title,html){
   dialog.classList.toggle('chat-drawer',title==='Chat history')
+  dialog.setAttribute('aria-label',title)
   dialog.innerHTML=`<div class="caption"><h2>${title}</h2>
     <button type="button" class="ib" aria-label="Close">${icon('X')}</button></div>${html}`
   dialog.querySelector('.ib').onclick=()=>dialog.close()
   if(!dialog.open)dialog.showModal()
   return s=>dialog.querySelector(s)
+}
+export function sharingDialog(dialog,{reason,label,context,labels,prior,photos,viewContext,send}){
+  const find=open(dialog,'Review chat sharing',`<p>${esc(reason)}</p>
+    <p>${esc(label)} will receive your message and ${photos} new ${photos===1?'photo':'photos'}. Charges may apply.</p>
+    <p>${esc(labels.join(' · ')||'No journal data')} · ${prior} prior ${prior===1?'turn':'turns'}${prior?' with available photos':''}.</p>
+    ${context?`<details><summary>Preview journal data</summary><pre>${esc(JSON.stringify(JSON.parse(context),null,2))}</pre></details>`:''}
+    <div class="chat-row chat-sharing-actions">
+      <button type="button" class="link review-context">View Context</button>
+      <button type="button" class="outline review-cancel" autofocus>Cancel</button>
+      <button type="button" class="primary review-send">Send now</button>
+    </div>`)
+  find('.review-context').onclick=()=>{dialog.close();viewContext()}
+  find('.review-cancel').onclick=()=>dialog.close()
+  find('.review-send').onclick=()=>{dialog.close();return send()}
 }
 export function photoDialog(dialog,files,camera){
   const find=open(dialog,'Photo options',`<div class="photo-actions">

@@ -1,0 +1,364 @@
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import test from 'node:test'
+import {runInNewContext} from 'node:vm'
+import {defaultModel} from '../src/api.mjs'
+import {prepareSend} from '../src/ai-review.mjs'
+import {defaults,noContext} from '../src/chat-context.mjs'
+import {historyStore,rotateChats} from '../src/chat-history.mjs'
+import {chatPurpose,mergeChats} from '../src/chat-merge.mjs'
+import {chatView} from '../src/chat-view.mjs'
+import {change,derive,unseal} from '../src/core.mjs'
+import {drive} from '../src/drive.mjs'
+import {saveLocal} from '../src/local-journal.mjs'
+import {openAI} from '../src/openai.mjs'
+import {insert,listing} from './drive-fixture.mjs'
+
+const slot='Fictional journal',keys=await derive('Fictional local recovery')
+const app=readFileSync(new URL('../src/app.mjs',import.meta.url),'utf8')
+const start=app.indexOf("$('applyStorage').onclick=")
+const handler=app.slice(start,app.indexOf("$('options').onclose=",start))
+const sheet=app.slice(app.indexOf('function switchInfo(){'),app.indexOf("$('target').onchange=switchInfo"))
+const meal={name:'Meal selected',notes:'Selected notes',local:'2026-12-20T12:00',zone:'UTC',amounts:{kcal:185},source:'manual'}
+const journal={values:{goal:'Saved goal marker',goals:{protein:80}},entries:[
+  {id:'included',...meal,nutrients:meal.amounts},
+  {id:'excluded',name:'Meal excluded',local:'2026-12-19T12:00',nutrients:{kcal:9317}}
+]}
+const oldChat={id:'saved',title:'Fictional conversation',choice:noContext(),turns:[{
+  id:'before',text:'Earlier question marker',answer:'Earlier response marker',at:15
+}]}
+
+function element(){
+  const nodes=new Map(),children=[],classes=new Set(),attrs=new Map()
+  let html=''
+  return {
+    value:'',dataset:{},options:children,childNodes:children,ownerDocument:{defaultView:{}},
+    classList:{toggle(name,on){if(on)classes.add(name);else classes.delete(name)},
+      remove:name=>classes.delete(name),contains:name=>classes.has(name)},
+    get parentElement(){return this},
+    setAttribute:(name,value)=>attrs.set(name,value),getAttribute:name=>attrs.get(name),
+    addEventListener(){},focus(){},remove(){},insertAdjacentHTML(){},
+    querySelectorAll:()=>[],
+    querySelector(selector){
+      if(!nodes.has(selector))nodes.set(selector,element())
+      return nodes.get(selector)
+    },
+    get elements(){
+      return Object.fromEntries(['goal','targets','period','includeToday','from','to','detail','prior','remember','none','restore',
+        'policy','count','sync'].map(name=>[name,this.querySelector(name)]))
+    },
+    get valueAsNumber(){return Number(this.value)},
+    get innerHTML(){return html},
+    set innerHTML(value){html=value},
+    append(child){children.push(child)},replaceChildren(){children.length=0},
+    showModal(){this.open=true},close(){this.open=false;queueMicrotask(()=>this.onclose?.())}
+  }
+}
+async function eventually(predicate){
+  for(let i=0;i<400;i++){
+    if(await predicate())return
+    await new Promise(resolve=>setTimeout(resolve,5))
+  }
+  assert.fail('Timed out waiting for the synthetic transition')
+}
+function fixture(t,{initial,paused=false,mode='local',anchored=false,syncHistory=async state=>state}={}){
+  const nodes=new Map(),calls=[],reviews=[],rows=new Map()
+  let activeKeys=keys,anchor=anchored?'prior-journal':'',modelLabel='Synthetic OpenAI',root,review=async()=>{}
+  const io=async(key,before,after,guard)=>{
+    const current=rows.get(key)
+    if(!after)return current
+    guard?.()
+    assert.equal(before,current)
+    rows.set(key,after)
+  }
+  const open=(slot,keys,_,guard)=>historyStore(slot,keys,io,guard)
+  const transport=openAI(async(url,request)=>{
+    calls.push({url,body:JSON.parse(request.body)})
+    return new Response('data: {"type":"response.output_text.delta","delta":"Synthetic reply"}\n\n'+
+      'data: {"type":"response.completed"}\n\n',{headers:{'Content-Type':'text/event-stream'}})
+  })
+  transport.configure('sk-'+'Q'.repeat(24))
+  const client={async chat(input,options){
+    const approval=await prepareSend(input,{api:transport,feature:'chat',temporary:options.temporary,signal:options.signal,
+      directChat:!paused,guard:options.validate,
+      review:view=>{reviews.push(view);return review(view)},dispatch(){}})
+    return transport.chat(input,{...options,...approval})
+  }}
+  const document={createElement:element,getElementById(id){
+    if(!nodes.has(id))nodes.set(id,element())
+    return nodes.get(id)
+  }}
+  const online=Object.getOwnPropertyDescriptor(navigator,'onLine')
+  Object.defineProperty(navigator,'onLine',{configurable:true,value:true})
+  globalThis.document=document
+  globalThis.FileReader=class {
+    async readAsDataURL(file){
+      this.result='data:image/jpeg;base64,'+Buffer.from(await file.arrayBuffer()).toString('base64')
+      this.onload()
+    }
+  }
+  const view=chatView({
+    profile:()=>({slot,keys:activeKeys,paused,cache:{get:async()=>[],remove:async()=>{},inspect:async()=>({items:[]})}}),
+    drive:()=>mode==='drive',driveAnchor:()=>!!anchor,check(){},read:()=>journal,syncHistory,historyStore:open,
+    provider:()=>({model:defaultModel,effort:'medium',names:{[defaultModel]:modelLabel},clientFor:()=>client})
+  })
+  t.after(()=>{
+    view.reset()
+    delete globalThis.document
+    delete globalThis.FileReader
+    if(online)Object.defineProperty(navigator,'onLine',online)
+    else delete navigator.onLine
+  })
+  return {
+    view,document,calls,reviews,reviewWith:fn=>{review=fn},history:async()=>await open(slot,activeKeys),
+    setModelLabel:label=>{modelLabel=label},
+    get root(){return root},get mode(){return mode},get anchor(){return anchor},
+    async seed(){if(initial)await (await open(slot,activeKeys)).save(initial)},
+    async show(){view.show({contains:()=>false,replaceChildren:node=>{root=node}},file=>file);await view.privacy()},
+    async useDrive(merged){
+      if(merged.keys.salt!==activeKeys.salt){
+        view.reset()
+        await rotateChats(slot,activeKeys,merged.keys,undefined,io)
+        activeKeys=merged.keys
+      }
+      mode='drive'
+      anchor=merged.anchor
+      view.sync()
+    }
+  }
+}
+
+function fakeDrive(){
+  const files=new Map()
+  const api=drive(async(address,options)=>{
+    const url=new URL(address),id=url.pathname.split('/').at(-1)
+    assert.equal(url.origin,'https://www.googleapis.com')
+    if(url.pathname.endsWith('/about'))return Response.json({user:{permissionId:'fixture-owner'}})
+    if(options.method==='POST')return Response.json(insert(files,options.body,url.searchParams.has('uploadType')))
+    if(options.method==='PATCH'){
+      const file=files.get(id)
+      file.version=String(Number(file.version)+1)
+      file.contents=options.body
+      return Response.json({id})
+    }
+    if(url.searchParams.has('alt'))return new Response(files.get(id).contents)
+    return Response.json({files:listing(files,url)})
+  })
+  api.authorize('fictional-drive-token',3600)
+  return {api,chats:()=>[...files.values()].filter(file=>file.appProperties.role==='chat')}
+}
+
+for(const scenario of ['unchecked','checked with a new key','canceled','failed then retried','failed after journal switch','legacy local false',
+  'legacy missing flag','previously enabled','previously paused','empty','privacy history paused']){
+  test('Storage & sync migrates only eligible conversations · '+scenario,async t=>{
+    const enabled=scenario==='previously enabled',paused=scenario==='previously paused',anchored=enabled||paused
+    const historyPaused=scenario==='privacy history paused'
+    const seeded=anchored||scenario.startsWith('legacy')||historyPaused
+    const initial=seeded?{limit:5,chats:[oldChat],...(scenario==='legacy missing flag'?{}:{deviceOnly:paused,changed:''})}:undefined
+    const {api,chats}=fakeDrive()
+    const writer=crypto.randomUUID()
+    const write={events:[change([],crypto.randomUUID(),meal)],keys,writer,check(){}}
+    let remote,fail=false,failAfterSwitch=false
+    const f=fixture(t,{initial,anchored,paused:historyPaused,syncHistory:(history,check)=>api.syncChats({
+      ...remote,writer,folder:remote.verified.folder,history,check
+    })})
+    await f.seed()
+    await f.show()
+    if(!seeded&&scenario!=='empty'){
+      f.root.querySelector('textarea').value='New local question'
+      await f.root.querySelector('.send').onclick()
+      assert.equal((await f.history()).initial.chats.length,1)
+    }
+    const values=new Map()
+    const storage={getItem:key=>values.get(key),setItem:(key,value)=>values.set(key,value)}
+    let snapshot=await saveLocal({slot,snapshot:'',storage,events:write.events,keys,metadata:{mode:'local'}})
+    const $=id=>f.document.getElementById(id)
+    $('target').value='drive'
+    $('options').open=true
+    if(scenario==='checked with a new key'){
+      const remoteKeys=await derive('Fictional Drive recovery')
+      await api.sync({...write,writer:crypto.randomUUID(),keys:remoteKeys})
+      $('drivePass').value='Fictional Drive recovery'
+    }
+    const context={
+      $,get mode(){return f.mode},get anchor(){return f.anchor},keys,metadata:{id:'fixture-owner'},account:'',cloud:api,
+      maximum:()=>({paused:historyPaused}),protectedHere:()=>false,driveControls(){},task:(_,run)=>run(),chat:f.view,
+      loadStorage(){},showPhotoSettings(){},refresh:{sync(){}},status(){},
+      async synchronize(pass){
+        if(fail)throw Error('Fictional journal write failed')
+        remote=await api.sync({...write,pass})
+        snapshot=await saveLocal({slot,snapshot,storage,events:remote.events,keys:remote.keys,
+          metadata:{mode:'drive',anchor:remote.anchor}})
+        await f.useDrive(remote)
+        if(failAfterSwitch)throw Error('Fictional verification interrupted')
+      }
+    }
+    runInNewContext('let storageChatCheck=0,storageChatCount=0\n'+sheet+handler+'\nswitchInfo()',context)
+    const choice=$('driveChatSync')
+    assert.equal(choice.checked,false)
+    const migration=!anchored&&!historyPaused&&scenario!=='empty'
+    if(migration){
+      await eventually(()=>$('driveChatMigration').hidden===false)
+      assert.equal($('driveChatLabel').textContent,'Sync 1 saved chat with Google Drive')
+    }else assert.equal($('driveChatMigration').hidden,true)
+
+    if(scenario==='canceled'){
+      choice.checked=true
+      $('target').value='local'
+      runInNewContext('switchInfo()',context)
+      assert(!choice.checked)
+      assert.equal(f.mode,'local')
+      assert.equal(chats().length,0)
+      return
+    }
+    if(scenario==='failed then retried'){
+      choice.checked=fail=true
+      await assert.rejects($('applyStorage').onclick(),/Fictional journal write failed/)
+      assert(!choice.checked)
+      assert.equal(JSON.parse(snapshot).mode,'local')
+      assert.equal(chats().length,0)
+      await f.show()
+      assert.equal((await f.history()).initial.deviceOnly,true)
+      fail=false
+    }
+    if(scenario==='failed after journal switch'){
+      choice.checked=failAfterSwitch=true
+      await assert.rejects($('applyStorage').onclick(),/Fictional verification interrupted/)
+    }else{
+      if(scenario==='checked with a new key')choice.checked=true
+      await $('applyStorage').onclick()
+    }
+    assert.equal(JSON.parse(snapshot).mode,'drive')
+    await eventually(()=>!f.view.reloadState().busy)
+    f.view.reset()
+    await f.show()
+    await eventually(()=>!f.view.reloadState().busy)
+    const saved=(await f.history()).initial
+    if(scenario==='checked with a new key'||enabled){
+      assert.equal(chats().length,1)
+      const history=await unseal(chats()[0].contents,remote.keys,chatPurpose)
+      assert.equal(history.chats.length,1)
+      assert.equal(history.chats[0].turns[0].text,enabled?oldChat.turns[0].text:'New local question')
+      assert.equal(saved.deviceOnly,false)
+    }else{
+      assert.equal(chats().length,0)
+      if(scenario!=='empty'){
+        assert.equal(saved.chats.length,1)
+        assert.equal(saved.deviceOnly,true)
+      }
+    }
+    if(scenario==='unchecked'){
+      const dialog=f.root.querySelector('dialog')
+      const prior=f.root.querySelector('.history')
+      await prior.onclick()
+      const form=dialog.querySelector('form')
+      form.elements.sync.checked=true
+      form.elements.count.value=5
+      form.onsubmit({preventDefault(){}})
+      await eventually(()=>chats().length===1&&!f.view.reloadState().busy)
+    }
+    if(scenario==='empty'){
+      f.root.querySelector('textarea').value='First Drive chat'
+      await f.root.querySelector('.send').onclick()
+      await eventually(()=>chats().length===1&&!f.view.reloadState().busy)
+    }
+  })
+}
+
+for(const removed of [true,false]){
+  test('a synced '+(removed?'deletion':'context change')+' keeps the draft until review and sends the approved scope',async t=>{
+    let remote={limit:5,chats:[]}
+    const f=fixture(t,{mode:'drive',anchored:true,initial:{limit:5,changed:'',deviceOnly:false,chats:[oldChat]},
+      syncHistory:async history=>mergeChats(history,remote)})
+    await f.seed()
+    await f.show()
+    await eventually(()=>!f.view.reloadState().busy)
+    const root=f.root,dialog=root.querySelector('dialog'),input=root.querySelector('textarea'),send=root.querySelector('.send')
+    root.querySelector('.history').onclick()
+    dialog.querySelector('.chat-list').onclick({target:{closest:()=>({dataset:{index:'0'}})}})
+    input.value='Current draft marker'
+    input.oninput()
+    const image='/9j/AAAA'
+    const attachment=new File([Buffer.from(image,'base64')],'excluded-file-name.jpg',{type:'image/jpeg'})
+    const files=root.querySelector('[multiple]')
+    files.files=[attachment]
+    files.onchange()
+    await eventually(()=>!f.view.reloadState().busy)
+    assert.equal(root.querySelector('.chat-attachments').childNodes.length,1)
+    remote=removed?{limit:5,chats:[],deleted:[oldChat.id]}:{limit:5,chats:[{
+      ...oldChat,selected:'1-remote',choice:{...defaults(),targets:false,period:'selected',ids:['included'],prior:1}
+    }]}
+    f.view.sync()
+    await eventually(()=>!f.view.reloadState().busy)
+    assert.equal(input.value,'Current draft marker')
+    assert.equal(root.querySelector('.chat-attachments').childNodes.length,1)
+    await send.onclick()
+    assert(dialog.open)
+    assert.match(dialog.innerHTML,removed?/No journal data .* 0 prior turns/:/Goal .* Selected meals .* 1 meal .* 1 prior turn/)
+    assert.equal(f.calls.length,0)
+
+    dialog.querySelector('.review-context').onclick()
+    assert.equal(dialog.getAttribute('aria-label'),'Context')
+    assert.match(dialog.querySelector('pre').textContent,removed?/No journal data/:/Meal selected/)
+    dialog.close()
+    assert.equal(f.calls.length,0)
+    await send.onclick()
+    dialog.querySelector('.review-cancel').onclick()
+    assert.equal(input.value,'Current draft marker')
+    assert.equal(root.querySelector('.chat-attachments').childNodes.length,1)
+    assert.equal(f.calls.length,0)
+
+    await send.onclick()
+    if(!removed){
+      f.setModelLabel('Updated destination')
+      await f.show()
+      await dialog.querySelector('.review-send').onclick()
+      assert.equal(f.calls.length,0)
+      assert.match(dialog.innerHTML,/Updated destination/)
+    }
+    await dialog.querySelector('.review-send').onclick()
+    assert.equal(f.calls.length,1)
+    assert.equal(f.reviews.length,0)
+    assert.equal(f.calls[0].url,'https://api.openai.com/v1/responses')
+    const payload=JSON.stringify(f.calls[0].body)
+    assert.match(payload,/Current draft marker/)
+    assert(payload.includes('data:image/jpeg;base64,'+image))
+    assert.doesNotMatch(payload,/excluded-file-name|Meal excluded|9317|dailyTargets/)
+    if(removed){
+      assert.doesNotMatch(payload,/Meal selected|Saved goal marker|Earlier question marker|Earlier response marker/)
+      const {initial}=await f.history()
+      assert(!initial.chats.some(chat=>chat.id===oldChat.id))
+      assert.equal(initial.chats[0].choice.prior,0)
+    }else assert.match(payload,/Earlier question marker.*Earlier response marker.*Saved goal marker.*Meal selected.*Current draft marker/)
+    assert.equal(input.value,'')
+    assert.equal(root.querySelector('.chat-attachments').childNodes.length,0)
+
+    input.value='Ordinary next question'
+    await send.onclick()
+    assert.equal(f.calls.length,2)
+    assert(!dialog.open)
+    await eventually(()=>!f.view.reloadState().busy)
+  })
+}
+
+test('paused history still requires Maximum Privacy send review and excludes prior turns',async t=>{
+  const f=fixture(t,{paused:true,initial:{limit:5,chats:[oldChat]}})
+  await f.seed()
+  await f.show()
+  f.reviewWith(()=>{
+    assert.equal(f.calls.length,0)
+    throw Object.assign(Error('Canceled fixture'),{name:'ReviewCanceled'})
+  })
+  const input=f.root.querySelector('textarea')
+  input.value='Private draft'
+  await f.root.querySelector('.send').onclick()
+  assert.equal(input.value,'Private draft')
+  assert.equal(f.calls.length,0)
+  assert.equal(f.reviews.length,1)
+  f.reviewWith(()=>{})
+  await f.root.querySelector('.send').onclick()
+  assert.equal(f.reviews.length,2)
+  assert.equal(f.calls.length,1)
+  assert.doesNotMatch(JSON.stringify(f.calls[0].body),/Earlier question marker|Saved goal marker|Meal selected|dailyTargets/)
+  assert.equal((await f.history()).initial.chats.length,1)
+})

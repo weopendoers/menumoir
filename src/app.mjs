@@ -1016,15 +1016,27 @@ function showConflicts(){
   while(container.children.length>conflicts.length)container.lastElementChild.remove()
 }
 for(const el of document.querySelectorAll('[data-close]'))el.onclick=()=>el.closest('dialog').close()
+let storageChatCheck=0,storageChatCount=0
 function switchInfo(){
+  const review=++storageChatCheck
+  storageChatCount=0
+  $('driveChatMigration').hidden=true
+  $('driveChatSync').checked=false
   const drive=$('target').value==='drive'
   driveControls()
   $('drivePassBox').hidden=!drive||mode==='drive'
   $('applyStorage').textContent=drive?'Merge with Google Drive':'Stop Drive sync'
   if(!drive)$('drivePass').value=''
   $('switchHint').textContent=protectedHere()?maximumNotice:drive?mode==='drive'?'Syncs automatically when you save or unlock.':
-    'Merge the journal and eligible saved chats with Drive. For an existing file, enter its recovery key or passphrase below. It will also unlock the merged journal. For a new file leave it blank.':
+    'Merge the encrypted journal with Drive. For an existing file, enter its recovery key or passphrase below. It will also unlock the merged journal. For a new file leave it blank.':
     mode==='drive'?'Keep an encrypted copy in this browser. Your Drive file stays intact.':'Clearing site data erases this journal.'
+  if(!drive||mode==='drive'||anchor||!keys||protectedHere()||maximum().paused)return
+  void chat.migrationCount().then(count=>{
+    if(!count||review!==storageChatCheck||!$('options').open||$('target').value!=='drive')return
+    storageChatCount=count
+    $('driveChatLabel').textContent='Sync '+count+' saved '+(count===1?'chat':'chats')+' with Google Drive'
+    $('driveChatMigration').hidden=false
+  }).catch(()=>{}) // A failed history check is reported if the merge is attempted.
 }
 $('target').onchange=switchInfo
 function photos(){
@@ -1528,8 +1540,16 @@ $('applyStorage').onclick=()=>task($('preferences'),async()=>{
     if(metadata.protection?.enabled&&!confirm('This existing Drive journal still allows Google recovery. Merging will make local entries accessible through that Google account. Continue with legacy recovery?'))return
     const old=account
     account=metadata.id
-    try{await synchronize($('drivePass').value)}
-    catch(error){if(mode==='local')account=old;throw error}
+    const merge=()=>synchronize($('drivePass').value)
+    const count=$('driveChatSync').checked?storageChatCount:0
+    try{
+      if(anchor)await merge()
+      else await chat.migrateToDrive(count,merge)
+    }catch(error){
+      if(mode==='local'){account=old;switchInfo()}
+      else loadStorage()
+      throw error
+    }
   }else{
     await cache(events,keys,'local')
     connected=false
@@ -1993,6 +2013,7 @@ async function catchUp(session){
 const chat=chatView({
   profile:()=>({slot,keys,cache:photos(),paused:maximum().paused}),
   drive:()=>mode==='drive',
+  driveAnchor:()=>!!anchor,
   async syncHistory(history,guard){
     const current={slot,account,anchor,keys,writer,folder:verified?.folder,cloud}
     const check=()=>{
