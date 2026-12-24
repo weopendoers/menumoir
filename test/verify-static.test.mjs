@@ -67,9 +67,10 @@ test('local directories require an exact inventory and check excluded host direc
 
 test('attestation requires the selected clean revision, upstream main workflow and hosted builder',()=>{
   const sha='f'.repeat(40)
+  const verified={checksums,release:JSON.stringify({commit:sha})}
   let temp
   const exec=(cmd,args)=>{
-    if(cmd==='git')return args[0]==='rev-parse'?sha:''
+    if(cmd==='git')return args[1]==='HEAD'?sha:''
     assert.equal(cmd,'gh')
     temp=args[2]
     assert.deepEqual(readFileSync(temp),checksums)
@@ -77,14 +78,19 @@ test('attestation requires the selected clean revision, upstream main workflow a
       '--signer-workflow','weopendoers/menumoir/.github/workflows/verify.yml',
       '--source-ref','refs/heads/main','--source-digest',sha,'--deny-self-hosted-runners'])
   }
-  verifyAttestation(checksums,sha,exec)
+  verifyAttestation(verified,sha,exec)
   assert.ok(temp&&!existsSync(temp))
-  assert.throws(()=>verifyAttestation(checksums,'e'.repeat(40),exec),/Wrong checkout/)
-  assert.throws(()=>verifyAttestation(checksums,sha,()=>sha),/clean checkout/)
-  assert.throws(()=>verifyAttestation(checksums,sha,(cmd,args)=>{
+  assert.throws(()=>verifyAttestation(verified,'e'.repeat(40),exec),/Wrong checkout/)
+  assert.throws(()=>verifyAttestation(verified,sha,(_,args)=>args[1]==='--show-prefix'?'':sha),/clean checkout/)
+  assert.throws(()=>verifyAttestation(verified,sha,()=>'archive/'),/Wrong checkout/)
+  for(const commit of [null,undefined,'e'.repeat(40)]){
+    const mismatch={checksums,release:JSON.stringify({commit})}
+    assert.throws(()=>verifyAttestation(mismatch,sha,exec),/source SHA in release.txt/)
+  }
+  assert.throws(()=>verifyAttestation(verified,sha,(cmd,args)=>{
     exec(cmd,args)
     if(cmd==='gh')throw Error('Signature rejected')
-    return args[0]==='rev-parse'?sha:''
+    return args[1]==='HEAD'?sha:''
   }),/Signature rejected/)
   assert.ok(!existsSync(temp))
 })

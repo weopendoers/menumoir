@@ -1,8 +1,15 @@
 {
   "evidence": {
     "base": "d6028a42f160691e45996e902b5d662dd297054b",
-    "digest": "807b80a45e4a9560b5a3a6f79f8104bddc5c4efec8a78e8bbc5d58ca367580d7",
+    "digest": "bd44f2f21512ee5cce3dad1501ed2c1db068783f35cec754f637d8518704c486",
     "changes": [
+      {
+        "path": ".github/deploy/release.mjs",
+        "change": "modified",
+        "categories": [
+          "release"
+        ]
+      },
       {
         "path": ".github/workflows/verify.yml",
         "change": "modified",
@@ -58,7 +65,7 @@
     "encryption": "SHA-256 binds the static manifest to GitHub provenance. The journal format, key handling and recovery behavior stay unchanged.",
     "network": "Optional live checks read public files from menumoir.weopendoers.org without cookies. Signing and optional provenance checks use GitHub services. The app gains no network destination.",
     "permissions": "Only a separate post-deploy job requests GitHub OIDC and attestation write access. It has no production environment, checkout or Cloudflare credentials. Browser and Drive permissions stay unchanged.",
-    "release": "PR and main checks require a disclosure tied to the actual diff. Only a successful approved upstream deployment can trigger signing. A signing failure leaves the deployed version live and unverified.",
+    "release": "PR and main checks require a disclosure tied to the actual diff and a clean build of the expected commit. When present, release.txt must identify that commit and match the deployed file. Only a successful approved upstream deployment can trigger signing. A signing failure leaves the deployment live and unverified.",
     "storage": "The checker reads Git objects and the verifier reads static files. The optional GitHub check writes a temporary public manifest and removes it on exit. Neither tool reads a journal."
   }
 }

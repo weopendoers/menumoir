@@ -83,6 +83,7 @@ test('PR and push checks gate deployment, with signing isolated after success',(
   assert.match(checks,/git show "\$BASE:scripts\/privacy-diff.mjs"/)
   assert.match(checks,/check "\$BASE"/)
   assert.doesNotMatch(checks+deploy,/id-token: write|attestations: write/)
+  for(const job of [checks,deploy])assert.match(job,/verify-static\.mjs .*--source-sha "\$GITHUB_SHA"/)
   assert.match(deploy,/needs: verify/)
   assert.match(deploy,/environment: production/)
   assert.match(deploy,/verify-static\.mjs --package[\s\S]*sha256sum[\s\S]*release\.mjs/)

@@ -11,10 +11,12 @@ git switch --detach "$SHA"
 test "$(git rev-parse HEAD)" = "$SHA"
 git status --short
 npm run verify
-node scripts/verify-static.mjs --dir dist
+node scripts/verify-static.mjs --dir dist --source-sha "$SHA"
 ```
 
 Expect a clean status, zero failures and a count of public files matching the rebuild. For a downloaded static directory use `--dir PATH` with the original build layout, including `_headers` and `_routes.json`. Avoid running commands from the downloaded directory or following paths from a remote manifest. A locally generated build without the production public OAuth client ID will have a different digest.
+
+The source check requires a clean Git checkout of the specified SHA at the builder root. For builds with `release.txt`, its commit must match as well. A source ZIP or `git archive` lacks the checkout metadata and can produce a null commit, a different build ID, worker and checksums. An archive can be tested with plain `--dir` for internal consistency. Use a fresh detached Git checkout for production comparisons. A copy of the **built** static directory preserves its bytes and can be checked from a separate clean checkout of that same revision. Run the build again after every commit, even a disclosure-only commit.
 
 For a deployed release use the following command from the same reviewed checkout. It contacts the public production origin and GitHub. It requires a GitHub CLI with `gh attestation verify` and the policy flags shown below, plus access to public attestations. No journal sign-in, deployment token or provider key is needed.
 
@@ -62,7 +64,7 @@ The [scanner](../scripts/privacy-diff.mjs) inspects both removed and added lines
 
 CI compares the PR merge result to the PR base, or the pushed tree to the push event's previous main SHA. It runs the checker from that base before installing packages. The one bootstrap base is `d6028a42f160691e45996e902b5d662dd297054b`, which predates the checker. For that transition review the candidate checker itself. Keep checker changes compatible with the previous policy during rollout. Review workflow changes independently. A repository workflow cannot enforce its own protection against replacement. Repository rules, environment approvals and authorization for material changes remain separate.
 
-Follow the [approved production procedure](setup.md#approved-github-releases), including previous deployment IDs and rollback checks. The production job verifies the static package and exports only the public manifest digest to a separate signing job. After successful publication and live checks, that job requests OIDC and attestation write permissions, with read-only contents access, no source checkout and no production secrets. It publishes GitHub build provenance for the approved digest. Pull requests, forks, failed jobs and skipped deployments cannot reach signing through this workflow.
+Follow the [approved production procedure](setup.md#approved-github-releases), including previous deployment IDs and rollback checks. The production job verifies the static package and exports only the public manifest digest to a separate signing job. The live checks include the exact `release.txt` response when listed in the package manifest. After successful publication and live checks, that job requests OIDC and attestation write permissions, with read-only contents access, no source checkout and no production secrets. It publishes GitHub build provenance for the approved digest. Pull requests, forks, failed jobs and skipped deployments cannot reach signing through this workflow.
 
 If signing fails, the release may already be live. Record it as unverified, inspect the failed job, confirm the approved SHA and current manifest, and review recovery with the maintainer. Avoid replaying deployment to retry signing. Treat unexpected live content as a release incident and follow the authorized rollback procedure. Manual uploads, local builds and forks receive no upstream signature.
 

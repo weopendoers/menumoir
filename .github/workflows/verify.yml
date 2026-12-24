@@ -38,7 +38,7 @@ jobs:
           fi
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm run verify
-      - run: node scripts/verify-static.mjs --dir dist
+      - run: node scripts/verify-static.mjs --dir dist --source-sha "$GITHUB_SHA"
       - name: Check both Cloudflare bundles without credentials
         run: |
           npm ci --prefix .github/deploy --ignore-scripts --no-audit --no-fund
@@ -77,7 +77,7 @@ jobs:
       - name: Rebuild and check the packaged static files
         id: package
         run: |
-          node scripts/verify-static.mjs --package "$RUNNER_TEMP/menumoir/site"
+          node scripts/verify-static.mjs --package "$RUNNER_TEMP/menumoir/site" --source-sha "$GITHUB_SHA"
           digest=$(sha256sum "$RUNNER_TEMP/menumoir/site/checksums.txt" | cut -d' ' -f1)
           echo "manifest=sha256:$digest" >> "$GITHUB_OUTPUT"
       - name: Check targets, publish Worker then Pages, verify live release

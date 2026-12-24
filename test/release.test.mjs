@@ -43,6 +43,12 @@ test('missing production bindings and split traffic block upgrades',()=>{
 test('stale content and broken relays fail live checks',async()=>{
   await assert.rejects(verifySite('https://example.org',()=>'',async()=>new Response('old')),/Live file/)
   await assert.rejects(verifySite('https://example.org',()=>'',async()=>new Response('')),/relay/)
+  const read=name=>name==='checksums.txt'?'digest  release.txt\n':name
+  await assert.rejects(verifySite('https://example.org',read,async url=>{
+    const path=new URL(url).pathname
+    const name={'/':'index.html','/vip/':'vip/index.html','/privacy':'privacy.html'}[path]||path.slice(1)
+    return new Response(name==='release.txt'?'old':read(name))
+  }),/Live file differs.*release\.txt/)
 })
 
 for(const mode of ['success','stale main','worker failure','pages failure']){

@@ -67,13 +67,21 @@ export async function verifyStatic(read,local=false){
       ensure(Buffer.from(expected[name]).equals(bytes),'File differs from rebuilt release: '+name)
     }
   }))
-  return {count:paths.length,checksums,sha256:digest(checksums)}
+  return {count:paths.length,checksums,sha256:digest(checksums),release:expected['release.txt']}
 }
 
-export function verifyAttestation(checksums,sha,exec=execFileSync){
+export function verifySource(sha,release,exec=execFileSync){
+  // Bind to the builder's checkout even when invoked from another Git repository.
+  const git=(...args)=>exec('git',args,{cwd:new URL('../',import.meta.url),encoding:'utf8'}).trim()
   ensure(/^[a-f0-9]{40}$/.test(sha),'Specify the reviewed full source SHA')
-  ensure(exec('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim()===sha,'Wrong checkout')
-  ensure(!exec('git',['status','--porcelain','--untracked-files=all'],{encoding:'utf8'}).trim(),'Use a clean checkout')
+  ensure(!git('rev-parse','--show-prefix')&&git('rev-parse','HEAD')===sha,'Wrong checkout')
+  ensure(!git('status','--porcelain','--untracked-files=all'),'Use a clean checkout')
+  // Older builders predate release.txt. When present its verified bytes must name this commit.
+  if(release!==undefined)ensure(JSON.parse(release).commit===sha,'Missing or wrong source SHA in release.txt')
+}
+
+export function verifyAttestation({checksums,release},sha,exec=execFileSync){
+  verifySource(sha,release,exec)
   const dir=mkdtempSync(join(tmpdir(),'menumoir-attestation-'))
   try{
     const path=join(dir,manifest)
@@ -91,12 +99,14 @@ if(import.meta.main){
     const mode=args.shift()
     const local=mode==='--dir'||mode==='--package'
     const directory=local?args.shift():null
-    ensure((local&&directory||mode==='--live')&&(!args.length||args.length===2&&args[0]==='--attestation'),
-      'Usage: node scripts/verify-static.mjs (--dir DIR | --package DIR | --live) [--attestation SHA]')
+    ensure((local&&directory||mode==='--live')&&(!args.length||args.length===2&&['--attestation','--source-sha'].includes(args[0])),
+      'Usage: node scripts/verify-static.mjs (--dir DIR | --package DIR | --live) [--source-sha SHA | --attestation SHA]')
     const read=local?localReader(directory,mode==='--package'):publicReader()
-    const {count,checksums,sha256}=await verifyStatic(read,local)
+    const verified=await verifyStatic(read,local)
+    const {count,sha256,release}=verified
+    if(args[0]==='--source-sha')verifySource(args[1],release)
     console.log(count+' public files match the rebuild. SHA-256 of checksums.txt: '+sha256)
-    if(args.length)verifyAttestation(checksums,args[1])
+    if(args[0]==='--attestation')verifyAttestation(verified,args[1])
     else console.log('Signature not checked.')
   }catch(error){
     console.error(error.message)

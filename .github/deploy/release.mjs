@@ -49,7 +49,8 @@ export async function verifySite(relay,read,send=fetch){
   for(const [origin,path,file] of [
     [site,'/checksums.txt','checksums.txt'],[relay,'/checksums.txt','checksums.txt'],
     [site,'/privacy','privacy.html'],[site,'/','index.html'],[site,'/vip/','vip/index.html'],
-    [site,'/sw.js','sw.js']
+    [site,'/sw.js','sw.js'],
+    ...(read('checksums.txt').includes('  release.txt\n')?[[site,'/release.txt','release.txt']]:[])
   ]){
     const response=await send(origin+path,{redirect:'error',cache:'no-store',signal:AbortSignal.timeout(10000)})
     check(response.ok&&await response.text()===read(file),'Live file differs at '+origin+path)
