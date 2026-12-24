@@ -8,7 +8,17 @@ const other={...bowl,id:'two',name:'Granola'}
 const tick=()=>new Promise(resolve=>setImmediate(resolve))
 function picker(){
   const input={value:'',focus(){}},more={},list={
-    html:'',replaceChildren(){this.html=''},insertAdjacentHTML(_,text){this.html+=text},querySelectorAll(){return []}}
+    html:'',buttons:[],replaceChildren(){this.html='';this.buttons=[]},
+    insertAdjacentHTML(_,text){
+      this.html+=text
+      for(const [,pick] of text.matchAll(/data-pick="([0-9]+)"/g)){
+        const mark={innerHTML:''}
+        this.buttons.push({dataset:{pick},mark,querySelector:()=>mark,
+          setAttribute(key,value){this[key]=value},getAttribute(key){return this[key]}})
+      }
+    },
+    querySelectorAll:()=>list.buttons
+  }
   const elements={input,'.pick-more':more,'.pick-list':list,'.pick-count':{},'.pick-selected':{},'.pick-status':{},
     '.ib':{focus(){}},'.primary':{}}
   return {isConnected:true,querySelector:key=>elements[key],input,list,more,
@@ -41,7 +51,7 @@ test('log again filters stale pages and opens only the chosen row, escaping meal
 test('reference picker cancels edits, toggles matching copies, honors three slots and preserves selection order',async t=>{
   const open={focus(){},scrollIntoView(){}},panel=picker(),calls=[],changed=[]
   const dialog=Object.assign(new EventTarget(),{scrollTop:80,childNodes:[],replaceChildren(){},querySelector:()=>open})
-  globalThis.document={createElement:()=>panel}
+  globalThis.document={createElement:()=>{panel.list.replaceChildren();return panel}}
   t.after(()=>{delete globalThis.document})
   const api=async path=>{
     calls.push(path)
@@ -52,6 +62,9 @@ test('reference picker cancels edits, toggles matching copies, honors three slot
   open.onclick()
   await tick()
   assert.match(calls[0],/exclude=current/)
+  const marks=()=>panel.list.buttons.map(button=>Boolean(button.mark.innerHTML))
+  assert.deepEqual(marks(),[true,false,false,false])
+  assert.doesNotMatch(panel.list.html,/<span class="pick-check"><svg/)
   panel.choose('1')
   dialog.dispatchEvent(new Event('cancel'))
   assert.equal(changed.length,0)
@@ -60,7 +73,9 @@ test('reference picker cancels edits, toggles matching copies, honors three slot
   await tick()
   panel.choose('0')
   assert.equal(panel.querySelector('.pick-count').textContent,'0 of 3 selected')
+  assert.deepEqual(marks(),[false,false,false,false])
   for(const i of ['2','1','3','0'])panel.choose(i)
+  assert.deepEqual(marks(),[false,true,true,true])
   panel.querySelector('.primary').onclick()
   assert.deepEqual(changed[0].map(meal=>meal.name),['Kiwi','Granola','Peach'])
   assert.match(root.innerHTML,/#1.*Kiwi.*#2.*Granola.*#3.*Peach/s)

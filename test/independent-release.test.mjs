@@ -21,6 +21,7 @@ const origin='http://'+host
 
 test('personal copy uses a closed module graph, local attribution and manual entry',()=>{
   const page=text('index.html')
+  assert(page.includes('href="./style.css"'))
   assert.ok(page.includes(documentPolicy))
   assert.match(documentPolicy,/connect-src 'none'/)
   assert.match(page,/Local only/)

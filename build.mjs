@@ -57,7 +57,9 @@ export function bundle(clientId=process.env.GOOGLE_CLIENT_ID||'',customize){
   const hash=createHash('sha256').update(worker).update(source||'').update(JSON.stringify(notes))
   for(const [key,data] of Object.entries(files))hash.update(key).update(data)
   const version=hash.digest('hex').slice(0,20)
-  for(const path of ['index.html','vip/index.html','privacy.html'])files[path]=files[path].replace('BUILD_ID',version)
+  // Give the browser a fresh stylesheet URL on an app switch. The offline
+  // worker still verifies style.css by pathname in the selected release.
+  for(const path of ['index.html','vip/index.html','privacy.html'])files[path]=files[path].replaceAll('BUILD_ID',version)
   const shell=Object.keys(files).filter(name=>!['notices.txt','oauth-return.html','oauth-return.js','connect.html','connect.js'].includes(name))
   const resources=Object.fromEntries(shell.sort().map(name=>[name,{
     bytes:Buffer.byteLength(files[name]),sha256:createHash('sha256').update(files[name]).digest('base64')

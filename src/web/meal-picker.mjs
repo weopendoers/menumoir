@@ -9,7 +9,9 @@ function summary(entry){
   const now=today()
   const date=day===now?'Today':day.slice(0,4)===now.slice(0,4)?dateFormat.format(new Date(day)):day
   const kcal=entry.nutrients.kcal
-  return `<span class="pick-text"><b>${esc(entry.name)}</b><small>${date} · ${esc(entry.local.slice(11,16))}${kcal==null?'':' · <span>'+num(kcal)+' kcal</span>'}</small></span>`
+  return `<span class="pick-text"><b>${esc(entry.name)}</b><br>
+    <small><span>${date} · ${esc(entry.local.slice(11,16))}</span>
+      ${kcal==null?'':'<span>'+num(kcal)+' kcal</span>'}</small></span>`
 }
 
 export function mealDetails(entry){
@@ -20,7 +22,7 @@ export function mealDetails(entry){
 
 function row(entry,index,multi){
   return `<div class="pick-row">
-    <button type="button" data-pick="${index}">${multi?'<span class="pick-check">'+icon('Check',15)+'</span>':icon('Copy',17)}${summary(entry)}</button>
+    <button type="button" data-pick="${index}">${multi?'<span class="pick-check"></span>':icon('Copy',17)}${summary(entry)}</button>
     <button type="button" data-expand="${index}" aria-label="Details for ${esc(entry.name)}" aria-expanded="false">${icon('ChevronDown',17)}</button>
   </div>`
 }
@@ -45,7 +47,11 @@ function bindSearch(root,api,{exclude='',selected,choose}){
     find('.pick-selected').innerHTML=selected.map((entry,i)=>`<button type="button" data-drop="${i}" aria-label="Remove #${i+1} ${esc(entry.name)}">#${i+1} <span>${esc(entry.name)}</span>${icon('X',14)}</button>`).join('')
     for(const button of list.querySelectorAll('[data-pick]')){
       const on=selectedIndex(rows[button.dataset.pick])>=0
-      button.setAttribute('aria-pressed',String(on))
+      // A checkmark always means selected, even before styles apply.
+      if(button.getAttribute('aria-pressed')!==String(on)){
+        button.setAttribute('aria-pressed',String(on))
+        button.querySelector('.pick-check').innerHTML=on?icon('Check',15):''
+      }
       button.disabled=full&&!on
     }
   }

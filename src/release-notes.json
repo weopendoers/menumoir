@@ -42,6 +42,13 @@
       "changes": "Review access, retention and source links in Privacy Center. Move encrypted journal history and saved chats to another account with a preview and read-back check. Check the release signature in App updates & offline. A separate fixed personal copy is available from source.",
       "privacy": "Maximum Privacy switches to local storage and manual updates for this installation. It starts with AI off and pauses new chat and photo storage. Existing copies remain. Activity recording and ending a session when away are optional. Ending a session discards unsaved edits. A transfer can sync encrypted data to the destination Drive.",
       "cost": "These controls use no AI credits. Downloads and Drive sync use data. If you choose a personal AI key, the provider can charge for approved requests."
+    },
+    {
+      "version": 7,
+      "title": "Clearer past meal lists",
+      "changes": "Log again and Reference past meals show one line per meal name, with time and calories below. Expand a row for the full name. Only selected references show a checkmark.",
+      "privacy": "The stylesheet address now includes the public app build number to prevent outdated layouts. It contains no journal or account information.",
+      "cost": "This display update uses no AI credits and does not change API costs or VIP quota."
     }
   ]
 }

@@ -498,22 +498,29 @@ dialog:has(.meal-guidance) :focus,dialog:has(.meal-context) :focus{scroll-margin
 .meal-picker .search input{padding:10px;font-size:16px}
 .meal-picker .search:focus-within{outline:2px solid var(--green);outline-offset:1px}
 .meal-picker .search input:focus{outline:none}
-.pick-status{margin:12px 1px 6px;font-weight:500}
+.pick-status{margin:16px 2px 8px;font-weight:500}
 .pick-list:not(:empty),.meal-references{background:white;border:1px solid #dce5d9;border-radius:14px}
 .pick-row{display:grid;grid-template-columns:minmax(0,1fr) 44px}
+.pick-row:first-child{border-radius:14px 14px 0 0}
+.pick-row:last-child{border-radius:0 0 14px 14px}
+.pick-row:only-child{border-radius:14px}
+.pick-row:has([aria-pressed=true]){background:#edf5e8}
 .pick-row+.pick-row,.reference-item{border-top:1px solid var(--line)}
 .pick-row>button{border-radius:12px;color:var(--green)}
-.pick-row>button:enabled:hover,.reference-open:enabled:hover{background:#eef5e9}
+@media(hover:hover){
+  .pick-row:has(>button:enabled:hover),.reference-open:enabled:hover{background:#eef5e9}
+}
 .pick-row>button:focus-visible,.reference-open:focus-visible{outline-offset:-3px}
-.pick-row [data-pick]{justify-content:flex-start;text-align:left;gap:12px;padding:10px 0 10px 14px}
+.pick-row [data-pick]{justify-content:flex-start;text-align:left;gap:12px;padding:13px 6px 13px 15px}
 .pick-row [data-pick]:disabled{cursor:default}
 .pick-row [aria-expanded=true] svg{transform:rotate(180deg)}
-.pick-text{display:grid;min-width:0;color:var(--ink);line-height:1.45;gap:2px}
-.pick-text b{font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.pick-text small{font-size:12px}
+.pick-text{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;flex:1;color:var(--ink);line-height:1.4;gap:5px}
+.pick-text br{display:none}
+.pick-text b{font-weight:550;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pick-text small{display:flex;flex-wrap:wrap;gap:2px 10px;justify-content:space-between;font-size:13px}
 .pick-text small span{white-space:nowrap}
 .pick-list[inert]{opacity:.6}
-.pick-info{grid-column:1/-1;font-size:13px;overflow-wrap:anywhere;padding:4px 16px 14px}
+.pick-info{grid-column:1/-1;font-size:14px;overflow-wrap:anywhere;padding:4px 16px 14px}
 .pick-info p{white-space:pre-line;margin:4px 0 8px;line-height:1.55}
 .pick-info>div{display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-top:1px solid var(--line)}
 .pick-info>div b{flex:none;font-weight:500}
@@ -551,6 +558,6 @@ dialog>.upload{padding-top:0;gap:12px}
   .meal-photos svg,.reference-open>svg:first-child{display:none}
   .reference-open{font-size:13px}
   .pick-row [data-pick]{gap:8px;padding-left:10px}
-  .pick-text small{font-size:11.5px}
+  .pick-text small{font-size:12px;column-gap:6px}
   .reference-open{padding-inline:10px;gap:6px}
 }

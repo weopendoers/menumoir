@@ -52,6 +52,8 @@ function customize(files,commit){
   const source='<p style="overflow-wrap:anywhere">Personal copy of Menumoir by OpenDoers. Source at github.com/weopendoers/menumoir, commit <code>'+commit+'</code>.</p>'
   const info='<p>'+scope+'</p>'+source+'<p>Keep an encrypted backup and your recovery key separately. Clearing site data can erase this journal. Your local software, browser and extensions must be trusted.</p>'
   let page=replace(files['index.html'],policy,documentPolicy)
+  // The fixed local host and worker accept exact file paths without queries.
+  page=replace(page,'./style.css?build=BUILD_ID','./style.css')
   page=replace(page,/<meta name="description"[\s\S]+?(?=<meta name="theme-color")/,'<meta name="description" content="'+scope+'">\n')
   page=replace(page,/<div id="installContent">[\s\S]+?<\/dialog>/,
     '<div id="installContent"><p role="status" id="installStatus">Saving app files for offline use…</p>'+info+'</div></dialog>')

@@ -31,6 +31,32 @@ async function stage(app){
   return app.send('accept',state,{hash:state.pending.hash})
 }
 
+test('both routes request the updated stylesheet after a switch and still work offline after rollback',async()=>{
+  const prior=bundle('',files=>{
+    files['index.html']=files['index.html'].replace('?build=BUILD_ID','')
+    files['style.css']='/* old layout */'
+  })
+  const app=installation(prior)
+  await app.cycle()
+  app.release(first)
+  await stage(app)
+  app.online(false)
+  app.boot()
+  const path='style.css?build='+JSON.parse(first['release.txt']).build
+  const css=async path=>(await app.serve(path,{mode:'no-cors',destination:'style'})).text()
+  for(const route of ['','vip/']){
+    const html=await body(app,route)
+    assert(html.includes('href="./'+path+'"'))
+    assert(!html.includes('BUILD_ID'))
+    assert.equal(await css(path),first['style.css'])
+  }
+  const state=await app.send('verify')
+  await app.send('rollback',state,{hash:state.previous.hash})
+  app.boot()
+  assert.equal(await body(app,'vip/'),prior['vip/index.html'])
+  assert.equal(await css('style.css'),prior['style.css'])
+})
+
 test('Ask pins both routes and all assets across browser worker upgrades, reminders and durable skips',async()=>{
   const app=await setup()
   let state=await app.send()
