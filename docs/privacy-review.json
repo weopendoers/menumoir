@@ -1,35 +1,13 @@
 {
   "evidence": {
-    "base": "aa7c61ca2e363ad8b7451d87b33646f36c67e606",
-    "digest": "fea7aaabee0c84e5852aea185c75e0515c420317f9c1ec8cee0c3fe1ed40912e",
+    "base": "b561299bcbe5dd566f4cf16232041f1b7ac84438",
+    "digest": "ba4a68b398113f051b615078a437821cec51f4b9376d8854a754f780896fc995",
     "changes": [
-      {
-        "path": "src/app.mjs",
-        "change": "modified",
-        "categories": [
-          "aiPromptsAndFields"
-        ]
-      },
-      {
-        "path": "src/install.mjs",
-        "change": "modified",
-        "categories": [
-          "other"
-        ]
-      },
-      {
-        "path": "src/maximum-privacy.mjs",
-        "change": "modified",
-        "categories": [
-          "other"
-        ]
-      },
       {
         "path": "src/release-notes.json",
         "change": "modified",
         "categories": [
           "permissions",
-          "storage",
           "defaults",
           "costs",
           "release"
@@ -47,12 +25,10 @@
     ]
   },
   "disclosure": {
-    "aiPromptsAndFields": "No changes to AI payloads or providers.",
-    "costs": "No change to AI costs or quotas. A manual check still uses data.",
-    "defaults": "The default update policy remains Ask before switching. An existing Maximum Privacy setting now blocks automatic checks in this window even if saving manual mode fails.",
-    "other": "The app suppresses its automatic request for the public release manifest under this policy. Browser-managed worker traffic can still occur.",
-    "permissions": "No new permissions, sign-in steps or credentials.",
-    "release": "The panel explains an unconfirmed manual setting. An explicit check retries saving manual mode if needed before requesting files, preventing an unintended automatic switch.",
-    "storage": "The app reuses the local privacy preference and existing update policy. A failed write leaves the local polling restriction in effect. No new records."
+    "costs": "No change to fees or AI quota.",
+    "defaults": "No default changes. A queued selection is left intact until the user changes it.",
+    "permissions": "No new permissions, credentials or network destinations.",
+    "release": "When a version change is queued and manual mode could not be saved, the panel explains how to cancel that change before retrying. Automatic checks remain paused under Maximum Privacy.",
+    "storage": "The message reflects the current schedule and saved update setting. No storage format or retention change."
   }
 }
