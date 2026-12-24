@@ -48,8 +48,8 @@ test('suggestions are drafts, allow selection, preserve unrelated targets and re
   assert.deepEqual((await api('goals',edit)).goals,{protein:65,fiber:31})
   await assert.rejects(api('goals',edit),/Journal changed/)
 })
-test('strict suggestion parser rejects malformed, repeated, unsafe or unrelated fields',()=>{
-  const parse=targets=>estimate(200,{status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({note:'Review',targets})}]}]},false,true)
+test('cached VIP suggestion parser rejects malformed, repeated, unsafe or unrelated fields',()=>{
+  const parse=targets=>estimate(200,{status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({note:'Review',targets})}]}]},false,true,false,{legacyTargets:true})
   const item={key:'fiber',value:31,reason:'Example'}
   assert.deepEqual(parse([item]).targets,[item])
   for(const list of [[item,item],[{...item,key:'constructor'}],[{...item,value:'4'}],[{...item,value:-1}],[{...item,key:'sodium',value:99999}]])assert.throws(()=>parse(list))

@@ -37,7 +37,7 @@ export function membership(cloud,info,send=fetch){
     },ready:()=>state.active&&cloud.available(),usage:()=>usage,
     async run({model,effort,description,images,meal,guidanceMode,afterPhotos,targets,goal,summary,prompt,includeProfile,weeklyFoods},{onUsage}={}){
       if(!state.active)throw Error('Reconnect your invited Google account.')
-      const result=await request('estimate',{model,effort,description,images,meal,guidanceMode,afterPhotos,targets,goal,summary,prompt,includeProfile,weeklyFoods},onUsage)
+      const result=await request('estimate',{model,effort,allTargets:targets,description,images,meal,guidanceMode,afterPhotos,targets,goal,summary,prompt,includeProfile,weeklyFoods},onUsage)
       usage=result.usage||''
       return result
     }}

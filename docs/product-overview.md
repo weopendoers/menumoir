@@ -81,6 +81,10 @@ In **Yummary → Schedule**, choose local summaries or review the provider and c
 
 ## Choose when to use AI
 
+In **Goal → Suggest daily targets**, review the goal text, including unsaved edits, before choosing **Suggest all 44**. One paid request sends the goal and standard nutrient definitions to the chosen provider. Your saved targets and meals stay on your device for this comparison. Reviewing all 44 measures can use more tokens than a short list. Check **Usage & cost** for the recorded usage.
+
+The draft groups amounts, limits and ranges by nutrient category. It uses label references unless your goal specifies a suitable amount in the listed unit. For example, a goal that mentions a daily fiber amount can lead to a different fiber target. A blank field means there is no suggested value. Some goals may receive an explanation without a draft. Edit individual values or choose **Select all changes**, then **Apply selected**. Existing custom targets are unchecked by default. Opening a group, editing and saving the draft make no further AI requests.
+
 Open **Settings → AI** between **Journal** and **App**. In **Provider & model**, select Manual only, OpenAI or Gemini. Choose a default model and reasoning effort. In **AI features → On demand**, the default model and effort appear together. Select a different model for food logging, Chat or target suggestions to reveal its reasoning effort. Choose **Save model choices** to apply your changes. These features send a request only when you ask. For example, use a lighter model for everyday estimates and a different model for Chat.
 
 The schedule in **AI features → Yummary** is shared with **Yummary → Schedule**. Turning on **Auto-generate AI summaries** reveals the periods and sharing details. Choose **Save schedule** to apply the plan. Switching between On demand and Yummary keeps pending edits. An orange dot marks unsaved changes. Enable automatic AI only for the daily, weekly, monthly, quarterly or annual reports you want. Choose the model, reasoning effort, time and time zone. Newly enabled periods can catch up on the past seven days. Local summaries and manual generation remain available.

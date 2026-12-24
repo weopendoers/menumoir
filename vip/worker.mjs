@@ -109,6 +109,7 @@ export async function handle(req,env,provider=fetch){
       return upstream
     })
     ai.configure(env.OPENAI_API_KEY)
+    if(input.targets===true)input.legacyTargets=input.allTargets!==true
     const answer=await ai.run(input,{onUsage:value=>{tokenUsage=value}})
     // Cached clients without meal guidance expect a complete estimate or an error.
     if(!input.meal&&input.guidanceMode===undefined&&answer.mode==='clarify')
