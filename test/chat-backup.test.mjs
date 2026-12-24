@@ -134,3 +134,76 @@ test('both offline routes include separate chat actions and a shared review step
   }
   assert.ok(files['sw.js'].includes('chat-backup.mjs'))
 })
+
+test('chat controller separates review from commit, checks the destination and keeps a local restore off Drive',async t=>{
+  const {chatView}=await import('../src/chat.mjs')
+  // Only the empty conversation controls and async history transactions are needed.
+  function element(){
+    const children=new Map()
+    return {
+      ownerDocument:{defaultView:{}},dataset:{},classList:{toggle(){}},options:[],value:'',
+      setAttribute(){},addEventListener(){},close(){},remove(){},querySelectorAll(){return []},
+      get parentElement(){return this},
+      querySelector(name){
+        if(!children.has(name))children.set(name,element())
+        return children.get(name)
+      },
+      replaceChildren(){this.options=[]},append(option){this.options.push(option)}
+    }
+  }
+  const rows=new Map(),writes=[],purges=[],syncs=[]
+  const db={close(){},transaction(){
+    const tx={abort(){this.aborted=true;this.onabort()},objectStore(){return {
+      get(slot){
+        const read={result:rows.get(slot)}
+        queueMicrotask(()=>{read.onsuccess();if(!tx.aborted)tx.oncomplete()})
+        return read
+      },
+      put(value,slot){writes.push(slot);rows.set(slot,value)}
+    }}}
+    return tx
+  }}
+  globalThis.document={createElement:element}
+  globalThis.indexedDB={open(){
+    const request={result:db}
+    queueMicrotask(()=>request.onsuccess())
+    return request
+  }}
+  t.after(()=>{delete globalThis.indexedDB;delete globalThis.document})
+  let drive=false
+  const view=chatView({
+    profile:()=>({slot:'offline',keys:destination,cache:{remove:(_,ids)=>purges.push(...ids)}}),
+    provider:()=>({names:{}}),check(){},drive:()=>drive,
+    syncHistory:async history=>{syncs.push(history);return history}
+  })
+  await assert.rejects(view.backup(),/No saved chats/)
+  await assert.rejects(view.review(file,'Wrong passphrase'),/Cannot unlock chats/)
+  const cancelled=await view.review(file,source)
+  assert.match(cancelled.message,/stay in this browser/)
+  assert.deepEqual(writes,[])
+  drive=true
+  await assert.rejects(cancelled.commit(),/review the backup again/)
+  const online=await view.review(file,source)
+  assert.match(online.message,/sync with Google Drive/)
+  view.reset()
+  await assert.rejects(online.commit(),/unavailable/)
+  assert.deepEqual(writes,[])
+  assert.deepEqual(syncs,[])
+  drive=false
+  const plan=await view.review(file,source)
+  await plan.commit()
+  assert.deepEqual(writes,['offline'])
+  assert.deepEqual(purges,[removed.id])
+  assert.ok(!rows.get('offline').includes(one.title))
+  view.reset()
+  drive=true
+  assert.equal((await view.privacy()).local,true)
+  const copy=await view.backup()
+  const opened=await readChats(copy,destination)
+  assert.deepEqual(opened.chats,incoming.chats)
+  assert.deepEqual(opened.deleted,incoming.deleted)
+  assert.equal((await view.review(copy,destination)).commit,undefined)
+  assert.deepEqual(writes,['offline'])
+  assert.deepEqual(syncs,[])
+  view.reset()
+})
