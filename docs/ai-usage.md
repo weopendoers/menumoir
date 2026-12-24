@@ -32,7 +32,7 @@ A fictional GPT 6.2 Sol request with 1,200 input tokens including 400 cached rea
 
 A blank or zero budget leaves controls off. Enter a positive USD amount and choose alerts at 50%, 80% and 100%. The default action only notifies you inside the journal. You can pause automatic AI or all personal requests at the limit. VIP remains available. Only known personal costs count. The next month starts a new total.
 
-A request can cross the limit. Concurrent requests, missing costs, offline devices, delayed sync and older clients can also exceed it. Automatic reports may catch up when spending resumes. Resolve conflicting offline budget edits by saving a reviewed budget. Until then personal requests pause on updated clients. Use provider controls for account-wide limits.
+A request can cross the limit. While Drive catches up, manual AI uses the budget and usage available in this browser. Sync first if recent spending on another device could affect your decision. Concurrent requests, missing costs, offline devices, delayed sync and older clients can also exceed it. Automatic reports may catch up when spending resumes. Resolve conflicting offline budget edits by saving a reviewed budget. Until then personal requests pause on updated clients. Use provider controls for account-wide limits.
 
 ## Privacy and recovery
 

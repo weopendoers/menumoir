@@ -190,6 +190,14 @@
       "changes": "Create a journal with a Password and skip recovery if you prefer. Reset from an enrolled Face ID device or use Google and one security answer. Review or re-enroll under Settings → Privacy & Security → Password recovery.",
       "privacy": "Browser-only journals stay on this device. Online recovery is optional. Menumoir stores your questions, salted answer verifiers and an encrypted journal key. Google sign-in alone cannot reset your Password.",
       "cost": "Password recovery uses no AI credits or VIP quota. Online recovery uses network data and depends on Google and Menumoir's service."
+    },
+    {
+      "version": 26,
+      "displayVersion": "1.11",
+      "title": "Use AI while Drive catches up",
+      "changes": "Choose Save encrypted in this browser under Settings → AI → Provider & model. After unlock you can estimate meals, chat and ask for targets while Drive syncs. Small journal edits can travel in a separate changes file. Keep all journal files together.",
+      "privacy": "Keys stay in this tab by default. A saved browser key is separate from your journal and backups. Anyone who can unlock this journal here can use it. Drive key sync remains optional. Remove saved copies separately under Provider & model.",
+      "cost": "Saving a key makes no AI request. Provider charges still apply. Until sync finishes, recent spending from other devices may be missing. Drive checks file versions more often while the app is visible."
     }
   ]
 }

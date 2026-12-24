@@ -25,8 +25,22 @@ Run `node --test test/password-recovery.test.mjs test/journal-passphrase.test.mj
 - Small journals keep the original encrypted v1 snapshot in local storage. When the encrypted file exceeds 2,000,000 characters or the browser rejects a write for lack of space, the app tries IndexedDB. The first save can be an automatic local summary.
 - [Local storage](src/local-journal.mjs) groups up to 128 revisions in each encrypted block. It reuses unchanged blocks, reads new blocks back and then replaces the encrypted index in local storage. Both stores are necessary to reopen a segmented journal. Keep all site data intact.
 - **Settings → Storage & sync** shows the encrypted size and warns at 80% of the 96 MiB journal limit. Quotas, memory, browser eviction and space needed during a save can limit storage earlier. The app keeps revision history. It does not compact it automatically.
-- Exports and Drive snapshots still use one complete encrypted v1 file. Large Drive writes use an upload session and readback verification. A sync retry inventories and merges the remote versions again. It never resumes an interrupted request blindly.
+- Encrypted journal exports and dated Drive backups contain the complete journal in one v1 file. A normal Drive sync can also use a small encrypted v1 file with the changed revisions and their parents. The app reads the union of all linked journal files. Keep every file together. Large Drive writes use an upload session and readback verification. A sync retry inventories and merges the remote versions again. It never resumes an interrupted request blindly.
 - Yummary can save a new local version when meal changes affect the period or its comparison. Earlier local and AI versions remain in encrypted history. While meal conflicts are unresolved or the journal cannot save, current local statistics can be shown without archiving them. This recalculation makes no AI request.
+
+## Browser API keys
+
+The default key lives in tab memory. **Save encrypted in this browser** stores a separate authenticated ciphertext for this journal and provider. The journal key unlocks it locally. A browser copy takes precedence over a synced key at unlock. Locking or logging out clears the open session. To delete a saved copy use **Remove browser key** or **Remove Drive key** under **Settings → AI → Provider & model**. Removing one leaves the other intact. Revoke compromised credentials at the provider.
+
+A journal key change invalidates the browser copy. Re-enter it after a Password change or reset. Earlier copies of the app ignore this storage. Update again to manage or remove it. Journal and chat backups, transfers and readable exports exclude credentials.
+
+## Incremental Drive sync
+
+After local saves, the app merges the device histories before choosing what to upload. A small edit can update only the writing device’s changes file. Each file uses the existing authenticated journal format. A larger update can write a new full snapshot. Older clients can still merge the files and may upload larger copies. Keep all files, including earlier snapshots. An individual file can omit recent changes or contain only part of the journal.
+
+A foreground journal checks for changes to visible journal file versions between full checks. A version change triggers the regular inventory, authentication and merge. The lightweight check cannot mark an edit synced or authorize a write. Returning to the app, coming back online and **Sync now** still request a full check. Chats, Drive credentials and legacy private files follow the full check.
+
+For a complete copy, wait for sync and export a journal backup. If only individual Drive files remain, follow [local recovery](docs/portability.md) and import all of them. Do not discard a file just because another one has a newer date.
 
 ## Local activity
 

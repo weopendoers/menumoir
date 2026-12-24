@@ -22,11 +22,13 @@ For a manual check, use two fresh local origins and the [recovery steps](portabi
 
 Run `node test/restart.mjs` and open [the isolated rehearsal](http://127.0.0.1:47945/). Choose a simulated account and set a fictional journal Password. Sync and check that **Settings → Storage & sync** shows the sample account, a verified folder and one encrypted journal. Save a backup and check the receipt. File IDs are simulated. The Google Drive link cannot open a real folder in this rehearsal. The server keeps remote files in memory. Use a disposable browser profile and discard it afterwards.
 
+Run `node test/local-first-preview.mjs --self-test` to rehearse returning to a journal during a Drive outage. For a manual check, omit `--self-test`, open the printed fixture URL and use the fictional credentials shown there. Save the key encrypted in this browser. Enter `pause` in the terminal, reload and unlock, then request an estimate and a Chat reply. Enter `status` to confirm AI requests ran while Drive was waiting and no keys were written to Drive. Enter `resume` and verify that saved edits sync.
+
 The tests use synthetic records and mocked providers. A passing run has zero failures. Check [cloud tests](../test/cloud.test.mjs) for recovery, Password rotation, isolated API keys and multi-device behavior. [Export tests](../test/exports.test.mjs) check Unicode, CSV escaping and omission of drafts. A successful model call should return editable quantities and require review. Live service responses and availability can vary.
 
 ## Storage behavior
 
-Each writing installation has an independent snapshot. The browser merges immutable revisions and excludes unresolved conflicts from totals. The encrypted journal limit is 96 MiB. Browser eviction, quotas and memory can limit storage earlier. Keep offline backups and follow the [upgrade and recovery instructions](../STORAGE.md).
+Each writing installation can maintain a snapshot and a bounded changes file. Keep all journal files together when recovering from Drive. The browser merges immutable revisions and excludes unresolved conflicts from totals. The encrypted journal limit is 96 MiB. Browser eviction, quotas and memory can limit storage earlier. Keep offline backups and follow the [upgrade and recovery instructions](../STORAGE.md).
 
 Existing hidden journals require new consent. Sync old devices first and download a backup. Reconnect one updated device to the original account. After unlock the app creates a dated backup, writes a visible encrypted journal and checks it by readback and discovery. Verify the location and meal totals before reconnecting other devices. Earlier snapshots remain linked. Private app data also holds file references, optional encrypted API keys and protection settings. Never clear it as a troubleshooting step.
 
