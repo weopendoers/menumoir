@@ -254,14 +254,22 @@ export function journal({history,save,sync,status,analyze,model,connectedModels=
     const children=await childSummaries(updated,entries,reports,child=>isStale(entries,child,stamp))
     check(token===session&&before===history()&&!inFlight.has(id))
     inFlight.add(id)
-    try{
-      checkBudget({model,automatic:!!automaticRun})
+    // A canceled manual review must not consume the five-minute claim.
+    async function claim(){
+      check(token===session&&before===history())
       const granted=await reserve(report,schedule,!automaticRun)
       check(token===session&&before===history())
       if(!granted){
-        inFlight.delete(id)
-        if(automaticRun)return
+        if(automaticRun)return false
         throw Error('A request was already started. Sync first. If it failed, check usage and retry after five minutes.')
+      }
+      return true
+    }
+    try{
+      checkBudget({model,automatic:!!automaticRun})
+      if(automaticRun&&!await claim()){
+        inFlight.delete(id)
+        return
       }
     }catch(error){
       if(token===session)inFlight.delete(id)
@@ -271,7 +279,7 @@ export function journal({history,save,sync,status,analyze,model,connectedModels=
       try{
         check(token===session&&before===history())
         const output=await analyzeHealthReport(updated,{entries,children,...context,settings:{model,effort},
-          run:({prompt,includeProfile,weeklyFoods})=>analyze({summary:true,prompt,includeProfile,weeklyFoods,model,effort},{feature:report.kind,automatic:!!automaticRun})})
+          run:({prompt,includeProfile,weeklyFoods})=>analyze({summary:true,prompt,includeProfile,weeklyFoods,model,effort},{feature:report.kind,automatic:!!automaticRun},automaticRun?undefined:claim)})
         if(output.analysis.foodCards)output.analysis.foodStamp=foodStamp
         const commit=async()=>{
           check(token===session)

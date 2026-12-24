@@ -280,6 +280,12 @@ function photoDialog(files=[],time=null,description='',draft=null,entry=null,ove
     }catch(err){
       if(!dialog.open||!form.isConnected)return
       for(const control of form.elements)control.disabled=false
+      if(err.name==='ReviewCanceled'){
+        update(false)
+        status.textContent=err.message
+        analyze.focus()
+        return
+      }
       failed=true
       update()
       showError(follow&&!navigator.onLine?'Offline. Reconnect to update this meal.':

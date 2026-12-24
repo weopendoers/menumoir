@@ -23,14 +23,16 @@ export function gemini(request=fetch){
     key=value;usage=''
   }
   const chat=(input,options)=>streamChat(request,key,input,options,'gemini')
-  async function run(input,{onUsage}={}){
+  async function run(input,{onUsage,onDispatch}={}){
     if(!key)throw Error('Add a Gemini API key under Settings → AI.')
     const body=geminiBody(input)
     const url='https://generativelanguage.googleapis.com/v1beta/models/'+input.model+':generateContent'
     let response
     try{
-      response=await request(url,{method:'POST',credentials:'omit',cache:'no-store',redirect:'error',
+      const pending=request(url,{method:'POST',credentials:'omit',cache:'no-store',redirect:'error',
         headers:{'x-goog-api-key':key,'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(100000)})
+      onDispatch?.()
+      response=await pending
     }catch{throw Error('Could not reach Gemini. Check usage before retrying.')}
     const result=await response.json().catch(()=>null)
     const tokens=geminiUsage(result?.usageMetadata)

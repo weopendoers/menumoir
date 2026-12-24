@@ -413,7 +413,11 @@ function createChat({slot,keys,cache},provider,read,check,photoJpeg,drive,syncHi
       })
       signal.throwIfAborted()
       check()
-      await client.chat({model,effort,text,images:photos.map(p=>p.src),context,history:prior},{signal,temporary:temporary(),append:delta=>{
+      await client.chat({model,effort,text,images:photos.map(p=>p.src),context,history:prior},{signal,temporary:temporary(),validate(){
+        const next=selection.current()
+        if(disposed||next.label!==label||next.effort!==effort||sharedJournal(read(),chat.choice).context!==context)
+          throw Error('Chat changed. Review the context and model again.')
+      },append:delta=>{
         if(disposed||signal.aborted)return
         if(!turn.answer)status.textContent='Replying…'
         turn.answer+=delta
@@ -425,7 +429,8 @@ function createChat({slot,keys,cache},provider,read,check,photoJpeg,drive,syncHi
     }catch(e){
       if(disposed)return
       status.textContent=''
-      if(request?.signal.aborted)status.textContent='Stopped. Usage may still be billed.'
+      if(e.name==='ReviewCanceled')status.textContent=e.message
+      else if(request?.signal.aborted)status.textContent='Stopped. Usage may still be billed.'
       else error.textContent=e.message
       if(!turn.answer){
         request=null
@@ -433,6 +438,7 @@ function createChat({slot,keys,cache},provider,read,check,photoJpeg,drive,syncHi
         images=photos
         thumbnails()
         render()
+        if(e.name==='ReviewCanceled'&&!document.hidden)input.focus()
         resume()
         return
       }

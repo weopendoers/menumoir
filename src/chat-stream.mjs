@@ -99,7 +99,7 @@ export async function* deltas(response,gemini=false,created,onUsage,managed=fals
   finally{await reader.cancel().catch(()=>{})}
 }
 
-export async function streamChat(request,key,input,{signal,append,background,onUsage},provider){
+export async function streamChat(request,key,input,{signal,append,background,onUsage,onDispatch},provider){
   if(!key)throw Error('Connect AI in Settings → AI.')
   const managed=provider==='vip',gemini=provider==='gemini'
   const body=managed?{ticket:key,action:'chat',input}:chatPayload(input,gemini)
@@ -110,9 +110,11 @@ export async function streamChat(request,key,input,{signal,append,background,onU
   const auth=managed?{}:gemini?{'x-goog-api-key':key}:{Authorization:'Bearer '+key}
   let response
   try{
-    response=await request(url,{method:'POST',credentials:'omit',cache:'no-store',redirect:'error',
+    const pending=request(url,{method:'POST',credentials:'omit',cache:'no-store',redirect:'error',
       signal:AbortSignal.any([signal,AbortSignal.timeout(125000)]),
       headers:{...auth,'Content-Type':'application/json'},body:JSON.stringify(body)})
+    onDispatch?.()
+    response=await pending
   }catch{throw Error(interrupted)}
   let id,partial='',tokens
   const capture=value=>{tokens=value}

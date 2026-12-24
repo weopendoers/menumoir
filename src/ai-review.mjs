@@ -1,0 +1,173 @@
+import {providerFor,requestBody} from './api.mjs'
+import {chatPayload} from './chat-stream.mjs'
+import {geminiBody} from './gemini.mjs'
+import {formatter} from './response-repair.mjs'
+
+const routes={
+  openai:'Direct to OpenAI · api.openai.com',
+  gemini:'Direct to Google Gemini · generativelanguage.googleapis.com',
+  vip:'Menumoir /oauth/member → OpenDoers VIP service → OpenAI'
+}
+function retention(provider,background){
+  if(provider==='gemini')return 'Gemini retention policies apply. No background recovery.'
+  return (background?'OpenAI stores this request and reply for recovery. Deletion is requested after retrieval and can fail.':
+    'OpenAI receives store=false. No background recovery.')+' Provider retention policies still apply.'
+}
+export function delivery(model,api,{temporary=false,phase}={}){
+  const provider=api.managed?'vip':providerFor(model)
+  const background=provider==='openai'&&!temporary&&phase!=='reformat'&&!!api.background?.()
+  return {provider,background,destination:routes[provider],retention:retention(provider,background)}
+}
+export function scheduleDisclosure(model,api,repair){
+  const {provider,destination,retention}=delivery(model,api)
+  return destination+'. '+retention+' '+(repair?
+    'AI repair is on. '+formatter[provider==='gemini'?'gemini':'openai']+' can receive a malformed reply, then the original request may be repeated once.':
+    'Local repair only. No extra AI requests.')
+}
+
+export function dispatchDetail(input,provider,feature,phase){
+  const {images,context,history,summary,targets,meal,reformat}=input
+  return {provider,feature:phase?'repair':feature==='test'||feature==='chat'?feature:summary?'report':targets?'targets':'meal',
+    photos:!!(images?.length||history?.some(row=>row.images?.length)),
+    context:!!(context||history?.length||meal||summary||targets||reformat)}
+}
+
+// Derive the preview from the same provider builders used at dispatch. The
+// VIP Worker rebuilds the provider body from the selected input on its end.
+// Neither transport headers nor the membership envelope enter this view.
+export function inspection(input,route,{feature,phase,enabled,temporary,drive}){
+  const chat=feature==='chat',google=route.provider==='gemini'
+  const body=chat?chatPayload(input,google):google?geminiBody(input):requestBody(input)
+  const messages=google?body.contents:
+    typeof body.input==='string'?[{role:'user',content:body.input}]:body.input
+  const photos=[]
+  const prompt=messages.map(({role,parts,content},index)=>{
+    const pieces=parts??content
+    const text=typeof pieces==='string'?pieces:pieces.map(part=>{
+      if(part.text!==undefined)return part.text
+      const src=google?'data:image/jpeg;base64,'+part.inlineData.data:part.image_url
+      const earlier=chat?index<messages.length-1:photos.length<input.meal?.previousPhotos
+      const after=input.afterPhotos&&photos.length>=input.images.length-input.afterPhotos
+      const label='Photo '+(photos.length+1)+' · '+(earlier?'Earlier':after?'Leftovers':'New')
+      photos.push({label,src})
+      return '['+label+']'
+    }).join('\n')
+    return role+'\n'+text
+  }).join('\n\n')
+  const {provider}=route
+  const title=phase==='reformat'?'Reformat reply':phase==='retry'?'Retry original request':
+    chat?'Chat':feature==='test'?'API test':input.summary?'Yummary · '+feature:
+    input.targets?'Daily targets':input.meal?'Meal follow-up':'Meal estimate'
+  const context=input.reformat?'The malformed reply may contain private details. No original attachments.':
+    chat?(input.context?'Selected journal data':'No journal data')+' · '+input.history.length/2+' prior turns. '+
+      (temporary?'Temporary chat.':'Chat history is on.'):
+    input.summary?'Goal, daily targets, nutrient statistics and available comparisons. '+
+      (feature==='daily'?'Daily meal names, categories and counts. ':feature==='weekly'?
+        'Shorter summaries and meal names with days and counts for Food Profile and My foods. ':
+        'Shorter summaries, AI food labels and counts. ')+
+      'No photos or meal notes. Check usage and sync before repeating a paid request.'+
+      (drive?' Menumoir also reserves a hashed period for this Drive account.':''):
+    input.targets?'Goal text and nutrient references. No saved meals or targets.':
+    input.meal?'Your update, current meal, notes, amounts and recent follow-ups.':
+    feature==='test'?'Fictional banana only.':'Meal description and selected photos only.'
+  const retry=phase==='retry'?'Final attempt. Earlier calls may already be billed.':
+    phase==='reformat'?'You can review one paid retry if the reply is unusable. The first call may already be billed.':
+    enabled?'AI repair can cost up to two more requests. Review each separately.':'No automatic paid retries.'
+  return {...route,title,context,retry,prompt,photos,model:input.model,effort:input.effort,
+    instructions:google?body.systemInstruction?.parts[0].text:body.instructions,
+    schema:google?body.generationConfig.responseJsonSchema:body.text?.format.schema,
+    cost:provider==='vip'?'Uses the owner’s VIP quota. OpenDoers processes this content.':'Uses your API key and may cost money.'}
+}
+
+let pending
+export function cancelReview(){pending?.()}
+export async function reviewRequest(view,signal){
+  signal?.throwIfAborted()
+  if(pending)throw Error('Finish the open AI review first.')
+  if(document.hidden||document.getElementById('screenLock')?.open)throw Error('Return to your journal to review this request.')
+  const dialog=document.createElement('dialog')
+  dialog.className='ai-review'
+  dialog.setAttribute('aria-labelledby','reviewTitle')
+  const add=(parent,tag,text,cls)=>{
+    const el=document.createElement(tag)
+    if(cls)el.className=cls
+    if(text)el.textContent=text
+    parent.append(el)
+    return el
+  }
+  const panel=add(dialog,'section')
+  panel.tabIndex=0
+  panel.setAttribute('aria-label','Request details')
+  add(panel,'small','Review before sending')
+  add(panel,'h2',view.title).id='reviewTitle'
+  const route=add(panel,'div',null,'ai-route')
+  add(route,'strong',view.destination)
+  add(route,'div',view.model+' · '+view.effort+' reasoning')
+  add(route,'div',view.cost)
+  add(panel,'p',view.context+' '+view.photos.length+(view.photos.length===1?' photo.':' photos.'))
+  if(view.photos.length){
+    const list=add(panel,'div',null,'ai-images')
+    for(const {src,label} of view.photos){
+      const figure=add(list,'figure')
+      const image=add(figure,'img')
+      image.alt=label
+      image.src=src
+      add(figure,'figcaption',label)
+    }
+  }
+  function detail(label,text,open=false){
+    if(!text)return
+    const block=add(panel,'details')
+    block.open=open
+    add(block,'summary',label)
+    add(block,'pre',text)
+  }
+  add(panel,'p',view.retention+' Usage metadata stays in your encrypted journal.')
+  add(panel,'p',view.retry)
+  detail('Message and context',view.prompt,true)
+  detail('Instructions',view.instructions)
+  detail('Response format',JSON.stringify(view.schema,null,2))
+  const controls=add(dialog,'div',null,'ai-actions')
+  const cancel=add(controls,'button','Cancel','outline')
+  const send=add(controls,'button',view.provider==='vip'?'Send · VIP quota':'Send · paid','primary')
+  cancel.type=send.type='button'
+  cancel.autofocus=true
+  document.body.append(dialog)
+  const approved=await new Promise(resolve=>{
+    const stop=()=>finish(false)
+    function finish(ok){
+      if(pending!==stop)return
+      pending=undefined
+      signal?.removeEventListener('abort',stop)
+      document.removeEventListener('visibilitychange',visibility)
+      dialog.close()
+      dialog.replaceChildren()
+      dialog.remove()
+      resolve(ok)
+    }
+    function visibility(){if(document.hidden)stop()}
+    pending=stop
+    cancel.onclick=dialog.onclose=stop
+    dialog.oncancel=e=>{e.preventDefault();stop()}
+    send.onclick=()=>finish(!document.hidden&&dialog.open)
+    signal?.addEventListener('abort',stop,{once:true})
+    document.addEventListener('visibilitychange',visibility)
+    try{dialog.showModal()}catch{stop()}
+  })
+  if(!approved)throw Object.assign(Error('Request canceled before sending.'),{name:'ReviewCanceled'})
+}
+
+// A review belongs to one generation. The caller owns a private input snapshot
+// and repeats the guard after queued journal writes, immediately before fetch.
+export async function prepareSend(input,{api,feature,phase,enabled,automatic,temporary,signal,drive,guard,
+  review=reviewRequest,dispatch=detail=>document.dispatchEvent(new CustomEvent('menumoir:ai-dispatch',{detail}))}){
+  guard()
+  const route=delivery(input.model,api,{temporary,phase})
+  if(!automatic){
+    await review(inspection(input,route,{feature,phase,enabled,temporary,drive}),signal)
+    signal?.throwIfAborted()
+    guard()
+  }
+  const detail=dispatchDetail(input,route.provider,feature,phase)
+  return {useBackground:route.background,onDispatch:()=>dispatch(detail)}
+}

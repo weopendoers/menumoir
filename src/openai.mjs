@@ -11,15 +11,17 @@ export function openAI(request=fetch,{backgroundByDefault=false,backgroundSettin
   function clear(){version++;key='';usage='';background=backgroundByDefault}
   function configure(value){validateKey(value);if(key!==value)version++;key=value;usage=''}
   const chat=(input,options)=>streamChat(request,key,input,{...options,background:useRecovery()&&!options.temporary},'openai')
-  async function run(input,{useBackground=useRecovery(),onUsage}={}){
+  async function run(input,{useBackground=useRecovery(),onUsage,onDispatch}={}){
     if(!key)throw Error('Add a dedicated project key under Settings → AI.')
     const payload=requestBody(input),credential=key
     if(useBackground)Object.assign(payload,{background:true,store:true})
     let response
     try{
-      response=await request(endpoint,{method:'POST',credentials:'omit',redirect:'error',cache:'no-store',
+      const pending=request(endpoint,{method:'POST',credentials:'omit',redirect:'error',cache:'no-store',
         headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},
         body:JSON.stringify(payload),signal:AbortSignal.timeout(100000)})
+      onDispatch?.()
+      response=await pending
     }catch{throw Error('No response was available from OpenAI. Check your connection and key. Review API usage before retrying.')}
     let body=await response.json().catch(()=>null)
     if(payload.background&&body&&response.ok){

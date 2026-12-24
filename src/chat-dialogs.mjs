@@ -43,7 +43,7 @@ export function contextDialog(dialog,chat,read,apply){
     <details><summary>Preview journal data</summary><pre></pre></details>
     <p class="chat-error" role="alert"></p>
     <div class="chat-row"><button type="button" class="link" name="none">No context</button>
-      <button class="link" type="button" name="resetChoice">Defaults</button><button class="primary">Apply</button></div>
+      <button class="primary">Apply</button></div>
   </form>`)
   const form=find('form'),fields=form.elements
   const entries=read().entries
@@ -91,8 +91,11 @@ export function contextDialog(dialog,chat,read,apply){
     option.hidden=!showToday
     find('.primary').disabled=!!error.textContent
   }
-  fields.none.onclick=()=>set({...defaults(),period:'none',goal:false,targets:false,prior:0})
-  fields.resetChoice.onclick=()=>set(defaults())
+  fields.none.onclick=()=>{
+    selected.clear()
+    for(const el of find('.meal-choices').querySelectorAll('input'))el.checked=false
+    set(defaults())
+  }
   form.onchange=e=>{
     if(e.target===fields.period){
       const period=fields.period.value

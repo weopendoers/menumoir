@@ -12,6 +12,7 @@ import {profiles,keepGrant,takeGrant} from './accounts.mjs'
 import {clientId} from './client.mjs'
 import {drive} from './drive.mjs'
 import {openAI} from './openai.mjs'
+import {prepareSend,cancelReview} from './ai-review.mjs'
 import {runStructured} from './structured-run.mjs'
 import {connect} from './authorize.mjs'
 import {setupInstall} from './install.mjs'
@@ -316,38 +317,43 @@ $('verifyDrive').onclick=async()=>{
 }
 $('linkDrive').onclick=()=>linkDrive($('login'))
 $('linkSettings').onclick=()=>linkDrive($('preferences'))
-function metered(api,input,feature,automatic=false,options){
+async function metered(api,input,feature,automatic=false,options){
+  input=structuredClone(input)
+  const session=autoSession,privacy=aiPrivacy,credential=api.credentialVersion?.()
   const {model,effort}=input,provider=providerFor(model),vip=!!api.managed
   const test=feature==='test'
   function validate(){
     checkTab()
-    if(!keys||sample||!test&&aiPrivacy.manual||!api.ready()||api!==apiFor(provider,test))
+    checkAIPrivacy(localStorage,slot,privacy)
+    options?.validate?.()
+    if(session!==autoSession||!keys||sample||!test&&aiPrivacy.manual||!api.ready()||api!==apiFor(provider,test)||
+        credential!==api.credentialVersion?.()||$('screenLock').open||document.hidden)
       throw Error('AI settings changed. Check the provider before sending.')
     if(!navigator.onLine)throw Error('Offline. Reconnect to use AI.')
   }
+  const approval=await prepareSend(input,{api,feature,guard:validate,signal:options?.signal,temporary:options?.temporary})
   return meter.track({model,effort,provider,feature,automatic,vip},onUsage=>options?
-    api.chat(input,{...options,onUsage}):api.run(input,{onUsage}),
+    api.chat(input,{...options,...approval,onUsage}):api.run(input,{...approval,onUsage}),
     {queued:test,signal:options?.signal,validate})
 }
 function chatClient(model){
   const api=apiFor(providerFor(model))
   return {managed:api.managed,chat:(input,options)=>metered(api,input,'chat',false,options)}
 }
-async function analyze(input,{feature=input.targets?'targets':input.meal?'followUp':'food',automatic=false}={}){
+async function analyze(input,{feature=input.targets?'targets':input.meal?'followUp':'food',automatic=false}={},beforeSend){
   const id=providerFor(input.model)
   if(sample||aiPrivacy.manual||!apiFor(id).ready())throw Error('Enable '+(id==='gemini'?'Gemini':'OpenAI')+' in Settings → AI for this model.')
   if(!navigator.onLine)throw Error('Offline. Save as pending and estimate when you reconnect.')
   const api=apiFor(id),session=autoSession,privacy=aiPrivacy
   const panel=!automatic&&document.querySelector('main + dialog[open] > .caption')
   const schedule=input.summary&&JSON.stringify(store.scheduleNow())
-  return runStructured(input,{api,meter,feature,automatic,enabled:privacy.repair,validate(phase){
+  return runStructured(input,{api,meter,feature,automatic,beforeSend,drive:mode==='drive',enabled:privacy.repair,validate(phase){
     checkTab()
     if(session!==autoSession||!keys||sample||aiPrivacy.manual||api!==apiFor(id)||!api.ready()||!navigator.onLine)
       throw Error('Check your AI settings and connection before trying again.')
-    if(!phase)return
     checkAIPrivacy(localStorage,slot,privacy)
     const current=input.summary?store.scheduleNow():store.featureModel(input.targets?'targets':'food')
-    if(!aiPrivacy.repair||current.model!==input.model||current.effort!==input.effort||
+    if(phase&&!aiPrivacy.repair||$('screenLock').open||!automatic&&document.hidden||current.model!==input.model||current.effort!==input.effort||
        schedule&&schedule!==JSON.stringify(current)||panel&&(!panel.isConnected||!panel.closest('dialog[open]')))
       throw Error('Request changed. Check usage before trying again.')
   }})
@@ -712,11 +718,12 @@ $('logoutHome').onclick=$('logout').onclick=()=>task(keys?$('preferences'):$('lo
 window.addEventListener('storage',event=>{
   if(event.key===slot+':logout'&&event.newValue)endSession()
   if(event.key===slot+':ai-privacy'&&keys){
+    cancelReview()
     restoreAIPrivacy()
     privacy.refreshSummary()
     void refresh.update()
   }
-  if(event.key===slot+':lock'&&event.newValue&&keys&&deviceRecord)privacy.mask()
+  if(event.key===slot+':lock'&&event.newValue&&keys&&deviceRecord){cancelReview();privacy.mask()}
   if(event.key===slot+':device-change'&&event.newValue){
     if(!keys&&!busy)startScreen()
     else void refreshDevice()
@@ -751,6 +758,7 @@ function lock(){
   startScreen({skipTrust:true})
 }
 function resetJournal(keepGrant=false){
+  cancelReview()
   activity.close()
   privacy.reset()
   if($('protect').open)setupKey.cancel()

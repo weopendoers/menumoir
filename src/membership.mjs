@@ -5,14 +5,16 @@ const $=id=>document.getElementById(id)
 export function membership(cloud,info,send=fetch){
   const state={active:false,admin:false,unavailable:false}
   let usage=''
-  async function request(action,input={},onUsage){
+  async function request(action,input={},onUsage,onDispatch){
     const ticket=cloud.grant()?.ticket
     if(!ticket)throw Error('Reconnect your Google account.')
     let response
     try{
-      response=await send('/oauth/member',{method:'POST',credentials:'omit',cache:'no-store',redirect:'error',
+      const pending=send('/oauth/member',{method:'POST',credentials:'omit',cache:'no-store',redirect:'error',
         headers:{'Content-Type':'application/json'},body:JSON.stringify({ticket,action,input}),
         signal:AbortSignal.timeout(action==='estimate'?125000:35000)})
+      onDispatch?.()
+      response=await pending
     }catch{throw Error('Membership service unavailable. Check your connection before retrying.')}
     if(!cloud.available())throw Error('Account disconnected.')
     const result=await response.json()
@@ -38,9 +40,9 @@ export function membership(cloud,info,send=fetch){
       if(!managed.ready())throw Error('Reconnect your invited Google account.')
       return streamChat(send,cloud.grant()?.ticket,input,options,'vip')
     },ready:()=>state.active&&cloud.available(),usage:()=>usage,
-    async run({model,effort,description,images,meal,guidanceMode,afterPhotos,targets,goal,summary,prompt,includeProfile,weeklyFoods,reformat},{onUsage,allowRepair}={}){
+    async run({model,effort,description,images,meal,guidanceMode,afterPhotos,targets,goal,summary,prompt,includeProfile,weeklyFoods,reformat},{onUsage,onDispatch,allowRepair}={}){
       if(!state.active)throw Error('Reconnect your invited Google account.')
-      const result=await request('estimate',{model,effort,allTargets:targets,description,images,meal,guidanceMode,afterPhotos,targets,goal,summary,prompt,includeProfile,weeklyFoods,reformat,allowRepair:allowRepair||undefined},onUsage)
+      const result=await request('estimate',{model,effort,allTargets:targets,description,images,meal,guidanceMode,afterPhotos,targets,goal,summary,prompt,includeProfile,weeklyFoods,reformat,allowRepair:allowRepair||undefined},onUsage,onDispatch)
       usage=result.usage||''
       return result
     }}

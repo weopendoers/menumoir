@@ -48,7 +48,7 @@ For example, describe a bowl of oats. **Assumptions & uncertainty** may show an 
 
 ### Follow up on a meal
 
-Choose **Follow up** while reviewing an estimate or reopen a saved meal. Describe a change, add photos or do both. For example, try “I also had an apple” followed by “I only ate half the oats.” **Update estimate** starts a paid request. Earlier photos are optional and count toward the eight-photo limit. If the estimate needs clarification, edit the update and send it again.
+Choose **Follow up** while reviewing an estimate or reopen a saved meal. Describe a change, add photos or do both. For example, try “I also had an apple” followed by “I only ate half the oats.” **Update estimate** opens a review before you send a paid request. Earlier photos are optional and count toward the eight-photo limit. If the estimate needs clarification, edit the update and send it again.
 
 Review the nutrient changes, undo the last update or continue with another follow-up. **Save entry** or **Save changes** commits the result to one meal at its original time. Closing the editor discards unsaved updates. **Reanalyze** starts over and clears the current follow-up list on save.
 
@@ -77,6 +77,8 @@ Run `node --test test/passkey.test.mjs test/cloud.test.mjs` for mocked credentia
 
 ### AI settings
 
+Before sending a meal, follow-up, Chat message, target request, API test or manual Yummary, check **Review before sending**. It shows the destination, model, cost warning, retention, messages, instructions, available output schema and actual re-encoded photos. VIP goes through OpenDoers to OpenAI. Its provider prompt is reconstructed locally using the shared Worker code. Choose **Cancel** or press Escape to return without sending, recording an attempt or reserving a report. Each paid repair and retry has its own review. Installing an update grants no AI permission.
+
 Open **Settings → AI → Provider & model** to choose the default provider, model and reasoning effort or Manual only. **AI features → On demand** lets you set different models and effort for food logging, Chat and target suggestions. Save those choices separately from the schedule under **AI features → Yummary**. **Usage & cost** shows provider-reported token counts, saved rate estimates, separate VIP usage and optional monthly budget alerts or pauses. See [AI usage and cost](docs/ai-usage.md) for pricing, privacy and limitations.
 
 **Settings → AI** remembers Manual only, the VIP quota choice and personal OpenAI background processing per journal in this browser. Provider, model, meal guidance and background processing changes save immediately. Selecting a disconnected provider does not switch the active model until you connect a key. Use key applies the chosen key immediately. Locking still forgets session keys. A saved preference never grants VIP access or syncs a key. Other devices have separate choices. If the saved preferences cannot be read, AI stays off until you review and change them.
@@ -85,7 +87,7 @@ Open **Settings → AI → Provider & model** to choose the default provider, mo
 
 **Settings → AI → Response repair** defaults to **Local only** for each journal in this browser. The app accepts a single JSON object inside a Markdown block or simple introductory text and converts plain decimal strings in meal amounts. Conflicting keys fail validation. A missing or malformed Yummary short version can be rebuilt from the accepted report text.
 
-To allow up to two extra paid requests, enable **Local + AI**. This covers meals, follow-ups, target suggestions and manual or scheduled Yummary. Chat and API tests are excluded. The same provider can reformat a completed but unusable reply with GPT 6 Luna or Gemini 3.5 Flash-Lite. This step sends the reply and formatting instructions. If that model explicitly says it cannot recover the content, Menumoir retries the original request once with the original model, including any selected photos. Check each attempt in [Usage & cost](docs/ai-usage.md). Review estimates and targets before saving.
+To allow up to two extra paid requests, enable **Local + AI**. This covers meals, follow-ups, target suggestions and manual or scheduled Yummary. Chat and API tests are excluded. The same provider can reformat a completed but unusable reply with GPT 6 Luna or Gemini 3.5 Flash-Lite. This step sends the reply and formatting instructions. If that model explicitly says it cannot recover the content, Menumoir can retry the original request once with the original model, including any selected photos. Scheduled reports can run both steps automatically. Check each attempt in [Usage & cost](docs/ai-usage.md). Review estimates and targets before saving.
 
 ### Reloading and saving with Drive
 

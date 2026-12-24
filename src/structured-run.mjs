@@ -1,3 +1,4 @@
+import {prepareSend} from './ai-review.mjs'
 import {providerFor,readResult} from './api.mjs'
 import {formatter,repairSource,unusable} from './response-repair.mjs'
 
@@ -9,20 +10,22 @@ function formatInput(input,source){
 
 // One journal operation (and at most one report reservation), with a
 // separate budget check, usage row and credential check for each generation.
-export async function runStructured(input,{api,meter,feature,automatic,enabled,validate}){
+export async function runStructured(input,{api,meter,feature,automatic,enabled,validate,review,dispatch,drive,beforeSend}){
+  input=structuredClone(input)
   const provider=providerFor(input.model),vip=!!api.managed
   const credential=api.credentialVersion?.()
   let recorded=true
-  function send(data,phase){
+  async function send(data,phase){
     const {model,effort}=data
     const guard=()=>{
       validate(phase)
       if(!recorded||credential!==api.credentialVersion?.())
         throw Error('AI access or usage changed. Check usage before trying again.')
     }
+    const options=await prepareSend(data,{api,feature,phase,enabled,automatic,drive,guard,review,dispatch})
+    if(!phase&&beforeSend)await beforeSend()
     return meter.track({model,effort,provider,feature,automatic,vip,phase},async onUsage=>{
-      const answer=await api.run(data,{onUsage,allowRepair:enabled&&!phase,
-        ...(phase==='reformat'?{useBackground:false}:{})})
+      const answer=await api.run(data,{...options,onUsage,allowRepair:enabled&&!phase})
       if(phase!=='reformat')return answer
       if(answer.verdict==='unusable'&&answer.result===null)return null
       if(answer.verdict!=='formatted'||!answer.result)throw unusable()

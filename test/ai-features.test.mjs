@@ -103,7 +103,8 @@ test('automatic periods default to all, are shared by both editors and limit onl
   const b=fixture(a.history(),{
     checkBudget:meta=>{calls.push(['budget',meta]);if(blocked)throw Error('Over budget')},
     reserve:async (r,s,retry)=>{calls.push(['reserve',retry]);return true},
-    analyze:(input,meta)=>{
+    analyze:async(input,meta,claim)=>{
+      if(!meta.automatic)await claim()
       assert(!('automatic' in input||'feature' in input))
       calls.push(['analyze',meta])
       return {overview:'Test.',riskAction:'Check for missing entries.',patterns:[],riskAnalysis:['Limited coverage.'],nextSteps:[]}
@@ -173,4 +174,19 @@ test('both schedule views require explicit consent and an opt-out survives older
   assert(autoApproved(b.scheduleNow()))
   assert.equal(view(b.history()).values.schedule.autoAI,false)
   assert.equal(b.scheduleNow().autoFrom,initialStart(b.scheduleNow()))
+})
+
+test('a canceled manual report releases the in-flight guard without claiming the period',async()=>{
+  let claims=0,reviews=0
+  const a=fixture([meal],{reserve:()=>{claims++;return true},analyze:async(input,meta,claim)=>{
+    if(++reviews===1)throw Error('Canceled')
+    await claim()
+    return {overview:'Example.',riskAction:'Check coverage.',patterns:[],riskAnalysis:['Sparse.'],nextSteps:[]}
+  }})
+  await a.api('state?view=summaries')
+  const request=()=>a.api('health-reports',{kind:'daily',from:ago})
+  await assert.rejects(request(),/Canceled/)
+  assert.equal(claims,0)
+  await request()
+  assert.equal(claims,1)
 })

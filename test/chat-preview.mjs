@@ -21,6 +21,8 @@ const files=bundle('',output=>{
 const types={'.html':'text/html','.mjs':'text/javascript','.js':'text/javascript','.css':'text/css','.webmanifest':'application/manifest+json','.svg':'image/svg+xml','.png':'image/png','.txt':'text/plain'}
 createServer(async(req,res)=>{
   if(req.headers.host!==host+':'+port)return res.writeHead(403).end()
+  if(req.url==='/phone')return res.writeHead(200,{'Content-Type':'text/html'}).end(
+    '<iframe title="Phone preview" width="360" height="700" src="/vip/#chat"></iframe>')
   const path=req.url==='/'?'index.html':req.url==='/vip/'?'vip/index.html':req.url.slice(1)
   if(Object.hasOwn(files,path)&&types[extname(path)])
     return res.writeHead(200,{'Content-Type':types[extname(path)],'Cache-Control':'no-cache'}).end(files[path])

@@ -24,7 +24,7 @@ const openai=text=>({status:'completed',output:[{type:'message',content:[{type:'
   usage:{input_tokens:1000,output_tokens:1000}})
 const google=text=>({candidates:[{finishReason:'STOP',content:{parts:[{text}]}}],
   usageMetadata:{promptTokenCount:1000,candidatesTokenCount:1000,totalTokenCount:2000}})
-function fixture(route,answers,{enabled=true,limit,failSave,guard=()=>{},automatic=false}={}){
+function fixture(route,answers,{enabled=true,limit,failSave,guard=()=>{},automatic=false,review=()=>{},dispatch=()=>{},beforeSend}={}){
   const calls=[],relay=[],warnings=[]
   let events=[],writes=0
   if(limit)events=budgetChanges([],{action:'all',limit,alerts:[100]},readBudget([]))
@@ -65,7 +65,7 @@ function fixture(route,answers,{enabled=true,limit,failSave,guard=()=>{},automat
   }
   const model=route==='gemini'?'gemini-3.8-flash':defaultModel
   const run=(input=meal,feature='food')=>runStructured({model,effort:'medium',...input},
-    {api,meter,feature,automatic,enabled,validate:phase=>guard(phase,api)})
+    {api,meter,feature,automatic,enabled,review,dispatch,beforeSend,validate:phase=>guard(phase,api)})
   return {calls,relay,run,api,warnings,rows:()=>meter.state().records,history:()=>events}
 }
 
@@ -202,4 +202,70 @@ test('repair preserves goal ranges and a complete 44-nutrient meal, even with a 
   const f=fixture('openai',[malformed(full),formatted(full)])
   assert.deepEqual((await f.run({...meal,model:'gpt-6-luna'})).amounts,{kcal:127,fat:0})
   assert.deepEqual(f.rows().map(r=>r.model),['gpt-6-luna','gpt-6-luna'])
+})
+
+for(const route of ['openai','gemini','vip']){
+  test(route+' reviews each exact paid attempt and emits only coarse details after transport starts',async()=>{
+    const views=[],events=[]
+    let claims=0
+    const f=fixture(route,[malformed(result),decline,result],{
+      review:view=>{
+        assert.equal(f.calls.length,views.length)
+        assert.equal(f.rows().length,views.length)
+        views.push(view)
+      },
+      dispatch:detail=>{
+        assert.equal((route==='vip'?f.relay:f.calls).length,events.length+1)
+        events.push(detail)
+      },
+      beforeSend:()=>{claims++}
+    })
+    await f.run()
+    assert.equal(claims,1)
+    assert.deepEqual(views.map(v=>v.title),['Meal estimate','Reformat reply','Retry original request'])
+    for(const [i,{payload}] of f.calls.entries()){
+      const view=views[i]
+      const text=route==='gemini'?payload.contents[0].parts[0].text:i===1?payload.input:payload.input[0].content[0].text
+      assert.equal(view.prompt,'user\n'+text+(i===1?'':'\n[Photo 1 · New]'))
+      assert.equal(view.instructions,route==='gemini'?payload.systemInstruction.parts[0].text:payload.instructions)
+      assert.deepEqual(view.schema,route==='gemini'?payload.generationConfig.responseJsonSchema:payload.text.format.schema)
+      assert.equal(view.provider,route)
+      assert.equal(view.photos[0]?.src,i===1?undefined:photo)
+      assert.doesNotMatch(JSON.stringify(view),/sk-zzzzz|Bearer |"ticket"|Authorization|x-goog-api-key/)
+      assert.deepEqual(events[i],{provider:route,feature:i?'repair':'meal',photos:i!==1,context:i===1})
+    }
+    if(route==='vip')assert.match(views[0].destination,/oauth\/member.*OpenDoers.*OpenAI/)
+  })
+}
+
+test('canceling any review prevents that generation, usage row, dispatch event and any further steps',async()=>{
+  for(const cancelAt of [0,1,2]){
+    let reviews=0,events=0,claims=0
+    const f=fixture('vip',[malformed(result),decline,result],{
+      review(){if(reviews++===cancelAt)throw Error('Canceled')},
+      dispatch(){events++},beforeSend(){claims++}
+    })
+    await assert.rejects(f.run(),/Canceled/)
+    assert.deepEqual([f.calls.length,f.relay.length,f.rows().length,events,claims],
+      [cancelAt,cancelAt,cancelAt,cancelAt,Number(cancelAt>0)])
+  }
+})
+
+test('a changed credential invalidates a pending review and edited drafts cannot change the approved snapshot',async()=>{
+  const blocked=fixture('openai',[],{review:()=>blocked.api.configure('sk-'+'j'.repeat(24))})
+  await assert.rejects(blocked.run(),/changed/)
+  assert.equal(blocked.calls.length+blocked.rows().length,0)
+  const draft=structuredClone(meal)
+  const f=fixture('gemini',[result],{review:()=>{draft.description='Later edit';draft.images.length=0}})
+  await f.run(draft)
+  assert.doesNotMatch(JSON.stringify(f.calls),/Later edit/)
+  assert.equal(f.calls[0].payload.contents[0].parts.length,2)
+})
+
+test('scheduled reports emit dispatch metadata without interactive review, even on a transport failure',async()=>{
+  const events=[]
+  const f=fixture('openai',[Error('Lost acknowledgement')],{automatic:true,review:()=>assert.fail(),dispatch:e=>events.push(e)})
+  await assert.rejects(f.run({summary:true,prompt:'Synthetic report'},'daily'),/No response/)
+  assert.deepEqual(events,[{provider:'openai',feature:'report',context:true,photos:false}])
+  assert.equal(f.calls.length,1)
 })

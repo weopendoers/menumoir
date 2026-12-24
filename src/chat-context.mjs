@@ -5,7 +5,7 @@ import {maxHistory} from './chat-stream.mjs'
 
 export const periods={none:'No meals',today:'Today',yesterday:'Yesterday',week:'Previous 7 days',month:'Previous 30 days',custom:'Custom dates',selected:'Selected meals'}
 export function defaults(){
-  return {prior:5,goal:true,targets:true,period:'today',detail:true,from:today(),to:today(),ids:[]}
+  return {prior:0,goal:false,targets:false,period:'none',detail:true,from:today(),to:today(),ids:[]}
 }
 export const includesToday=choice=>choice.includeToday??(choice.period==='custom')
 const known=values=>Object.entries(values).filter(([k,v])=>Object.hasOwn(nutrients,k)&&v!=null)

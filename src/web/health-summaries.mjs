@@ -196,11 +196,6 @@ export function openReports({api,modal,owner,selected}) {
         result.innerHTML=body
         const action=result.querySelector('#revise-report,#retry-report')
         if(action)action.onclick=async()=>{
-          const context=kind.value==='daily'?'This includes meal names, categories and counts for the day.':
-            kind.value==='weekly'?'This includes shorter summaries and a limited list of meal names with days and counts. The same request creates Food Profile and My foods.':
-            'This includes shorter summaries, AI food labels and counts.'
-          if(!confirm('Send your full goal and current and previous nutrient statistics to the provider selected in Schedule? '+context+
-            ' Notes and photos are excluded. This can use API credits or VIP quota. Sync and check usage before retrying. A new request may be charged again.'))return
           clearTimeout(poll)
           action.disabled=true
           try{

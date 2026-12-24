@@ -347,3 +347,19 @@ html.covered{overflow:hidden}
   @keyframes settings-in{from{transform:translateX(18px);opacity:.5}}
   @keyframes settings-back{from{transform:translateX(-14px);opacity:.5}}
 }
+
+/* Keep the decision visible even for a full report or a long conversation. */
+dialog.ai-review[open]{display:flex;flex-direction:column;padding:0;overflow:hidden;font-size:14px}
+.ai-review section{padding:20px;overflow:auto;overflow-wrap:anywhere;overscroll-behavior:contain}
+.ai-review h2{margin:2px 0 14px}
+.ai-review small{color:var(--green);font-weight:600}
+.ai-review .ai-route{background:var(--mint);border-radius:14px;padding:12px 14px}
+.ai-review details{background:white;border-radius:12px;margin:6px 0;padding:10px 14px}
+.ai-review summary{cursor:pointer;font-weight:600}
+.ai-review pre{font:13px/1.55 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere;margin:10px 0 0}
+.ai-review p:last-child{margin-bottom:0}
+.ai-review .ai-actions{display:flex;justify-content:flex-end;gap:10px;padding:14px 18px;flex-wrap:wrap;border-top:1px solid var(--line)}
+.ai-review button{min-height:44px}
+.ai-images{display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));gap:10px;margin-bottom:12px}
+.ai-images figure{margin:0;font-size:12px}
+.ai-images img{display:block;width:100%;max-height:220px;object-fit:contain;border-radius:10px;background:white}

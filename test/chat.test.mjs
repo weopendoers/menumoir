@@ -19,8 +19,9 @@ const journal={values:{goal:'Vegetables',goals:{sodium:1700},draft:'private draf
     {name:'Rice',id:'b',local:'2026-10-31T23:59',nutrients:{protein:3}},
     {name:'Beans',id:'c',local:'2026-10-01T08:00',nutrients:{protein:5}}]}
 const share=v=>sharedJournal(journal,{...defaults(),...v},'2026-11-01').context
-test('context defaults to saved goal, targets and local today, with explicit exclusions',()=>{
-  const text=share({}),data=JSON.parse(text)
+test('new conversations share nothing until context is selected',()=>{
+  assert.equal(share({}),'')
+  const text=share({goal:true,targets:true,period:'today'}),data=JSON.parse(text)
   assert.equal(data.goal,'Vegetables')
   assert.deepEqual(data.dailyTargets.sodium,{value:1700,unit:'mg',kind:'limit'})
   assert.equal(data.foodLog.count,1)
@@ -136,7 +137,7 @@ test('encrypted browser history survives reopen and passphrase changes, rejectin
   assert.deepEqual((await historyStore('one',next,io)).initial,data)
 })
 const image='data:image/jpeg;base64,/9j/AAAA'
-const input={text:'Compare',context:share({}),images:[image,image],model:defaultModel,effort:'medium',
+const input={text:'Compare',context:share({period:'today',goal:true,targets:true}),images:[image,image],model:defaultModel,effort:'medium',
   history:[{role:'user',content:'First'},{role:'assistant',content:'Sure.'}]}
 const frame=data=>'data: '+JSON.stringify(data)+'\r\n\r\n'
 const response=()=>new Response(frame({type:'response.output_text.delta',delta:'梨'})+
@@ -243,7 +244,7 @@ test('both routes ship the Chat tab and offline modules without the test endpoin
 test('chat UI module loads and journal context survives a zero prior-turn budget',async()=>{
   assert.equal(typeof (await import('../src/chat.mjs')).chatView,'function')
   const {priorTurns}=await import('../src/chat-context.mjs')
-  assert.equal(priorTurns(defaults()),5)
+  assert.equal(priorTurns(defaults()),0)
   assert.equal(priorTurns({previous:false}),0)
   for(const model of ['gpt-6.1-terra','gpt-6-luna']){
     const payload=chatPayload({...input,model,history:recentMessages([{text:'private',answer:'omit'}],0)})

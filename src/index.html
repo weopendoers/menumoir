@@ -243,7 +243,7 @@
       <label for="provider">AI provider</label>
       <select id="provider"><option value="none">Manual only</option><option value="openai">OpenAI API</option><option value="gemini">Google Gemini API</option></select>
       <label class="trust" id="memberChoice" hidden><input type="checkbox" id="useBenefit" checked> Use VIP OpenAI quota</label>
-      <p class="hint" id="aiCost">AI requests can use API credits or VIP quota. Usage &amp; cost saves request metadata in your encrypted journal, including for temporary chats.</p>
+      <p class="hint" id="aiCost">Review each manual request before sending. AI requests can use API credits or VIP quota. Usage &amp; cost saves request metadata in your encrypted journal, including for temporary chats.</p>
       <p id="model" class="hint"></p>
       <p id="aiStatus" role="status" class="hint"></p>
       <p class="hint" id="lastUsage"></p>
@@ -270,7 +270,7 @@
         <p class="hint">Set individual models and the Yummary schedule under AI features.</p>
       </div>
       <div id="checkBox" hidden>
-        <p class="hint">Test with a fictional banana. This makes one paid request and saves no meal.</p>
+        <p class="hint">Test with a fictional banana. Review before sending one paid request. No meal is saved.</p>
         <button type="button" class="outline" id="testKey">Test API · paid</button>
         <p role="status" id="checkResult"></p>
       </div>
@@ -299,7 +299,7 @@
       <p id="repairScope">This uses API credits or VIP quota for meal estimates, follow-ups, target suggestions and Yummary, including scheduled reports. Chat and API tests are excluded.</p>
       <p id="repairSteps"><strong>Reformat.</strong> If local repair fails, the same provider uses GPT 6 Luna or Gemini 3.5 Flash-Lite to reformat the reply. This model receives only the reply and formatting instructions. The reply may contain personal details.</p>
       <p id="repairRetry"><strong>Retry.</strong> If the smaller model says the reply is unusable, Menumoir resends the original request once to your selected model, including any photos.</p>
-      <p class="hint">This choice applies to this journal in this browser. Uncheck to return to local repair only.</p>
+      <p class="hint">This choice applies to this journal in this browser. Review each extra manual request separately. Scheduled reports can run both steps automatically. Uncheck to return to local repair only.</p>
     </section>
     <section id="processingSettings" data-category="intelligence" data-title="Background processing" data-symbol="RefreshCw" hidden>
       <label class="trust"><input type="checkbox" id="backgroundAI" checked> Allow background processing</label>
