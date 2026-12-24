@@ -1235,7 +1235,7 @@ const updatePrivacy=protectUpdates(localStorage,root,$('updateMode'),updateServi
 await updatePrivacy.verify()
 protectSchedule($('featureSettings'),protectedHere)
 protectSchedule(document.querySelector('main + dialog'),protectedHere)
-const install=setupInstall(value=>settings.status('offlineSettings',value),reloadBlocker)
+const install=setupInstall(value=>settings.status('offlineSettings',value),reloadBlocker,updatePrivacy.required)
 updatePrivacy.onManual=install.onManual
 $('skipAI').onclick=settings.close
 function settingsSummary(){

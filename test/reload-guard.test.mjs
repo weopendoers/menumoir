@@ -15,8 +15,8 @@ const modal=id=>({id,querySelector(){return null}})
 test('the installed app supplies the same live blocker to update controls on both entry routes',()=>{
   const site=bundle('')
   for(const name of ['index.html','vip/index.html'])assert.match(site[name],/app\.mjs/)
-  assert.match(site['app.mjs'],/setupInstall\(value=>settings.status\('offlineSettings',value\),reloadBlocker\)/)
-  assert.match(site['install.mjs'],/setupUpdates\(report,\(\)=>show\(\),reloadBlocker\)/)
+  assert.match(site['app.mjs'],/setupInstall\(value=>settings.status\('offlineSettings',value\),reloadBlocker,updatePrivacy\.required\)/)
+  assert.match(site['install.mjs'],/setupUpdates\(report,\(\)=>show\(\),reloadBlocker,manualRequired\)/)
   assert.match(site['sw.js'],/reload-guard\.mjs/)
 })
 

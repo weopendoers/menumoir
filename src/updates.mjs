@@ -88,7 +88,7 @@ function showProgress({phase,done,total}){
   }
 }
 
-export function setupUpdates(report,show,reloadBlocker=()=>''){
+export function setupUpdates(report,show,reloadBlocker=()=>'',manualRequired=()=>false){
   let service
   try{service=navigator.serviceWorker}catch{}
   const view=$('appUpdates'),mode=$('updateMode')
@@ -127,9 +127,12 @@ export function setupUpdates(report,show,reloadBlocker=()=>''){
     $('attestCommit').textContent=current.commit||'Source commit unavailable for this build'
     // The installation panel also lives inside the journal preferences form.
     // Locking resets that form, so its default must match the saved choice.
-    for(const option of mode.options)option.defaultSelected=option.value===state.mode
-    mode.value=state.mode
-    $('modeHint').textContent=hints[state.mode]
+    const paused=state.mode!=='manual'&&manualRequired()
+    const choice=paused?'manual':state.mode
+    for(const option of mode.options)option.defaultSelected=option.value===choice
+    mode.value=choice
+    $('modeHint').textContent=paused?
+      'Automatic checks paused here. Manual mode is not saved yet. Check for updates to retry saving it first.':hints[state.mode]
     banner.hidden=!(planned||offer||warning)
     banner.querySelector('span').textContent=warning||(planned?'Release '+version(state[planned])+' scheduled for next launch.':
       offer?'Release '+version(pending)+' is ready to review.':'')
@@ -245,7 +248,15 @@ export function setupUpdates(report,show,reloadBlocker=()=>''){
         await verifyRelease(bundle,checksums,state.current)
         showProgress({phase:'verifying'})
       }
-      const next=await requestChoice(worker,action,state,extra,progress)
+      // A failed preference write can leave the worker in automatic mode.
+      // A user check must not schedule an automatic switch under that policy.
+      let current=state
+      if(action==='check'&&manualRequired()&&current?.mode!=='manual'){
+        current=await requestChoice(worker,'mode',state,{mode:'manual'})
+        if(current.mode!=='manual'||service.controller!==worker||current.current.build!==build)
+          throw Error('Manual mode could not be confirmed. Reopen and try again.')
+      }
+      const next=await requestChoice(worker,action,current,extra,progress)
       if(action==='attest'&&(worker!==service.controller||next.revision!==state.revision||
         next.verifiedHash!==state.current.hash||next.current.hash!==state.current.hash))
         throw Error('The saved release changed or verification is unavailable. Reopen and try again.')
@@ -280,7 +291,7 @@ export function setupUpdates(report,show,reloadBlocker=()=>''){
       else log(action==='attest'?'unsigned':'updateFailed')
       if(!state)report('Unavailable',e.message)
       else{
-        mode.value=state.mode
+        mode.value=manualRequired()?'manual':state.mode
         if(!background||!result.textContent){
           // Older workers reject unknown actions as invalid or stale (when queued).
           const legacy=/^(Unsupported or damaged|Still waiting)/.test(e.message)||
@@ -309,7 +320,8 @@ export function setupUpdates(report,show,reloadBlocker=()=>''){
   $('attestUpdate').onclick=()=>run('attest',{hash:state.current.hash})
   async function sync(){
     await run('status')
-    if(state&&!view.hidden&&navigator.onLine&&!state.planned&&state.mode!=='manual')await run('poll')
+    // Respect the journal policy even when the service worker lost its preference.
+    if(state&&!view.hidden&&navigator.onLine&&!state.planned&&state.mode!=='manual'&&!manualRequired())await run('poll')
   }
   service.addEventListener('message',e=>{
     if(e.source===service.controller&&e.data?.type==='app-choice-changed')void run('status')

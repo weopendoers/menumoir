@@ -18,7 +18,7 @@ function control(tag){
     querySelectorAll(selector){return this.all().filter(el=>selector.split(',').includes(el.tag))},
     querySelector(selector){return this.querySelectorAll(selector)[0]}}
 }
-function view(t,app,site,{blocker,href='https://example.org/',storage=new Map()}={}){
+function view(t,app,site,{blocker,manualRequired,online=false,href='https://example.org/',storage=new Map()}={}){
   const events={},navigation=[]
   const location={href,replace:url=>navigation.push(url)}
   const sessionStorage={getItem:key=>storage.get(key),setItem:(key,item)=>storage.set(key,item),removeItem:key=>storage.delete(key)}
@@ -47,7 +47,7 @@ function view(t,app,site,{blocker,href='https://example.org/',storage=new Map()}
   const service={controller:app.worker,addEventListener:(name,fn)=>events[name]=fn}
   const env={
     matchMedia:()=>({matches:false}),
-    navigator:{serviceWorker:service,onLine:false},
+    navigator:{serviceWorker:service,onLine:online},
     window:{isSecureContext:true,location,sessionStorage,history:{replaceState:(_,title,url)=>{location.href=url}},
       addEventListener:(name,fn)=>events[name]=fn},
     document:{getElementById:get,createElement:control,addEventListener(){},
@@ -59,7 +59,7 @@ function view(t,app,site,{blocker,href='https://example.org/',storage=new Map()}
     t.after(()=>old?Object.defineProperty(globalThis,key,old):delete globalThis[key])
   }
   const ready=Promise.withResolvers()
-  const install=blocker?setupUpdates(ready.resolve,()=>{},blocker):setupInstall(ready.resolve)
+  const install=blocker?setupUpdates(ready.resolve,()=>{},blocker):setupInstall(ready.resolve,undefined,manualRequired)
   return {get,install,events,navigation,storage,location,ready:ready.promise,text:()=>get('updateDetails').all().map(el=>el.textContent).join(' '),
     click:label=>get('updateDetails').querySelectorAll('button').find(el=>el.textContent===label).onclick()}
 }
@@ -315,4 +315,35 @@ test('incompatible downloads and queued rollbacks cannot reload a pending releas
       const buttons=get('updateDetails').querySelectorAll('button')
       assert(!buttons.some(button=>button.textContent==='Update & Reload'))
     })
+})
+
+for(const initial of ['ask','automatic'])test('Maximum Privacy blocks polls if the worker still uses '+initial,async t=>{
+  const site=bundle(''),app=installation(site)
+  await app.cycle()
+  if(initial==='automatic')await app.send('mode',await app.send(),{mode:initial})
+  app.advance(600000)
+  const start=app.requests.length,actions=[]
+  const send=app.worker.postMessage
+  app.worker.postMessage=(message,ports)=>{actions.push(message.action);send(message,ports)}
+  app.full(true)
+  const {get,ready,events}=view(t,app,site,{manualRequired:()=>true,online:true})
+  await ready
+  await new Promise(setImmediate)
+  assert.deepEqual(actions,['status'])
+  assert.equal(get('updateMode').value,'manual')
+  assert.match(get('modeHint').textContent,/Automatic checks paused/)
+  events.online()
+  await t.waitFor(()=>assert(actions.length>=2&&!get('checkUpdate').disabled))
+  assert.deepEqual(actions,['status','status'])
+  await get('checkUpdate').onclick()
+  await t.waitFor(()=>assert(!get('checkUpdate').disabled))
+  assert(!actions.includes('check'))
+  assert.equal(app.requests.length,start)
+  assert.equal((await app.send()).mode,initial)
+  app.full(false)
+  await get('checkUpdate').onclick()
+  assert.equal((await app.send()).mode,'manual')
+  assert.match(get('modeHint').textContent,/Only check for app releases when you ask/)
+  assert.deepEqual(app.requests.slice(start).map(r=>r.path),['release.txt'])
+  assert(!actions.includes('poll'))
 })

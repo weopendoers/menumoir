@@ -97,7 +97,7 @@ export function protectUpdates(storage,root,select,service){
       display()
     }
   },true)
-  const policy={display,verify,manualOnly}
+  const policy={display,verify,manualOnly,required}
   async function manualOnly(){
     const next=await manualUpdates(service)
     if(next)policy.onManual?.(next)
