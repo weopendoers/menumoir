@@ -19,7 +19,7 @@ const files=bundle('',output=>{
     const accounts=profiles`).replace('const synced=new Set()', "ai.configure('sk-'+'q'.repeat(28));const synced=new Set()")
 })
 const types={'.html':'text/html','.mjs':'text/javascript','.js':'text/javascript','.css':'text/css','.webmanifest':'application/manifest+json','.svg':'image/svg+xml','.png':'image/png','.txt':'text/plain'}
-createServer(async(req,res)=>{
+export async function preview(req,res){
   if(req.headers.host!==host+':'+port)return res.writeHead(403).end()
   if(req.url==='/phone')return res.writeHead(200,{'Content-Type':'text/html'}).end(
     '<iframe title="Phone preview" width="360" height="700" src="/vip/#chat"></iframe>')
@@ -63,4 +63,5 @@ createServer(async(req,res)=>{
     return res.end()
   }
   res.writeHead(404).end()
-}).listen(port,host,()=>console.log('Fictional chat preview at '+origin))
+}
+if(import.meta.main)createServer(preview).listen(port,host,()=>console.log('Fictional chat preview at '+origin))

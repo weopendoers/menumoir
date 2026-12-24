@@ -77,7 +77,7 @@ test('chat preview shows exactly the selected journal, prior pairs and photos th
   }
 })
 
-test('review requires its own click, escapes text and clears the dialog on cancel, abort or hiding',async t=>{
+function mockDocument(t){
   class Element{
     children=[]
     append(child){this.children.push(child)}
@@ -93,9 +93,13 @@ test('review requires its own click, escapes text and clears the dialog on cance
   t.after(()=>{cancelReview();delete globalThis.document})
   const events=[]
   doc.addEventListener('menumoir:ai-dispatch',event=>events.push(event.detail))
+  return {doc,events,buttons:()=>doc.body.children[0].children.at(-1).children}
+}
+
+test('review requires its own click, escapes text and clears the dialog on cancel, abort or hiding',async t=>{
+  const {doc,events,buttons}=mockDocument(t)
   const input={...base,description:'<img src=x>',images:[photo]}
   const view=inspection(input,delivery(model,api),{feature:'food'})
-  const buttons=()=>doc.body.children[0].children.at(-1).children
   for(const action of ['escape','cancel','abort','hide','lock']){
     const controller=new AbortController()
     const pending=reviewRequest(view,controller.signal)
@@ -121,4 +125,43 @@ test('review requires its own click, escapes text and clears the dialog on cance
   assert.equal(events.length,0)
   await assert.rejects(client.run(input,options),/quota/)
   assert.deepEqual(events,[{provider:'openai',feature:'meal',photos:true,context:false}])
+})
+
+test('chat rehearsal cancels without transmission and sends the revised draft exactly once to the mock stream',async t=>{
+  const {preview}=await import('./chat-preview.mjs')
+  const {doc,events,buttons}=mockDocument(t)
+  const calls=[]
+  const client=openAI(async(_,options)=>{
+    calls.push(JSON.parse(options.body))
+    const req=Object.assign([options.body],{headers:{host:'127.0.0.1:'+(process.env.PORT||47966)},url:'/mock',method:'POST'})
+    let stream=''
+    await preview(req,{writeHead(status){assert.equal(status,200)},write(chunk){stream+=chunk},end(){}})
+    return new Response(stream)
+  })
+  client.configure('sk-'+'x'.repeat(25))
+  const signal=new AbortController().signal
+  async function send(text){
+    const input={model,effort,text,images:[],history:[],context:''}
+    const options=await prepareSend(input,{api:client,feature:'chat',signal,guard(){}})
+    let result=''
+    await client.chat(input,{...options,signal,append:delta=>{result+=delta}})
+    return result
+  }
+  const pending=send('Canceled draft')
+  const [cancel,stale]=buttons()
+  cancel.onclick()
+  await assert.rejects(pending,{name:'ReviewCanceled'})
+  const next=send('Revised draft')
+  stale.onclick()
+  assert.equal(calls.length,0)
+  assert.equal(events.length,0)
+  assert.equal(doc.body.children[0].open,true)
+  const confirm=buttons()[1]
+  confirm.onclick()
+  confirm.onclick()
+  assert.equal(await next,'Simulated reply. 0 prior turns. 0 photos. No oats. No goal. No targets.')
+  assert.equal(calls.length,1)
+  assert.equal(calls[0].input[0].content[0].text,'Question\nRevised draft')
+  assert.deepEqual(events,[{provider:'openai',feature:'chat',photos:false,context:false}])
+  assert.equal(doc.body.children.length,0)
 })
