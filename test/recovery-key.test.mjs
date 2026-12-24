@@ -30,7 +30,14 @@ test('both routes hide the old passphrase field for setup without blocking submi
     const login=site[file].match(/<form [^>]*id="login"[^]*?<\/form>/)[0]
     assert.doesNotMatch(login,/required|confirmPass|id="trust"/)
     assert.match(login,/id="createHint"/)
-    assert.match(site[file],/id="repeatPass" autocomplete="off"/)
+    assert.match(site[file],/id="repeatPass" autocomplete="off"[^>]*aria-describedby="groupHint groupCount"/)
+    assert.match(site[file],/id="groupCount" role="status"/)
+    assert.match(site[file],/id="recheckKey"[^>]*>Show key again/)
+    assert.match(site[file],/id="skipAI">Continue without AI/)
+    assert.match(site[file],/id="finishAISetup" hidden>Back to journal/)
+    const reviews=site[file].match(/<section id="reviewSettings"[^]*?<\/section>/)[0]
+    assert.match(reviews,/Chat sends directly by default/)
+    assert.match(reviews,/Automatic Yummary uses a separate approval/)
     assert.doesNotMatch(site[file],/enableRecovery/)
   }
   const {$}=form()
@@ -100,11 +107,11 @@ test('only a full copy after hiding the 256-bit key can commit once, with no aut
   $('repeatPass').value=copy
   await submit()
   assert(!$('generatedKey').textContent&&!$('repeatPass').value&&!$('currentPass').required)
-  for(const wrong of ['',copy.slice(0,-1),copy.replaceAll('-','')]){
+  for(const wrong of ['',copy.slice(0,-1),copy.replaceAll('-',''),copy+' ']){
     $('repeatPass').value=wrong
     await submit()
     assert.match($('error').textContent,/does not match/)
-    assert(!$('repeatPass').value)
+    assert($('repeatPass').value===wrong)
   }
   assert.equal(writes,0)
   $('repeatPass').value=copy
@@ -112,6 +119,51 @@ test('only a full copy after hiding the 256-bit key can commit once, with no aut
   assert(match&&writes===1)
   assert(!$('protect').open&&!$('repeatPass').value)
   assert.doesNotMatch(bundle('')['recovery-key.mjs'],/console\.|clipboard\.|localStorage|sessionStorage|fetch\(/)
+})
+
+test('typing groups, correcting a mismatch and showing the key again require fresh full verification',async()=>{
+  let committed=false
+  const {$,setup,submit}=form(({create,restore,newPass})=>{
+    assert(create&&restore&&newPass===copy)
+    committed=true
+  })
+  setup.start({create:true,restore:true})
+  const copy=$('generatedKey').textContent,entry=$('repeatPass')
+  $('offlineCopy').checked=true
+  await submit()
+  assert.equal($('groupCount').textContent,'0 of 8 groups entered')
+  for(const char of copy.replaceAll('-','')){
+    entry.value+=char
+    entry.selectionStart=entry.value.length
+    entry.oninput({inputType:'insertText'})
+  }
+  assert(entry.value===copy)
+  assert.equal($('groupCount').textContent,'8 of 8 groups entered')
+  entry.value=copy.replace(/.$/,copy.endsWith('0')?'1':'0')
+  entry.oninput({inputType:'insertFromPaste'})
+  assert.equal($('groupCount').textContent,'8 of 8 groups entered')
+  await submit()
+  assert(!committed&&entry.value.length===copy.length&&!$('generatedKey').textContent)
+  $('recheckKey').onclick()
+  assert($('generatedKey').textContent===copy&&!entry.value&&!$('offlineCopy').checked)
+  await submit()
+  assert(!committed&&$('checkCopy').hidden)
+  $('offlineCopy').checked=true
+  await submit()
+  assert(!$('generatedKey').textContent&&!$('checkCopy').hidden)
+  entry.value=copy.slice(0,8)+copy[9]
+  entry.selectionStart=entry.value.length
+  entry.oninput({inputType:'insertFromPaste'})
+  assert.equal(entry.value.length,9)
+  assert.match($('groupCount').textContent,/separated by hyphens/)
+  entry.value=copy.slice(1,8)+copy.slice(8)
+  entry.oninput({inputType:'insertFromPaste'})
+  assert.match($('groupCount').textContent,/separated by hyphens/)
+  entry.value=copy
+  entry.oninput({inputType:'insertFromPaste'})
+  assert.equal($('groupCount').textContent,'8 of 8 groups entered')
+  await submit()
+  assert(committed&&!entry.value)
 })
 
 test('cancel leaves the existing journal and legacy opt-in untouched and clears the pending secret',async()=>{

@@ -22,7 +22,7 @@ const actions={
   yourData:['linkSettings','switchAccount','verifyDrive','applyStorage'],
   privacyPanel:['clearActivity','configureDevice','disableDevice','privacyChats','security'],
   backups:['download','import','driveBackup','downloadChats','importChats','exportJson','exportCsv','receive','receiveReports','chooseTransfer','replaceMeals'],
-  aiSettings:['skipAI','connectKey','testKey','forget'],
+  aiSettings:['skipAI','connectKey','testKey','forget','finishAISetup'],
   guidanceSettings:['foodChoice'],
   featureSettings:[],
   usageSettings:[],

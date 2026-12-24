@@ -40,11 +40,11 @@
     <svg width="79" height="13" aria-hidden="true"><use href="/icons.svg#ByOpenDoers"/></svg>
   </a>
 </div>
-<p class="tagline">A lifetime of meals, one day at a time.</p>
+<p class="tagline" id="welcomeIntro">Track nutrients against your daily targets. Estimate a meal from a photo or description with your own AI key.</p>
 <img class="dish" src="/harvest.svg" alt="">
   <form class="panel" id="login">
     <div class="eyebrow"><i data-icon="ShieldCheck"></i> Encrypted journal</div>
-    <h2 id="greeting">Open your journal</h2>
+    <h2 id="greeting">Set up your journal</h2>
     <label for="storage">Storage</label>
     <select id="storage"><option value="local">This browser only</option><option value="drive">Google Drive</option></select>
     <p class="hint" id="storageHint"></p>
@@ -61,12 +61,18 @@
     <div id="secretFields"><label for="password">Recovery key or passphrase</label>
     <input id="password" type="password" autocomplete="current-password" minlength="6" placeholder="At least 6 characters">
     <p class="hint" id="passHint">Enter your saved recovery key exactly, including hyphens, or use your existing journal passphrase.</p></div>
-    <p class="hint" id="createHint" hidden>First, save a recovery key offline. You’ll need it to unlock your journal on a new device. Google and OpenDoers can’t reset it.</p>
+    <p class="hint" id="createHint" hidden>Save a recovery key to unlock your journal. Then connect your AI provider or start logging manually.</p>
     <button type="button" class="link" id="recover" hidden>Unlock with Google (legacy)</button>
     <p role="alert" class="error"></p>
     <button id="open" disabled class="primary wide">Open journal <i data-icon="ArrowRight"></i></button>
     <button type="button" id="adminLogin" class="link" hidden>Manage invitations</button>
     <button type="button" id="sample" disabled class="outline wide">Explore with sample meals</button>
+    <details id="welcomeRestore">
+      <summary>Restore a local backup<i data-icon="ChevronDown"></i></summary>
+      <p class="hint" id="restoreStartHint"></p>
+      <button type="button" id="startRestore" class="outline" hidden>Create journal for restore</button>
+      <p class="hint">For a saved chat backup (.chats.enc), open your journal and choose Backups &amp; export → Import chats.</p>
+    </details>
   </form>
   <button type="button" class="link" id="installLink">Install Menumoir</button>
   <div class="welcome-links">
@@ -276,6 +282,7 @@
       <p id="securityStatus" class="hint" role="status"></p>
     </section>
     <section id="backups" data-category="journal" data-title="Backups &amp; export" data-symbol="Download" hidden>
+      <p class="hint" id="restoreIntro" hidden>Your new journal is ready. Choose Import backup and select your journal .enc file. Enter the original recovery key or passphrase to preview the changes.</p>
       <details id="portable"><summary>Move to another account<i data-icon="ChevronDown"></i></summary>
         <p class="hint">One encrypted file holds journal history, goals, nutrients, Yummary, journal settings and saved chats. Photos, keys, device access and private activity logs stay out.</p>
         <p>1. Sync and close other devices. Keep your original key or passphrase separate from the file.</p>
@@ -289,11 +296,11 @@
         <p class="hint">To go back, switch to the original account or lock and choose the previous saved journal.</p>
       </details>
       <h3>Encrypted backups</h3>
-      <p class="hint">Save your journal without chats. Import merges an .enc file using its original recovery key or passphrase.</p>
+      <p class="hint">The .enc file holds your journal history. Saved chats have their own backup below. Keep each file separate from the original key or passphrase that opens it.</p>
       <div class="row"><button type="button" id="download" class="outline"><i data-icon="Download"></i> Export encrypted backup</button>
-        <button type="button" id="import" class="outline"><i data-icon="CloudUpload"></i> Import</button><input type="file" id="backup" hidden></div>
+        <button type="button" id="import" class="outline"><i data-icon="CloudUpload"></i> Import backup</button><input type="file" id="backup" hidden></div>
       <button type="button" class="link" id="driveBackup" hidden>Save a backup to Drive</button>
-      <p class="hint" id="backupStatus" role="status"></p>
+      <p class="hint" id="backupStatus" role="status" tabindex="-1"></p>
       <h3>Saved chats</h3>
       <p class="hint">Use your recovery key or passphrase for this separate encrypted file. It includes text, context choices and deletion records. Photos, temporary chats and API keys stay out.</p>
       <div class="row"><button type="button" id="downloadChats" class="outline"><i data-icon="Download"></i> Export encrypted chats</button>
@@ -320,8 +327,8 @@
     </section>
     <section id="aiSettings" data-category="intelligence" data-title="Provider &amp; model" data-symbol="Sparkles" hidden>
       <div id="setupIntro" hidden>
-        <p>Add a key for estimates and goal suggestions, or keep logging manually.</p>
-        <button type="button" class="link" id="skipAI">Skip for now</button>
+        <p>Estimate nutrients from meal photos or descriptions. Choose OpenAI or Gemini, enter your API key and select Use key. You can connect later in Settings → AI → Provider &amp; model.</p>
+        <button type="button" class="link" id="skipAI">Continue without AI</button>
       </div>
       <label for="provider">AI provider</label>
       <select id="provider"><option value="none">Manual only</option><option value="openai">OpenAI API</option><option value="gemini">Google Gemini API</option></select>
@@ -358,6 +365,7 @@
         <p role="status" id="checkResult"></p>
       </div>
       <button type="button" class="outline" id="forget" hidden>Remove API key</button>
+      <button type="button" class="primary wide" id="finishAISetup" hidden>Back to journal</button>
     </section>
     <section id="guidanceSettings" data-category="intelligence" data-title="Meal guidance" data-symbol="Utensils" hidden>
       <label for="mealMode">Meal guidance</label>
@@ -376,7 +384,8 @@
     <section id="usageSettings" data-category="intelligence" data-title="Usage &amp; cost" data-symbol="ChartColumn" hidden>
     </section>
     <section id="reviewSettings" data-category="intelligence" data-title="Review before sending" data-symbol="CircleCheck" hidden>
-      <p>Choose “Don’t ask again” when sending to skip a review. Restore it here for this journal in this browser.</p>
+      <p>These settings apply to the actions below. Chat sends directly by default. Maximum Privacy and synced changes to chat sharing can require a review. Automatic Yummary uses a separate approval in Yummary → Schedule.</p>
+      <p class="hint">Choose “Don’t ask again” during a review to skip it for that action. Choose “Ask again” here to restore it in this browser.</p>
       <div data-reviews></div>
       <p class="hint" role="status"></p>
       <p class="hint">Food Log includes follow-ups and photos. Reformat and retry apply across features and can cost extra. These choices don’t turn on AI repair or scheduled reports.</p>
@@ -486,7 +495,7 @@
     <p id="legacyNote" class="hint" hidden>Google recovery is still on. Replacing the key turns it off for current files. Cancel to keep your current settings.</p>
     <p id="rotationNote" class="hint" hidden>Sync and back up all devices first. Close old versions. Old backups still need their original key or passphrase. Set up device verification again after the change.</p>
     <div id="saveCopy">
-      <p>Write down all eight groups, including hyphens. Keep this key offline, separate from your journal and backups.</p>
+      <p>Save all eight groups, including the hyphens, offline. Keep the key separate from your encrypted backup file.</p>
       <code id="generatedKey" dir="ltr"></code>
       <button type="button" id="selectKey" class="outline">Select key</button>
       <p class="hint">If you copy it, your clipboard may sync across devices. Clear it afterward.</p>
@@ -494,8 +503,11 @@
       <label class="trust"><input type="checkbox" id="offlineCopy"> I saved a separate offline copy.</label>
     </div>
     <div id="checkCopy" hidden>
-      <label for="repeatPass">Enter the new key from your offline copy</label>
-      <input type="password" id="repeatPass" autocomplete="off" autocapitalize="none" spellcheck="false">
+      <label for="repeatPass">Enter the new key from your saved copy</label>
+      <input type="password" id="repeatPass" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="groupHint groupCount">
+      <p class="hint" id="groupHint">Paste the full key, including hyphens, or type eight groups of eight characters. Menumoir adds hyphens as you type.</p>
+      <p id="groupCount" role="status"></p>
+      <button type="button" id="recheckKey" class="link">Show key again</button>
       <div id="currentBox">
         <label for="currentPass">Current recovery key or passphrase</label>
         <input type="password" id="currentPass" autocomplete="current-password">

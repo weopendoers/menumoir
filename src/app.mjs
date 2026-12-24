@@ -205,6 +205,9 @@ function displayProof(){
   $('driveProof').textContent=link?'Last verified on this device · '+new Date(verified.at).toLocaleString():''
   $('verifyDrive').hidden=!cloud.available()
 }
+function canStartRestore(){
+  return !snapshot&&!metadata&&!cloud.available()
+}
 function driveControls(){
   const ready=cloud.available()
   const home=$('storage').value==='drive',editing=$('target').value==='drive'
@@ -251,6 +254,12 @@ function driveControls(){
   if(device&&!passFallback)$('open').hidden=true
   const create=!snapshot&&(!home||metadata?.count===0)
   $('createHint').hidden=!create||needsLink
+  const fresh=canStartRestore()
+  $('welcomeIntro').hidden=!fresh
+  $('startRestore').hidden=!fresh
+  $('restoreStartHint').textContent=fresh?
+    'Have your encrypted journal backup (.enc) and its original recovery key or passphrase ready. Create a journal in this browser, then preview and merge the backup.':
+    'Open your journal, then choose Settings → Backups & export → Import backup. Use the original key or passphrase for the backup.'
   loginSecret($,!!(needsLink||create||device&&!passFallback||trusted))
   if(deviceRecord&&!device&&!needsLink)$('storageHint').textContent='Enter your recovery key or passphrase, then restore Face ID in Privacy & Security.'
   $('open').firstChild.textContent=create?'Set up recovery key ':'Unlock '
@@ -508,7 +517,8 @@ function startScreen({skipTrust=false,selected=false,launch=false,continuation}=
   }catch{}
   writer=saved.writer||crypto.randomUUID()
   $('storage').value=preferred||(clientId?'drive':'local')
-  $('greeting').textContent=snapshot?'Unlock your journal':'Open your journal'
+  $('welcomeRestore').open=false
+  $('greeting').textContent=snapshot?'Unlock your journal':metadata?'Open your journal':'Set up your journal'
   $('storage').disabled=!!snapshot||!!metadata
   $('open').disabled=false
   storageInfo()
@@ -573,13 +583,12 @@ function unlockWithFaceID(continuation){
 function storageInfo(){
   const use=$('storage').value==='drive'
   $('storageHint').textContent=use?
-    'Sync your encrypted journal in My Drive / Menumoir. Allow both file and private app data access. Existing hidden journals are copied after unlock.':
+    'Connect Google Drive to open a synced journal or create one in My Drive / Menumoir. Allow both file and private app data access. Existing hidden journals are copied after unlock.':
     'No Google account needed. Export a backup before clearing browser data or switching devices.'
-  if(!snapshot&&!metadata)$('storageHint').textContent+=' You can log meals without an AI key.'
   driveControls()
 }
 $('storage').onchange=storageInfo
-async function openJournal(resuming=false,recover=false,validate,creationKey){
+async function openJournal(resuming=false,recover=false,validate,{key:creationKey,restore=false}={}){
   const reopening=!!snapshot
   const pass=creationKey||$('password').value
   if(creationKey&&reopening)throw Error('A journal already exists. Reopen it first.')
@@ -587,7 +596,7 @@ async function openJournal(resuming=false,recover=false,validate,creationKey){
     const current=await deviceKey(slot,'get').catch(()=>null)
     if(current?.verifier)deviceRecord=current
   }
-  const target=protectedHere()?'local':$('storage').value
+  const target=restore||protectedHere()?'local':$('storage').value
   if(protectedHere()&&snapshot&&JSON.parse(snapshot).mode==='drive'&&
     !confirm('A privacy preference conflicts with this Drive journal. Switch to its local copy without changing Drive files? Review Maximum Privacy after opening.'))
     throw Error('Drive is paused. Reopen to review the local copy.')
@@ -651,7 +660,7 @@ async function openJournal(resuming=false,recover=false,validate,creationKey){
     // other devices' reports arrive, without blocking navigation or saves.
     firstSync=syncRequested=true
   }else if(recover||onlineDrive)await safeSync()
-  enter(resuming||merge||recover||reopening)
+  enter(resuming||merge||recover||reopening||!!creationKey)
   if(merge){
     preferences('yourData')
     $('target').value='drive'
@@ -689,12 +698,15 @@ async function securityDialog(recovered=false){
 }
 $('security').onclick=()=>task($('preferences'),()=>securityDialog())
 $('protect').oncancel=e=>{if(busy)e.preventDefault()}
-const setupKey=recoverySetup($,({create,recovered,currentPass,newPass})=>
+const setupKey=recoverySetup($,({create,restore,recovered,currentPass,newPass})=>
   task($('protection'),async()=>{
     checkTab()
     if(create){
-      await openJournal(false,false,undefined,newPass)
+      if(restore&&!canStartRestore())throw Error('A journal is already selected. Open it to import the backup.')
+      await openJournal(false,false,undefined,{key:newPass,restore})
       setupKey.cancel()
+      if(restore)preferences('backups',{restore:true})
+      else offerAISetup()
       return
     }
     let next
@@ -727,8 +739,12 @@ $('login').onsubmit=e=>{
   e.preventDefault()
   if(busy)return
   if(!$('createHint').hidden){
-    setupKey.start({create:true,info:'Use this key to unlock your journal and encrypted backups.'})
+    setupKey.start({create:true,info:'This key unlocks your journal and the encrypted backups you export from it.'})
   }else task($('login'),openJournal)
+}
+$('startRestore').onclick=()=>{
+  if(busy||!canStartRestore())return
+  setupKey.start({create:true,restore:true,info:'Save a new key for the journal in this browser. You’ll use the original key or passphrase when you import the backup.'})
 }
 async function trimPhotos(){
   if(!keys||invalidated)return
@@ -756,8 +772,11 @@ function enter(resuming=false){
   provider=!aiPrivacy.manual&&apiFor(selectedAI()).ready()?selectedAI():'none'
   showConflicts()
   void refresh().then(()=>{
-    if(!ai.managed&&!resuming&&keys&&!aiPrivacy.manual&&provider==='none'&&!document.querySelector('dialog[open]'))preferences('aiSettings',true)
+    if(!resuming)offerAISetup()
   })
+}
+function offerAISetup(){
+  if(!ai.managed&&keys&&!aiPrivacy.manual&&provider==='none'&&!document.querySelector('dialog[open]'))preferences('aiSettings',{setup:true})
 }
 $('sample').onclick=()=>location.assign(new URL('demo',document.baseURI))
 function endSession(){
@@ -1245,7 +1264,12 @@ const settings=settingsNavigation({
   },
   leave(id){
     if(id==='privacyPanel'){privacy.hide();activity.hide()}
-    if(id==='aiSettings')$('apiKey').value=''
+    if(id==='aiSettings'){
+      $('apiKey').value=''
+      $('setupIntro').hidden=$('finishAISetup').hidden=true
+      welcomeSetup=false
+    }
+    if(id==='backups')$('restoreIntro').hidden=true
     if(id==='featureSettings'){featureView=null;$(id).replaceChildren()}
     if(id==='usageSettings'){usageRefresh=null;$(id).replaceChildren()}
     if(id==='yourData'){
@@ -1278,11 +1302,11 @@ protectSchedule(document.querySelector('main + dialog'),protectedHere)
 const continuation=receiveAccess(updateService)
 const install=setupInstall(value=>settings.status('offlineSettings',value),reloadBlocker,updatePrivacy.required,updateAccess)
 updatePrivacy.onManual=install.onManual
-$('skipAI').onclick=settings.close
+$('skipAI').onclick=$('finishAISetup').onclick=settings.close
 function reviewSummary(){
   const prefs=reviews()
   const count=Object.keys(reviewGroups).filter(id=>prefs.read(id)).length
-  settings.status('reviewSettings',count?count+' skipped':'Always ask')
+  settings.status('reviewSettings',count?count+' skipped':'Listed reviews on')
 }
 function loadReviews(){
   showReviewSettings($('reviewSettings'),reviews(),protectedHere(),reviewSummary)
@@ -1334,16 +1358,18 @@ function loadStorage(){
   $('journalSize').textContent='Encrypted journal · '+(bytes/1048576).toFixed(2)+' MiB'+
     (saved.segmented?' · Stored in IndexedDB':'')+(bytes>=journalLimit*0.8?' · Near capacity. Export a backup now.':'')
 }
-function preferences(page,setup=false){
+function preferences(page,{setup=false,restore=false}={}){
   settings.status('photoSettings','Checking…')
   void showPhotoSettings()
   $('securityStatus').textContent=''
   welcomeSetup=setup
+  $('restoreIntro').hidden=!restore
   $('backupStatus').textContent=''
   $('portableStatus').textContent=''
   $('portable').open=false
   $('readable').open=false
   $('setupIntro').hidden=!welcomeSetup
+  $('finishAISetup').hidden=true
   $('target').value=mode
   driveControls()
   settingsSummary()
@@ -1422,6 +1448,7 @@ async function applyKey(remove){
   $('sessionKey').checked=true
   provider=api.ready()?id:'none'
   $('setupIntro').hidden=api.ready()||!welcomeSetup
+  $('finishAISetup').hidden=!api.ready()||!welcomeSetup
   keyInfo()
 }
 function changeKey(remove){
@@ -1448,6 +1475,8 @@ function changeKey(remove){
       $('aiStatus').textContent='Key connected.'
     }
     settingsSummary()
+  }).then(()=>{
+    if(!remove&&!$('finishAISetup').hidden)$('finishAISetup').focus()
   })
 }
 $('connectKey').onclick=()=>changeKey(false)
@@ -1690,11 +1719,21 @@ $('restoreForm').onsubmit=async e=>{
         $('restoreSubmit').textContent=plan.changed?'Merge transfer':'Verify copies'
         return
       }
-      const plan=restoringChats?await chat.review(data,pass):await planRestore(events,data,pass)
+      let plan
+      try{plan=restoringChats?await chat.review(data,pass):await planRestore(events,data,pass)}
+      catch(error){
+        if(!restoringChats&&error instanceof SyntaxError)throw Error('Choose an encrypted journal backup (.enc).')
+        throw error
+      }
       checkTab()
       if(!plan.commit){
-        $(restoringChats?'chatBackupStatus':'backupStatus').textContent=plan.message
+        const status=$(restoringChats?'chatBackupStatus':'backupStatus')
+        status.textContent=plan.message
         $('restore').close()
+        if(!restoringChats){
+          $('restoreIntro').hidden=true
+          status.focus()
+        }
         return
       }
       restorePlan={...plan,before:snapshot}
@@ -1738,7 +1777,11 @@ $('restoreForm').onsubmit=async e=>{
     await restorePlan.commit({check:checkTab,save,read})
     showConflicts()
     $('restore').close()
-    $('options').close()
+    if(!$('restoreIntro').hidden){
+      $('restoreIntro').hidden=true
+      $('backupStatus').textContent='Journal restored and verified. Close Settings to see your nutrient totals, or choose Import chats for a separate chat backup.'
+      $('backupStatus').focus()
+    }else $('options').close()
     if(mode==='drive')void requestSync()
     else notify('Backup merged.',true)
   })

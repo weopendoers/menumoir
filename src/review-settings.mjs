@@ -6,7 +6,7 @@ export const reviewGroups={
 export function showReviewSettings(panel,prefs,protectedHere,refresh){
   const list=panel.querySelector('[data-reviews]')
   const status=panel.querySelector('[role=status]')
-  status.textContent=protectedHere?'Maximum Privacy is on. Every manual request requires review.':''
+  status.textContent=protectedHere?'Maximum Privacy is on. Each AI request, including Chat, requires a review.':''
   list.replaceChildren()
   for(const [id,label] of Object.entries(reviewGroups)){
     const row=document.createElement('div'),name=document.createElement('strong'),detail=document.createElement('small')

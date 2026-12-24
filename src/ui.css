@@ -3,6 +3,9 @@
 #welcome .dish{width:62%;max-height:128px}
 #welcome .icon,#options .icon{width:18px;height:18px}
 #welcome .eyebrow{display:flex;align-items:center;justify-content:center;gap:6px;color:var(--green)}
+#welcomeRestore{margin-top:14px;text-align:left}
+#welcomeRestore summary{color:var(--green);min-height:44px}
+#welcome #welcomeIntro{font-family:inherit;font-style:normal;font-weight:500;line-height:1.45}
 #welcome h2{justify-content:center;margin:6px 0 14px}
 #welcome input{letter-spacing:normal}
 #welcome label,#options label{text-align:left;display:block;font-weight:600;margin-top:12px}
@@ -123,6 +126,10 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
 #protect .caption h2{font-size:20px}
 #protect label.trust{display:flex;min-height:44px}
 #generatedKey{display:block;user-select:all;overflow-wrap:anywhere;background:#eef6ef;color:var(--green);padding:14px;border-radius:12px;margin:14px 0;font:600 17px/1.6 monospace}
+#protect #groupCount{color:var(--green);font-size:14px;font-weight:600;margin:8px 0}
+#protect #recheckKey{min-height:44px}
+#protect #repeatPass{font-family:monospace;letter-spacing:.08em}
+#options #restoreIntro{background:#eef5ea;border-radius:12px;padding:12px 14px;color:var(--green)}
 #securityStatus:not(:empty){color:var(--green);text-align:center;font-weight:600}
 .member{width:min(94%,460px)}
 .member p{font-size:14px;line-height:1.5;color:var(--muted);margin:14px 0;overflow-wrap:anywhere}

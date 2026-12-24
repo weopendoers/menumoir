@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {derive,change,seal} from '../src/core.mjs'
+import {generateRecoveryKey} from '../src/recovery-key.mjs'
 import {openLocal,saveLocal} from '../src/local-journal.mjs'
 import {exportBackup,planRestore} from '../src/journal-backup.mjs'
 import {view} from '../src/journal.mjs'
@@ -34,6 +35,27 @@ test('preview detects conflicts and deletions before an isolated restore with di
   assert.equal(repeat.next,opened.events)
 })
 
+test('a fresh browser journal can preview and verify a backup with its original passphrase',async()=>{
+  const newPass=generateRecoveryKey()
+  const keys=await derive(newPass)
+  let saved=''
+  const storage={getItem:()=>saved,setItem:(_,value)=>{saved=value}}
+  const write=events=>saveLocal({slot:'fresh',storage,snapshot:saved,events,keys,metadata:{mode:'local'}})
+  await write([])
+  const empty=saved
+  const file=await seal([item],a)
+  await assert.rejects(planRestore([],file,newPass),/Cannot unlock/)
+  const preview=await planRestore([],file,'Synthetic source')
+  assert.match(preview.message,/Merge 1 new revisions/)
+  assert.equal(saved,empty)
+
+  await preview.commit({check(){},save:write,read:async()=>(await openLocal(saved,newPass)).events})
+  await assert.rejects(openLocal(saved,'Synthetic source'),/Cannot unlock/)
+  const restored=await openLocal(saved,newPass)
+  assert.deepEqual(restored.events,[item])
+  assert.equal(view(restored.events).entries[0].nutrients.fiber,0)
+})
+
 test('restore rejects incomplete or inconsistent backups and flags incompatible history before writing',async()=>{
   const file=await seal(remote,a)
   await assert.rejects(planRestore(original,file,b))
@@ -51,6 +73,11 @@ test('both entry routes expose a separate password form and a review step before
   const site=bundle('')
   for(const file of ['index.html','vip/index.html']){
     const html=site[file]
+    const welcome=html.match(/<details id="welcomeRestore">[^]*?<\/details>/)[0]
+    assert.match(welcome,/Restore a local backup/)
+    assert.match(welcome,/id="startRestore"[^>]*hidden>Create journal for restore/)
+    assert.match(welcome,/\.chats\.enc[^<]*Import chats/)
+    assert.match(html,/id="restoreIntro" hidden>[^<]*original recovery key or passphrase to preview/)
     assert.match(html,/<input type="file" id="backup"/)
     const dialog=html.match(/<dialog id="restore"[^]*?<\/dialog>/)?.[0]
     assert.match(dialog,/<input id="restorePass" type="password"[^>]*required/)
