@@ -3,7 +3,8 @@
 import {createServer} from 'node:http'
 import {extname} from 'node:path'
 import {bundle} from '../build.mjs'
-import {history} from '../src/release-notes.mjs'
+import notes from '../src/release-notes.json' with {type:'json'}
+const {history}=notes
 const port=Number(process.env.PORT||48519)
 const host='127.0.0.1:'+port
 const types={'.txt':'text/plain','.webmanifest':'application/manifest+json','.html':'text/html','.js':'text/javascript',
@@ -14,7 +15,6 @@ function build(n){
     changes:'Fictional change '+i+'.',privacy:'Local test only.',cost:'No charge.'})
   const output=bundle('',files=>{
     files['index.html']=files['index.html'].replace(/connect-src [^;]+;/,"connect-src 'self';").replace('<title>Menumoir','<title>Test '+n+' · Menumoir')
-    files['release-notes.mjs']='export const history='+JSON.stringify(history)
   })
   history.length=start
   return output

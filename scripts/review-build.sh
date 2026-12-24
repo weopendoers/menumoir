@@ -31,7 +31,7 @@ do
     env -i PATH="$PATH" node build.mjs
     # Earlier builds predate release.txt. A release-aware build must bind
     # the exact reviewed commit even if both copies made the same mistake.
-    if [ -f src/release-notes.mjs ] || [ -f dist/release.txt ]; then
+    if [ -f src/release-notes.json ] || [ -f dist/release.txt ]; then
       env -i PATH="$PATH" node -e '
         const release=JSON.parse(require("node:fs").readFileSync("dist/release.txt","utf8"))
         if(release.commit!==process.argv[1])throw Error("Release commit differs from the reviewed revision.")

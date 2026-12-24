@@ -3,7 +3,8 @@ import {createHash} from 'node:crypto'
 import {resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {execFileSync} from 'node:child_process'
-import {compatibility,history} from './src/release-notes.mjs'
+import notes from './src/release-notes.json' with {type:'json'}
+const {compatibility,history}=notes
 
 function sourceCommit(){
   const git=(...args)=>execFileSync('git',args,{cwd:new URL('.',import.meta.url),encoding:'utf8',stdio:['ignore','pipe','ignore']}).trim()
@@ -42,7 +43,7 @@ export function bundle(clientId=process.env.GOOGLE_CLIENT_ID||'',customize){
   files['vip/index.html']=files['index.html'].replace('<head>','<head><base href="/">').replace("base-uri 'none'","base-uri 'self'")
   const worker=file('src/sw.js')
   const source=customize?null:commit
-  const hash=createHash('sha256').update(worker).update(source||'')
+  const hash=createHash('sha256').update(worker).update(source||'').update(JSON.stringify(notes))
   for(const [key,data] of Object.entries(files))hash.update(key).update(data)
   const version=hash.digest('hex').slice(0,20)
   for(const path of ['index.html','vip/index.html','privacy.html'])files[path]=files[path].replace('BUILD_ID',version)

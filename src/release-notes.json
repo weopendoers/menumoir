@@ -1,0 +1,12 @@
+{
+  "compatibility": 1,
+  "history": [
+    {
+      "version": 1,
+      "title": "Your recovery key, AI requests and app updates",
+      "changes": "New journals use a recovery key that you save and verify. Existing passphrases still work. Export chats separately from meals. Review AI requests and app changes before accepting. You can skip an update, keep your version or return to a compatible saved build.",
+      "privacy": "Google recovery is available only for earlier enrollments. Change your key to retire it for current files. Old copies still need their original protection. Local activity, VIP routing, background recovery and automatic reports require opt-in. Update checks fetch public files without your journal or keys. Face ID verifies again after switching.",
+      "cost": "Update downloads use data. AI can spend provider credit or VIP quota. Review each manual request and check your settings before allowing scheduled reports."
+    }
+  ]
+}
