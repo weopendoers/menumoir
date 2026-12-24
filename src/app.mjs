@@ -29,6 +29,7 @@ import {usagePanel} from './web/usage-panel.mjs'
 import {featurePanel,modelLabel} from './web/ai-features.mjs'
 import {settingsNavigation} from './settings.mjs'
 import {activityPanel} from './privacy-activity.mjs'
+import {receiveAccess} from './reload-access.mjs'
 import {faceIDReady,privacyControls} from './privacy-controls.mjs'
 import {deviceKey} from './device.mjs'
 import {loginSecret,loginUpdates,recoverySetup} from './recovery-key.mjs'
@@ -487,7 +488,7 @@ const loginChanges=loginUpdates(journalChanged)
 window.addEventListener('storage',e=>{
   if(e.key===slot||e.key===null)loginChanges.changed(slot,busy&&!$('welcome').hidden)
 })
-function startScreen({skipTrust=false,selected=false,launch=false}={}){
+function startScreen({skipTrust=false,selected=false,launch=false,continuation}={}){
   privacy.prompt.cancel()
   if($('protect').open)setupKey.cancel()
   snapshot=readCache()
@@ -520,7 +521,7 @@ function startScreen({skipTrust=false,selected=false,launch=false}={}){
         passFallback=!!$('password').value
         driveControls()
         if(launch&&canUseDevice()&&!passFallback)privacy.prompt.request(()=>{
-          if(record===deviceRecord&&!keys&&!busy&&!passFallback&&canUseDevice())unlockWithFaceID()
+          if(record===deviceRecord&&!keys&&!busy&&!passFallback&&canUseDevice())unlockWithFaceID(continuation)
         })
         return
       }
@@ -543,17 +544,28 @@ $('usePass').onclick=()=>{
 }
 const lockMarker=()=>localStorage.getItem(slot+':lock')
 $('deviceOpen').onclick=()=>unlockWithFaceID()
-function unlockWithFaceID(){
+function updateAccess(){
+  if(!keys||busy||sample||invalidated||$('journal').hidden||!remembered||!privacy.canContinue()||
+    !faceIDReady(deviceRecord,keys)||!canUseDevice()||accounts.previous()!==slot)return
+  checkTab()
+  return {key:keys.key,salt:keys.salt,revision:deviceRecord.revision,lock:lockMarker(),slot}
+}
+function unlockWithFaceID(continuation){
   privacy.prompt.cancel()
   return task($('login'),async()=>{
     const record=deviceRecord,lock=lockMarker()
     if(!canUseDevice())throw Error('Use your recovery key or passphrase to reopen.')
-    const unlocked=await verifyDevice(slot,record)
+    const allowed=()=>privacy.canContinue()&&accounts.previous()===slot&&canUseDevice()&&
+      record===deviceRecord&&lock===lockMarker()&&!passFallback
+    const continued=continuation&&allowed()?await continuation({slot,revision:record.revision,lock,salt:record.journalSalt}):null
+    if(continuation&&(document.hidden||record!==deviceRecord||lock!==lockMarker()||!canUseDevice()||passFallback))
+      throw Error('Return to your journal and verify again.')
+    const unlocked=continued||await verifyDevice(slot,record)
     const latest=await deviceKey(slot,'get')
     // Recheck after decrypting local blocks, before publishing the session.
     await resumeTrusted(unlocked,()=>{
       if(document.hidden||record!==deviceRecord||latest?.revision!==record.revision||
-        lock!==lockMarker()||!canUseDevice())throw Error('Reopen and verify again.')
+        lock!==lockMarker()||!canUseDevice()||continued&&!allowed())throw Error('Reopen and verify again.')
     })
   })
 }
@@ -1235,7 +1247,8 @@ const updatePrivacy=protectUpdates(localStorage,root,$('updateMode'),updateServi
 await updatePrivacy.verify()
 protectSchedule($('featureSettings'),protectedHere)
 protectSchedule(document.querySelector('main + dialog'),protectedHere)
-const install=setupInstall(value=>settings.status('offlineSettings',value),reloadBlocker,updatePrivacy.required)
+const continuation=receiveAccess(updateService)
+const install=setupInstall(value=>settings.status('offlineSettings',value),reloadBlocker,updatePrivacy.required,updateAccess)
 updatePrivacy.onManual=install.onManual
 $('skipAI').onclick=settings.close
 function settingsSummary(){
@@ -2009,7 +2022,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)void pull(
 setInterval(()=>{if(!document.hidden)void pull()},120000)
 try{
   const pending=returning()
-  startScreen({skipTrust:!!pending,launch:!pending})
+  startScreen({skipTrust:!!pending,launch:!pending,continuation})
   if(pending)linkDrive($('login'),pending.switching,pending)
 }catch(e){
   startScreen({skipTrust:true})

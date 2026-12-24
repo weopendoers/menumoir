@@ -290,5 +290,9 @@ export function privacyControls({session,changed,checkTab,summary,manageHistory,
     if(session().record)mask()
     else if(screen.open){screen.close();cover(false)}
   }
-  return {show,hide,reset,leave,mask,refreshProtection,prompt,refreshSummary}
+  // Never turn a covered or expiring session into a new unlocked document.
+  function canContinue(){
+    return !document.hidden&&document.hasFocus()&&!strict()&&!ending&&!verifying&&left===null&&!screen.open&&!setup.open
+  }
+  return {show,hide,reset,leave,mask,refreshProtection,prompt,refreshSummary,canContinue}
 }

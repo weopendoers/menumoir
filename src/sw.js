@@ -187,6 +187,35 @@ function inScope(url){return url.origin===self.location.origin&&url.href.startsW
 // One in-memory ticket per worker is enough because only one journal window
 // may reload. A new request supersedes an earlier unused ticket.
 let ticket,reloadFailure,navigations=0,reloads=0
+// Keep the key separate from all serializable release state. The deadline
+// starts when the original window receives its verified reload ticket.
+let access
+function exchangeAccess(source,url,data){
+  if(!source.id||!entries.includes(entry(url)))return
+  if(data.action==='cancel'&&ticket?.id===source.id&&ticket.token===data.token){
+    access=ticket=null
+    return
+  }
+  if(source.visibilityState!=='visible')return
+  if(data.action==='offer'){
+    const item=ticket,value=data.access
+    if(!item||item.id!==source.id||item.path!==url.pathname||item.token!==data.token||
+      !fresh(item)||access||!value?.revision||!(value.key instanceof CryptoKey)||
+      value.key.extractable||value.key.algorithm.name!=='AES-GCM'||value.key.type!=='secret')return
+    const {key,salt,revision,lock,slot}=value
+    access={token:item.token,created:item.created,path:item.path,value:{key,salt,revision,lock,slot}}
+    expireAccess(item.token)
+    return true
+  }
+  if(data.action!=='claim'||!access?.recipient||access.recipient!==source.id)return
+  const saved=access
+  access=null
+  if(fresh(saved)&&saved.path===url.pathname&&data.token===saved.token&&data.build===saved.build)
+    return saved.value
+}
+function expireAccess(token){
+  setTimeout(()=>{if(access?.token===token)access=null},15000)
+}
 function fresh(item){
   const age=Date.now()-item.created
   return age>=0&&age<15000
@@ -219,6 +248,7 @@ async function prepareReload(state,source,hash,progress){
   if(navigations||!await alone(null,owner))fail('windows')
   await verify(state.pending,false,progress)
   if(!await alone(null,owner)||navigations)fail('windows')
+  access=null
   ticket={...owner,revision:state.revision,hash,token:crypto.randomUUID(),created:Date.now()}
   return {...state,reloadTicket:ticket.token}
 }
@@ -253,8 +283,15 @@ async function reload(event,url,path){
     if(!fresh(item))fail('expired')
     state.skipped=state.skipped.filter(hash=>hash!==item.hash)
     await activateSelection(state,next,false)
+    if(access&&access.token===item.token&&fresh(access)&&event.resultingClientId&&
+      event.resultingClientId!==item.id&&event.request.destination==='document'&&
+      next.resources['reload-access.mjs']){
+      access.recipient=event.resultingClientId
+      access.build=next.build
+    }else access=null
     return response
   }catch(e){
+    access=null
     if(event.resultingClientId)reloadFailure={id:event.resultingClientId,revision:state.revision,message:failures[e.message]||failures.storage}
     return cachedResponse(current,path)
   }
@@ -297,6 +334,7 @@ async function serve(event,url,path){
   if(!entries.includes(path)||event.request.mode!=='navigate')
     return cachedResponse((await read()).current,path)
   const requested=url.searchParams.has('mm-reload')
+  if(!requested||access?.recipient)access=null
   const concurrent=reloads>0||(ticket&&fresh(ticket))
   navigations++
   if(requested)reloads++
@@ -418,9 +456,14 @@ async function command(data,source,progress){
 }
 self.addEventListener('message',event=>{
   const {source,data,ports}=event,reply=ports?.[0]
-  if(!reply||source?.type!=='window'||source.frameType!=='top-level'||data?.type!=='app-choice-v1')return
+  if(!reply||source?.type!=='window'||source.frameType!=='top-level')return
   const url=new URL(source.url)
   if(!inScope(url)||![...entries,'update.html'].includes(entry(url)))return
+  if(data?.type==='reload-access-v1'){
+    try{reply.postMessage(exchangeAccess(source,url,data))}catch{reply.postMessage(null)}
+    return
+  }
+  if(data?.type!=='app-choice-v1')return
   const respond=async()=>{
     let state
     try{

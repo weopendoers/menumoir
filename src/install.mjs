@@ -1,6 +1,6 @@
 import {setupUpdates} from './updates.mjs'
 
-export function setupInstall(onStatus,reloadBlocker,manualRequired){
+export function setupInstall(onStatus,reloadBlocker,manualRequired,updateAccess){
   const dialog=document.getElementById('install')
   const action=document.getElementById('installAction')
   const status=document.getElementById('installStatus')
@@ -31,6 +31,6 @@ export function setupInstall(onStatus,reloadBlocker,manualRequired){
   }
   window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();pendingPrompt=event;update()})
   window.addEventListener('appinstalled',()=>{pendingPrompt=null;update()})
-  show.onManual=setupUpdates(report,()=>show(),reloadBlocker,manualRequired)
+  show.onManual=setupUpdates(report,()=>show(),reloadBlocker,manualRequired,updateAccess)
   return show
 }

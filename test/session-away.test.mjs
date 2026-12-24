@@ -68,3 +68,19 @@ test('an active save keeps the journal covered until session teardown can comple
   assert.equal(state.ended,1)
   assert.equal(get('screenLock').open,false)
 })
+
+test('only a focused open journal without strict session termination can continue',t=>{
+  const {controls,enable}=fixture(t)
+  assert(!controls.canContinue())
+  document.hasFocus=()=>true
+  assert(controls.canContinue())
+  document.hidden=true
+  assert(!controls.canContinue())
+  document.hidden=false
+  controls.mask()
+  assert(!controls.canContinue())
+  controls.reset()
+  assert(controls.canContinue())
+  enable()
+  assert(!controls.canContinue())
+})

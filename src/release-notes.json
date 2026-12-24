@@ -70,6 +70,14 @@
       "changes": "If manual mode could not be saved and a version change is scheduled, the panel now explains how to stay on this release. Choose Cancel version change before checking for updates.",
       "privacy": "Your existing selection stays in place until you change it. When Maximum Privacy is on, automatic release checks remain paused. If enabling Maximum Privacy failed, check its status before relying on it.",
       "cost": "No change to fees, permissions or data sent."
+    },
+    {
+      "version": 11,
+      "displayVersion": "1.0.1",
+      "title": "Keep an unlocked journal open during updates",
+      "changes": "Release 10 is now version 1. Releases 1 through 9 are versions 0.1 through 0.9. Version 1.0.1 changes how Update & Reload works. You may need Face ID once to install it. On future compatible updates, the same active window can stay unlocked.",
+      "privacy": "An unlocked Face ID journal can pass its non-exportable key through local worker memory for one verified switch within 15 seconds. Lock first to require a fresh unlock. End session when away, a new window, an ordinary reload or failed checks still require verification. Session API keys are cleared.",
+      "cost": "No new fees or AI requests."
     }
   ]
 }

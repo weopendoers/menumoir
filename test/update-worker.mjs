@@ -48,7 +48,7 @@ export function installation(site,{onList}={}){
       return new Response(site[path])
     }
     vm.runInNewContext(build['sw.js'],{self,URL,Request,Response,Headers,AbortSignal,crypto,btoa,TextEncoder,TextDecoder,
-      Date:{now:()=>now},caches,fetch})
+      Date:{now:()=>now},caches,fetch,CryptoKey,setTimeout:(f,ms)=>setTimeout(f,ms).unref()})
   }
   boot()
   async function cycle(){

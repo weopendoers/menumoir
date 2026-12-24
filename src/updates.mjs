@@ -1,3 +1,4 @@
+import {offerAccess} from './reload-access.mjs'
 import {activityScope} from './activity-scope.mjs'
 import {verifyRelease} from './attest.mjs'
 import {appVersion,displayVersion} from './versions.mjs'
@@ -93,7 +94,7 @@ function showProgress({phase,done,total}){
   }
 }
 
-export function setupUpdates(report,show,reloadBlocker=()=>'',manualRequired=()=>false){
+export function setupUpdates(report,show,reloadBlocker=()=>'',manualRequired=()=>false,updateAccess){
   let service
   try{service=navigator.serviceWorker}catch{}
   const view=$('appUpdates'),mode=$('updateMode')
@@ -166,7 +167,7 @@ export function setupUpdates(report,show,reloadBlocker=()=>'',manualRequired=()=
       details(root,'Verified download',pending)
       if(!compatible)add(root,'p','Different data format. Switching is blocked. Keep an encrypted backup and review migration instructions.')
       if(planned!=='previous'){
-        if(compatible)add(root,'p','Save your work and close other Menumoir windows first. Reloading keeps your journal here. You may need to unlock it again.')
+        if(compatible)add(root,'p','Save your work and close other Menumoir windows first. Update & Reload can keep this journal unlocked in this window. To require a fresh unlock, lock your journal first. Session API keys are cleared.')
         const row=add(root,'div','','update-actions')
         if(compatible)button(row,'Update & Reload','reload',pending.hash,'primary')
         if(!planned){
@@ -178,6 +179,12 @@ export function setupUpdates(report,show,reloadBlocker=()=>'',manualRequired=()=
     }
     const installed=details(root,'Current version '+appVersion(current),current)
     note(installed,current.history.at(-1))
+    if(current.history.length>1){
+      const history=add(root,'details')
+      add(history,'summary','Version history')
+      add(history,'p','Original notes use the old release numbers. Releases 1–9 are versions 0.1–0.9. Release 10 is version 1.')
+      for(const item of current.history.slice(0,-1).reverse())note(history,item)
+    }
     if(previous){
       const backup=details(root,'Previous version '+appVersion(previous),previous)
       add(backup,'p','Switching back changes only the app. It cannot undo journal edits or server changes. Back up first. Automatic checks will stop.')
@@ -198,7 +205,7 @@ export function setupUpdates(report,show,reloadBlocker=()=>'',manualRequired=()=
     const step=state.planned?'The change is scheduled.':'Choose “Use on next launch”.'
     problem('One-click reload is unavailable. '+step+' Save edits, close every Menumoir window and reopen.',true)
   }
-  function navigate(worker,next){
+  async function navigate(worker,next){
     const {pending}=state
     if(worker!==service.controller||refresh||next.pending?.hash!==pending.hash||next.current.hash!==state.current.hash)
       throw Error('The version or choice changed. Review the latest details and try again.')
@@ -206,10 +213,20 @@ export function setupUpdates(report,show,reloadBlocker=()=>'',manualRequired=()=
     const url=new URL(window.location.href)
     url.searchParams.set(ticketParam,next.reloadTicket)
     if(blocked())return
+    let cancel
+    if(updateAccess&&pending.resources['reload-access.mjs']){
+      cancel=await offerAccess(worker,next.reloadTicket,updateAccess)
+      if(blocked())return cancel?.()
+      if(worker!==service.controller||refresh){
+        await cancel?.()
+        throw Error('Update state changed. Review the latest version and retry.')
+      }
+    }
     try{
       window.sessionStorage.setItem(targetKey,JSON.stringify({build:pending.build,version:sequence(pending),hash:pending.hash}))
       window.location.replace(url.href)
     }catch{
+      await cancel?.()
       try{window.sessionStorage.removeItem(targetKey)}catch{}
       return fallback()
     }
@@ -284,7 +301,7 @@ export function setupUpdates(report,show,reloadBlocker=()=>'',manualRequired=()=
       if(reload){
         // Record intent, never a successful switch before the next page confirms it.
         await log('switching')
-        navigate(worker,next)
+        await navigate(worker,next)
         return
       }
       state=next

@@ -1,0 +1,102 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {bundle} from '../build.mjs'
+import {installation,scope} from './update-worker.mjs'
+import {offerAccess,receiveAccess} from '../src/reload-access.mjs'
+
+const first=bundle(''),second=bundle('',files=>{files['app.mjs']+='\n// synthetic next'})
+const key=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt'])
+const meta={slot:'fictional-journal',revision:'fictional-device',lock:null,salt:'fictional-salt'}
+const active=()=>({...meta,key,other:'never-copy-me'})
+const navigation={destination:'document',replacesClientId:'app',resultingClientId:'replacement'}
+
+async function setup(route=''){
+  const app=installation(first)
+  Object.assign(app.source,{visibilityState:'visible',url:scope+route})
+  await app.cycle()
+  app.release(second)
+  const state=await app.send('check',await app.send())
+  const {reloadTicket:token}=await app.send('reload',state,{hash:state.pending.hash})
+  const build=state.pending.build
+  const path=route+'?mm-reload='+token
+  const claim=(extra={})=>new Promise(resolve=>{
+    app.worker.postMessage({type:'reload-access-v1',action:'claim',token,build,...extra},[{postMessage:resolve}])
+  })
+  async function switchPage(options={}){
+    const result=await app.serve(path,{...navigation,...options})
+    Object.assign(app.source,{id:navigation.resultingClientId,url:scope+path})
+    return result.text()
+  }
+  return {app,token,build,claim,switchPage,state}
+}
+
+for(const route of ['','vip/'])test('only the verified replacement receives one non-exportable key on /'+route,async()=>{
+  const {app,token,claim,switchPage}=await setup(route)
+  const start=app.requests.length
+  await offerAccess(app.worker,token,active)
+  assert.equal(await claim(),undefined)
+  assert.equal(await switchPage(),second[route+'index.html'])
+  app.source.id='different'
+  assert.equal(await claim(),undefined)
+  app.source.id=navigation.resultingClientId
+  const result=await claim()
+  assert.equal(result.key.extractable,false)
+  assert.deepEqual(Object.keys(result).sort(),['key','lock','revision','salt','slot'])
+  assert.equal(await claim(),undefined)
+  const marker=new Uint8Array([1,2,3]),opts={name:'AES-GCM',iv:crypto.getRandomValues(new Uint8Array(12))}
+  const sealed=await crypto.subtle.encrypt(opts,key,marker)
+  assert.deepEqual(new Uint8Array(await crypto.subtle.decrypt(opts,result.key,sealed)),marker)
+  assert.equal(app.requests.length,start)
+  assert(!JSON.stringify([await app.send(),app.notifications]).includes(meta.revision))
+  for(const cache of app.stores.values())for(const {body} of cache.values()){
+    const text=new TextDecoder().decode(body)
+    assert(!text.includes(meta.revision)&&!text.includes('never-copy-me'))
+  }
+})
+
+for(const reason of ['expired','restart','corrupt','other build','other route','refresh','missing client','hidden','cancelled','wrong ticket'])
+test('no unlock on '+reason,async()=>{
+  const {app,token,claim,switchPage,state}=await setup()
+  if(reason==='cancelled'){
+    let calls=0
+    await assert.rejects(offerAccess(app.worker,token,()=>calls++?null:active()),/session changed/)
+  }else await offerAccess(app.worker,reason==='wrong ticket'?'unrelated':token,active)
+  if(reason==='corrupt')app.corrupt(state.pending)
+  await switchPage(reason==='missing client'?{resultingClientId:''}:{})
+  if(reason==='expired')app.advance(15000)
+  if(reason==='restart')app.boot(second)
+  if(reason==='other route')app.source.url=scope+'vip/'
+  if(reason==='refresh')await app.serve('')
+  if(reason==='hidden')app.source.visibilityState='hidden'
+  assert.equal(await claim(reason==='other build'?{build:'unrelated'}:{}),undefined)
+})
+
+test('new page accepts only the matching account, protection revision, salt and lock marker',async t=>{
+  const {app,token,switchPage,build}=await setup()
+  const service={controller:app.worker}
+  const events={}
+  const addEventListener=(name,fn)=>events[name]=fn
+  t.after(()=>{delete globalThis.window;delete globalThis.document})
+  globalThis.window={location:{href:scope},addEventListener}
+  globalThis.document={hidden:false,hasFocus:()=>true,querySelector:()=>({content:build}),addEventListener}
+  assert.equal(receiveAccess(service),undefined)
+  const responses=[]
+  const client={controller:{postMessage(data,[port]){responses.push(data);port.postMessage(active())}}}
+  window.location.href=scope+'?mm-reload='+token
+  for(const field of Object.keys(meta)){
+    const receive=receiveAccess(client)
+    assert.equal(await receive({...meta,[field]:'changed'}),undefined)
+  }
+  const background=receiveAccess(client)
+  events.visibilitychange()
+  assert.equal(await background(meta),undefined)
+  assert.equal(responses.length,4)
+  assert(!JSON.stringify(responses).includes(meta.slot))
+  await offerAccess(app.worker,token,active)
+  await switchPage()
+  const receive=receiveAccess(service)
+  const value=await receive(meta)
+  assert.equal(value.key.extractable,false)
+  assert.deepEqual(Object.keys(value),['key','salt'])
+  assert.equal(await receive(meta),undefined)
+})

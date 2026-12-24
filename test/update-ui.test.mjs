@@ -414,3 +414,14 @@ test('manual recovery explains and respects an existing queued change',async t=>
   assert(!final.planned)
   assert.deepEqual(app.requests.slice(start).map(r=>r.path),['release.txt'])
 })
+
+test('version history labels signed legacy notes without renumbering the manifest',async t=>{
+  const site=bundle(''),app=installation(site)
+  await app.cycle()
+  const {get,ready}=view(t,app,site)
+  await ready
+  const history=get('updateDetails').children.find(child=>child.children[0]?.textContent==='Version history')
+  const labels=history.all().filter(el=>el.tag==='strong').map(el=>el.textContent.split(' · ')[0])
+  assert.deepEqual(labels.slice(-10),['Version 1',...Array.from({length:9},(_,i)=>'Version 0.'+(9-i))])
+  assert.deepEqual((await app.send()).current.history.slice(0,10).map(x=>x.version),[1,2,3,4,5,6,7,8,9,10])
+})

@@ -39,9 +39,9 @@ The browser can log meals and display local charts offline after installation. S
 
 ### Choose app updates
 
-Open **Settings → App updates & offline** or **Install & updates** on the welcome screen. **Current release** shows what you’re running. **Ask before switching** is the default. Choose **Check for updates** to see progress as Menumoir checks for a release, downloads any new files and verifies them. Review the changes, privacy effects and costs.
+Open **Settings → App updates & offline** or **Install & updates** on the welcome screen. **Current version** shows what you’re running. Expand **Version history** to read earlier notes. [Version numbers](docs/versioning.md) distinguish major changes, compatible additions and patches. **Ask before switching** is the default. Choose **Check for updates** to see progress as Menumoir checks for a release, downloads any new files and verifies them. Review the changes, privacy effects and costs.
 
-To switch now, save your edits, finish pending work and close other Menumoir windows and tabs. Choose **Update & Reload** in the window you want to keep. Unlock again if asked, then check **Current release**. You can also defer, skip or schedule an update. See [version choices and recovery](docs/product-overview.md#app-updates-on-this-device) for offline use and rollback.
+To switch now, save your edits, finish pending work and close other Menumoir windows and tabs. Choose **Update & Reload** in the window you want to keep. Unlock again if asked, then check **Current version**. You can also defer, skip or schedule an update. See [version choices and recovery](docs/product-overview.md#app-updates-on-this-device) for offline use and rollback.
 
 **First upgrade from an older version.** If the download offers **Use on next launch** but no **Update & Reload**, save your work, schedule the switch, close every Menumoir window and tab, then reopen. You’ll need this extra step once. A new release cannot change the buttons or wording in the version you’re already running.
 
@@ -75,7 +75,7 @@ Existing passphrases still work. To switch or rotate, sync every device, export 
 Open **Settings → Privacy & Security → Set up Face ID**. Confirm the recovery key or passphrase once, create a passkey and verify it. A compatible platform authenticator and WebAuthn PRF support are required. If setup fails, the previous setting remains in effect. A browser that was already trusted will still open automatically.
 
 - Menumoir requests Face ID automatically when opening a locked journal. If the browser requires a tap or you cancel, choose **Unlock with Face ID** to retry. The system may allow a passcode or another screen lock. Use your recovery key or passphrase if the passkey is unavailable. That fallback leaves device protection in place.
-- With Face ID on, reopening after an update requires verification again. The update process does not transfer journal keys or session API keys to the new app.
+- With Face ID on, **Update & Reload** can keep your open journal unlocked for this one update in the same window. Lock first if you want a fresh check. A regular refresh, scheduled update or reopening still requires verification. Session API keys are cleared. See [device protection](docs/device-lock.md) for conditions and limits.
 - **Auto-lock** is off without Face ID. With Face ID on, it locks a running session after two minutes away by default. Enter a whole number of minutes, or 0 to lock immediately on leaving. Returning after the timeout starts verification automatically. The tab keeps its work and keys in memory. **Hide app preview** covers content during the delay when the browser reports that the app is hidden. Operating system previews can appear sooner.
 - **Lock journal** ends the open session. With Face ID on, the protected key and encrypted Drive grant stay available for verified reopening. With ordinary trust, locking removes trust.
 - **Turn off Face ID** needs the current recovery key or passphrase and fresh verification with the enrolled passkey. It removes the stored device key. Menumoir cannot delete the passkey from your password manager.
