@@ -7,6 +7,8 @@ import {readableJournal} from '../src/exports.mjs'
 import {defaultLayout,overviewChanges,overviewState} from '../src/overview.mjs'
 import {highlights,ordered,selectMetric} from '../src/web/overview.mjs'
 import {nutrients} from '../src/web/nutrients.mjs'
+import {trendData} from '../src/web/charts.mjs'
+import {reviewDay} from '../src/web/daily-review.mjs'
 
 const layout={primary:'sodium',secondary:['fiber','solubleFiber','transFat'],additional:[]}
 const daily='state?view=daily'
@@ -92,5 +94,61 @@ test('limits, ranges, partial totals and unknown values never look like complete
   assert.match(html,/Aim near 0 g/)
   assert.match(html,/Partial total/)
   assert.match(html,/<strong>—<\/strong>/)
-  assert.equal(html.match(/class="bar"/g).length,1)
+  assert.doesNotMatch(html,/class="bar"/)
+})
+
+test('daily highlights distinguish empty, unknown, known zero, partial and complete totals',()=>{
+  const zero={nutrients:{kcal:0,protein:0,carbs:0,fat:0}}
+  const unknown={nutrients:{}}
+  const render=rows=>highlights(rows,{},defaultLayout)
+  for(const rows of [[],[unknown]]){
+    const html=render(rows)
+    assert.match(html,/<div class="big">— <span>kcal<\/span>/)
+    assert.equal([...html.matchAll(/<strong>—<\/strong>/g)].length,3)
+    assert.doesNotMatch(html,/class="bar"|<b>0%|Partial total/)
+  }
+  const known=render([zero])
+  assert.match(known,/<div class="big">0 <span>kcal<\/span>/)
+  assert.equal([...known.matchAll(/<strong>0<\/strong>/g)].length,3)
+  assert.match(known,/<b>0%<\/b>/)
+  assert.equal([...known.matchAll(/class="bar"/g)].length,4)
+  assert.doesNotMatch(known,/Partial total/)
+
+  for(const rows of [[zero,unknown],[{...zero,needsEstimate:true}]]){
+    const partial=render(rows)
+    assert.match(partial,/>0 \* <span>kcal/)
+    assert.match(partial,/<strong>0 \*<\/strong>/)
+    assert.match(partial,/Partial total/)
+  }
+
+  const complete=render([{nutrients:{kcal:400,protein:15,carbs:60,fat:11}}])
+  assert.match(complete,/>400 <span>kcal/)
+  assert.match(complete,/<b>20%<\/b>/)
+  assert.equal([...complete.matchAll(/class="bar"/g)].length,4)
+  assert.doesNotMatch(complete,/Partial total/)
+})
+
+test('Trends and daily review agree on which values are known and complete',()=>{
+  const date='2026-12-24'
+  const meal={local:date+'T12:00:00',name:'Test meal',nutrients:{}}
+  const zero={...meal,nutrients:{kcal:0}}
+  const cases=[
+    {rows:[],value:null,complete:false},
+    {rows:[meal],value:null,complete:false},
+    {rows:[zero],value:0,complete:true},
+    {rows:[zero,meal],value:0,complete:false},
+    {rows:[{...zero,needsEstimate:true}],value:0,complete:false},
+    {rows:[{...meal,nutrients:{kcal:400}}],value:400,complete:true},
+  ]
+  for(const {rows,value,complete} of cases){
+    const trend=trendData(rows,date,7,'kcal')
+    const daily=reviewDay(rows,{kcal:2000})
+    assert.equal(trend.items.at(-1).value,value)
+    assert.equal(trend.known.length,value==null?0:1)
+    assert.equal(trend.known[0]?.complete??false,complete)
+    assert.equal(Object.hasOwn(daily.values,'kcal'),value!=null)
+    assert.equal(daily.values.kcal??null,value)
+    assert.equal(daily.complete.includes('kcal'),complete)
+    assert.equal(daily.flags.some(f=>f.key==='kcal'),complete)
+  }
 })

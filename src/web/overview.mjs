@@ -6,15 +6,15 @@ const icons={kcal:'Flame',protein:'Drumstick',carbs:'Wheat',fat:'Droplet',water:
 export function highlights(rows,goals,{primary,secondary}){
   function metric(k,main,color){
     const n=N[k], ref=goals[k]??n.reference
-    const value=rows.length?total(rows,k):0
-    const partial=value!=null&&rows.length&&!completeNutrient(rows,k)
+    const value=total(rows,k)
+    const partial=value!=null&&!completeNutrient(rows,k)
     const amount=num(k==='kcal'&&value!=null?Math.round(value):value)+(partial?' *':'')
     const target=goals[k]!=null?'Goal':'Reference'
     const label=`<button type="button" class="nutrient-name${main?' label':''}" data-explain="${k}" aria-haspopup="dialog">
       <span style="color:${color}">${icon(icons[k]||'Leaf',main?21:17)}</span>${n.name}</button>`
     const ordinary=ref!=null&&!n.kind
     const percent=ordinary&&value!=null?value/ref*100:null
-    const progress=ordinary?bar(percent,color):''
+    const progress=percent==null?'':bar(percent,color)
     const caption=ref==null?'':n.limit?'Limit ≤ '+num(ref):Array.isArray(ref)?'Range '+ref.map(num).join('–'):
       n.kind==='minimize'?'Aim near '+num(ref):n.kind==='flexible'?'Flexible · '+num(ref):target+' '+num(ref)
     if(main)return `<div class="energy">${label}
