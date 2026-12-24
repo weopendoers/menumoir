@@ -174,6 +174,14 @@
       "changes": "Set and confirm a passphrase to create a journal, including when you start a backup restore. Change your passphrase or replace a previously generated recovery key in Privacy & Security.",
       "privacy": "Use at least 6 characters. Short or common passphrases are easier to guess. Your browser uses it locally to unlock the journal. Earlier passphrases and recovery keys still work. Encrypted backups need the credential they were saved with.",
       "cost": "Journal setup and passphrase changes use no AI credits or VIP quota."
+    },
+    {
+      "version": 24,
+      "displayVersion": "1.9",
+      "title": "Reset a forgotten passphrase with Google",
+      "changes": "Link Google when you create a journal. Choose Forgot passphrase? Reset with Google to reopen and set a new passphrase. Existing journals can enroll from Privacy & Security.",
+      "privacy": "Google holds an encrypted recovery copy in private app data. Browser-only journal entries still stay on your device. Recovery needs the linked Google account and an encrypted journal copy.",
+      "cost": "Google recovery makes no AI requests and uses no credits or VIP quota."
     }
   ]
 }

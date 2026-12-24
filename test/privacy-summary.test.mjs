@@ -90,7 +90,7 @@ test('privacy center distinguishes last verified recovery, device access and eff
   assert.match(describe()['Google recovery'],/Unknown/)
   assert.match(describe({recovery:true})['Google recovery'],/^On at last check/)
   assert.match(describe({recovery:false})['Google recovery'],/^Off at last check/)
-  assert.match(describe({drive:false,recovery:true})['Google recovery'],/Unavailable/)
+  assert.match(describe({drive:false,recovery:true})['Google recovery'],/encrypted recovery data/)
   assert.match(describe({trusted:true})['Device access'],/Trusted/)
   assert.match(describe({trusted:true,protectedKey:true})['Device access'],/Face ID/)
   assert.match(describe({drive:false,linked:true})['Drive services'],/journal sync off/)

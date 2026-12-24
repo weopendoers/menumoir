@@ -16,15 +16,18 @@ export async function openAccess(record,pass,proof){
     const wrapping=await importMaterial({salt,raw:proof})
     current=await unseal(record.recovery,wrapping,context(record,'recovery'))
   }else current=await material(pass,salt)
-  if(current.salt!==salt)throw Error('Recovery does not match this journal.')
+  return accessFromMaterial(record,current)
+}
+export async function accessFromMaterial(record,current){
+  if(current.salt!==record.salt)throw Error('Recovery does not match this journal.')
   const keys=await importMaterial(current)
   const history=await unseal(record.history,keys,context(record,'history'))
   if(!Array.isArray(history))throw Error('Invalid journal protection history.')
   return {keys,current,history}
 }
-export async function prepareAccess(account,anchor,prior,newPass,proof){
-  if(proof||!newPass)throw Error('Use a new passphrase. Google recovery enrollment is closed.')
-  const current=await material(newPass)
+export async function prepareAccess(account,anchor,prior,newPass,proof,nextMaterial){
+  if(proof||!newPass)throw Error('Use a new passphrase. Legacy Google recovery enrollment is closed.')
+  const current=nextMaterial||await material(newPass)
   const keys=await importMaterial(current)
   // A new passphrase can repair interrupted writes and merge older offline edits.
   // No earlier key can unwrap the current key.

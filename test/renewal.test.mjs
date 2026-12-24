@@ -103,6 +103,31 @@ test('only explicit legacy ticket recovery uses Google identity and tickets stay
   assert.equal((await session(at(domain,{ticket:left.ticket}),env,verify(domain,'owner'))).status,401)
 })
 
+test('Google recovery is account-bound and only a fresh code can request it',async()=>{
+  const appData='https://www.googleapis.com/auth/drive.appdata'
+  const syncScope=appData+' https://www.googleapis.com/auth/drive.file'
+  const send=(id,scope)=>async(url,{body,headers})=>{
+    if(url.includes('/about?')){
+      assert.equal(headers.Authorization,'Bearer synthetic')
+      return Response.json({user:{permissionId:id}})
+    }
+    return Response.json({access_token:'synthetic',scope,expires_in:3600,refresh_token:'synthetic refresh'})
+  }
+  const recoveryOnly=await (await session(request({...auth,recoveryOnly:true}),env,send('owner',appData))).json()
+  assert(recoveryOnly.journalRecovery&&recoveryOnly.recoveryAccount)
+  assert(!recoveryOnly.ticket&&!recoveryOnly.recovery)
+  const driveGrant=await (await session(request({...auth,googleRecovery:true}),env,send('owner',syncScope))).json()
+  assert(driveGrant.ticket)
+  assert.equal(driveGrant.journalRecovery,recoveryOnly.journalRecovery)
+  assert.equal(driveGrant.recoveryAccount,recoveryOnly.recoveryAccount)
+  const another=await (await session(request({...auth,recoveryOnly:true}),env,send('other',appData))).json()
+  assert.notEqual(another.journalRecovery,recoveryOnly.journalRecovery)
+  assert.equal((await session(request({...auth,recoveryOnly:true}),env,send('owner',syncScope))).status,403)
+  assert.equal((await session(request({ticket:driveGrant.ticket,recoveryOnly:true}),env,send('owner',appData))).status,401)
+  const renewed=await (await session(request({ticket:driveGrant.ticket,googleRecovery:true}),env,send('owner',syncScope))).json()
+  assert(!renewed.journalRecovery&&!renewed.recoveryAccount)
+})
+
 test('handoff targets only the fixed app routes and uses the exact registered gateway on exchange',async()=>{
   const {onRequest}=await import('../functions/oauth-return.js')
   const domain='https://menumoir.weopendoers.org'

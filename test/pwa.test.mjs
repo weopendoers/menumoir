@@ -78,10 +78,10 @@ test('both routes expose data controls, scoped sign-in and verified folder links
     assert.match(html,/<a id="driveFolder" target="_blank" rel="noopener noreferrer" hidden>Open in Google Drive/)
     assert.match(html,/These files are unencrypted/)
   }
-  for(const name of ['offline-auth.mjs','connect.js']){
-    assert.match(site[name],/auth\/drive\.appdata https:\/\/www.googleapis.com\/auth\/drive\.file'/)
-    assert.doesNotMatch(site[name],/auth\/drive['" ]/)
-  }
+  assert.match(site['offline-auth.mjs'],/appDataScope='https:\/\/www.googleapis.com\/auth\/drive\.appdata'/)
+  assert.match(site['offline-auth.mjs'],/recoveryOnly\?appDataScope:appDataScope\+' https:\/\/www.googleapis.com\/auth\/drive\.file'/)
+  assert.match(site['connect.js'],/auth\/drive\.appdata https:\/\/www.googleapis.com\/auth\/drive\.file'/)
+  for(const name of ['offline-auth.mjs','connect.js'])assert.doesNotMatch(site[name],/auth\/drive[' "]/)
   assert.match(site['privacy.html'],/My Drive \/ Menumoir/)
   assert.match(site['web/app.mjs'],/preferences\('yourData'\)/)
   assert.match(site['sw.js'],/drive-folder.mjs/)

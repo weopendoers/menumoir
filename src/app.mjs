@@ -43,7 +43,7 @@ import {rotateChats} from './chat-history.mjs'
 import {journal,view} from './journal.mjs'
 import {journalSync,syncRetries} from './journal-sync.mjs'
 import {mealConflict} from './web/meal-conflict.mjs'
-import { derive, seal, historyExtends, mergeHistory, change, summary } from './core.mjs'
+import { material, importMaterial, seal, historyExtends, mergeHistory, change, summary } from './core.mjs'
 const $=id=>document.getElementById(id)
 const icon=id=>'<svg class="icon" aria-hidden="true"><use href="#'+id+'"/></svg>'
 document.querySelectorAll('[data-icon]').forEach(el=>el.outerHTML=icon(el.dataset.icon))
@@ -56,7 +56,7 @@ const root='menumoir-pwa-v1:'+new URL('./',document.baseURI).pathname
 const accounts=profiles(root,localStorage)
 let slot=accounts.previous(),account='',remembered=false
 const newDrive=()=>drive(fetch,ticket=>exchange({ticket}))
-let cloud=newDrive()
+let cloud=newDrive(),googleRecovery,resetMaterial
 let aiPrivacy,editingPrivacy
 const maximum=()=>maximumState(localStorage,slot)
 const reviews=()=>reviewPreferences(localStorage,slot,mode==='drive')
@@ -208,6 +208,33 @@ function displayProof(){
 function canStartRestore(){
   return !snapshot&&!metadata&&!cloud.available()
 }
+function recoverySupported(){return !!clientId&&sameTab()}
+function recoveryAvailable(target){
+  return googleRecovery?.slot===slot&&googleRecovery.client.active()&&
+    (target==='local'||googleRecovery.account===account)
+}
+function setGoogleRecovery(grant,client){
+  if(!grant.journalRecovery)return
+  googleRecovery={slot,client,account:grant.recoveryAccount,proof:grant.journalRecovery}
+}
+function requireGoogleRecovery(target){
+  if(!recoveryAvailable(target))throw Error('Sign in to Google to set up passphrase recovery.')
+  const enrolled=JSON.parse(snapshot||'{}').recoveryAccount
+  if(target==='local'&&enrolled&&enrolled!==googleRecovery.account)
+    throw Error('Use the Google account already linked to this journal for recovery.')
+  return googleRecovery
+}
+function beginRecoveryLogin(action,target=$('storage').value){
+  const form=keys?$('privacyPanel'):$('login')
+  const output=form.querySelector('.error')
+  output.textContent=''
+  if(!recoverySupported()){
+    output.textContent='Open the hosted Menumoir app to sign in for passphrase recovery.'
+    return
+  }
+  activity.record('authorization')
+  begin(clientId,{recoveryAction:action,recoveryOnly:target==='local',source:slot,salt:savedSalt}).catch(e=>output.textContent=e.message)
+}
 function driveControls(){
   const ready=cloud.available()
   const home=$('storage').value==='drive',editing=$('target').value==='drive'
@@ -215,7 +242,6 @@ function driveControls(){
   $('transfer').hidden=mode!=='drive'||!anchor||!ready
   $('adminLogin').hidden=!home||!membership()?.state.admin
   $('adminSettings').hidden=!membership()?.state.admin
-  $('recover').hidden=!home||!ready||!metadata?.protection?.enabled
   $('linkDrive').hidden=!home||ready||!clientId
   $('switchHome').hidden=!clientId||(!snapshot&&!ready)
   const fallback=accounts.back(slot)
@@ -233,7 +259,7 @@ function driveControls(){
   $('settingsStatus').textContent=editing&&(!clientId||mode!=='drive')?note:''
   const signedOut=localStorage.getItem(slot+':logout')&&!ready&&home
   if(signedOut){
-    $('switchHome').hidden=$('recover').hidden=true
+    $('switchHome').hidden=true
     $('greeting').textContent='You’re logged out'
   }
   const needsLink=home&&(!snapshot||signedOut)&&!ready
@@ -254,15 +280,21 @@ function driveControls(){
   if(device&&!passFallback)$('open').hidden=true
   const create=!snapshot&&(!home||metadata?.count===0)
   $('createHint').hidden=!create||needsLink
+  $('createHint').textContent=recoverySupported()?
+    'Link Google for passphrase recovery, then set your passphrase.':
+    'New journals need Google recovery setup in the hosted Menumoir app.'
+  $('recover').hidden=create||!recoverySupported()
   const fresh=canStartRestore()
   $('welcomeIntro').hidden=!fresh
-  $('startRestore').hidden=!fresh
+  $('startRestore').hidden=!fresh||!recoverySupported()
   $('restoreStartHint').textContent=fresh?
     'Have your encrypted journal backup (.enc) and its original recovery key or passphrase ready. Create a journal in this browser, then preview and merge the backup.':
     'Open your journal, then choose Settings → Backups & export → Import backup. Use the original key or passphrase for the backup.'
   loginSecret($,!!(needsLink||create||device&&!passFallback||trusted))
   if(deviceRecord&&!device&&!needsLink)$('storageHint').textContent='Enter your recovery key or passphrase, then restore Face ID in Privacy & Security.'
-  $('open').firstChild.textContent=create?'Set up passphrase ':'Unlock '
+  if(create&&!recoverySupported())$('open').disabled=true
+  $('open').firstChild.textContent=create&&!recoveryAvailable(home?'drive':'local')?'Continue with Google ':
+    create?'Set up passphrase ':'Unlock '
   displayProof()
   $('linkDrive').textContent=snapshot&&!signedOut?'Reconnect Google Drive':'Connect Google Drive'
 }
@@ -281,26 +313,33 @@ function linkDrive(form,switching=false,callback=null){
   }
   let popup
   if(!callback)activity.record('authorization')
-  try{popup=callback?exchange({code:callback.code,verifier:callback.verifier,relay:callback.relay}):connect(clientId)}catch(error){output.textContent=error.message;return}
+  try{popup=callback?exchange({code:callback.code,verifier:callback.verifier,relay:callback.relay,googleRecovery:true}):connect(clientId)}
+  catch(error){output.textContent=error.message;return}
   const hint=form===$('login')?$('linkStatus'):$('settingsStatus')
   hint.textContent=callback?'Connecting to Google Drive…':'Finish Google sign-in in the new window. Allow pop-ups if needed.'
   let selected=false
-  task(form,async()=>{
-    const {token,seconds,ticket}=await popup
+  let recoveryGrant
+  return task(form,async()=>{
+    const grant=await popup
+    const {token,seconds,ticket}=grant
     const next=newDrive()
     next.authorize(token,seconds,ticket)
     if(ticket)await next.ensure(true)
     const info=await next.account()
     const destination=accounts.choose(info.id,info.files)
+    if(grant.recoveryAccount&&grant.recoveryAccount!==info.id)throw Error('Google sign-in changed. Sign in again.')
+    if(callback?.recoveryAction&&callback.salt&&(callback.source!==destination||callback.salt!==savedSalt))
+      throw Error('Sign in with the Google account for the journal you were using.')
     if(protectedHere()||maximumState(localStorage,destination).enabled)throw Error(maximumNotice)
     if(info.count)info.protection=await next.protection(info.id)
-    await checkMembership(next,info,viaInvite||callback?.vip)
+    if(!callback?.recoveryAction)await checkMembership(next,info,viaInvite||callback?.vip)
     // A deliberate local-to-Drive import uses the current local journal.
     // It must never overwrite another account's existing browser replica.
     if(callback?.merge&&callback.source===slot&&JSON.parse(snapshot||'{}').mode==='local'){
       if(account&&account!==info.id||destination!==slot&&localStorage.getItem(destination))throw Error('Use Switch Google account to open the other saved journal.')
       cloud=next;metadata=info
       startScreen({skipTrust:true})
+      setGoogleRecovery(grant,next)
       const device=await deviceKey(slot,'get').catch(()=>null)
       if(!device||device.verifier||device.salt!==savedSalt||localStorage.getItem(slot+':logout')){
         if(device?.verifier)deviceRecord=device
@@ -318,10 +357,12 @@ function linkDrive(form,switching=false,callback=null){
       if(account&&account!==info.id||destination!==slot&&localStorage.getItem(destination))
         throw Error('This is a different saved journal. Use Switch Google account instead.')
       cloud=next;metadata=info
+      setGoogleRecovery(grant,next)
       return
     }
     if(keys&&mode==='drive'&&destination===slot){
       cloud=next;metadata=info;account=info.id
+      setGoogleRecovery(grant,next)
       await synchronize()
       return
     }
@@ -335,12 +376,17 @@ function linkDrive(form,switching=false,callback=null){
     cloud=next
     metadata=info
     account=info.id
+    recoveryGrant=grant
     selected=true
   }).finally(()=>{
     if(selected){
       $('login').reset()
       startScreen({selected:true})
-    }else driveControls()
+      setGoogleRecovery(recoveryGrant,cloud)
+    }
+    driveControls()
+  }).then(()=>{
+    if(selected&&callback?.recoveryAction)return finishGoogleLogin(callback.recoveryAction,'drive')
   })
 }
 $('switchHome').onclick=()=>linkDrive($('login'),true)
@@ -450,13 +496,15 @@ function checkTab(){
   if(aiPrivacy)checkMaximum(localStorage,slot,aiPrivacy)
   if(snapshot!==readCache()||invalidated)throw Error('Journal changed in another tab. Lock and reopen to continue.')
 }
-async function cache(next,newKeys=keys,target=mode,link=anchor,access){
+async function cache(next,newKeys=keys,target=mode,link=anchor,access,recoveryAccount){
   checkTab()
   if(keys?mode!==target:snapshot&&JSON.parse(snapshot).mode!==target)revokeSchedule()
   const persist=async()=>{
     checkTab()
+    const existing=newKeys.salt===savedSalt?JSON.parse(snapshot||'{}').recoveryAccount:undefined
     snapshot=await saveLocal({slot,snapshot,storage:localStorage,events:next,keys:newKeys,
-      previous:events,prior:keys,access,check:checkTab,metadata:{mode:target,anchor:link,writer,account}})
+      previous:events,prior:keys,access,check:checkTab,
+      metadata:{mode:target,anchor:link,writer,account,recoveryAccount:recoveryAccount||existing}})
   }
   if(navigator.locks)await navigator.locks.request(slot+':storage',persist)
   else await persist()
@@ -583,15 +631,15 @@ function unlockWithFaceID(continuation){
 function storageInfo(){
   const use=$('storage').value==='drive'
   $('storageHint').textContent=use?
-    'Connect Google Drive to open a synced journal or create one in My Drive / Menumoir. Allow both file and private app data access. Existing hidden journals are copied after unlock.':
-    'No Google account needed. Export a backup before clearing browser data or switching devices.'
+    'Connect Google Drive to open a synced journal or create one in My Drive / Menumoir. Allow file and private app data access for sync and passphrase recovery. Existing hidden journals are copied after unlock.':
+    'Journal entries stay in this browser. Google sign-in sets up passphrase recovery. Export a backup before switching devices.'
   driveControls()
 }
 $('storage').onchange=storageInfo
-async function openJournal(resuming=false,recover=false,validate,{key:creationKey,restore=false}={}){
+async function openJournal(resuming=false,recover=false,validate,{creationMaterial,restore=false,passphrase,recoveryMaterial}={}){
   const reopening=!!snapshot
-  const pass=creationKey||$('password').value
-  if(creationKey&&reopening)throw Error('A journal already exists. Reopen it first.')
+  const pass=passphrase??$('password').value
+  if(creationMaterial&&reopening)throw Error('A journal already exists. Reopen it first.')
   if(!resuming&&!deviceRecord&&snapshot){
     const current=await deviceKey(slot,'get').catch(()=>null)
     if(current?.verifier)deviceRecord=current
@@ -602,7 +650,8 @@ async function openJournal(resuming=false,recover=false,validate,{key:creationKe
     throw Error('Drive is paused. Reopen to review the local copy.')
   let state,rekeyed=false
   if(target==='drive'&&!resuming&&cloud.available()&&(recover||metadata?.protection?.salt)){
-    const result=await cloud.unlock({account,anchor,pass,recover:recover?recoveryProof:null,check:checkTab})
+    const result=await cloud.unlock({account,anchor,pass,recoveryMaterial,
+      recover:recover&&!recoveryMaterial?recoveryProof:null,check:checkTab})
     if(snapshot){
       const saved=await openLocal(snapshot,result.keys,undefined,result)
       result.events=mergeHistory(result.events,saved.events)
@@ -610,20 +659,26 @@ async function openJournal(resuming=false,recover=false,validate,{key:creationKe
     state=result
     anchor||=result.files[0].id
     rekeyed=true
-  }else if(snapshot)state=await openLocal(snapshot,trusted||pass)
-  else if(target==='drive'){
+  }else if(snapshot)state=await openLocal(snapshot,recoveryMaterial?await importMaterial(recoveryMaterial):trusted||pass)
+  else if(target==='drive'&&!creationMaterial){
     const result=await cloud.inspect(pass)
     if(result.keys){state=result;anchor=result.files[0].id}
   }
   if(!state){
-    if(!creationKey)throw Error('No journal found. Reconnect and set up a passphrase.')
-    state={keys:await derive(creationKey),events:[]}
+    if(!creationMaterial)throw Error('No journal found. Reconnect and set up a passphrase.')
+    state={keys:await importMaterial(creationMaterial),events:[]}
+  }
+  if(creationMaterial&&target==='drive'){
+    const remote=await cloud.sync({events:[],keys:state.keys,writer,check:checkTab,expected:[]})
+    anchor=remote.anchor
   }
   if(snapshot&&!anchor&&target==='drive'&&cloud.available()&&!account)
     throw Error('Choose a Google account before syncing.')
   checkTab()
   validate?.()
-  if(rekeyed||!snapshot||target!==JSON.parse(snapshot).mode)await cache(state.events,state.keys,target,anchor,rekeyed?state:undefined)
+  if(rekeyed||!snapshot||target!==JSON.parse(snapshot).mode)
+    await cache(state.events,state.keys,target,anchor,rekeyed?state:undefined,
+      creationMaterial||recoveryMaterial?requireGoogleRecovery(target).account:undefined)
   else {events=state.events;keys=state.keys;mode=target}
   restoreAIPrivacy()
   localStorage.removeItem(slot+':logout')
@@ -659,8 +714,8 @@ async function openJournal(resuming=false,recover=false,validate,{key:creationKe
     // Local authentication has succeeded. Defer catch-up reports until
     // other devices' reports arrive, without blocking navigation or saves.
     firstSync=syncRequested=true
-  }else if(recover||onlineDrive)await safeSync()
-  enter(resuming||merge||recover||reopening||!!creationKey)
+  }else if(onlineDrive)await safeSync()
+  enter(resuming||merge||recover||reopening||!!creationMaterial)
   if(merge){
     preferences('yourData')
     $('target').value='drive'
@@ -675,58 +730,121 @@ async function recoveryProof(){
   if(!result.recovery||cloud.grant()?.ticket!==ticket)throw Error('Could not verify the Google account. Reconnect and try again.')
   return result.recovery
 }
-$('recover').onclick=()=>{
-  if(!cloud.available()||!metadata?.protection?.enabled)return
-  task($('login'),async()=>{
-    await openJournal(false,true)
-    if(!$('options').open)preferences('privacyPanel')
-    if(connected)await securityDialog(true)
+$('recover').onclick=()=>beginRecoveryLogin('reset')
+function setupNewPassphrase(restore=false){
+  setupPassphrase.start({create:true,restore,info:restore?
+    'Set a passphrase for the restored journal. The backup you import keeps its original unlock credential.':
+    'Use this passphrase to unlock your journal. Your verified Google account can help reset it.'})
+}
+function showPassphraseChange(target,recovered=false){
+  setupPassphrase.start({recovered,requireCurrent:!recovered,info:recovered?
+    'Google verified access to your journal. Choose the passphrase you’ll use next time.':
+    target==='drive'?'The new passphrase will unlock this journal and its current synced files.':
+      'The new passphrase will unlock this browser’s journal.'})
+}
+function finishGoogleLogin(action,target){
+  return task($('login'),async()=>{
+    const grant=requireGoogleRecovery(target)
+    checkTab()
+    if(action==='create'||action==='restore'){
+      if(!canStartRestore())throw Error('A journal already exists. Open it first.')
+      setupNewPassphrase(action==='restore')
+    }else if(action==='change'){
+      showPassphraseChange(target)
+    }else if(action==='enroll'){
+      setupPassphrase.start({enroll:true,info:'Confirm your current passphrase or recovery key to link this Google account.'})
+    }else if(action==='reset'){
+      const salt=target==='local'?savedSalt:await cloud.recoverySalt(account,anchor)
+      if(!salt)throw Error('No journal copy is available to recover.')
+      const recovered=await grant.client.recoveryCopy(salt,grant.proof)
+      checkTab()
+      if(!recovered&&(target==='local'||!metadata?.protection?.enabled))
+        throw Error('No recovery copy was found. Try the Google account linked to this journal, or unlock on a device that can set up recovery.')
+      await openJournal(false,true,undefined,{recoveryMaterial:recovered})
+      resetMaterial=recovered
+      preferences('privacyPanel')
+      showPassphraseChange(target,true)
+    }
   }).then(setupPassphrase.focus)
 }
-async function securityDialog(recovered=false){
-  const drive=mode==='drive'
-  if(drive&&(!connected||!anchor||!cloud.available()))throw Error('Sync this journal with Google Drive before changing protection.')
-  const settings=drive?await cloud.protection(account,anchor):{}
-  if(settings.salt&&settings.salt!==keys.salt)throw Error('Reconnect and enter the latest recovery key or passphrase.')
-  if(drive){
-    metadata.checkedRecovery=settings.enabled
-    privacy.refreshSummary()
-  }
-  setupPassphrase.start({recovered,legacy:settings.enabled,requireCurrent:!recovered&&(drive||!remembered||!!deviceRecord),
-    info:recovered?'Google verified your existing recovery option. Set a passphrase to unlock your journal next time.':
-      drive?'The new passphrase will unlock this journal and its current synced files.':'The new passphrase will unlock this browser copy.'})
+function finishLocalRecovery(callback){
+  return task($('login'),async()=>{
+    if(callback.source!==slot||callback.salt!==savedSalt)throw Error('Journal changed. Start Google sign-in again.')
+    const grant=await exchange({code:callback.code,verifier:callback.verifier,relay:callback.relay,recoveryOnly:true})
+    checkTab()
+    const recoveryClient=drive()
+    recoveryClient.authorize(grant.token,grant.seconds)
+    setGoogleRecovery(grant,recoveryClient)
+    $('storage').value='local'
+    storageInfo()
+  }).then(()=>{
+    if(recoveryAvailable('local'))return finishGoogleLogin(callback.recoveryAction,'local')
+  })
 }
-$('security').onclick=()=>task($('preferences'),()=>securityDialog()).then(setupPassphrase.focus)
+$('enrollRecovery').onclick=()=>beginRecoveryLogin('enroll',mode)
+$('security').onclick=()=>{
+  if(!recoveryAvailable(mode))return beginRecoveryLogin('change',mode)
+  return task($('privacyPanel'),async()=>{
+    requireGoogleRecovery(mode)
+    if(mode==='drive'&&(!connected||!anchor))throw Error('Reconnect and sync in Settings → Storage & sync before changing the passphrase.')
+    showPassphraseChange(mode)
+  }).then(setupPassphrase.focus)
+}
 $('protect').oncancel=e=>{if(busy)e.preventDefault()}
-const setupPassphrase=passphraseSetup($,({create,restore,recovered,currentPass,newPass})=>
+$('protect').addEventListener('close',()=>{if(!$('protect').open)resetMaterial=null})
+const setupPassphrase=passphraseSetup($,({create,restore,recovered,enroll,currentPass,newPass})=>
   task($('protection'),async()=>{
     checkTab()
+    const target=restore?'local':keys?mode:$('storage').value
+    const recovery=requireGoogleRecovery(target)
     if(create){
       if(restore&&!canStartRestore())throw Error('A journal is already selected. Open it to import the backup.')
-      await openJournal(false,false,undefined,{key:newPass,restore})
+      const next=await material(newPass)
+      await recovery.client.saveRecovery(next,recovery.proof,checkTab)
+      await openJournal(false,false,undefined,{creationMaterial:next,restore})
       setupPassphrase.cancel()
       if(restore)preferences('backups',{restore:true})
       else offerAISetup()
       return
     }
-    let next
+    if(!keys)await openJournal(false,false,undefined,{passphrase:currentPass})
+    if(mode!==target)throw Error('Journal storage changed. Start again.')
     if(mode==='drive'){
       if(!cloud.available()||!anchor)throw Error('Reconnect Google Drive first.')
       await synchronize()
-      next=await cloud.protect({account,anchor,currentPass,recover:recovered?recoveryProof:null,newPass,keys,check:checkTab})
+    }
+    if(!recovered){
+      const current=await material(currentPass,keys.salt)
+      const confirmed=await importMaterial(current)
+      if(mode==='local')await openLocal(snapshot,confirmed)
+      else await cloud.inspect(confirmed,anchor)
+      if(enroll){
+        await recovery.client.saveRecovery(current,recovery.proof,checkTab)
+        await cache(events,keys,mode,anchor,undefined,recovery.account)
+        setupPassphrase.cancel()
+        preferences('privacyPanel')
+        $('securityStatus').textContent='Google recovery is ready.'
+        return
+      }
+    }
+    const nextMaterial=await material(newPass)
+    await recovery.client.saveRecovery(nextMaterial,recovery.proof,checkTab)
+    let next
+    if(mode==='drive'){
+      next=await cloud.protect({account,anchor,currentPass,recoveryMaterial:recovered?resetMaterial:null,
+        nextMaterial,recover:recovered&&!resetMaterial?recoveryProof:null,newPass,keys,check:checkTab})
       metadata.protection={enabled:false,salt:next.salt}
       metadata.checkedRecovery=false
-    }else{
-      if(!$('currentBox').hidden)await openLocal(snapshot,currentPass)
-      next=await derive(newPass)
-    }
-    try{await cache(events,next)}
+    }else next=await importMaterial(nextMaterial)
+    try{await cache(events,next,mode,anchor,undefined,recovery.account)}
     catch(error){
       if(mode!=='drive')throw error
-      throw Error('Drive changed, but this browser could not save the new copy. Keep both unlock credentials and site data. Lock, reconnect Drive and enter the new passphrase.')
+      throw Error('Drive changed, but this browser could not save the new copy. Keep site data. Reconnect and use the new passphrase or reset it with Google.')
     }
+    resetMaterial=null
     await rememberDrive()
     setupPassphrase.cancel()
+    if(!$('options').open)preferences('privacyPanel')
     $('securityStatus').textContent='Passphrase changed. Export a fresh encrypted backup.'
     privacy.show()
     privacy.refreshSummary()
@@ -739,12 +857,15 @@ $('login').onsubmit=e=>{
   e.preventDefault()
   if(busy)return
   if(!$('createHint').hidden){
-    setupPassphrase.start({create:true,info:'Use this passphrase to unlock your journal and its encrypted backups.'})
-  }else task($('login'),openJournal)
+    if(!recoveryAvailable($('storage').value))return beginRecoveryLogin('create')
+    return setupNewPassphrase()
+  }
+  return task($('login'),openJournal)
 }
 $('startRestore').onclick=()=>{
   if(busy||!canStartRestore())return
-  setupPassphrase.start({create:true,restore:true,info:'Set a passphrase for this browser. You’ll use the backup’s original passphrase or recovery key when you import it.'})
+  if(!recoveryAvailable('local'))return beginRecoveryLogin('restore','local')
+  setupNewPassphrase(true)
 }
 async function trimPhotos(){
   if(!keys||invalidated)return
@@ -843,7 +964,10 @@ async function refreshDevice(){
     settingsSummary()
   }catch{notify('Could not check device settings. Lock and reopen this journal.')}
 }
-window.addEventListener('pagehide',setupPassphrase.leave)
+window.addEventListener('pagehide',()=>{
+  setupPassphrase.leave()
+  googleRecovery=resetMaterial=null
+})
 window.addEventListener('pageshow',event=>{
   if(!event.persisted)return
   if(localStorage.getItem(slot+':logout'))return endSession()
@@ -881,7 +1005,7 @@ function resetJournal(keepGrant=false){
   autoMessage=''
   nextCheck=0
   clearTransfer()
-  trusted=metadata=null
+  trusted=metadata=googleRecovery=resetMaterial=null
   remembered=false
   forgetDrive(keepGrant);ai.clear();clients.gemini.clear();synced.clear();syncedRevision=undefined;aiPrivacy=editingPrivacy=null;store.release();provider='none'
   $('lastUsage').textContent=$('checkResult').textContent=''
@@ -893,7 +1017,7 @@ function resetJournal(keepGrant=false){
   document.title='Menumoir'
   $('login').reset();$('login').querySelector('.error').textContent=''
 }
-async function synchronize(pass){
+async function synchronize(pass,{expected,recoveryAccount}={}){
   if(protectedHere())throw Error(maximumNotice)
   retries.reset()
   syncError=''
@@ -902,10 +1026,10 @@ async function synchronize(pass){
   if(!navigator.onLine)throw Error('Offline. Reconnect to sync.')
   const run=async()=>{
     checkTab()
-    const merged=await cloud.sync({events,keys,pass,writer,anchor,check:checkTab})
+    const merged=await cloud.sync({events,keys,pass,writer,anchor,check:checkTab,expected})
     checkTab()
-    if(historyExtends(events,merged.events)||mode!=='drive'||merged.keys!==keys||anchor!==merged.anchor)
-      await cache(merged.events,merged.keys,'drive',merged.anchor)
+    if(historyExtends(events,merged.events)||mode!=='drive'||merged.keys!==keys||anchor!==merged.anchor||recoveryAccount)
+      await cache(merged.events,merged.keys,'drive',merged.anchor,undefined,recoveryAccount)
     recordProof(merged)
   }
   if(navigator.locks)await navigator.locks.request(slot,run)
@@ -1225,7 +1349,8 @@ function showDataRoutes(){
   const model=chat.model()??store.featureModel('chat').model
   const rows=dataRoutes({drive,state,synced:state==='synced',linked:cloud.available(),renewal:!!cloud.grant()?.ticket,
     member:membership()?.state,trusted:remembered,protectedKey:faceIDReady(deviceRecord,keys),
-    recovery:metadata?.id===account?metadata.checkedRecovery??metadata.protection?.enabled:undefined,
+    recovery:JSON.parse(snapshot||'{}').recoveryAccount?true:
+      metadata?.id===account?metadata.checkedRecovery??metadata.protection?.enabled:undefined,
     providers,primary:providerFor(store.featureModel('food').model),targets:providerFor(store.featureModel('targets').model),
     chat:model&&providerFor(model),
     schedule:{...schedule,provider:providerFor(schedule.model),review:!scheduleAllowed(schedule)},...aiPrivacy})
@@ -1362,6 +1487,9 @@ function preferences(page,{setup=false,restore=false}={}){
   settings.status('photoSettings','Checking…')
   void showPhotoSettings()
   $('securityStatus').textContent=''
+  const enrolled=!!JSON.parse(snapshot||'{}').recoveryAccount
+  $('recoveryStatus').textContent=enrolled?'This journal has a Google recovery account.':''
+  $('enrollRecovery').hidden=enrolled||!recoverySupported()
   welcomeSetup=setup
   $('restoreIntro').hidden=!restore
   $('backupStatus').textContent=''
@@ -1560,16 +1688,31 @@ $('mealMode').onchange=event=>{
   }).then(()=>control.focus())
 }
 $('preferences').onsubmit=e=>e.preventDefault()
+async function prepareDriveMerge(pass){
+  const remote=await cloud.inspect(pass||keys,anchor)
+  const targetKeys=remote.keys||keys
+  const recovery=requireGoogleRecovery('drive')
+  let capsule=await recovery.client.recoveryCopy(targetKeys.salt,recovery.proof)
+  if(!capsule&&remote.keys&&pass){
+    capsule=await material(pass,targetKeys.salt)
+    await recovery.client.saveRecovery(capsule,recovery.proof,checkTab)
+  }
+  if(!capsule&&!remote.recovery)
+    throw Error('Set up Google recovery before merging. For a new Drive journal, use the Google account linked to this browser’s journal.')
+  return {expected:remote.events,recoveryAccount:capsule?account:undefined}
+}
 $('applyStorage').onclick=()=>task($('preferences'),async()=>{
   const next=$('target').value
   if(next===mode)return
   if(next==='drive'){
     if(protectedHere())throw Error(maximumNotice)
     if(!metadata||!cloud.available())throw Error('Connect Google Drive first.')
-    if(metadata.protection?.enabled&&!confirm('This existing Drive journal still allows Google recovery. Merging will make local entries accessible through that Google account. Continue with legacy recovery?'))return
     const old=account
     account=metadata.id
-    const merge=()=>synchronize($('drivePass').value)
+    const merge=async()=>{
+      const pass=$('drivePass').value
+      await synchronize(pass,await prepareDriveMerge(pass))
+    }
     const count=$('driveChatSync').checked?storageChatCount:0
     try{
       if(anchor)await merge()
@@ -2111,7 +2254,8 @@ setInterval(()=>{if(!document.hidden)void pull()},120000)
 try{
   const pending=returning()
   startScreen({skipTrust:!!pending,launch:!pending,continuation})
-  if(pending)linkDrive($('login'),pending.switching,pending)
+  if(pending?.recoveryOnly)finishLocalRecovery(pending)
+  else if(pending)linkDrive($('login'),pending.switching,pending)
 }catch(e){
   startScreen({skipTrust:true})
   $('login').querySelector('.error').textContent=e.message

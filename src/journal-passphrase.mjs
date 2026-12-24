@@ -37,16 +37,18 @@ export function passphraseSetup($,save){
     dialog.close()
   }
   dialog.onclose=()=>{if(!dialog.open)reset()}
-  function start({create=false,restore=false,recovered=false,legacy=false,requireCurrent=true,info}){
+  function start({create=false,restore=false,recovered=false,enroll=false,requireCurrent=true,info}){
     reset()
-    pending={create,restore,recovered}
-    $('protectionTitle').textContent=create?'Set a journal passphrase':'Change journal passphrase'
+    pending={create,restore,recovered,enroll}
+    const action=enroll?'Set up Google recovery':create?'Set a journal passphrase':'Change journal passphrase'
+    $('protectionTitle').textContent=action
     $('protectionInfo').textContent=info
-    $('rotationNote').hidden=create
-    $('legacyNote').hidden=!legacy
+    $('rotationNote').hidden=create||enroll
+    $('newPassFields').hidden=enroll
+    next.required=repeat.required=!enroll
     $('currentBox').hidden=create||!requireCurrent
     current.required=!$('currentBox').hidden
-    $('protectNext').textContent=create?'Create journal':'Save passphrase'
+    $('protectNext').textContent=enroll?'Set up recovery':create?'Create journal':'Save passphrase'
     dialog.showModal()
     focus()
   }
@@ -61,19 +63,20 @@ export function passphraseSetup($,save){
     if(!job||!dialog.open||job.busy)return
     error.textContent=''
     const newPass=next.value
-    if(Array.from(newPass.trim()).length<6){
+    if(!job.enroll&&Array.from(newPass.trim()).length<6){
       error.textContent='Use at least 6 characters for your new passphrase.'
       next.focus()
       return
     }
-    if(newPass!==repeat.value){
+    if(!job.enroll&&newPass!==repeat.value){
       error.textContent='The passphrases don’t match.'
       repeat.focus()
       return
     }
     const currentPass=current.required?current.value:''
     job.busy=true
-    try{await save({create:job.create,restore:job.restore,recovered:job.recovered,currentPass,newPass})}
+    const {create,restore,recovered,enroll}=job
+    try{await save({create,restore,recovered,enroll,currentPass,newPass})}
     finally{job.busy=false}
   }
   function leave(){

@@ -1,8 +1,26 @@
 {
   "evidence": {
-    "base": "d08779edb8c04fa6baa83c6a3a56b701806876c0",
-    "digest": "032b75b0b0f69d33481720d82f49e849034c8d46bee00201cca593398f2a708c",
+    "base": "3962c0169d82599f9bceda3aa22a1fa968858118",
+    "digest": "665f432dd5c362533d4b04eacfea4ac9acce96cd803665d9fece86d90b6800eb",
     "changes": [
+      {
+        "path": "functions/oauth/session.js",
+        "change": "modified",
+        "categories": [
+          "network",
+          "permissions",
+          "encryption",
+          "storage",
+          "defaults",
+          "costs"
+        ],
+        "oldHosts": [
+          "www.googleapis.com"
+        ],
+        "newHosts": [
+          "www.googleapis.com"
+        ]
+      },
       {
         "path": "src/app.mjs",
         "change": "modified",
@@ -11,7 +29,8 @@
           "encryption",
           "storage",
           "aiPromptsAndFields",
-          "defaults"
+          "defaults",
+          "costs"
         ]
       },
       {
@@ -30,13 +49,40 @@
           "permissions",
           "encryption",
           "storage",
-          "defaults",
-          "costs"
+          "defaults"
         ]
       },
       {
         "path": "src/journal-passphrase.mjs",
-        "change": "added",
+        "change": "modified",
+        "categories": [
+          "encryption",
+          "storage",
+          "defaults"
+        ]
+      },
+      {
+        "path": "src/offline-auth.mjs",
+        "change": "modified",
+        "categories": [
+          "network",
+          "permissions",
+          "encryption",
+          "storage",
+          "aiPromptsAndFields",
+          "defaults",
+          "costs"
+        ],
+        "oldHosts": [
+          "www.googleapis.com"
+        ],
+        "newHosts": [
+          "www.googleapis.com"
+        ]
+      },
+      {
+        "path": "src/privacy-summary.mjs",
+        "change": "modified",
         "categories": [
           "encryption",
           "storage",
@@ -50,23 +96,16 @@
           "permissions",
           "encryption",
           "storage",
-          "defaults"
+          "defaults",
+          "costs"
         ]
       },
       {
         "path": "src/protection.mjs",
         "change": "modified",
         "categories": [
-          "encryption"
-        ]
-      },
-      {
-        "path": "src/recovery-key.mjs",
-        "change": "removed",
-        "categories": [
           "encryption",
-          "storage",
-          "defaults"
+          "storage"
         ]
       },
       {
@@ -78,23 +117,17 @@
           "costs",
           "release"
         ]
-      },
-      {
-        "path": "src/ui.css",
-        "change": "modified",
-        "categories": [
-          "defaults"
-        ]
       }
     ]
   },
   "disclosure": {
-    "aiPromptsAndFields": "Journal setup still opens the existing optional AI setup after creation. The form changes do not alter any prompts, request fields, recipients or AI consent.",
-    "costs": "Creating, unlocking or changing the passphrase makes no paid request. Existing provider prices and membership quota rules remain in effect.",
-    "defaults": "New journals and restore destinations use a passphrase the user enters twice. The same form lets existing users intentionally replace a recovery key or passphrase, with a minimum of six characters after trimming for validation.",
-    "encryption": "The browser uses the exact entered passphrase with the existing v1 key derivation and encryption. Earlier credentials can open existing journals and backups. Read-back checks, interrupted-rotation recovery and the verified Face ID device path are preserved. User-chosen passphrases vary in strength, so the form explains that short or common passphrases are easier to guess.",
-    "permissions": "Drive remains optional and requests the same Google scopes. Only earlier Google recovery enrollments can use legacy recovery. A successful passphrase change retires that recovery option for the current synced files.",
-    "release": "The release notes explain passphrase setup, earlier credential support and backup access. The app update stays compatible with the existing journal format.",
-    "storage": "The passphrase form uses local input fields and clears them on success, cancel and page exit. The app derives the journal key in the browser and does not send the passphrase to Google, OpenDoers or AI providers. Existing local and Drive snapshot locations and retention remain in effect."
+    "aiPromptsAndFields": "The changed account controls pass Google authorization codes, grant types and recovery context to the sign-in flow. They do not include model inputs, nutrition records, photos or provider API keys.",
+    "costs": "Recovery signs in to Google and reads or saves small encrypted app-data files. Registration, unlock and replacement make no AI requests and consume no AI credits or VIP quota.",
+    "defaults": "New journals verify Google recovery before creation in both storage modes. Existing journals retain their current unlock credentials and can enroll in Privacy & Security. Face ID remains optional and Maximum Privacy still pauses journal sync.",
+    "encryption": "The browser wraps existing journal key material with an account-specific key derived by the authorized sign-in service. It verifies the new encrypted recovery copy before publishing a new journal key. Existing journal and backup formats and verified Drive key transitions still apply.",
+    "network": "The sign-in function exchanges fresh codes at Google and looks up the account permission identifier. The browser reads and writes encrypted recovery records in the account’s private Google app data. Browser-only recovery leaves the journal and chat files on the device.",
+    "permissions": "Browser-only recovery requests drive.appdata. Drive sync also requests drive.file. A fresh authorization code and Google-verified identity are required for the new wrapping key. Recovery-only grants have no renewal ticket. Existing explicit legacy recovery still uses its existing ticket flow.",
+    "release": "Version 1.9 adds account enrollment and replacement to both journal routes and changes the Pages OAuth session function. Bundle them from the same reviewed revision and verify the two routes, OAuth and private app-data access before production use.",
+    "storage": "Encrypted recovery records contain derived journal key material in private Google app data. The browser index records the linked account identifier. Older records can remain for earlier copies. Recovery-only tokens and wrapping material live only in the active browser session."
   }
 }

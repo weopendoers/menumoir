@@ -32,7 +32,7 @@ Existing hidden journals require new consent. Sync old devices first and downloa
 
 The app identifies its own files by private properties. A same-named folder cannot claim a journal. Restore missing files from Trash before retrying. Multiple root folders, sharing and inaccessible files can pause sync. A dated backup retains the recovery key or passphrase used at creation. Test recovery into a separate browser-only profile. Readable exports contain current data and cannot restore full revision history.
 
-The updated browser requests a legacy wrapping key only after confirming that the selected Drive account still has a v1 recovery copy and the user chooses that path. The session function accepts the explicit legacy request with a renewal ticket. The older enrollment request no longer returns a wrapping key. Update the client and function together. The service verifies Google identity. Only the browser checks journal enrollment. It cannot open a migrated current key from its account-specific value alone. See [recovery keys](../STORAGE.md#recovery-keys) for old copies, interruptions and recovery boundaries.
+Google recovery requires the approved client and Pages session function. Browser-only recovery uses the private app data scope with a short-lived Google grant. Drive sync continues to use its two scopes and an encrypted renewal ticket. A fresh code exchange can request a recovery wrapping key for the verified account. Legacy recovery accepts its existing explicit ticket request. Update the Pages function and browser together. Verify enrollment, a wrong Google account, passphrase replacement and a second reset on both entry routes. [Google’s supported scopes for account lookup](https://developers.google.com/workspace/drive/api/reference/rest/v3/about/get#authorization-scopes)
 
 ## App release verification
 
@@ -89,12 +89,12 @@ The main and VIP routes use a single client. Build the client, Pages Functions a
 | --- | --- |
 | Build environment | Only the public OAuth web client ID, `GOOGLE_CLIENT_ID`. It is visible in client.mjs. Omit it for local-only use. |
 | Pages production variables | The same `GOOGLE_CLIENT_ID`, the HTTPS origin `MEMBERSHIP_SERVICE` and the verified administrator address `ADMIN_EMAIL` |
-| Pages secrets | `GOOGLE_CLIENT_SECRET` and `MEMBERSHIP_SECRET` |
+| Pages secrets | `GOOGLE_CLIENT_SECRET` and `MEMBERSHIP_SECRET`. Optional `GOOGLE_RECOVERY_SECRET` pins the wrapping secret for new recovery copies across changes to the OAuth client secret. |
 | Invitation Worker | Existing D1 binding `DB`, rate limiter `LIMIT`, and the secrets `MEMBERSHIP_SECRET` and `OPENAI_API_KEY` |
 
 Older Workers may also have the encrypted `VIP_ACCESS` secret. Leave it in Cloudflare. New installations do not need it. The release check rejects duplicate names, unknown bindings and plaintext substitutes for secrets.
 
-Keep deployment variables and binding identifiers outside Git. Set the runtime variables before deploying the Pages package. Preserve existing secrets, OAuth project, callback, database and rate limiter. The Worker and Pages share the membership secret. Never pass server secrets into the browser build. Do not initialize a new database for an upgrade.
+Keep deployment variables and binding identifiers outside Git. Set the runtime variables before deploying the Pages package. Preserve existing secrets, OAuth project, callback, database and rate limiter. The Worker and Pages share the membership secret. Set a stable random `GOOGLE_RECOVERY_SECRET` before first enrollment if available. If enrolled journals used the OAuth secret as the recovery root, preserve its original value in `GOOGLE_RECOVERY_SECRET` before rotating the OAuth secret. Changing the root without preserving that value prevents opening those recovery copies. Legacy recovery and renewal tickets continue to depend on the original OAuth secret. Never pass server secrets into the browser build. Do not initialize a new database for an upgrade.
 
 Before any authorized dashboard upload, [check the disclosure](release-verification.md#prepare-a-disclosure-after-integration) against the previous upstream revision. Manual uploads do not produce upstream attestations. For a dashboard upload, start in a clean checkout with the public ID exported and Wrangler 4.176.0 on PATH. Run the verification commands in the [README](../README.md) first. Build the standalone Pages handler and Worker separately.
 
