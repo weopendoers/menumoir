@@ -61,7 +61,7 @@ export function view(events){
   reports.sort((a,b)=>Number(!!b.analysis)-Number(!!a.analysis)||b.generatedAt.localeCompare(a.generatedAt))
   return {entries:entries.sort(first),reports,values,current,conflicts,unusable}
 }
-export function journal({history,save,sync,status,analyze,model,connectedModels=()=>({...modelNames,...geminiNames}),reserve=async()=>true,deferReports=()=>false}){
+export function journal({history,save,sync,status,analyze,model,connectedModels=()=>({...modelNames,...geminiNames}),reserve=async()=>true,checkBudget=()=>{},deferReports=()=>false}){
   let previous,cache,index,checked,archiveWarning=''
   let profileCache
   function read(){
@@ -71,11 +71,43 @@ export function journal({history,save,sync,status,analyze,model,connectedModels=
   }
   const defaults={model:model()||defaultModel,effort:defaultEffort}
   const models=()=>Object.keys(connectedModels())
-  // Keep guidance in the existing photo record for v1 readers. Only model and
-  // effort are shared with Chat, target suggestions and Yummary.
+  // v1 readers still see the shared default. A missing feature follows it.
   function modelSettings(){
-    const {model,effort}=read().values.photo||defaults
+    const {model,effort=defaultEffort}=read().values.photo||defaults
     return {model,effort}
+  }
+  const features=['food','chat','targets']
+  function override(key){
+    const saved=read().values.photo?.features?.[key]
+    return saved?{model:saved.model,effort:saved.effort}:null
+  }
+  function featureModel(feature){
+    if(read().unusable.has('photo')||read().conflicts.has(idOf('photo')))return {model:'',effort:defaultEffort}
+    return override(feature)||modelSettings()
+  }
+  function featureConfig(){
+    const overrides=Object.fromEntries(features.map(key=>[key,override(key)]))
+    return {defaults:modelSettings(),overrides,models:models(),efforts,schedule:scheduleNow()}
+  }
+  async function setFeatures({previous,overrides}){
+    const current=featureConfig()
+    check(same(previous.defaults,current.defaults)&&same(previous.overrides,current.overrides))
+    const photo={...(read().values.photo||defaults)}
+    const next={...photo.features}
+    for(const [key,value] of Object.entries(overrides)){
+      if(!features.includes(key))throw Error('Unknown AI feature.')
+      if(same(current.overrides[key],value))continue
+      if(value===null)delete next[key]
+      else{
+        const {model,effort}=value
+        validateModel(model,effort)
+        next[key]={model,effort}
+      }
+    }
+    if(same(next,photo.features||{}))return
+    if(Object.keys(next).length)photo.features=next
+    else delete photo.features
+    await setting('photo',photo)
   }
   function mealMode(){
     const mode=read().values.photo?.guidanceMode
@@ -86,20 +118,49 @@ export function journal({history,save,sync,status,analyze,model,connectedModels=
     if(!validGuidanceMode(mode))throw Error('Choose a meal guidance mode.')
     if(mode!==previous)await setting('photo',{...(read().values.photo||defaults),guidanceMode:mode})
   }
-  const scheduleNow=()=>({time:'06:00',zone:zone(),...modelSettings(),...read().values.schedule})
-  async function autoChoice(enabled,previous){
-    check(same(previous,scheduleNow()))
-    const schedule=read().values.schedule||{time:previous.time,zone:previous.zone}
-    await setting('schedule',{...schedule,autoAI:enabled,dailyFoods:enabled,foodProfile:enabled,weeklyFoods:enabled,
-      quarterlyFrom:schedule.quarterlyFrom||initialStart(previous),autoFrom:schedule.autoFrom||initialStart(previous)})
+  function scheduleNow(){
+    const {selectiveAI,...saved}=read().values.schedule||{}
+    return {time:'06:00',zone:zone(),...modelSettings(),...saved,...(selectiveAI?{autoAI:true}:{})}
   }
+  async function saveSchedule({time,zone,model,effort,previous,periods=previous.periods??reportKinds,autoAI}){
+    check(same(previous,scheduleNow()))
+    if(model!==previous.model||effort!==previous.effort)validateModel(model,effort)
+    if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(time))throw Error('Enter a valid start time.')
+    clock(zone)
+    if(!Array.isArray(periods)||!periods.every(kind=>reportKinds.includes(kind))||new Set(periods).size!==periods.length)
+      throw Error('Choose valid Yummary periods.')
+    const enabled=autoAI??previous.autoAI
+    if(enabled&&!periods.length)throw Error('Select at least one period or turn off automatic AI.')
+    const approved=autoAI===true||enabled===true&&autoApproved(previous)
+    const start=initialStart({zone})
+    const periodStarts={}
+    if(previous.autoAI&&enabled)for(const kind of periods){
+      const from=previous.periods&&!previous.periods.includes(kind)?start:previous.periodStarts?.[kind]
+      if(from)periodStarts[kind]=from
+    }
+    // Older clients cannot honor selective consent. They must see automatic
+    // reports as off, including during catch-up when a period is re-enabled.
+    const selective=enabled&&(periods.length!==reportKinds.length||Object.keys(periodStarts).length>0)
+    await setting('schedule',{time,zone,model,effort,periods,
+      ...(selective?{autoAI:false,selectiveAI:true}:{autoAI:enabled}),
+      autoFrom:previous.autoAI&&previous.autoFrom||start,quarterlyFrom:previous.autoAI&&previous.quarterlyFrom||start,
+      ...(Object.keys(periodStarts).length?{periodStarts}:{}),
+      dailyFoods:approved,foodProfile:approved,weeklyFoods:approved})
+  }
+  const autoChoice=(enabled,previous)=>saveSchedule({...previous,previous,autoAI:enabled})
   function validateModel(model,effort){
     if(!models().includes(model)||!efforts.includes(effort))throw Error('Choose a connected model and reasoning effort.')
   }
   async function setModel({model,effort,previous}){
     check(same(modelSettings(),previous))
     if(!(Object.hasOwn(modelNames,model)||Object.hasOwn(geminiNames,model))||!efforts.includes(effort))throw Error('Choose a supported model and reasoning effort.')
-    await setting('photo',{...read().values.photo,model,effort})
+    const {photo,schedule}=read().values
+    const updates=[change(history(),idOf('photo'),{type:'setting',kind:'photo',data:{...photo,model,effort}})]
+    check(!read().conflicts.has(idOf('photo')))
+    // Pin a previously approved legacy schedule before changing its inherited provider.
+    if(schedule?.autoAI&&(!schedule.model||!schedule.effort))updates.push(
+      change(history(),idOf('schedule'),{type:'setting',kind:'schedule',data:scheduleNow()}))
+    await save(updates)
   }
   const setting=async(kind,data)=>{
     const id=idOf(kind)
@@ -180,6 +241,7 @@ export function journal({history,save,sync,status,analyze,model,connectedModels=
     const [updated]=archive(entries,reports,values.goals||{},values.goal||'',schedule,report)
     if(!updated.meals)throw Error('No meals remain in this period.')
     const {model,effort}=schedule
+    validateModel(model,effort)
     const token=session
     const before=history()
     const context={}
@@ -193,6 +255,7 @@ export function journal({history,save,sync,status,analyze,model,connectedModels=
     check(token===session&&before===history()&&!inFlight.has(id))
     inFlight.add(id)
     try{
+      checkBudget({model,automatic:!!automaticRun})
       const granted=await reserve(report,schedule,!automaticRun)
       check(token===session&&before===history())
       if(!granted){
@@ -208,7 +271,7 @@ export function journal({history,save,sync,status,analyze,model,connectedModels=
       try{
         check(token===session&&before===history())
         const output=await analyzeHealthReport(updated,{entries,children,...context,settings:{model,effort},
-          run:({prompt,includeProfile,weeklyFoods})=>analyze({summary:true,prompt,includeProfile,weeklyFoods,model,effort})})
+          run:({prompt,includeProfile,weeklyFoods})=>analyze({summary:true,prompt,includeProfile,weeklyFoods,model,effort},{feature:report.kind,automatic:!!automaticRun})})
         if(output.analysis.foodCards)output.analysis.foodStamp=foodStamp
         const commit=async()=>{
           check(token===session)
@@ -326,18 +389,12 @@ export function journal({history,save,sync,status,analyze,model,connectedModels=
         await setting('goals',next)
         return {goals:next}
       }
-      case 'report-schedule':{
-        check(same(schedule,data.previous))
-        const {time,zone,model,effort}=data
-        if(model!==schedule.model||effort!==schedule.effort)validateModel(model,effort)
-        clock(zone)
-        const autoAI=data.autoAI??schedule.autoAI
-        const autoFrom=schedule.autoAI&&schedule.autoFrom||initialStart({zone})
-        await setting('schedule',{time,zone,model,effort,autoAI,autoFrom,dailyFoods:autoAI===true,foodProfile:autoAI===true,
-          weeklyFoods:data.autoAI===true||autoApproved(schedule)&&autoAI===true,
-          quarterlyFrom:schedule.autoAI&&schedule.quarterlyFrom||initialStart({zone})})
-        return {reportSchedule:read().values.schedule}
-      }
+      case 'report-schedule':
+        await saveSchedule(data)
+        return {reportSchedule:scheduleNow()}
+      case 'ai-features':
+        if(data)await setFeatures(data)
+        return featureConfig()
       case 'photo-settings':
         if(data){validateModel(data.model,data.effort);await setModel(data)}
         return {settings:modelSettings(),defaults,models:models(),efforts}
@@ -345,14 +402,18 @@ export function journal({history,save,sync,status,analyze,model,connectedModels=
         if(data)await setMealMode(data)
         return {mode:mealMode()}
       case 'suggest-targets':{
-        check(same(photo,data.settings))
-        return analyze({targets:true,goal:data.goal,model:photo.model,effort:photo.effort})
+        const settings=featureModel('targets')
+        check(same(settings,data.settings))
+        validateModel(settings.model,settings.effort)
+        return analyze({targets:true,goal:data.goal,...settings})
       }
       case 'photo':{
-        const token=session,guidanceMode=mealMode()
+        const token=session,guidanceMode=mealMode(),photo=featureModel('food')
+        if(data.has('settings'))check(same(photo,JSON.parse(data.get('settings'))))
         const afterPhotos=Number(data.get('afterPhotos')??0)
         const images=await Promise.all(data.getAll('photos').map(jpeg))
-        check(token===session)
+        check(token===session&&same(photo,featureModel('food')))
+        validateModel(photo.model,photo.effort)
         const meal=data.has('meal')?JSON.parse(data.get('meal')):undefined
         const result=await analyze({description:data.get('description')||'',images,meal,guidanceMode,afterPhotos,...photo})
         check(token===session)
@@ -404,7 +465,7 @@ export function journal({history,save,sync,status,analyze,model,connectedModels=
       await save([change(history(),item.id,selected.value)])
     })
   }
-  return {modelSettings,setModel,mealMode,setMealMode,scheduleNow,automatic,autoChoice,prepareAuto:report=>prepare(report,true),
+  return {modelSettings,featureModel,featureConfig,setModel,mealMode,setMealMode,scheduleNow,automatic,autoChoice,prepareAuto:report=>prepare(report,true),
     release:()=>{session++;inFlight.clear();profileCache=previous=cache=index=checked=null;archiveWarning=''},api:request,resolveConflict,readDraft,writeDraft:(...args)=>serial(()=>writeDraft(...args)),
     clearDraft:draft=>serial(()=>clearDraft(draft)),serial,working:()=>pending>0}
 }

@@ -10,6 +10,7 @@ export function initialStart(schedule,now=new Date()){
 }
 export function candidates({reports,entries,conflicts},schedule,now=new Date()){
   if(conflicts.size||schedule.autoAI===false)return []
+  const enabled=schedule.periods??reportKinds
   const [day,time]=clock(schedule.zone,now).local.split('T')
   const cutoff=time.slice(0,5)<schedule.time?addDays(day,-1):day
   const start=schedule.autoFrom||initialStart(schedule,now)
@@ -18,6 +19,7 @@ export function candidates({reports,entries,conflicts},schedule,now=new Date()){
   for(const r of reports){
     const id=periodId(r)
     if(!reportKinds.includes(r.kind)||!r.due||r.due<start||r.due>cutoff||done.has(id)||due.has(id))continue
+    if(!enabled.includes(r.kind)||r.due<schedule.periodStarts?.[r.kind])continue
     // Newly introduced quarters must not silently bill for the entire journal.
     if(r.kind==='quarterly'&&r.due<(schedule.quarterlyFrom||initialStart(schedule,now)))continue
     if(entries.some(e=>e.local.slice(0,10)>=r.from&&e.local.slice(0,10)<=r.to))due.set(id,r)

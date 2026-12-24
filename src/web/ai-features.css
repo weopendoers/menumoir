@@ -1,0 +1,14 @@
+.ai-section,.ai-periods{border:0;min-width:0;margin:0;padding:0}
+.ai-section>legend,.ai-periods>legend{padding:0;font-weight:650}
+.ai-section>legend{font-size:17px}
+.ai-section+.ai-section{margin-top:28px}
+.ai-section button{margin-top:14px}
+.ai-section [role=alert]:empty{display:none}
+.ai-model select,.report-settings input:not([type=checkbox]){display:block;width:100%;min-width:0;margin-top:5px}
+.report-settings .hint,.ai-periods small{font-size:14px;line-height:1.45;color:var(--muted)}
+.ai-periods{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px;margin:14px 0}
+.ai-periods>legend{font-size:14px;margin-bottom:8px}
+.ai-periods:disabled{opacity:.65}
+.ai-periods small{display:block;font-size:13px;font-weight:400}
+#options .ai-periods label,.report-settings .ai-periods label{margin:0;font-size:14px}
+@media(max-width:430px){.ai-periods{grid-template-columns:1fr}}

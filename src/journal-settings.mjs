@@ -1,3 +1,4 @@
+import {reportKinds} from './web/reports.mjs'
 import {validCards} from './food-cards.mjs'
 import {nutrients} from './web/nutrients.mjs'
 import {clock} from './web/time.mjs'
@@ -18,12 +19,17 @@ function targets(values){
 }
 // A disconnected or retired model may still appear in an older journal.
 const model=v=>text(v)&&v.trim().length>0
+const featureModels=v=>object(v)&&Object.values(v).every(x=>object(x)&&model(x.model)&&model(x.effort))
+const periods=v=>strings(v)&&new Set(v).size===v.length&&v.every(kind=>reportKinds.includes(kind))
+const periodStarts=v=>object(v)&&Object.entries(v).every(([kind,start])=>reportKinds.includes(kind)&&date(start))
 function schedule(v){
   if(!object(v))return false
   if(v.zone!==undefined)clock(v.zone)
   return optional(v.time,t=>text(t)&&/^([01]\d|2[0-3]):[0-5]\d$/.test(t))&&
     optional(v.autoFrom,date)&&optional(v.quarterlyFrom,date)&&optional(v.model,model)&&optional(v.effort,model)&&
-    [v.autoAI,v.dailyFoods,v.foodProfile,v.weeklyFoods].every(flag=>optional(flag,x=>typeof x==='boolean'))
+    optional(v.periods,periods)&&optional(v.periodStarts,periodStarts)&&
+    (!v.selectiveAI||v.autoAI===false&&v.periods?.length>0)&&
+    [v.autoAI,v.selectiveAI,v.dailyFoods,v.foodProfile,v.weeklyFoods].every(flag=>optional(flag,x=>typeof x==='boolean'))
 }
 function analysis(v){
   return object(v)&&text(v.overview)&&strings(v.patterns)&&strings(v.nextSteps)&&
@@ -48,7 +54,7 @@ function report(v){
 }
 const checks={
   goal:text,goals:targets,schedule,report,
-  photo:v=>object(v)&&model(v.model)&&optional(v.effort,model),
+  photo:v=>object(v)&&model(v.model)&&optional(v.effort,model)&&optional(v.features,featureModels),
   draft:v=>object(v)&&text(v.text)&&optional(v.id,text)&&optional(v.entry,e=>object(e)&&text(e.id)&&text(e.version))&&
     optional(v.time,t=>date(t)||object(t)&&text(t.local)&&text(t.zone))
 }
