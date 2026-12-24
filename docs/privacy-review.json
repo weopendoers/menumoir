@@ -1,7 +1,7 @@
 {
   "evidence": {
     "base": "d6028a42f160691e45996e902b5d662dd297054b",
-    "digest": "bd44f2f21512ee5cce3dad1501ed2c1db068783f35cec754f637d8518704c486",
+    "digest": "1f8a9654ebb748b9e2de6b477d860b043e500ad19754f0914ce305f864d5418c",
     "changes": [
       {
         "path": ".github/deploy/release.mjs",
@@ -18,7 +18,40 @@
           "permissions",
           "encryption",
           "aiPromptsAndFields",
+          "defaults",
           "dependencies",
+          "costs",
+          "release"
+        ]
+      },
+      {
+        "path": "build.mjs",
+        "change": "modified",
+        "categories": [
+          "permissions",
+          "encryption",
+          "storage",
+          "aiPromptsAndFields",
+          "dependencies",
+          "release"
+        ]
+      },
+      {
+        "path": "functions/oauth/session.js",
+        "change": "modified",
+        "categories": [
+          "permissions",
+          "encryption",
+          "defaults",
+          "costs"
+        ]
+      },
+      {
+        "path": "scripts/check-release-notes.mjs",
+        "change": "added",
+        "categories": [
+          "storage",
+          "defaults",
           "costs",
           "release"
         ]
@@ -33,6 +66,30 @@
           "storage",
           "aiPromptsAndFields",
           "defaults",
+          "dependencies",
+          "costs",
+          "release"
+        ]
+      },
+      {
+        "path": "scripts/read-backup.mjs",
+        "change": "added",
+        "categories": [
+          "encryption",
+          "storage",
+          "aiPromptsAndFields",
+          "defaults",
+          "costs",
+          "release"
+        ]
+      },
+      {
+        "path": "scripts/review-build.sh",
+        "change": "added",
+        "categories": [
+          "network",
+          "encryption",
+          "storage",
           "dependencies",
           "costs",
           "release"
@@ -54,18 +111,436 @@
         "newHosts": [
           "menumoir.weopendoers.org"
         ]
+      },
+      {
+        "path": "server.mjs",
+        "change": "modified",
+        "categories": [
+          "network",
+          "storage",
+          "aiPromptsAndFields",
+          "defaults",
+          "release"
+        ],
+        "oldHosts": [
+          "localhost"
+        ],
+        "newHosts": [
+          "127.0.0.1"
+        ]
+      },
+      {
+        "path": "src/ai-privacy.mjs",
+        "change": "modified",
+        "categories": [
+          "encryption",
+          "storage",
+          "aiPromptsAndFields",
+          "defaults",
+          "costs"
+        ]
+      },
+      {
+        "path": "src/ai-review.mjs",
+        "change": "added",
+        "categories": [
+          "network",
+          "permissions",
+          "encryption",
+          "storage",
+          "aiPromptsAndFields",
+          "defaults",
+          "costs"
+        ]
+      },
+      {
+        "path": "src/app.mjs",
+        "change": "modified",
+        "categories": [
+          "permissions",
+          "encryption",
+          "storage",
+          "aiPromptsAndFields",
+          "defaults",
+          "costs"
+        ]
+      },
+      {
+        "path": "src/chat-backup.mjs",
+        "change": "added",
+        "categories": [
+          "permissions",
+          "encryption",
+          "storage",
+          "aiPromptsAndFields",
+          "defaults"
+        ]
+      },
+      {
+        "path": "src/chat-context.mjs",
+        "change": "modified",
+        "categories": [
+          "aiPromptsAndFields",
+          "defaults"
+        ]
+      },
+      {
+        "path": "src/chat-dialogs.mjs",
+        "change": "modified",
+        "categories": [
+          "aiPromptsAndFields",
+          "defaults"
+        ]
+      },
+      {
+        "path": "src/chat-history.mjs",
+        "change": "modified",
+        "categories": [
+          "storage",
+          "aiPromptsAndFields"
+        ]
+      },
+      {
+        "path": "src/chat-stream.mjs",
+        "change": "modified",
+        "categories": [
+          "network",
+          "permissions",
+          "storage",
+          "aiPromptsAndFields",
+          "defaults",
+          "costs"
+        ]
+      },
+      {
+        "path": "src/chat.mjs",
+        "change": "modified",
+        "categories": [
+          "storage",
+          "aiPromptsAndFields",
+          "defaults",
+          "costs"
+        ]
+      },
+      {
+        "path": "src/core.mjs",
+        "change": "modified",
+        "categories": [
+          "encryption",
+          "storage"
+        ]
+      },
+      {
+        "path": "src/device.mjs",
+        "change": "modified",
+        "categories": [
+          "encryption",
+          "defaults"
+        ]
+      },
+      {
+        "path": "src/drive-folder.mjs",
+        "change": "modified",
+        "categories": [
+          "encryption",
+          "storage"
+        ]
+      },
+      {
+        "path": "src/drive.mjs",
+        "change": "modified",
+        "categories": [
+          "permissions",
+          "encryption",
+          "storage",
+          "aiPromptsAndFields",
+          "defaults",
+          "costs"
+        ]
+      },
+      {
+        "path": "src/gemini.mjs",
+        "change": "modified",
+        "categories": [
+          "network",
+          "permissions",
+          "storage",
+          "aiPromptsAndFields",
+          "costs"
+        ]
+      },
+      {
+        "path": "src/index.html",
+        "change": "modified",
+        "categories": [
+          "permissions",
+          "encryption",
+          "storage",
+          "aiPromptsAndFields",
+          "defaults",
+          "costs"
+        ]
+      },
+      {
+        "path": "src/install.mjs",
+        "change": "modified",
+        "categories": [
+          "permissions",
+          "storage",
+          "aiPromptsAndFields",
+          "defaults"
+        ]
+      },
+      {
+        "path": "src/journal.mjs",
+        "change": "modified",
+        "categories": [
+          "storage",
+          "aiPromptsAndFields",
+          "defaults",
+          "costs"
+        ]
+      },
+      {
+        "path": "src/membership.mjs",
+        "change": "modified",
+        "categories": [
+          "network",
+          "permissions",
+          "storage",
+          "aiPromptsAndFields",
+          "costs"
+        ]
+      },
+      {
+        "path": "src/openai.mjs",
+        "change": "modified",
+        "categories": [
+          "network",
+          "permissions",
+          "encryption",
+          "storage",
+          "aiPromptsAndFields",
+          "defaults",
+          "costs"
+        ]
+      },
+      {
+        "path": "src/passkey.mjs",
+        "change": "modified",
+        "categories": [
+          "permissions",
+          "encryption",
+          "storage"
+        ]
+      },
+      {
+        "path": "src/privacy-activity.mjs",
+        "change": "added",
+        "categories": [
+          "encryption",
+          "storage",
+          "aiPromptsAndFields",
+          "defaults",
+          "costs"
+        ]
+      },
+      {
+        "path": "src/privacy-controls.mjs",
+        "change": "modified",
+        "categories": [
+          "permissions",
+          "encryption",
+          "storage",
+          "aiPromptsAndFields",
+          "defaults"
+        ]
+      },
+      {
+        "path": "src/privacy-summary.mjs",
+        "change": "modified",
+        "categories": [
+          "permissions",
+          "encryption",
+          "storage",
+          "aiPromptsAndFields",
+          "defaults",
+          "costs"
+        ]
+      },
+      {
+        "path": "src/privacy.html",
+        "change": "modified",
+        "categories": [
+          "network",
+          "permissions",
+          "encryption",
+          "storage",
+          "aiPromptsAndFields",
+          "defaults",
+          "costs"
+        ],
+        "newHosts": [
+          "github.com"
+        ]
+      },
+      {
+        "path": "src/protection.mjs",
+        "change": "modified",
+        "categories": [
+          "encryption",
+          "storage",
+          "aiPromptsAndFields"
+        ]
+      },
+      {
+        "path": "src/recovery-key.mjs",
+        "change": "added",
+        "categories": [
+          "encryption",
+          "storage",
+          "defaults"
+        ]
+      },
+      {
+        "path": "src/release-notes.json",
+        "change": "added",
+        "categories": [
+          "network",
+          "encryption",
+          "storage",
+          "defaults",
+          "costs",
+          "release"
+        ]
+      },
+      {
+        "path": "src/structured-run.mjs",
+        "change": "modified",
+        "categories": [
+          "storage",
+          "aiPromptsAndFields",
+          "defaults",
+          "costs"
+        ]
+      },
+      {
+        "path": "src/sw.js",
+        "change": "modified",
+        "categories": [
+          "network",
+          "permissions",
+          "encryption",
+          "storage",
+          "aiPromptsAndFields",
+          "defaults",
+          "dependencies",
+          "costs",
+          "release"
+        ]
+      },
+      {
+        "path": "src/ui.css",
+        "change": "modified",
+        "categories": [
+          "encryption",
+          "aiPromptsAndFields",
+          "defaults"
+        ]
+      },
+      {
+        "path": "src/update-session.mjs",
+        "change": "removed",
+        "categories": [
+          "network",
+          "encryption",
+          "storage",
+          "defaults",
+          "release"
+        ]
+      },
+      {
+        "path": "src/update.html",
+        "change": "modified",
+        "categories": [
+          "encryption",
+          "storage",
+          "dependencies",
+          "release"
+        ]
+      },
+      {
+        "path": "src/update.js",
+        "change": "modified",
+        "categories": [
+          "permissions",
+          "encryption",
+          "storage",
+          "defaults",
+          "costs",
+          "release"
+        ]
+      },
+      {
+        "path": "src/updates.mjs",
+        "change": "added",
+        "categories": [
+          "network",
+          "permissions",
+          "encryption",
+          "storage",
+          "aiPromptsAndFields",
+          "defaults",
+          "costs"
+        ]
+      },
+      {
+        "path": "src/web/ai-features.mjs",
+        "change": "modified",
+        "categories": [
+          "aiPromptsAndFields",
+          "defaults",
+          "costs"
+        ]
+      },
+      {
+        "path": "src/web/app.mjs",
+        "change": "modified",
+        "categories": [
+          "aiPromptsAndFields",
+          "defaults",
+          "costs"
+        ]
+      },
+      {
+        "path": "src/web/health-summaries.mjs",
+        "change": "modified",
+        "categories": [
+          "storage",
+          "aiPromptsAndFields",
+          "defaults",
+          "costs"
+        ]
+      },
+      {
+        "path": "src/web/meal-estimate.mjs",
+        "change": "modified",
+        "categories": [
+          "aiPromptsAndFields",
+          "defaults"
+        ]
       }
     ]
   },
   "disclosure": {
-    "aiPromptsAndFields": "The scanner recognizes changes to AI prompts and payloads. This release tooling sends no meal, chat or provider requests and changes no prompt.",
-    "costs": "Full-history checks and signing use GitHub Actions runner time. Provider models, prices, retries, quotas and user billing stay unchanged.",
-    "defaults": "Live inspection and signature verification are explicit CLI options. Journal, sync and AI defaults stay unchanged.",
-    "dependencies": "The signing job adds a commit-pinned GitHub provenance action. Community signature checks require GitHub CLI. No app package changes.",
-    "encryption": "SHA-256 binds the static manifest to GitHub provenance. The journal format, key handling and recovery behavior stay unchanged.",
-    "network": "Optional live checks read public files from menumoir.weopendoers.org without cookies. Signing and optional provenance checks use GitHub services. The app gains no network destination.",
-    "permissions": "Only a separate post-deploy job requests GitHub OIDC and attestation write access. It has no production environment, checkout or Cloudflare credentials. Browser and Drive permissions stay unchanged.",
-    "release": "PR and main checks require a disclosure tied to the actual diff and a clean build of the expected commit. When present, release.txt must identify that commit and match the deployed file. Only a successful approved upstream deployment can trigger signing. A signing failure leaves the deployment live and unverified.",
-    "storage": "The checker reads Git objects and the verifier reads static files. The optional GitHub check writes a temporary public manifest and removes it on exit. Neither tool reads a journal."
+    "aiPromptsAndFields": "Manual requests now show the model, destination, instructions, context and photos for approval. Repair and retry steps need separate confirmation for interactive use. Automatic Yummary requires explicit approval on this browser for the schedule and route. Scheduled summaries can include goals, meal names and nutrient statistics. They exclude notes and photos. VIP forwards selected content through OpenDoers to OpenAI.",
+    "costs": "A confirmed request can use personal provider credit or VIP quota. Enabling automatic reports authorizes scheduled charges without a per-request prompt. Optional AI repair can add up to two requests per report. Release checks download public files and signing uses GitHub Actions runner time.",
+    "defaults": "New journals require verification of a user-held recovery key. Existing trusted browsers can still open their original copy. New Google recovery enrollment is unavailable. VIP, personal OpenAI background recovery, automatic delivery and encrypted local activity require opt-in. Updates default to asking before switching. Users can defer, skip, check manually or opt into automatic switching.",
+    "dependencies": "No new browser package or remote script is loaded. The independent rebuild uses Git and Node. The post-deployment job uses a commit-pinned GitHub provenance action. Optional verification of a live signature needs the GitHub CLI.",
+    "encryption": "The browser generates 32 random bytes for each new key and retains the v1 journal format. Existing passphrases work. Rotation replaces legacy Google recovery for current files and protects earlier keys under the new one. Drive writes span multiple files. Earlier backups, offline replicas and retained Drive revisions can still be opened with earlier credentials. The hosted code can read data while unlocked.",
+    "network": "Updates fetch public app files from the same host without journal contents or credentials. The browser separately manages worker updates. Personal requests use OpenAI or Gemini directly. Google sign-in and Drive sync are optional. The loopback server in offline mode restricts app connections to itself. Public review links and optional live checks contact GitHub or the public site.",
+    "permissions": "Drive scopes and browser permissions are unchanged. The sign-in service accepts an explicit legacy recovery request during renewal. Only the isolated signing job requests GitHub OIDC and attestation write permissions after successful production deployment. It receives no Cloudflare credentials.",
+    "release": "Covered changes require a diff-specific disclosure and an appended release note. Documentation and test-only changes skip deployment. The app compares downloaded bytes with its same-host manifest, keeps a compatible previous version and transfers no session keys on update. Independent reviewers can compare a clean rebuild and verify GitHub provenance. A signing failure leaves the release live without verified provenance. Static verification excludes server functions and provider behavior.",
+    "storage": "Optional activity keeps up to 50 encrypted events per journal in this browser without message text. Clearing those events leaves usage records intact. Local update caches hold public files and choices. Schedule approval records a route and revision without key values. Encrypted chat backups are separate from journal backups. Neither contains provider credentials. Exported readable files require separate protection."
   }
 }
