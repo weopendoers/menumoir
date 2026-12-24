@@ -40,7 +40,7 @@ test('offline worker precaches all local dependencies, never handles API or cred
   assert.equal(await serve('app.mjs',{headers:{Authorization:'Bearer test'}}),undefined)
   assert.equal(await serve('https://api.openai.com/v1/responses',{method:'POST'}),undefined)
   assert.equal(await serve('https://www.googleapis.com/drive/v3/files'),undefined)
-  for(const path of ['oauth-return.html#code','oauth-return?code=example','oauth/session','connect.html','connect.js','oauth/member'])
+  for(const path of ['oauth-return.html#code','oauth-return?code=example','oauth/session','connect.html','connect.js','oauth/member','api/feedback'])
     assert.equal(await serve(path),undefined)
   // Query strings cannot bypass the pin and never enter Cache Storage.
   for(const path of ['?secret=example','?secret=example#daily','vip/?secret=example']){

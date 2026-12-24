@@ -50,6 +50,7 @@ jobs:
           npm ci --prefix .github/deploy --ignore-scripts --no-audit --no-fund
           bash .github/deploy/package.sh
           .github/deploy/node_modules/.bin/wrangler deploy vip/worker.mjs --name example-vip --compatibility-date 2026-01-15 --dry-run
+          .github/deploy/node_modules/.bin/wrangler deploy feedback/worker.mjs --name example-feedback-alerts --compatibility-date 2026-12-01 --dry-run
 
   deploy:
     name: Publish approved release
@@ -86,12 +87,13 @@ jobs:
           node scripts/verify-static.mjs --package "$RUNNER_TEMP/menumoir/site" --source-sha "$GITHUB_SHA"
           digest=$(sha256sum "$RUNNER_TEMP/menumoir/site/checksums.txt" | cut -d' ' -f1)
           echo "manifest=sha256:$digest" >> "$GITHUB_OUTPUT"
-      - name: Check targets, publish Worker then Pages, verify live release
+      - name: Check targets, publish Workers then Pages, verify live release
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_PROJECT_NAME: ${{ vars.CLOUDFLARE_PROJECT_NAME }}
           VIP_WORKER_NAME: ${{ vars.VIP_WORKER_NAME }}
+          FEEDBACK_ALERT_TO: ${{ secrets.FEEDBACK_ALERT_TO }}
         run: node .github/deploy/release.mjs
 
   attest:

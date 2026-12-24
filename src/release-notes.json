@@ -198,6 +198,14 @@
       "changes": "Choose Save encrypted in this browser under Settings → AI → Provider & model. After unlock you can estimate meals, chat and ask for targets while Drive syncs. Small journal edits can travel in a separate changes file. Keep all journal files together.",
       "privacy": "Keys stay in this tab by default. A saved browser key is separate from your journal and backups. Anyone who can unlock this journal here can use it. Drive key sync remains optional. Remove saved copies separately under Provider & model.",
       "cost": "Saving a key makes no AI request. Provider charges still apply. Until sync finishes, recent spending from other devices may be missing. Drive checks file versions more often while the app is visible."
+    },
+    {
+      "version": 27,
+      "displayVersion": "1.12",
+      "title": "Send feedback to OpenDoers",
+      "changes": "Send feedback from the welcome screen or Settings → App. Pick a type and write a message. Enter a reply email only if you want to hear back. No account is required.",
+      "privacy": "Sending shares your category, message, optional email, app build and a submission ID with OpenDoers through a private Cloudflare database. The service records the submission time. An alert to OpenDoers contains the category and a link to the private dashboard. No journal data is attached.",
+      "cost": "Feedback needs a network connection and uses no AI credits or VIP quota."
     }
   ]
 }
