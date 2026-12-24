@@ -56,10 +56,10 @@ If another app window is open, save work there, close it and retry. If verificat
 
 Run `node --test test/pwa.test.mjs test/update*.test.mjs` for synthetic checks. For an interactive rehearsal start `node test/update-preview.mjs` on a fresh loopback origin. The terminal accepts fixture numbers `1`, `2`, `3` and `offline`. Fixture numbers are independent of release numbers. Use [the main route](http://127.0.0.1:48519/) and [the VIP route](http://127.0.0.1:48519/vip/). Repeat at phone and desktop widths with keyboard navigation.
 
-1. Wait for **Ready offline** and record the current build. Enter `2`, choose **Check for updates**, review progress and select **Skip this version**. Close all windows and reopen. The original build should still run without prompting for the skipped version.
+1. Wait for **Ready offline** and expand **Current release** to record the build and manifest hash. Enter `2`, choose **Check for updates**, review progress and select **Skip this version**. Close all windows and reopen. The original build should still run without prompting for the skipped version.
 2. Enter `3` and check again. Confirm both fictional changes appear. Schedule the switch, then choose **Cancel version change**. Open the other entry route in a second window. **Update & Reload** must leave the current app running while that window remains open.
-3. Close the other window. Retry **Update & Reload** with a route fragment such as `#daily`. Confirm the new build and hash match the reviewed download, the fragment survives and the temporary parameter is gone.
-4. Enter `offline`. Verify saved files, schedule the previous version, close all windows and reopen. Expect the original build and manual checks. An offline check should explain how to retry. Enter `3` to reconnect and check again. Stop the server with Ctrl+C. Repeat from a fresh origin with the other entry route as the initiating window.
+3. Close the other window. Retry **Update & Reload** with a route fragment such as `#daily`. Check that **Menumoir updated** names the intended release. Confirm the build and hash under **Current release** match the reviewed download, the fragment survives and the temporary parameter is gone.
+4. Enter `offline`. Choose **Verify saved files**. Under **Previous release**, choose **Use previous version on next launch**, close all windows and reopen. Expect the original build and manual checks. An offline check should explain how to retry. Enter `3` to reconnect and check again. Stop the server with Ctrl+C. Repeat from a fresh origin with the other entry route as the initiating window.
 
 ## Optional hosting
 

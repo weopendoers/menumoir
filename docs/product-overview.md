@@ -122,13 +122,13 @@ See [Privacy and data use](https://menumoir.weopendoers.org/privacy) for details
 
 ## App updates on this device
 
-Open **Settings → App updates & offline** or choose **Install & updates** on the welcome screen. An installed app shows **App updates & offline** there. Expand **Current version** to see the running build, release notes, source commit when available and SHA-256 hash of the release manifest. Both entry links share your choice within one browser storage area. Another browser or home-screen installation can have separate storage. Choices stay out of Drive and backups.
+Open **Settings → App updates & offline** or choose **Install & updates** on the welcome screen. An installed app shows **App updates & offline** there. Expand **Current release** to see the running build, release notes, source commit when available and SHA-256 hash of the release manifest. Both entry links share your choice within one browser storage area. Another browser or home-screen installation can have separate storage. Choices stay out of Drive and backups.
 
 ### Switch now
 
-1. Choose **Check for updates** online. Watch the progress as Menumoir checks for a release, downloads any missing files and verifies them. The new build stays separate until you switch. Review changes, privacy effects and costs since your version. Downloads can use mobile data. Update checks send no journal or keys and make no AI calls.
+1. Choose **Check for updates** online. Follow the progress bar and file counts as Menumoir downloads and verifies the update. The new build stays separate until you switch. Review changes, privacy effects and costs since your version. Downloads can use mobile data. Update checks send no journal or keys and make no AI calls.
 2. Save edits and finish pending work. Keep this window open and close all other Menumoir windows and tabs, including VIP. Choose **Update & Reload** for a compatible download, even if you already scheduled it. If another window or unfinished work blocks the switch, resolve the issue shown and try again.
-3. After the reload, check **Current version** against the build you chose. Unlock again if asked. Face ID requires fresh verification. A browser trusted without Face ID may reopen the journal automatically. Reconnect any session-only API key you still need.
+3. After the reload, look for **Menumoir updated** and check **Current release** against the build you chose. Unlock again if asked. Face ID requires fresh verification. A browser trusted without Face ID may reopen the journal automatically. Reconnect any session-only API key you still need.
 
 **Upgrading from an older version?** If you see **Use on next launch** but no **Update & Reload**, use the earlier process once. Save your work, choose **Use on next launch**, close all Menumoir windows and tabs, then reopen. A new release cannot remotely change the text or buttons in your saved version.
 
@@ -140,11 +140,13 @@ Open **Settings → App updates & offline** or choose **Install & updates** on t
 
 ### If an update fails
 
-**Verify saved files** checks the current, pending and previous versions offline. A damaged download cannot replace your current app. If the old build is still running, cancel any scheduled change before checking again. Check available storage and site permissions, reconnect and retry **Check for updates**. Keep site data intact. Clearing it can erase browser-only journals.
+If the reload does not finish or Menumoir cannot confirm the update, check **Current release** before retrying. If the old build is still running, retry **Update & Reload** or schedule the switch for the next launch.
+
+**Verify saved files** checks the current, pending and previous releases offline. A damaged download cannot replace your current app. If verification fails, cancel any scheduled change, check free space and site storage permissions, reconnect and choose **Check for updates**. Keep site data intact. Clearing it can erase browser-only journals.
 
 Switching between different data formats is blocked. Keep an encrypted backup and review the migration instructions.
 
-To return to an earlier build, back up your journal first. Under **Previous version**, choose **Use previous version on next launch** if a compatible copy is available. Close all Menumoir windows and reopen, even offline. This restores the app code and enables manual checks. It cannot undo journal edits, restore deleted records or roll back server changes. Older versions may lack fixes or lose online services. See [recovery if the app won’t open](setup.md#app-release-verification).
+To return to an earlier build, back up your journal first. Under **Previous release**, choose **Use previous version on next launch** if a compatible copy is available. Close all Menumoir windows and reopen, even offline. This restores the app code and enables manual checks. It cannot undo journal edits, restore deleted records or roll back server changes. Older versions may lack fixes or lose online services. See [recovery if the app won’t open](setup.md#app-release-verification).
 
 The browser controls the first visit and can update the service worker independently. The same host supplies the files and hashes. Matching hashes cannot independently establish who supplied the code. Browser storage eviction can remove saved versions and local data. Keep encrypted backups.
 

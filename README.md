@@ -39,11 +39,11 @@ The browser can log meals and display local charts offline after installation. S
 
 ### Choose app updates
 
-Open **Settings → App updates & offline** or **Install & updates** on the welcome screen. **Current version** shows what you’re running. **Ask before switching** is the default. Choose **Check for updates** to see progress as Menumoir checks for a release, downloads any new files and verifies them. Review the changes, privacy effects and costs.
+Open **Settings → App updates & offline** or **Install & updates** on the welcome screen. **Current release** shows what you’re running. **Ask before switching** is the default. Choose **Check for updates** to see progress as Menumoir checks for a release, downloads any new files and verifies them. Review the changes, privacy effects and costs.
 
-To switch now, save your edits, finish pending work and close other Menumoir windows and tabs. Choose **Update & Reload** in the window you want to keep. Unlock again if asked, then check **Current version**. You can also defer, skip or schedule an update. See [version choices and recovery](docs/product-overview.md#app-updates-on-this-device) for offline use and rollback.
+To switch now, save your edits, finish pending work and close other Menumoir windows and tabs. Choose **Update & Reload** in the window you want to keep. Unlock again if asked, then check **Current release**. You can also defer, skip or schedule an update. See [version choices and recovery](docs/product-overview.md#app-updates-on-this-device) for offline use and rollback.
 
-**First upgrade from an older version.** If **Update & Reload** is missing, save your work, choose **Use on next launch**, close every Menumoir window and tab, then reopen. You’ll need this extra step once. A new release cannot change the buttons or wording in the version you’re already running.
+**First upgrade from an older version.** If the download offers **Use on next launch** but no **Update & Reload**, save your work, schedule the switch, close every Menumoir window and tab, then reopen. You’ll need this extra step once. A new release cannot change the buttons or wording in the version you’re already running.
 
 ### Review a meal estimate
 
