@@ -112,3 +112,7 @@ Check **Settings → Privacy & Security → Where your data goes** for your curr
 ## Explore the project
 
 Menumoir is a progressive web app (PWA). You can [run it locally with fictional data](../README.md#run-locally) or follow the [setup guide](setup.md) to host your own version. The [MIT license](../LICENSE) covers the code and technical documentation. See the [reuse terms](../README.md#license) for artwork, branding and third-party materials.
+
+## Review privacy before opening a journal
+
+Open **Privacy and data use** from the welcome screen. Use the topic links to check destinations, device access, costs and the steps to take before leaving. Under **Verify the app**, expand **Check the public record on GitHub** to inspect notice revisions, test results and the separate service code. The notice is available offline after installation. GitHub links require a connection.

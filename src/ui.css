@@ -28,7 +28,17 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
   #welcome .tagline{margin-top:12px}
 }
 
-.privacy{max-width:720px}
+.privacy{max-width:720px;overflow-wrap:anywhere}
+.privacy p,.privacy dd,.privacy li{font-size:15px;line-height:1.65;color:#41594e}
+.privacy-index{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border-block:1px solid var(--line);margin:22px 0;padding:10px 0;column-gap:12px}
+.privacy-index a{min-height:44px;font-size:14px;font-weight:600}
+.privacy h2[id],.privacy section[id]{scroll-margin-top:18px}
+.privacy-review{background:var(--bg);border-radius:14px;padding:14px 18px}
+.privacy-review summary{font-weight:650}
+.privacy-review p,.privacy-review li{margin-top:12px}
+.privacy-review ul{padding-left:18px;margin-bottom:4px}
+.privacy-review li a{display:inline}
+@media(max-width:360px){.privacy-index{grid-template-columns:1fr}}
 .privacy h1,.privacy h2{margin:22px 0 12px}
 .privacy p{margin-bottom:14px}
 .privacy p a{display:inline;text-decoration:underline}
