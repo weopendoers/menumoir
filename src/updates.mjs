@@ -74,6 +74,9 @@ export function setupUpdates(report,show){
     const skip=pending&&skipped.includes(pending.hash),defer=pending&&later>Date.now()
     const offer=pending&&!skip&&!defer&&(state.mode!=='manual'||later)
     view.hidden=false
+    // The installation panel also lives inside the journal preferences form.
+    // Locking resets that form, so its default must match the saved choice.
+    for(const option of mode.options)option.defaultSelected=option.value===state.mode
     mode.value=state.mode
     $('modeHint').textContent=hints[state.mode]
     banner.hidden=!(planned||offer||warning)

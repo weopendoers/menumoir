@@ -2,10 +2,14 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {bundle} from '../build.mjs'
 import {installation} from './update-worker.mjs'
-import {setupUpdates} from '../src/updates.mjs'
+import {setupInstall} from '../src/install.mjs'
 
 function control(tag){
-  return {tag,hidden:true,children:[],textContent:'',append(child){this.children.push(child)},
+  return {tag,hidden:true,children:[],textContent:'',append(child){
+      if(child.parent)child.parent.children=child.parent.children.filter(node=>node!==child)
+      child.parent=this
+      this.children.push(child)
+    },
     replaceChildren(){this.children=[]},focus(){},contains(){return false},
     all(){return [this,...this.children.flatMap(child=>child.all())]},
     querySelectorAll(selector){return this.all().filter(el=>selector.split(',').includes(el.tag))},
@@ -15,9 +19,22 @@ function view(t,app,site){
   const nodes={},get=id=>nodes[id]??=control(id)
   get('updateBanner').append(control('button'))
   get('updateBanner').append(control('span'))
+  get('preferences').append(get('offlineSettings'))
+  get('install').append(get('installContent'))
+  get('install').showModal=()=>{get('install').open=true}
+  get('installContent').append(get('appUpdates'))
   get('appUpdates').append(get('updateDetails'))
+  get('appUpdates').append(get('updateMode'))
+  const select=site['index.html'].match(/<select id="updateMode"[^>]*>([\s\S]*?)<\/select>/)[1]
+  const mode=get('updateMode')
+  mode.options=Array.from(select.matchAll(/<option value="(\w+)"/g),match=>({value:match[1]}))
+  get('preferences').reset=()=>{
+    if(get('preferences').all().includes(mode))
+      mode.value=(mode.options.find(option=>option.defaultSelected)||mode.options[0]).value
+  }
   const service={controller:app.worker,addEventListener(){}}
   const env={
+    matchMedia:()=>({matches:false}),
     navigator:{serviceWorker:service,onLine:false},
     window:{isSecureContext:true,addEventListener(){}},
     document:{getElementById:get,createElement:control,addEventListener(){},
@@ -29,8 +46,8 @@ function view(t,app,site){
     t.after(()=>old?Object.defineProperty(globalThis,key,old):delete globalThis[key])
   }
   const ready=Promise.withResolvers()
-  setupUpdates(ready.resolve,()=>{})
-  return {get,ready:ready.promise,text:()=>get('updateDetails').all().map(el=>el.textContent).join(' '),
+  const install=setupInstall(ready.resolve)
+  return {get,install,ready:ready.promise,text:()=>get('updateDetails').all().map(el=>el.textContent).join(' '),
     click:label=>get('updateDetails').querySelectorAll('button').find(el=>el.textContent===label).onclick()}
 }
 
@@ -61,4 +78,24 @@ test('update controls render verified notes, allow a skipped build to be selecte
   assert.match(get('updateResult').textContent,/Reconnect/)
   await get('verifyUpdate').onclick()
   assert.match(get('updateResult').textContent,/passed SHA-256/)
+})
+
+test('locking a journal keeps the saved installation mode when reopening Install & updates',async t=>{
+  const site=bundle(''),app=installation(site)
+  await app.cycle()
+  const {get,install,ready}=view(t,app,site)
+  await ready
+  const mode=get('updateMode')
+  for(const choice of ['automatic','manual','ask']){
+    install(get('offlineSettings'))
+    assert(get('preferences').all().includes(mode))
+    mode.value=choice
+    await mode.onchange()
+    assert.equal((await app.send()).mode,choice)
+    get('preferences').reset()
+    get('installLink').onclick()
+    assert(get('install').all().includes(mode))
+    assert.equal(mode.value,choice)
+    assert.equal(mode.value,(await app.send()).mode)
+  }
 })
