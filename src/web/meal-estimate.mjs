@@ -1,3 +1,4 @@
+import {referenceControl} from './meal-picker.mjs'
 import {modelFields,bindModel,modelLabel} from './ai-features.mjs'
 import {applyUpdate,mealContext} from '../meal-follow-up.mjs'
 import {answerText,questionList} from './meal-guidance.mjs'
@@ -53,7 +54,7 @@ export async function photoJpeg(file,edge=1600){
   return jpeg
 }
 export function estimateDialog({api,featureModel,dialog,modal,editor,toast,writeDraft,clearDraft,keyHint,timestamp}){
-function photoDialog(files=[],time=null,description='',draft=null,entry=null,overrides={},pendingId=entry?.id??crypto.randomUUID(),follow=null){
+function photoDialog(files=[],time=null,description='',draft=null,entry=null,overrides={},pendingId=entry?.id??crypto.randomUUID(),follow=null,references=entry?.references||[]){
   files=[...files]
   let failed=false,clarified
   const estimateModel=featureModel('food')
@@ -64,21 +65,23 @@ function photoDialog(files=[],time=null,description='',draft=null,entry=null,ove
   <form class="upload">
   <p class="meal-question" role="status" tabindex="-1"></p>
   <label class="meal-description">${follow?'What changed?':'Meal description'}<textarea name="description" rows="3" maxlength="${maxMealDescription}" placeholder="${follow?'I also had an egg, or I only ate half the rice…':'What did you eat? Include amounts, sauces, or what you left.'}">${esc(description)}</textarea></label>
-  <div class="meal-chips">
-    <label class="outline">Choose photos<input type="file" accept="image/*" multiple aria-label="Choose photos"></label>
-    <label class="outline">Add leftovers<input name="after" type="file" accept="image/*" multiple aria-label="Add leftover photos"></label>
-  </div>
   ${follow&&entry.questions?.length?`<div class="meal-prompts">${questionList(entry.questions)}</div>`:''}
-  <p>For a before and after comparison, choose the meal photos first, then add leftovers. This browser won’t cache leftover photos.</p>
+  <div class="meal-chips meal-photos">
+    <label class="outline">${icon('Camera',17)}Choose photos<input type="file" accept="image/*" multiple aria-label="Choose photos"></label>
+    <label class="outline">${icon('ImagePlus',17)}Add leftovers<input name="after" type="file" accept="image/*" multiple aria-label="Add leftover photos"></label>
+  </div>
+  <p class="photo-hint">Add up to ${maxPhotos} photos, meal first. Leftover photos aren’t cached.</p>
   <ul class="photo-list" aria-label="Selected photos" hidden></ul>
+  <section class="meal-references"></section>
   ${follow?`
     ${follow.files.length?`<label class="meal-check"><input type="checkbox" name="previousPhotos" ${follow.include?'checked':''}>Include earlier photos (${follow.files.length}) for context</label>`:''}
     ${fixed.length?`<label class="meal-check"><input type="checkbox" name="protect" ${follow.protect===false?'':'checked'}>Keep manual values on corrections (${fixed.map(k=>N[k].name).join(', ')}). Additions still increase totals.</label>`:''}
-    <p class="foot">Your AI provider receives this meal, recent follow-ups and selected photos. Review before saving.</p>`:
-    `<p>Describe the meal, add up to ${maxPhotos} photos, or do both. Your selected AI provider receives these details. Review the estimate before saving.</p>
-    ${entry&&!entry.needsEstimate?'<p>Review the new name, notes and nutrients before saving changes to this meal.</p>':''}
-    ${entry?.followUp?.turns?.length?'<p>Reanalyzing starts a new estimate and clears follow-ups when saved.</p>':''}`}
-  <p class="hint">${esc(modelLabel(estimateModel))}</p>
+    `:''}
+  <div class="estimate-notice">
+    ${!follow&&entry?.followUp?.turns?.length?'<p>Saving a new estimate clears earlier follow-ups.</p>':''}
+    <p>${follow?'AI receives this meal, recent follow-ups and selected photos.':'AI receives your description and selected photos.'} Review before saving.</p>
+    <p class="hint">${esc(modelLabel(estimateModel))}</p>
+  </div>
   <p role="status" aria-live="polite"></p><p role="alert" hidden></p>
   <div class="actions"><button type="submit" class="primary" disabled>${icon('Sparkles')}${follow?'Update estimate':'Analyze'}</button>
   ${follow?'':'<button type="button" class="outline" id="save-draft">Save text draft</button>'}
@@ -109,7 +112,7 @@ function photoDialog(files=[],time=null,description='',draft=null,entry=null,ove
   const saveDraft=form.querySelector('#save-draft')
   const savePending=form.querySelector('#save-pending')
   const backEntry=form.querySelector('#back-entry')
-  if(backEntry)backEntry.onclick=()=>editor({...entry,draft})
+  if(backEntry)backEntry.onclick=()=>editor({...entry,draft,references})
   if(savePending)savePending.onclick=()=>{
     const text=notes.value.trim()
     editor({...(time??timestamp()),id:pendingId,draft,
@@ -131,18 +134,26 @@ function photoDialog(files=[],time=null,description='',draft=null,entry=null,ove
     }
     list.hidden=!files.length
     const missingCorrection=entry?.assumptions?.some(item=>notes.value.trim()==='Correction to “'+item+'” —')
-    analyze.disabled=!files.length&&(!notes.value.trim()||missingCorrection)
+    analyze.disabled=!files.length&&(missingCorrection||!notes.value.trim()&&!(follow&&references.length))
     if(saveDraft)saveDraft.disabled=!notes.value.trim()
     if(savePending)savePending.hidden=!failed||(!notes.value.trim()&&!before.length)
     status.textContent=files.length?`${files.length} of ${maxPhotos} photos selected`:''
     const tooMany=follow?.include&&files.length+follow.files.length>maxPhotos
     const missingBefore=files.length&&!before.length&&!follow?.include
-    const sameEvidence=clarified&&clarified.text===notes.value.trim()&&clarified.include===follow?.include&&
+    const sameEvidence=clarified&&clarified.refs===referenceIds()&&clarified.text===notes.value.trim()&&clarified.include===follow?.include&&
       clarified.files.length===files.length&&files.every((file,i)=>file===clarified.files[i])
     if(tooMany||missingBefore||sameEvidence)analyze.disabled=true
     showError(tooMany?'Choose up to eight photos in total or uncheck earlier photos.':
       missingBefore?'Choose a before photo or include earlier meal photos to compare leftovers.':'')
   }
+  const referenceIds=()=>JSON.stringify(references.map(({id,version})=>({id,version})))
+  referenceControl(form.querySelector('.meal-references'),{dialog,api,exclude:entry?.id,references,
+    change(next){
+      const changed=references.some((entry,i)=>entry.id!==next[i]?.id&&notes.value.includes('#'+(i+1)))
+      references=next
+      update(false)
+      if(changed)showError('Check the reference numbers in your description before sending.')
+    }})
   update()
   notes.oninput=()=>{
     if(notes.value.trim())time??=timestamp()
@@ -201,7 +212,7 @@ function photoDialog(files=[],time=null,description='',draft=null,entry=null,ove
   }
   settingsButton.onclick=()=>{
     const description=notes.value
-    photoSettings(()=>photoDialog(files,time,description,draft,entry,overrides,pendingId,follow))
+    photoSettings(()=>photoDialog(files,time,description,draft,entry,overrides,pendingId,follow,references))
   }
   form.onsubmit=async event=>{
     event.preventDefault()
@@ -215,6 +226,10 @@ function photoDialog(files=[],time=null,description='',draft=null,entry=null,ove
       const upload=new FormData()
       upload.append('settings',JSON.stringify(estimateModel))
       const description=notes.value.trim()
+      if(references.length){
+        upload.append('references',referenceIds())
+        if(entry?.id)upload.append('exclude',entry.id)
+      }
       if(description)upload.append('description',description)
       const earlier=follow?.include?follow.files:[]
       const current=follow?.protect===false?{...entry,followUp:{...entry.followUp,fixed:[]}}:entry
@@ -234,10 +249,10 @@ function photoDialog(files=[],time=null,description='',draft=null,entry=null,ove
         if(result.mode==='clarify'){
           for(const control of form.elements)control.disabled=false
           failed=true
-          clarified={text:description,files:[...files],include:follow?.include}
+          clarified={refs:referenceIds(),text:description,files:[...files],include:follow?.include}
           update(false)
           const question=form.querySelector('.meal-question')
-          question.textContent=result.change+' Add details or photos and try again.'
+          question.textContent=result.change+' Add details, photos or a reference and try again.'
           const prompt='AI asked “'+result.change+'”\n'
           if(description.length+prompt.length+1<maxMealDescription&&!description.includes(prompt.trim())){
             const answer=document.createElement('button')
@@ -260,9 +275,12 @@ function photoDialog(files=[],time=null,description='',draft=null,entry=null,ove
         }
         if(result.provider)toast('Estimated with '+result.provider)
         if(follow){
-          const updated=applyUpdate(current,result,description,files.length)
+          // A reference-only turn needs a readable history label, without
+          // storing selected entries or inventing a user description.
+          const text=description||(!files.length?'Reassess using the selected references.':'')
+          const updated=applyUpdate(current,result,text,files.length)
           const all=[...follow.files,...prepared.slice(earlier.length)].slice(-maxPhotos)
-          editor({...current,...updated,previous:entry,usage:result.usage,questions:[],assumptions:[],
+          editor({...current,...updated,previous:{...entry,references},references,referenceUse:result.referenceUse,usage:result.usage,questions:[],assumptions:[],
             source:all.length||entry.source==='photo'?'photo':'text',photoDraft:{files:all}})
           return
         }
@@ -270,7 +288,7 @@ function photoDialog(files=[],time=null,description='',draft=null,entry=null,ove
         const original=entry?.needsEstimate&&entry.notes&&entry.notes!==description?entry.notes+'\n\n':''
         const {local,zone,offset}=time??timestamp()
         const {questions=[],assumptions=[]}=result
-        editor({local,zone,offset,questions,assumptions,usage:result.usage,name:result.name,id:pendingId,version:entry?.version,
+        editor({local,zone,offset,references,referenceUse:result.referenceUse,questions,assumptions,usage:result.usage,name:result.name,id:pendingId,version:entry?.version,
           draft,needsEstimate:false,photoDraft:{files:prepared,description},
           followUp:Object.keys(overrides).length?{fixed:Object.keys(overrides)}:undefined,
           nutrients:{...result.nutrients,...(entry?.needsEstimate?entry.nutrients:{}),...overrides},

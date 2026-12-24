@@ -1,5 +1,7 @@
 import {overviewState,overviewChanges} from './overview.mjs'
 import {validGuidanceMode} from './meal-guidance.mjs'
+import {mealKey,newestMealFirst,searchMeals} from './meal-search.mjs'
+import {mealReferences,maxReferences} from './meal-references.mjs'
 import {usableSetting} from './journal-settings.mjs'
 import {reportEvents,sourceIndex} from './report-archive.mjs'
 import {foodIndex,guideData,foodRevision,validWeek} from './food-cards.mjs'
@@ -16,7 +18,6 @@ import {clock,resolveTime} from './web/time.mjs'
 import {buildHealthReports,analyzeHealthReport,reportKinds,reportCanRefresh} from './web/reports.mjs'
 
 const date=e=>e.local.slice(0,10)
-const first=(a,b)=>b.local.localeCompare(a.local)||a.id.localeCompare(b.id)
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b)
 const unique=list=>[...new Set(list)]
 const settings=['goal','goals','schedule','photo','draft']
@@ -59,7 +60,7 @@ export function view(events){
   // Catch-up summaries can be newer than the source analysis. Keep those
   // versions accessible without hiding the original AI report for that day.
   reports.sort((a,b)=>Number(!!b.analysis)-Number(!!a.analysis)||b.generatedAt.localeCompare(a.generatedAt))
-  return {entries:entries.sort(first),reports,values,current,conflicts,unusable}
+  return {entries:entries.sort(newestMealFirst),reports,values,current,conflicts,unusable}
 }
 export function journal({history,save,sync,status,analyze,model,scheduleRoutes,scheduleSaved,connectedModels=()=>({...modelNames,...geminiNames}),reserve=async()=>true,checkBudget=()=>{},deferReports=()=>false}){
   let previous,cache,index,checked,archiveWarning=''
@@ -303,6 +304,28 @@ export function journal({history,save,sync,status,analyze,model,scheduleRoutes,s
       }finally{if(token===session)inFlight.delete(id)}
     }
   }
+  function selectedReferences(data){
+    if(!data.has('references'))return {}
+    let selection
+    try{selection=JSON.parse(data.get('references'))}
+    catch{throw Error('Check the selected reference meals.')}
+    if(!Array.isArray(selection)||selection.length>maxReferences)throw Error('Check the selected reference meals.')
+    if(!selection.length)return {}
+    const exclude=data.get('exclude')
+    function resolve(){
+      const {entries}=read()
+      return selection.map(item=>{
+        const entry=entries.find(meal=>meal.id===item?.id)
+        if(!entry||entry.id===exclude||entry.needsEstimate||entry.version!==item.version)
+          throw Error('A reference meal changed or is unavailable. Remove it and choose again.')
+        return entry
+      })
+    }
+    const meals=resolve()
+    if(new Set(meals.map(mealKey)).size!==meals.length)throw Error('Choose different reference meals.')
+    // A sync may edit or delete a meal while the request preview is open.
+    return {references:mealReferences(meals),beforeSend:()=>{resolve()}}
+  }
   async function api(path,data){
     const [name,query]=path.split('?')
     const p=new URLSearchParams(query)
@@ -332,7 +355,6 @@ export function journal({history,save,sync,status,analyze,model,scheduleRoutes,s
           }
         }
         const result={archiveWarning:archiveWarning||warning,revision:revision(),sync:status(),goals,goalNote,owner:true,isLocal:true,
-          recent:[...new Map(entries.slice().reverse().map(e=>[e.name,e])).values()].sort(first).slice(0,5),
           reportSchedule:schedule,reportRoutes:scheduleRoutes?.(),reportDefaults:photo,reportModels:models(),reportEfforts:efforts,
           hasSummaryArchive:reports.length>0}
         switch(p.get('view')){
@@ -367,13 +389,8 @@ export function journal({history,save,sync,status,analyze,model,scheduleRoutes,s
         return structuredClone(result)
       }
       case 'guide-entries':return {...guideData(entries,await foods()),revision:revision()}
-      case 'log':{
-        const q=(p.get('q')||'').toLowerCase().trim(),before=p.get('before')
-        const filtered=entries.filter(e=>(!from||date(e)>=from)&&(!to||date(e)<=to)&&(!before||date(e)<before)&&
-          [e.name,e.notes,e.zone,e.local].join(' ').toLowerCase().includes(q))
-        const dates=unique(filtered.map(date)),visible=new Set(dates.slice(0,30))
-        return {entries:filtered.filter(e=>visible.has(date(e))),before:dates.length>30?dates[29]:null}
-      }
+      case 'log':return searchMeals(entries,p)
+      case 'meal-search':return structuredClone(searchMeals(entries,p,true))
       case 'period':return {detail:periodDetail(entries,from,to,metric)}
       case 'draft-entry':return draftEntry(data)
       case 'entry':
@@ -435,10 +452,13 @@ export function journal({history,save,sync,status,analyze,model,scheduleRoutes,s
         check(token===session&&same(photo,featureModel('food')))
         validateModel(photo.model,photo.effort)
         const meal=data.has('meal')?JSON.parse(data.get('meal')):undefined
-        const result=await analyze({description:data.get('description')||'',images,meal,guidanceMode,afterPhotos,...photo})
+        const {references,beforeSend}=selectedReferences(data)
+        const input={description:data.get('description')||'',images,meal,guidanceMode,afterPhotos,...photo}
+        if(references)input.references=references
+        const result=await analyze(input,undefined,beforeSend)
         check(token===session)
-        const {mode,change,assumptions,questions,name,notes,amounts,usage}=result
-        return {mode,change,assumptions,questions,name,notes,nutrients:amounts,provider:providerFor(photo.model)==='gemini'?'Gemini':'OpenAI',usage}
+        const {mode,change,assumptions,questions,referenceUse,name,notes,amounts,usage}=result
+        return {mode,change,assumptions,questions,referenceUse,name,notes,nutrients:amounts,provider:providerFor(photo.model)==='gemini'?'Gemini':'OpenAI',usage}
       }
       case 'health-reports':{
         const list=versionsOf(data?.kind||p.get('kind')||'daily')

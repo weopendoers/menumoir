@@ -1,3 +1,4 @@
+import {referenceOnly} from './meal-references.mjs'
 import {prepareSend} from './ai-review.mjs'
 import {providerFor,readResult} from './api.mjs'
 import {formatter,repairSource,unusable} from './response-repair.mjs'
@@ -5,7 +6,8 @@ import {formatter,repairSource,unusable} from './response-repair.mjs'
 function formatInput(input,source){
   const {guidanceMode,includeProfile,weeklyFoods}=input
   const kind=input.targets?'targets':input.summary?'summary':input.meal?'update':'meal'
-  return {source,kind,guidanceMode,includeProfile,weeklyFoods,leftovers:!!input.afterPhotos}
+  return {source,kind,guidanceMode,includeProfile,weeklyFoods,leftovers:!!input.afterPhotos,
+    ...(input.references?.length?{withReferences:true,referenceOnly:referenceOnly(input)}:{})}
 }
 
 // One journal operation (and at most one report reservation), with a
@@ -23,8 +25,12 @@ export async function runStructured(input,{api,meter,feature,automatic,enabled,v
         throw Error('AI access or usage changed. Check usage before trying again.')
     }
     const options=await prepareSend(data,{api,feature,phase,enabled,automatic,drive,guard,review,dispatch})
-    if(!phase&&beforeSend)await beforeSend()
+    // Meal references use a read-only version check, unlike the one-time
+    // report reservation. Repeat it on retry and after queued usage writes.
+    const recheck=data.references?.length&&beforeSend
+    if(beforeSend&&(!phase||recheck))await beforeSend()
     return meter.track({model,effort,provider,feature,automatic,vip,phase},async onUsage=>{
+      if(recheck)await recheck()
       const answer=await api.run(data,{...options,onUsage,allowRepair:enabled&&!phase})
       if(phase!=='reformat')return answer
       if(answer.verdict==='unusable'&&answer.result===null)return null

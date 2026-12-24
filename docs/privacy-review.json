@@ -1,11 +1,39 @@
 {
   "evidence": {
-    "base": "42b690622becc56d1adab54bd53120eda6a68c4c",
-    "digest": "1b6538fe2cb9511dfac93fc5a2f692c4088b1cb0b2d79a5de29a19ab1c60ca68",
+    "base": "f01550252fd56cbde1e706de27a06f2f1547c929",
+    "digest": "f276e8cd9eafcdbd520fef267eba92df39cd31d703241dd38eb00acdcb354ccb",
     "changes": [
       {
-        "path": "src/app.mjs",
+        "path": "src/ai-review.mjs",
         "change": "modified",
+        "categories": [
+          "aiPromptsAndFields",
+          "defaults"
+        ]
+      },
+      {
+        "path": "src/api.mjs",
+        "change": "modified",
+        "categories": [
+          "storage",
+          "aiPromptsAndFields",
+          "defaults",
+          "costs"
+        ]
+      },
+      {
+        "path": "src/journal.mjs",
+        "change": "modified",
+        "categories": [
+          "storage",
+          "aiPromptsAndFields",
+          "defaults",
+          "costs"
+        ]
+      },
+      {
+        "path": "src/meal-references.mjs",
+        "change": "added",
         "categories": [
           "aiPromptsAndFields",
           "defaults",
@@ -13,58 +41,46 @@
         ]
       },
       {
-        "path": "src/chat.mjs",
-        "change": "modified",
+        "path": "src/meal-search.mjs",
+        "change": "added",
         "categories": [
-          "aiPromptsAndFields"
-        ]
-      },
-      {
-        "path": "src/index.html",
-        "change": "modified",
-        "categories": [
+          "storage",
+          "aiPromptsAndFields",
           "defaults"
         ]
       },
       {
-        "path": "src/install.mjs",
+        "path": "src/membership.mjs",
         "change": "modified",
         "categories": [
-          "other"
+          "storage",
+          "aiPromptsAndFields",
+          "costs"
+        ]
+      },
+      {
+        "path": "src/privacy-summary.mjs",
+        "change": "modified",
+        "categories": [
+          "aiPromptsAndFields",
+          "defaults"
         ]
       },
       {
         "path": "src/privacy.html",
         "change": "modified",
         "categories": [
+          "encryption",
           "storage",
-          "defaults"
+          "aiPromptsAndFields",
+          "defaults",
+          "costs"
         ]
       },
       {
         "path": "src/release-notes.json",
         "change": "modified",
         "categories": [
-          "costs",
-          "release"
-        ]
-      },
-      {
-        "path": "src/reload-guard.mjs",
-        "change": "added",
-        "categories": [
-          "storage",
-          "defaults"
-        ]
-      },
-      {
-        "path": "src/sw.js",
-        "change": "modified",
-        "categories": [
-          "network",
-          "permissions",
-          "encryption",
-          "storage",
           "aiPromptsAndFields",
           "defaults",
           "costs",
@@ -72,19 +88,9 @@
         ]
       },
       {
-        "path": "src/ui.css",
+        "path": "src/structured-run.mjs",
         "change": "modified",
         "categories": [
-          "defaults"
-        ]
-      },
-      {
-        "path": "src/updates.mjs",
-        "change": "modified",
-        "categories": [
-          "network",
-          "encryption",
-          "storage",
           "aiPromptsAndFields",
           "defaults",
           "costs"
@@ -94,20 +100,46 @@
         "path": "src/web/app.mjs",
         "change": "modified",
         "categories": [
-          "aiPromptsAndFields"
+          "aiPromptsAndFields",
+          "defaults"
+        ]
+      },
+      {
+        "path": "src/web/meal-estimate.mjs",
+        "change": "modified",
+        "categories": [
+          "encryption",
+          "storage",
+          "aiPromptsAndFields",
+          "defaults",
+          "costs"
+        ]
+      },
+      {
+        "path": "src/web/meal-picker.mjs",
+        "change": "added",
+        "categories": [
+          "storage",
+          "aiPromptsAndFields",
+          "defaults",
+          "costs"
+        ]
+      },
+      {
+        "path": "src/web/style.css",
+        "change": "modified",
+        "categories": [
+          "defaults"
         ]
       }
     ]
   },
   "disclosure": {
-    "aiPromptsAndFields": "The update guard checks for unfinished AI operations, drafts and unsaved Chat state locally. No journal content is sent by these checks. Providers, fields and prompts are unchanged.",
-    "costs": "Downloading public app files can use mobile data. Switching versions makes no AI request and consumes no VIP quota. Wait for active requests before reloading.",
-    "defaults": "Ask before switching remains the default. Skip, defer, manual checks and scheduled updates remain available. Reloading now requires a deliberate choice.",
-    "encryption": "Switching versions transfers no session keys or unsubmitted secrets. Existing device trust and unlock rules still apply. Journal encryption, recovery and backup formats are unchanged.",
-    "network": "Update checks use this host as before. A same-origin navigation carries a short-lived random reload identifier in the URL. It contains no journal data or keys. The app removes it on startup when possible.",
-    "other": "Only one journal window may switch immediately. The app checks for pending work before and after verification. Save edits first. Older clients can schedule the first switch and reopen once.",
-    "permissions": "No new browser, Google Drive, account or server permissions. The existing service worker checks open app windows and validates the chosen download again before switching.",
-    "release": "Release 4 adds Update & Reload, file progress and confirmation against the selected build and manifest. The user can still keep the current version. Neither entry route forces an update.",
-    "storage": "The worker holds a single-use reload identifier in memory for up to 15 seconds of validity. Tab storage records the target build, release number and manifest hash for confirmation, then clears them. Existing app caches keep the previous version."
+    "aiPromptsAndFields": "Estimates, reanalysis and follow-ups can now include up to three selected meals in order. OpenAI or Gemini receives names, notes, nutrient amounts and manual field markers, directly or via the existing VIP service for OpenAI. The app excludes reference photos, history, IDs and timestamps. Review the actual request before sending. A reference-only follow-up can revise or clarify. The model can explain the comparison.",
+    "costs": "Searching and copying locally use no AI. References lengthen the existing request and may increase token costs. Each confirmed update can spend API credit or VIP quota. Repair and retry still require separate review and can incur charges.",
+    "defaults": "Reference selection starts empty and stays visible during editing. The pickers show five recent names by default. Search results combine identical name, notes and nutrient amounts. The Food log timeline retains every occurrence.",
+    "encryption": "No key, encryption or backup format changes. References to encryption in the meal form and privacy notice describe existing draft and journal protection.",
+    "release": "Release 5 adds local search in Log again and reference selection on both app routes. The VIP Worker uses the same meal request rules. Current update choices and permissions are unchanged.",
+    "storage": "The selection and comparison explanation stay in memory until the edit ends. Search reads the unlocked journal locally. Saved notes and follow-up text can still mention references. A reference-only turn saves a generic label. Activity can flag context use if enabled. Provider retention and optional background recovery still apply."
   }
 }

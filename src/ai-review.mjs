@@ -29,7 +29,7 @@ export function dispatchDetail(input,provider,feature,phase){
   const {images,context,history,summary,targets,meal,reformat}=input
   return {provider,feature:phase?'repair':feature==='test'||feature==='chat'?feature:summary?'report':targets?'targets':'meal',
     photos:!!(images?.length||history?.some(row=>row.images?.length)),
-    context:!!(context||history?.length||meal||summary||targets||reformat)}
+    context:!!(context||history?.length||meal||input.references?.length||summary||targets||reformat)}
 }
 
 // Derive the preview from the same provider builders used at dispatch. The
@@ -58,6 +58,8 @@ export function inspection(input,route,{feature,phase,enabled,temporary,drive}){
   const title=phase==='reformat'?'Reformat reply':phase==='retry'?'Retry original request':
     chat?'Chat':feature==='test'?'API test':input.summary?'Yummary · '+feature:
     input.targets?'Daily targets':input.meal?'Meal follow-up':'Meal estimate'
+  const count=input.references?.length
+  const referenceNotice=count?' '+count+' reference meal'+(count===1?'':'s')+' with names, notes, nutrient amounts and manual field markers. No reference photos or follow-up history.':''
   const context=input.reformat?'The malformed reply may contain private details. No original attachments.':
     chat?(input.context?'Selected journal data':'No journal data')+' · '+input.history.length/2+' prior turns. '+
       (temporary?'Temporary chat.':'Chat history is on.'):
@@ -68,8 +70,8 @@ export function inspection(input,route,{feature,phase,enabled,temporary,drive}){
       'No photos or meal notes. Check usage and sync before repeating a request.'+
       (drive?' Menumoir also reserves a hashed period for this Drive account.':''):
     input.targets?'Goal text and nutrient references. No saved meals or targets.':
-    input.meal?'Your update, current meal, notes, amounts and recent follow-ups.':
-    feature==='test'?'Fictional banana only.':'Meal description and selected photos only.'
+    input.meal?'Your update, current meal, notes, amounts and recent follow-ups.'+referenceNotice:
+    feature==='test'?'Fictional banana only.':count?'Meal description and selected photos.'+referenceNotice:'Meal description and selected photos only.'
   const retry=phase==='retry'?'Final attempt. Earlier calls may already be billed.':
     phase==='reformat'?'You can review one retry if the reply is unusable. The first call may already be billed.':
     enabled?'AI repair can use up to two more requests. Review each separately.':'No automatic retries.'

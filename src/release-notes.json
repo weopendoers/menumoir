@@ -28,6 +28,13 @@
       "changes": "From releases 1–3, choose Use on next launch, save your work, close all Menumoir windows once, then reopen. After this upgrade, choose Update & Reload to switch in the current window. See download and verification progress, what changed and what needs attention before switching.",
       "privacy": "Save edits before updating. You may need to unlock again after reloading. Session keys and unsaved work are not transferred. You can still defer, skip or keep your current release.",
       "cost": "Updating uses data and no AI credits. Let any paid request finish before switching."
+    },
+    {
+      "version": 5,
+      "title": "Search past meals and use references",
+      "changes": "Search your whole food log in Log again, or choose up to three reference meals for an estimate, follow-up or reanalysis. Use numbers like #1 to describe what changed. Matching copies appear once in the pickers. Your food log keeps every meal.",
+      "privacy": "Search stays on your device. When you confirm an AI request, selected references share names, notes, nutrient amounts and manual field markers with your provider through your usual route. Reference photos and follow-up histories stay out. Saving or closing clears your selections.",
+      "cost": "Log again and search use no AI. References add context to the same request. More text can cost more. Each follow-up or reanalysis can use API credits or VIP quota."
     }
   ]
 }

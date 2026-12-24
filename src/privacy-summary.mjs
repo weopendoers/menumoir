@@ -35,7 +35,7 @@ export function dataRoutes({drive,synced,state,linked,renewal,recovery,trusted,p
       'Local + AI · The same provider can reformat a reply and retry the original request once, including any photos. Applies to meals, targets and Yummary.':'Local only · No extra requests.'])
     if(providers.openai?.ready&&!providers.openai.vip)
       rows.push(['OpenAI background processing',background?'On · OpenAI stores requests and replies for recovery. Menumoir requests deletion after retrieval. Interruptions can prevent cleanup. Temporary chats and reformatting skip background storage.':'Off for personal requests.'])
-    rows.push(['Shared with AI','The selected provider receives text, photos and context. Daily and weekly AI summaries include meal names. Chat can include earlier messages and photos.'+
+    rows.push(['Shared with AI','The selected provider receives text, photos and context. Selected reference meals share names, notes, nutrients and manual field markers. Daily and weekly AI summaries include meal names. Chat can include earlier messages and photos.'+
       (providers.openai?.vip?' OpenDoers also processes VIP requests.':'')])
   }else rows.push(['AI requests',manual?'Off · Manual only':'No AI connected'])
   rows.push(['API keys',keys.join('\n')||'No personal key loaded'])

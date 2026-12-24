@@ -1,3 +1,4 @@
+import {logAgain} from './meal-picker.mjs'
 import {guidanceView,bindGuidance,scalePortion} from './meal-guidance.mjs'
 import {reviewHistory,historyView,changeView} from './meal-review.mjs'
 import {photoJpeg,estimateDialog,mealPhoto,descriptionOf} from './meal-estimate.mjs'
@@ -470,12 +471,15 @@ function timestamp(date){
   return {local:(date||today())+local(now).slice(10),zone:zone(),offset:(east<0?'-':'+')+String(Math.floor(Math.abs(east)/60)).padStart(2,'0')+':'+String(Math.abs(east)%60).padStart(2,'0')}
 }
 function openLogChoices(){
-  const recent=state.recent.map(e=>`<button class="outline" data-reuse="${e.id}">${icon('Copy',16)}${esc(e.name)}</button>`).join('')
   modal('Log food',`<div class="entry-choices">
     ${state.owner?btn('photo','Estimate from text or photos','Sparkles','primary'):''}
     ${state.owner&&readDraft()?btn('resume-draft','Resume meal draft','Pencil','outline'):''}
     ${btn('manual','Enter manually','Pencil','outline')}
-    ${recent?`<h3>Log again</h3>${recent}`:''}</div>`)
+    </div><section class="meal-picker"></section>`)
+  logAgain(dialog.querySelector('.meal-picker'),api,entry=>{
+    editor({...entry,...timestamp(page==='daily'?day:today()),id:null,version:0,followUp:undefined})
+    dialog.querySelector('[name=name]').focus({preventScroll:true})
+  })
 }
 dialog.addEventListener('close',()=>{if(!dialog.open)dialog.replaceChildren()})
 function editor(e={}){
@@ -490,6 +494,7 @@ function editor(e={}){
     ${e.previous?`<section class="meal-update"><strong>${esc(e.followUp.turns.at(-1).change)}</strong>
       <div id="meal-diff" aria-live="polite">${changeView(e.previous.nutrients,e.nutrients)}</div>
       ${btn('undo-update','Undo follow-up','ArrowLeft','link')}</section>`:''}
+    ${e.referenceUse?`<details class="meal-history reference-use"><summary>How references were used ${icon('ChevronDown',16)}</summary><p>${esc(e.referenceUse)}</p></details>`:''}
     ${canFollow&&['photo','text'].includes(e.source)?guidanceView(e):''}
     <div class="meal-actions">
       ${canFollow?btn('follow-up','Follow up','Sparkles','photoOption'):''}
@@ -579,7 +584,7 @@ function editor(e={}){
         await refresh(true)}
       catch(err){b.disabled=false;b.textContent='Confirm?';$('dialog form > [role=alert]').textContent=err.message}
     }
-    $('[data-do=copy]').onclick=()=>editor({...e,...timestamp(),id:null,version:0,draft:null,photoDraft:null,followUp:undefined,previous:null,questions:[],assumptions:[]})
+    $('[data-do=copy]').onclick=()=>editor({...e,...timestamp(),id:null,version:0,draft:null,photoDraft:null,references:[],referenceUse:undefined,followUp:undefined,previous:null,questions:[],assumptions:[]})
   }
 }
 const photoDialog=estimateDialog({api,featureModel,dialog,modal,editor,toast,writeDraft,clearDraft,
@@ -684,10 +689,6 @@ document.addEventListener('click',async event=>{
     if(d.edit){
       const entry=(page==='log'?logEntries:state.entries)?.find(e=>e.id===d.edit)
       if(entry)editor(entry)
-    }
-    if(d.reuse){
-      const entry=state.recent.find(e=>e.id===d.reuse)
-      if(entry)editor({...entry,...timestamp(page==='daily'?day:today()),id:null,version:0,followUp:undefined})
     }
     if(d.metric){metric=d.metric;go('trends')}
     if(d.range){range=Number(d.range);await refresh(true)}

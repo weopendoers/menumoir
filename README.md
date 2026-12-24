@@ -35,7 +35,7 @@ To keep one version under your control, [pin an offline copy](docs/portability.m
 - **Export encrypted chats** downloads saved conversations separately. **Import chats** previews the merge and any deletions. [Local recovery](docs/portability.md) explains how to verify both backups and read them without a hosted account.
 - **Set up recovery key** generates a key in this browser. Write it down separately from your backups. Confirm you have an offline copy, hide the original and enter the full key to create your journal. A new device needs the same key. **Face ID** can protect a local copy on supported devices.
 
-The browser can log meals and display local charts offline after installation. Sync, sign-in and AI require a connection. A closed app cannot guarantee scheduled work. Estimates vary with lighting, portions and ingredients. Review them before saving. The journal does not retain photos. Selected photos or text go to the chosen provider when you request an estimate. Provider charges may apply.
+The browser can log meals and display local charts offline after installation. Sync, sign-in and AI require a connection. A closed app cannot guarantee scheduled work. Estimates vary with lighting, portions and ingredients. Review them before saving. The journal does not retain photos. Selected photos or text go to the chosen provider when you request an estimate. You can include up to three past meals as references, sharing their names, notes, nutrient amounts and manual field markers. Search and Log again run locally. Provider charges may apply.
 
 ### Choose app updates
 
