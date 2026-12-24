@@ -172,13 +172,42 @@
           <div data-privacy-tools="offlineSettings"></div>
           <p>Review the source and privacy changes below before switching versions.</p>
         </details>
-        <details>
-          <summary>Retention &amp; deletion<i data-icon="ChevronDown"></i></summary>
-          <p>Edits and deletions remain in encrypted revision history. Pausing sync or revoking access leaves Drive copies in place. Remove copies separately from each browser, Drive, Trash, hidden app data and downloads.</p>
-          <p>Original photos stay out of the journal. Compressed caches are local. Clear them in Photo cache. Leftover photos skip the cache. Temporary chats and their photos stay in memory. Saved text can describe photos. Chat history stays out of journal exports. Older encrypted chats can remain on offline devices and in Drive revisions.</p>
-          <p>Anyone with readable JSON or CSV can read it. Store recovery keys or passphrases separately from backups before clearing browser data.</p>
-        </details>
         <a class="link" href="./privacy.html" target="_blank" rel="noopener noreferrer">Privacy and data use ↗</a>
+      </details>
+      <details id="retentionCenter">
+        <summary>Retention &amp; deletion<i data-icon="ChevronDown"></i></summary>
+        <p>Open a control to review what it changes. If a change fails, keep your backup, check storage or reconnect and check the result before retrying.</p>
+        <details>
+          <summary>Photos, chats &amp; activity<i data-icon="ChevronDown"></i></summary>
+          <p><strong>Photos.</strong> Clear photo cache removes compressed images for this journal in this browser. Original files, text descriptions and photos already sent to a provider stay separate.</p>
+          <p><strong>Chats.</strong> Choose Don’t save and confirm to clear saved conversations. For one conversation, use the Chat sidebar. Deletions sync when chat sync is on. Deleted IDs, older Drive revisions, chat exports and offline copies can remain.</p>
+          <p><strong>Activity.</strong> Turn recording off to stop new entries. Clear activity removes this journal’s local log. AI usage records, including temporary chat usage, stay in encrypted journal history.</p>
+          <div data-privacy-tools="photoSettings privacyChats activityPanel usageSettings"></div>
+        </details>
+        <details>
+          <summary>Keys &amp; account access<i data-icon="ChevronDown"></i></summary>
+          <p>Save edits first. Lock journal or reload to forget tab API keys. Synced keys can load again. Choose the provider and remove its synced key while connected to Drive. Older revisions and other devices can retain copies. Revoke exposed keys at the provider.</p>
+          <p>Replace the recovery key while synced to retire legacy Google recovery on current files. Earlier backups may still open with old credentials. Logging out removes saved access here. It leaves the journal, Google sign-in and system passkey in place.</p>
+          <div data-privacy-tools="aiSettings"></div>
+        </details>
+        <details>
+          <summary>Journal, Drive &amp; downloads<i data-icon="ChevronDown"></i></summary>
+          <p>Deleting a meal hides it from active views. Encrypted history keeps earlier versions. Save and test separate journal and chat backups before removing copies. Keep recovery keys separately.</p>
+          <ol>
+            <li>Sync changes, then stop sync on every device to prevent another upload.</li>
+            <li>Review the Menumoir folder, Backups, Trash and hidden app data in Drive. Revoking Google access leaves files in place.</li>
+            <li>Remove unwanted downloads and other copies separately. Anyone can read JSON and CSV exports.</li>
+            <li>Clear site data only after checking every journal here. It can erase all local journals and unsynced work in this browser.</li>
+          </ol>
+          <div data-privacy-tools="yourData backups"></div>
+        </details>
+        <details>
+          <summary>AI services &amp; membership<i data-icon="ChevronDown"></i></summary>
+          <p>Turning off background processing affects future requests. For stored personal OpenAI responses, the app tries to request deletion using the response ID in memory. Closing the tab, network loss or a failed request can prevent cleanup. Even an acknowledgment cannot establish erasure of logs or backups.</p>
+          <p>Cloudflare D1 holds invitation and account hashes, redemption times and hashed Yummary reservations with timestamps. These records have no automatic expiry in the app. Clearing Drive or browser data leaves them in place.</p>
+          <p>For provider records, contact the provider. For membership records, <a href="https://weopendoers.org/contact/" target="_blank" rel="noopener noreferrer">contact OpenDoers</a> without sending journal entries or keys. This browser cannot verify remote erasure.</p>
+          <div data-privacy-tools="processingSettings"></div>
+        </details>
       </details>
       <details class="source-review">
         <summary>Source &amp; privacy changes<i data-icon="ChevronDown"></i></summary>

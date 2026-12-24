@@ -14,9 +14,22 @@ export function privacyShortcuts(go){
       const target=$(id),button=document.createElement('button')
       button.type='button'
       button.className='link'
-      button.textContent=target.dataset.title
-      button.setAttribute('aria-controls',id)
-      button.onclick=()=>go(id)
+      if(id==='privacyChats'){
+        button.textContent='Chat history'
+        button.setAttribute('aria-haspopup','dialog')
+        button.onclick=()=>target.click()
+      }else if(id==='activityPanel'){
+        button.textContent='Review activity'
+        button.setAttribute('aria-controls',id)
+        button.onclick=()=>{
+          target.open=true
+          target.querySelector('summary').focus()
+        }
+      }else{
+        button.textContent=target.dataset.title
+        button.setAttribute('aria-controls',id)
+        button.onclick=()=>go(id)
+      }
       group.append(button)
     }
   }

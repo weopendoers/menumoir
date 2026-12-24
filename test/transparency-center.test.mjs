@@ -23,7 +23,7 @@ function mock(t,html=site['index.html']){
     get(id).dataset.title=title
   globalThis.document={getElementById:get,createElement:element,querySelectorAll:()=>tools}
   t.after(()=>delete globalThis.document)
-  return {tools,text:id=>get(id).children.map(el=>el.textContent).join(' ')}
+  return {tools,get,text:id=>get(id).children.map(el=>el.textContent).join(' ')}
 }
 
 test('route overview distinguishes personal, managed, paused and unknown access without copying private fields',()=>{
@@ -57,20 +57,53 @@ test('a new view isolates delayed results and reports local check failures witho
 
 test('privacy shortcuts only navigate to existing controls on both routes',async t=>{
   for(const route of ['index.html','vip/index.html'])await t.test(route,t=>{
-    const html=site[route],{tools}=mock(t,html),visits=[]
+    const html=site[route],{tools,get}=mock(t,html),visits=[]
+    let opened=0,focused=0
+    get('privacyChats').click=()=>opened++
+    get('activityPanel').querySelector=selector=>{
+      assert.equal(selector,'summary')
+      return {focus:()=>focused++}
+    }
     privacyShortcuts(id=>visits.push(id))
     assert.deepEqual(visits,[])
+    assert.equal(opened+focused,0)
     for(const group of tools)for(const button of group.children){
       assert.equal(button.type,'button')
       assert(button.textContent)
+      const controls=button['aria-controls']
+      if(controls)assert(html.includes('id="'+controls+'"'))
       button.onclick()
-      assert.equal(visits.at(-1),button['aria-controls'])
+      if(button['aria-haspopup']==='dialog')assert.equal(opened,1)
+      else if(controls==='activityPanel')assert(get(controls).open)
+      else assert.equal(visits.at(-1),controls)
     }
-    for(const id of ['yourData','aiSettings','processingSettings','offlineSettings'])assert(visits.includes(id))
+    assert.equal(focused,1)
+    assert.equal(opened,1)
+    for(const id of ['yourData','aiSettings','processingSettings','offlineSettings','photoSettings','usageSettings','backups'])assert(visits.includes(id))
     assert.match(html,/Each authenticated membership request asks Google/)
     assert.match(html,/reservation excludes the key and journal content/)
   })
   assert.match(site['privacy.html'],/Each authenticated request.*fresh Google Drive account lookup/)
   assert.doesNotMatch(site['transparency.mjs'],/\b(fetch|sendBeacon|XMLHttpRequest|WebSocket|localStorage|sessionStorage)\b/)
   assert(site['sw.js'].includes('transparency.mjs'))
+})
+
+test('retention controls distinguish local removal, provider requests and older copies',()=>{
+  for(const route of ['index.html','vip/index.html']){
+    const center=site[route].split('id="retentionCenter"')[1].split('class="source-review"')[0]
+    for(const label of ['photoSettings','privacyChats','activityPanel','usageSettings','aiSettings','backups','yourData','processingSettings'])
+      assert(center.includes(label))
+    assert.match(center,/Deleting a meal.*Encrypted history/)
+    assert.match(center,/Deleted IDs, older Drive revisions/)
+    assert.match(center,/AI usage records.*stay in encrypted journal history/)
+    assert.match(center,/acknowledgment cannot establish erasure/)
+    assert.match(center,/site data.*all local journals/)
+    assert.match(center,/Cloudflare D1.*no automatic expiry/)
+    assert.match(center,/cannot verify remote erasure/)
+    assert.doesNotMatch(center,/onclick=|<form|<input/)
+  }
+  const notice=site['privacy.html']
+  for(const warning of [/deletion acknowledgment applies only/,/Cloudflare D1 records.*no automatic expiry/,
+    /suspends the app.*when you return/,/unsaved edits can be lost/,/Activity before unlock.*missing/])
+    assert.match(notice,warning)
 })
