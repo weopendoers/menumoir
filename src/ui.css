@@ -134,6 +134,10 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
 .privacy h3{margin:20px 0 8px}
 #options label.trust{display:flex}
 
+.source-links{display:flex;flex-wrap:wrap;align-items:center;gap:0 16px;font-size:13px;overflow-wrap:anywhere}
+.source-links a,.source-review .link{display:inline-flex;align-items:center;min-height:44px;max-width:100%;color:var(--green);text-decoration:underline;text-underline-offset:3px}
+#welcome .source-links{justify-content:center}
+#installContent>.source-links{margin-top:12px;border-top:1px solid var(--line)}
 .welcome-links{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:0 20px;margin-top:6px}
 .welcome-links a{min-height:36px;font-size:14px;color:#176642}
 .welcome-links a:hover{text-decoration:underline;text-underline-offset:3px}
