@@ -2,12 +2,14 @@ import {chatPurpose,mergeChats} from './chat-merge.mjs'
 import {visibleDrive} from './drive-folder.mjs'
 import {parseAccess,openAccess,accessFromMaterial,openReplica,prepareAccess} from './protection.mjs'
 import {material,importMaterial} from './core.mjs'
-import {followUpRevisionCount,mergeHistory,openJournalFile,sameHistory,seal,unseal} from './core.mjs'
+import {followUpRevisionCount,historyExtends,mergeHistory,openJournalFile,sameHistory,seal,unseal} from './core.mjs'
 import {checkEnvelope,journalLimit} from './api.mjs'
 
 const base='https://www.googleapis.com/drive/v3/files'
 const upload='https://www.googleapis.com/upload/drive/v3/files'
 const name='Menumoir PWA v1.enc'
+const tailLimit=256*1024
+const tailRevisions=128
 const temporary=message=>Object.assign(Error(message),{retryable:true})
 const invalid=()=>Error('Connect Google Drive to sync. Local changes are safe on this device.')
 const idPath=id=>{
@@ -15,7 +17,29 @@ const idPath=id=>{
   return '/'+id
 }
 
-// One encrypted replica per writing installation. Devices never overwrite each other.
+// Every change file is an ordinary v1 journal. Include all ancestors so an
+// older reader can authenticate and validate it before merging other files.
+function pendingRevisions(merged,visible,baseline,tail){
+  const index=events=>new Map(events.map(event=>[event.rev,event]))
+  const covered=(revisions,event)=>{
+    const saved=revisions.get(event.rev)
+    return saved&&(!event.value?.followUp||saved.value?.followUp)
+  }
+  const visibleIndex=index(visible),baselineIndex=index(baseline)
+  // Trim earlier changes only when this writer's confirmed checkpoint covers them.
+  const include=new Set(tail.filter(event=>!covered(baselineIndex,event)).map(event=>event.rev))
+  for(let i=merged.length-1;i>=0;i--){
+    const event=merged[i]
+    if(include.has(event.rev)||!covered(visibleIndex,event)){
+      include.add(event.rev)
+      for(const parent of event.parents)include.add(parent)
+      if(include.size>tailRevisions)return null
+    }
+  }
+  return merged.filter(event=>include.has(event.rev))
+}
+
+// Each installation owns its checkpoint and changes file. Devices never overwrite each other.
 // A previously seen file anchors a journal to a particular Google account.
 export function drive(request=fetch,renew){
   let ticket,renewing,generation=0
@@ -126,8 +150,8 @@ export function drive(request=fetch,renew){
     else checkEnvelope(data,filename===name?journalLimit:3500000)
     return data
   }
-  // Keep one ordinary v1 file per writer. A failed session is reconciled by
-  // the next inventory and merge, never by blindly repeating the upload.
+  // A failed session is reconciled by the next inventory and merge, never by
+  // blindly repeating the upload.
   async function largeUpload(id,fields,data,etag){
     const endpoint=upload+(id?idPath(id):'')
     const start=await call(endpoint+'?uploadType=resumable&fields=id',{
@@ -348,7 +372,8 @@ export function drive(request=fetch,renew){
       disconnect()
       throw Error('This Drive account does not contain the linked journal. Reconnect the original account.')
     }
-    let events=[],keys
+    let keys,encryptedBytes=0
+    const histories=new Map()
     for(const file of files){
       if(Number(file.size)>journalLimit)throw Error('Drive snapshot exceeds the size limit.')
       let cached=replicas.get(file.id)
@@ -366,9 +391,13 @@ export function drive(request=fetch,renew){
       file.revisions=opened.events.length
       file.followUps=followUpRevisionCount(opened.events)
       file.etag=cached.etag
-      events=mergeHistory(events,opened.events)
+      histories.set(file.id,opened.events)
+      encryptedBytes+=cached.data.length
     }
-    return {events,keys,files,layout,recovery:!!record?.recovery}
+    const visibleEvents=mergeHistory([],layout.journals.flatMap(f=>histories.get(f.id)))
+    const legacy=files.slice(layout.journals.length)
+    const events=legacy.length?mergeHistory(visibleEvents,legacy.flatMap(f=>histories.get(f.id))):visibleEvents
+    return {events,visibleEvents,histories,encryptedBytes,keys,files,layout,recovery:!!record?.recovery}
   }
   async function sync({events,keys,pass,anchor,writer,check,expected}){
     const remote=await inspect(pass||keys,anchor)
@@ -380,18 +409,47 @@ export function drive(request=fetch,renew){
     const {layout}=remote
     const {journals}=layout
     const migrating=!journals.length&&remote.files.length>0
-    // The validated merge covers every snapshot. A complete visible copy
-    // must include both the revisions and their available follow-up details.
+    const {visibleEvents,histories}=remote
+    const legacyChanged=historyExtends(visibleEvents,remote.events)
+    // Keep the v1 repair for older full replicas with complementary gaps in
+    // follow-up data. A journal already using change files is complete as a union.
+    const fullCopies=journals.filter(f=>f.revisions===merged.length)
     const followUps=followUpRevisionCount(merged)
-    const needsUpload=!journals.some(f=>f.revisions===merged.length&&f.followUps===followUps)
-    const data=needsUpload?await seal(merged,key):null
-    if(data)checkEnvelope(data)
+    const followUpRepair=fullCopies.length>1&&!journals.some(f=>f.appProperties?.changes)&&
+      fullCopies.every(f=>f.followUps<followUps)
+    const needsUpload=!journals.length||historyExtends(visibleEvents,merged)||followUpRepair
+    let own,data,useTail=false
+    if(needsUpload){
+      const replica=id=>journals.filter(f=>f.appProperties?.writer===id).sort((a,b)=>a.id.localeCompare(b.id))[0]
+      const baseline=replica(writer)
+      const tail=replica(writer+'-tail')
+      if(journals.length&&!legacyChanged&&!expected&&!followUpRepair&&(!tail||tail.etag)){
+        const delta=pendingRevisions(merged,visibleEvents,histories.get(baseline?.id)||[],histories.get(tail?.id)||[])
+        if(delta){
+          const encrypted=await seal(delta,key)
+          if(encrypted.length<=tailLimit){
+            own=tail
+            data=encrypted
+            useTail=true
+          }
+        }
+      }
+      if(!data){
+        own=baseline
+        data=await seal(merged,key)
+      }
+      checkEnvelope(data)
+      // Keep the merged journal exportable as a single v1 backup. The network
+      // payloads give a cheap upper bound for all but near-capacity journals.
+      if(useTail&&remote.encryptedBytes+data.length>journalLimit)checkEnvelope(await seal(merged,key))
+    }
     await visible.prepare(layout,check)
     if(migrating)await saveBackup(layout,remote.events,key,'before migration',check)
     if(needsUpload){
+      const {record}=await accessFile()
+      if(record&&record.salt!==key.salt)throw Error('Unlock again with the latest Password.')
       check()
-      const own=journals.find(f=>f.appProperties?.writer===writer)
-      const fields=visible.snapshot(layout,writer)
+      const fields=useTail?visible.changes(layout,writer):visible.snapshot(layout,writer)
       const id=await write(own?.id,writer,data,name,own?.etag,fields)
       if(!own)journals.push({id,name:fields.name})
     }

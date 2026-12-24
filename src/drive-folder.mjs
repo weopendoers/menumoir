@@ -3,8 +3,8 @@
 const folderType='application/vnd.google-apps.folder'
 const guide=`Menumoir • Your encrypted food journal
 
-Journal.enc and other Journal-*.enc files are encrypted snapshots from
-different devices. Menumoir merges them on sync. Leave all of them in
+Journal.enc and other Journal-*.enc files hold encrypted journal history
+and recent changes. Menumoir merges them on sync. Leave all of them in
 this private folder. Do not share this folder or edit the files.
 
 Chats.enc and Chats-*.enc hold encrypted conversations across devices.
@@ -81,11 +81,17 @@ export function visibleDrive({namespace,query,create,upload,readText}){
     file.appProperties.writer=writer
     return file
   }
+  function changes(state,writer){
+    const file=metadata('Journal-'+writer+'-changes.enc','journal',state.root.id,'application/json')
+    // Reserve the original writer ID for the checkpoint old clients update.
+    Object.assign(file.appProperties,{writer:writer+'-tail',changes:'1'})
+    return file
+  }
   function chatSnapshot(state,writer){
     const file=metadata(state.chats.length?'Chats-'+writer+'.enc':'Chats.enc','chat',state.root.id,'application/json')
     file.appProperties.writer=writer
     return file
   }
   const backup=(state,name)=>metadata(name,'backup',state.bin.id,'application/json')
-  return {scan,prepare,remember,snapshot,chatSnapshot,backup}
+  return {scan,prepare,remember,snapshot,changes,chatSnapshot,backup}
 }
