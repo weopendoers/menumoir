@@ -1,14 +1,13 @@
 {
   "evidence": {
-    "base": "0da60c639277d2c9a8d4bc14ddcdd9df380c2570",
-    "digest": "147ea8f6213edf1781fd66cf52c402a992904ce162c036302bb19cf1906eb080",
+    "base": "aa7c61ca2e363ad8b7451d87b33646f36c67e606",
+    "digest": "fea7aaabee0c84e5852aea185c75e0515c420317f9c1ec8cee0c3fe1ed40912e",
     "changes": [
       {
         "path": "src/app.mjs",
         "change": "modified",
         "categories": [
-          "aiPromptsAndFields",
-          "costs"
+          "aiPromptsAndFields"
         ]
       },
       {
@@ -22,14 +21,7 @@
         "path": "src/maximum-privacy.mjs",
         "change": "modified",
         "categories": [
-          "storage"
-        ]
-      },
-      {
-        "path": "src/privacy.html",
-        "change": "modified",
-        "categories": [
-          "storage"
+          "other"
         ]
       },
       {
@@ -37,32 +29,30 @@
         "change": "modified",
         "categories": [
           "permissions",
+          "storage",
+          "defaults",
           "costs",
           "release"
-        ]
-      },
-      {
-        "path": "src/ui.css",
-        "change": "modified",
-        "categories": [
-          "other"
         ]
       },
       {
         "path": "src/updates.mjs",
         "change": "modified",
         "categories": [
-          "other"
+          "storage",
+          "defaults",
+          "costs"
         ]
       }
     ]
   },
   "disclosure": {
-    "aiPromptsAndFields": "No changes to prompts, request contents or AI recipients.",
-    "costs": "No fee, quota or AI usage change. A manual update check still uses data.",
-    "other": "The panel reuses the local worker response without a new network poll. Signature links still contact the same destinations when opened. No changes to keys, recovery or encryption. The privacy notice consolidates the existing timed session lock explanation.",
-    "permissions": "No additional permissions or service access.",
-    "release": "The current tab adopts the confirmed revision so the first manual check can proceed. Mobile verification links and file inputs are clearer. Release verification rules are unchanged.",
-    "storage": "No new stored data. The same-window update fixes a stale in-memory display after enabling Maximum Privacy."
+    "aiPromptsAndFields": "No changes to AI payloads or providers.",
+    "costs": "No change to AI costs or quotas. A manual check still uses data.",
+    "defaults": "The default update policy remains Ask before switching. An existing Maximum Privacy setting now blocks automatic checks in this window even if saving manual mode fails.",
+    "other": "The app suppresses its automatic request for the public release manifest under this policy. Browser-managed worker traffic can still occur.",
+    "permissions": "No new permissions, sign-in steps or credentials.",
+    "release": "The panel explains an unconfirmed manual setting. An explicit check retries saving manual mode if needed before requesting files, preventing an unintended automatic switch.",
+    "storage": "The app reuses the local privacy preference and existing update policy. A failed write leaves the local polling restriction in effect. No new records."
   }
 }
