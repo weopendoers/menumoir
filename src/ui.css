@@ -81,8 +81,12 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
 
 #switchHome,#previousHome,#switchAccount{margin:10px auto 0;padding:9px 12px;font-weight:600}
 #settingsStatus,#linkStatus,#accountLabel{overflow-wrap:anywhere}
-#updateBanner{background:#e5f2e9;color:#16563c;text-align:center;padding:10px;font-weight:600}
-#updateBanner button{margin-left:12px}
+#updateBanner,#updateNotice{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px 12px;
+  background:#e5f2e9;color:#16563c;text-align:center;padding:10px;font-weight:600;overflow-wrap:anywhere}
+#updateNotice{background:var(--green);color:white}
+#updateNotice.error{background:#87391e}
+#updateBanner button,#updateNotice button{min-height:44px}
+#updateNotice button{background:white;color:var(--green)}
 
 #recover{margin:4px auto 10px}
 #restore{width:min(94%,460px)}
@@ -369,7 +373,12 @@ dialog.ai-review[open]{display:flex;flex-direction:column;padding:0;overflow:hid
 #appUpdates select{display:block;width:100%;min-height:46px;margin-top:6px;font-size:16px}
 #appUpdates p{margin:8px 0 12px}
 #appUpdates .update-actions{display:flex;gap:8px;flex-wrap:wrap}
-#appUpdates button{min-height:44px}
+#appUpdates button{min-height:44px;max-width:100%;white-space:normal}
+#appUpdates .primary{width:100%}
+#updateProgress{position:sticky;top:0;z-index:1;background:white;padding:10px 0;color:var(--green);font-weight:600}
+#updateProgress progress{display:block;width:100%;height:12px;margin-top:4px;accent-color:var(--green)}
+#updateCount{font-weight:400;font-variant-numeric:tabular-nums}
+#appUpdates:has(#updateProgress:not([hidden])) :focus{scroll-margin-top:90px}
 #appUpdates .link{padding:0 6px}
 #appUpdates summary::after{content:'+';margin-left:8px}
 #appUpdates details[open]>summary::after{content:'−'}

@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {bundle} from '../build.mjs'
 import {installation} from './update-worker.mjs'
+import {setupUpdates} from '../src/updates.mjs'
 import {setupInstall} from '../src/install.mjs'
 
 function control(tag){
@@ -10,13 +11,20 @@ function control(tag){
       child.parent=this
       this.children.push(child)
     },
-    replaceChildren(){this.children=[]},focus(){},contains(){return false},
+    replaceChildren(){this.children=[]},focus(){document.activeElement=this},contains(node){return this.all().includes(node)},
+    removeAttribute(name){delete this[name]},scrollIntoView(){this.scrolled=true},
     all(){return [this,...this.children.flatMap(child=>child.all())]},
     querySelectorAll(selector){return this.all().filter(el=>selector.split(',').includes(el.tag))},
     querySelector(selector){return this.querySelectorAll(selector)[0]}}
 }
-function view(t,app,site){
+function view(t,app,site,{blocker,href='https://example.org/',storage=new Map()}={}){
+  const events={},navigation=[]
+  const location={href,replace:url=>navigation.push(url)}
+  const sessionStorage={getItem:key=>storage.get(key),setItem:(key,item)=>storage.set(key,item),removeItem:key=>storage.delete(key)}
   const nodes={},get=id=>nodes[id]??=control(id)
+  get('updateNotice').append(control('button'))
+  get('updateNotice').append(control('span'))
+  get('updateProgress').append(control('progress'))
   get('updateBanner').append(control('button'))
   get('updateBanner').append(control('span'))
   get('preferences').append(get('offlineSettings'))
@@ -24,7 +32,10 @@ function view(t,app,site){
   get('install').showModal=()=>{get('install').open=true}
   get('installContent').append(get('appUpdates'))
   get('appUpdates').append(get('updateDetails'))
-  get('appUpdates').append(get('updateMode'))
+  for(const id of ['checkUpdate','verifyUpdate','updateMode']){
+    get(id).tag=id==='updateMode'?'select':'button'
+    get('appUpdates').append(get(id))
+  }
   const select=site['index.html'].match(/<select id="updateMode"[^>]*>([\s\S]*?)<\/select>/)[1]
   const mode=get('updateMode')
   mode.options=Array.from(select.matchAll(/<option value="(\w+)"/g),match=>({value:match[1]}))
@@ -32,11 +43,12 @@ function view(t,app,site){
     if(get('preferences').all().includes(mode))
       mode.value=(mode.options.find(option=>option.defaultSelected)||mode.options[0]).value
   }
-  const service={controller:app.worker,addEventListener(){}}
+  const service={controller:app.worker,addEventListener:(name,fn)=>events[name]=fn}
   const env={
     matchMedia:()=>({matches:false}),
     navigator:{serviceWorker:service,onLine:false},
-    window:{isSecureContext:true,addEventListener(){}},
+    window:{isSecureContext:true,location,sessionStorage,history:{replaceState:(_,title,url)=>{location.href=url}},
+      addEventListener:(name,fn)=>events[name]=fn},
     document:{getElementById:get,createElement:control,addEventListener(){},
       querySelector:()=>({content:JSON.parse(site['release.txt']).build})}
   }
@@ -46,8 +58,8 @@ function view(t,app,site){
     t.after(()=>old?Object.defineProperty(globalThis,key,old):delete globalThis[key])
   }
   const ready=Promise.withResolvers()
-  const install=setupInstall(ready.resolve)
-  return {get,install,ready:ready.promise,text:()=>get('updateDetails').all().map(el=>el.textContent).join(' '),
+  const install=blocker?setupUpdates(ready.resolve,()=>{},blocker):setupInstall(ready.resolve)
+  return {get,install,events,navigation,storage,location,ready:ready.promise,text:()=>get('updateDetails').all().map(el=>el.textContent).join(' '),
     click:label=>get('updateDetails').querySelectorAll('button').find(el=>el.textContent===label).onclick()}
 }
 
@@ -98,4 +110,169 @@ test('locking a journal keeps the saved installation mode when reopening Install
     assert.equal(mode.value,choice)
     assert.equal(mode.value,(await app.send()).mode)
   }
+})
+
+const site=bundle('')
+const current={...JSON.parse(site['release.txt']),hash:'a'.repeat(64)}
+const number=current.history.at(-1).version+1
+const pending={...current,build:'f'.repeat(20),hash:'b'.repeat(64),history:[...current.history,
+  {version:number,title:'New tools',changes:'Better controls.',privacy:'No new sharing.',cost:'No additional fees.'}]}
+const state={mode:'ask',current,pending,revision:7,skipped:[]}
+const target={version:number,build:pending.build,hash:pending.hash}
+const updated={...state,current:pending,pending:null,previous:current}
+const newSite={...site,'release.txt':JSON.stringify(pending)}
+const href='https://example.org/vip/?demo=1#daily'
+const destination='https://example.org/vip/?demo=1&mm-reload=one-time#daily'
+const targetKey='menumoir-reload-target-v1'
+function worker(snapshot=state,handle){
+  const messages=[]
+  return {messages,worker:{postMessage(data,[port]){
+    messages.push(data)
+    if(data.action==='status'||data.action==='poll')port.postMessage({state:snapshot})
+    else handle(data,port)
+  }}}
+}
+
+test('file progress does not complete a request or enable duplicate clicks',async t=>{
+  const started=Promise.withResolvers()
+  const app=worker(state,(_,port)=>started.resolve(port))
+  const {get,ready}=view(t,app,site)
+  await ready
+  const check=get('checkUpdate'),panel=get('updateProgress'),bar=panel.querySelector('progress')
+  const done=check.onclick(),port=await started.promise
+  assert(!panel.hidden&&panel.scrolled)
+  assert.match(get('updatePhase').textContent,/Checking/)
+  for(const [phase,count] of [['downloading',2],['verifying',3]]){
+    port.postMessage({progress:{phase,done:count,total:4}})
+    await t.waitFor(()=>assert.equal(bar.value,count))
+    assert.equal(bar.max,4)
+    assert.equal(get('updatePhase').textContent.toLowerCase(),phase+' files')
+    assert.equal(get('updateCount').textContent,count+' of 4 files')
+    assert(get('appUpdates').querySelectorAll('button,select').every(el=>el.disabled))
+    await check.onclick()
+  }
+  assert.deepEqual(app.messages.map(m=>m.action),['status','check'])
+  assert(app.messages.every(m=>m.progress===true))
+  port.postMessage({error:'Download failed. Retry.'})
+  await done
+  assert(panel.hidden&&!check.disabled)
+  assert.match(get('updateResult').textContent,/Download failed/)
+})
+
+test('reload checks for unsaved work before requesting a ticket and again just before navigation',async t=>{
+  let reason='Save the meal first.'
+  const app=worker(state,(_,port)=>{
+    reason='Finish syncing first.'
+    port.postMessage({state:{...state,reloadTicket:'one-time'}})
+  })
+  const {get,click,ready,navigation,storage}=view(t,app,site,{blocker:()=>reason})
+  await ready
+  await click('Update & Reload')
+  assert.equal(app.messages.length,1)
+  assert.equal(get('updateResult').textContent,reason)
+  reason=''
+  await click('Update & Reload')
+  assert.equal(app.messages.length,2)
+  assert.equal(get('updateResult').textContent,reason)
+  assert.equal(document.activeElement,get('updateResult'))
+  assert.equal(storage.size,0)
+  assert.deepEqual(navigation,[])
+  assert(get('updateProgress').hidden)
+})
+
+test('a queued release can reload once, preserving the route and saving only the exact release identity',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']})
+  const queued={...state,planned:'pending'}
+  const app=worker(queued,(_,port)=>port.postMessage({state:{...queued,reloadTicket:'one-time'}}))
+  const {get,click,ready,navigation,storage}=view(t,app,site,{href})
+  await ready
+  const action=get('updateDetails').querySelectorAll('button').find(el=>el.className==='primary')
+  assert.equal(action.textContent,'Update & Reload')
+  await Promise.all([click('Update & Reload'),click('Update & Reload')])
+  await click('Update & Reload')
+  assert.deepEqual(app.messages.slice(1),[{action:'reload',type:'app-choice-v1',revision:7,hash:pending.hash,progress:true}])
+  assert.deepEqual(navigation,[destination])
+  assert.equal(storage.size,1)
+  assert.deepEqual(JSON.parse(storage.get(targetKey)),target)
+  assert(action.disabled&&get('updateNotice').hidden)
+  assert.match(get('updatePhase').textContent,/Reloading/)
+  t.mock.timers.tick(20000)
+  assert(!action.disabled)
+  assert.equal(storage.size,0)
+  assert.match(get('updateResult').textContent,/try again/)
+})
+
+test('only the first matching startup shows success, and poll, status and opening settings cannot repeat it',async t=>{
+  const storage=new Map([[targetKey,JSON.stringify(target)]])
+  const app=worker(updated)
+  const {get,install,location,ready,events}=view(t,app,newSite,{href:destination,storage})
+  await ready
+  assert.equal(location.href,href)
+  assert.equal(storage.size,0)
+  assert.match(get('installStatus').textContent,new RegExp('Current release '+number+' · Previous release '+(number-1)))
+  const notice=get('updateNotice')
+  assert(!notice.hidden)
+  assert.match(notice.querySelector('span').textContent,new RegExp('now using Release '+number))
+  notice.querySelector('button').onclick()
+  install(get('offlineSettings'))
+  navigator.onLine=true
+  events.online()
+  await t.waitFor(()=>assert(app.messages.some(m=>m.action==='poll')&&!get('verifyUpdate').disabled))
+  assert(notice.hidden)
+})
+
+test('a legacy switch shows the release history without claiming a fresh reload',async t=>{
+  const {get,ready}=view(t,worker(updated),newSite)
+  await ready
+  assert.match(get('installStatus').textContent,/Current release .*Previous release/)
+  assert(get('updateNotice').hidden)
+})
+
+test('a ticket alone, a stale marker or a partial match can never report success',async t=>{
+  for(const [name,marker,url,page] of [
+    ['no target',null,destination,newSite],['no ticket',target,href,newSite],
+    ['different hash',{...target,hash:current.hash},destination,newSite],
+    ['different number',{...target,version:0},destination,newSite],
+    ['different page build',target,destination,site]
+  ])await t.test(name,async t=>{
+    const storage=new Map(marker?[[targetKey,JSON.stringify(marker)]]:[])
+    const {get,ready,location}=view(t,worker(updated),page,{storage,href:url})
+    await ready
+    assert.equal(location.href,href)
+    assert.equal(storage.size,0)
+    const notice=get('updateNotice')
+    if(marker&&url===destination)assert.match(notice.querySelector('span').textContent,/Could not confirm/)
+    else assert(notice.hidden)
+  })
+})
+
+test('old workers, stale tickets and unavailable tab storage keep the next launch path available',async t=>{
+  for(const [name,response] of [
+    ['legacy error',{error:'Unsupported or damaged release information.'}],
+    ['no ticket',{state}],
+    ['another window',{error:'Close other Menumoir windows and try again.'}],
+    ['wrong target',{state:{...state,pending:current,reloadTicket:'one-time'}}],
+    ['storage',{state:{...state,reloadTicket:'one-time'}}]
+  ])await t.test(name,async t=>{
+    const app=worker(state,(_,port)=>port.postMessage(response))
+    const {get,click,ready,navigation,text,storage}=view(t,app,site)
+    await ready
+    if(name==='storage')window.sessionStorage.setItem=()=>{throw Error()}
+    await click('Update & Reload')
+    if(name==='another window')assert.equal(get('updateResult').textContent,response.error)
+    else if(name==='wrong target')assert.match(get('updateResult').textContent,/Review the latest/)
+    else assert.match(get('updateResult').textContent,/Use on next launch/)
+    assert.match(text(),/Use on next launch/)
+    assert.equal(navigation.length,0)
+    assert.equal(storage.size,0)
+  })
+})
+
+test('incompatible downloads and queued rollbacks cannot reload a pending release',async t=>{
+  for(const snapshot of [{...state,pending:{...pending,compatibility:99}},{...state,previous:pending,planned:'previous'}])
+    await t.test(snapshot.planned||'incompatible',async t=>{
+      const {ready,text}=view(t,worker(snapshot),site)
+      await ready
+      assert.doesNotMatch(text(),/Update & Reload/)
+    })
 })

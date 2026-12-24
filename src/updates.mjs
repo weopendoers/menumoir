@@ -4,7 +4,7 @@ const hints={
   manual:'Only check for app releases when you ask. Your browser still manages the service worker.',
   automatic:'Check and prepare compatible updates when online. Switch after you close all Menumoir windows and reopen.'
 }
-export function requestChoice(worker,action,state,extra={}){
+export function requestChoice(worker,action,state,extra={},onProgress=()=>{}){
   return new Promise((resolve,reject)=>{
     const {port1,port2}=new MessageChannel()
     function finish({state,error}){
@@ -16,8 +16,8 @@ export function requestChoice(worker,action,state,extra={}){
     const timer=setTimeout(()=>finish({error:action==='status'?
       'Update controls unavailable. Save edits, close all Menumoir windows and reopen online.':
       'Still waiting for a response. Reopen app updates to check the result.'}),action==='status'?6000:90000)
-    port1.onmessage=e=>finish(e.data)
-    try{worker.postMessage({type:'app-choice-v1',action,revision:state?.revision,...extra},[port2])}
+    port1.onmessage=({data})=>data.progress?onProgress(data.progress):finish(data)
+    try{worker.postMessage({type:'app-choice-v1',action,revision:state?.revision,...extra,progress:true},[port2])}
     catch{finish({error:'Update controls unavailable. Save your work and reopen.'})}
   })
 }
@@ -52,14 +52,60 @@ function note(root,item){
   add(box,'p','Cost · '+item.cost)
 }
 
-export function setupUpdates(report,show){
+const version=app=>app.history.at(-1).version
+const targetKey='menumoir-reload-target-v1'
+const ticketParam='mm-reload'
+function takeTarget(){
+  // Only the first status read after a ticket navigation can confirm a switch.
+  const url=new URL(window.location.href)
+  const ticket=url.searchParams.get(ticketParam)
+  if(url.searchParams.has(ticketParam)){
+    url.searchParams.delete(ticketParam)
+    try{window.history.replaceState(window.history.state,'',url.href)}catch{}
+  }
+  try{
+    const target=window.sessionStorage.getItem(targetKey)
+    window.sessionStorage.removeItem(targetKey)
+    if(ticket&&target)return JSON.parse(target)
+  }catch{}
+}
+function showProgress({phase,done,total}){
+  const label={preparing:'Preparing update',checking:'Checking for updates',downloading:'Downloading files',verifying:'Verifying files',reloading:'Reloading Menumoir'}[phase]
+  if(!label)return
+  const panel=$('updateProgress'),bar=panel.querySelector('progress')
+  panel.hidden=false
+  if($('updatePhase').textContent!==label)$('updatePhase').textContent=label
+  if(Number.isSafeInteger(total)&&total>0&&Number.isSafeInteger(done)&&done>=0&&done<=total){
+    bar.max=total
+    bar.value=done
+    $('updateCount').textContent=done+' of '+total+' files'
+  }else{
+    bar.removeAttribute('value')
+    $('updateCount').textContent=''
+  }
+}
+
+export function setupUpdates(report,show,reloadBlocker=()=>''){
   let service
   try{service=navigator.serviceWorker}catch{}
   const view=$('appUpdates'),mode=$('updateMode')
   const banner=$('updateBanner'),result=$('updateResult'),root=$('updateDetails')
   const build=document.querySelector('meta[name=app-build]').content
-  let state,busy=false,refresh=false
+  const notice=$('updateNotice')
+  notice.querySelector('button').onclick=()=>{notice.hidden=true}
+  let state,busy=false,refresh=false,navigating=false
+  let target=takeTarget()
+  function confirmLaunch(current){
+    if(!target)return
+    const switched=current?.build===build&&build===target.build&&current.hash===target.hash&&version(current)===target.version
+    target=null
+    notice.className=switched?'':'error'
+    notice.hidden=false
+    notice.querySelector('span').textContent=switched?'Menumoir updated. You’re now using Release '+version(current)+'.':
+      'Could not confirm the update. Check the current release in Install & updates before trying again.'
+  }
   if(!service||!window.isSecureContext){
+    confirmLaunch()
     report('Unavailable','Use HTTPS and a supported browser for offline access and version choices.')
     return
   }
@@ -80,13 +126,15 @@ export function setupUpdates(report,show){
     mode.value=state.mode
     $('modeHint').textContent=hints[state.mode]
     banner.hidden=!(planned||offer||warning)
-    banner.querySelector('span').textContent=warning||(planned?'Version change scheduled for next launch.':'A verified app update is available.')
-    report(planned?'Scheduled':offer?'Review':warning?'Check':'Ready','Current build '+current.build+' · Ready offline')
+    banner.querySelector('span').textContent=warning||(planned?'Release '+version(state[planned])+' scheduled for next launch.':
+      offer?'Release '+version(pending)+' is ready to review.':'')
+    report(planned?'Scheduled':offer?'Review':warning?'Check':'Ready','Current release '+version(current)+
+      (previous&&version(previous)!==version(current)?' · Previous release '+version(previous):'')+' · Ready offline')
     root.replaceChildren()
     if(warning)add(root,'p',warning)
     if(checked)add(root,'p','Last checked '+new Date(checked).toLocaleString())
     if(planned){
-      add(root,'strong','Next launch · '+state[planned].build)
+      add(root,'strong','Next launch · Release '+version(state[planned]))
       add(root,'p','Save edits and finish pending work. Close every Menumoir tab and app window, then reopen. Your journal stays in place. Session keys are not transferred.')
       button(root,'Cancel version change','cancel')
     }
@@ -100,57 +148,122 @@ export function setupUpdates(report,show){
       for(const item of changes(current,pending))note(root,item)
       details(root,'Verified download',pending)
       if(!compatible)add(root,'p','Different data format. Switching is blocked. Keep an encrypted backup and review migration instructions.')
-      if(!planned){
+      if(planned!=='previous'){
+        if(compatible)add(root,'p','Save your work and close other Menumoir windows first. Reloading keeps your journal here. You may need to unlock it again.')
         const row=add(root,'div','','update-actions')
-        if(compatible)button(row,'Use on next launch','accept',pending.hash,'primary')
-        if(!skip&&!defer)button(row,'Remind tomorrow','later',pending.hash)
-        if(!skip)button(row,'Skip this version','skip',pending.hash,'link')
+        if(compatible)button(row,'Update & Reload','reload',pending.hash,'primary')
+        if(!planned){
+          if(compatible)button(row,'Use on next launch','accept',pending.hash)
+          if(!skip&&!defer)button(row,'Remind tomorrow','later',pending.hash)
+          if(!skip)button(row,'Skip this version','skip',pending.hash,'link')
+        }
       }
     }
-    const installed=details(root,'Current version',current)
+    const installed=details(root,'Current release '+version(current),current)
     note(installed,current.history.at(-1))
     if(previous){
-      const backup=details(root,'Previous version',previous)
+      const backup=details(root,'Previous release '+version(previous),previous)
       add(backup,'p','Switching back changes only the app. It cannot undo journal edits or server changes. Back up first. Automatic checks will stop.')
       if(!planned&&previous.compatibility===current.compatibility)button(backup,'Use previous version on next launch','rollback',previous.hash)
     }
   }
+  function problem(message,focus=false){
+    result.className='error'
+    result.textContent=message
+    if(focus)result.focus()
+  }
+  function blocked(){
+    const reason=reloadBlocker()||(document.hidden||view.checkVisibility?.()===false?'Return to app updates and try again.':'')
+    if(reason)problem(reason,true)
+    return !!reason
+  }
+  function fallback(){
+    const step=state.planned?'The change is scheduled.':'Choose “Use on next launch”.'
+    problem('One-click reload is unavailable. '+step+' Save edits, close every Menumoir window and reopen.',true)
+  }
+  function navigate(worker,next){
+    const {pending}=state
+    if(worker!==service.controller||refresh||next.pending?.hash!==pending.hash||next.current.hash!==state.current.hash)
+      throw Error('The version or choice changed. Review the latest details and try again.')
+    if(typeof next.reloadTicket!=='string'||!next.reloadTicket)return fallback()
+    const url=new URL(window.location.href)
+    url.searchParams.set(ticketParam,next.reloadTicket)
+    if(blocked())return
+    try{
+      window.sessionStorage.setItem(targetKey,JSON.stringify({build:pending.build,version:version(pending),hash:pending.hash}))
+      window.location.replace(url.href)
+    }catch{
+      try{window.sessionStorage.removeItem(targetKey)}catch{}
+      return fallback()
+    }
+    navigating=true
+    showProgress({phase:'reloading'})
+  }
   async function run(action,extra){
-    if(busy){refresh=true;return}
+    if(busy){if(action==='status')refresh=true;return}
+    const reload=action==='reload',background=action==='status'||action==='poll'
+    if(reload&&blocked())return
     busy=true
     const focus=view.contains(document.activeElement)?document.activeElement:null
     const disable=value=>view.querySelectorAll('button,select').forEach(control=>control.disabled=value)
-    disable(true)
-    result.className=''
-    result.textContent=action==='check'?'Checking release and verifying files…':action==='verify'?'Verifying saved files…':''
-    try{
-      const next=await requestChoice(service.controller,action,state,extra)
-      if(next.current.build!==build){
-        view.hidden=true
-        report('Reopen','The saved app differs from this tab. Save edits, close all windows and reopen.')
-        return
-      }
-      state=next
-      render()
-      result.textContent=action==='verify'?'All saved app files passed SHA-256 verification.':
-        action==='check'&&!state.pending?'You have the latest build.':action==='mode'?'Preference saved.':''
-    }catch(e){
-      if(!state)report('Unavailable',e.message)
-      else{
-        mode.value=state.mode
-        result.className='error'
-        result.textContent=e.message
-        if(action!=='status'){
-          try{state=await requestChoice(service.controller,'status');render()}catch{}
-        }
-      }
-    }finally{
+    function unlock(){
+      $('updateProgress').hidden=true
       disable(false)
       $('checkUpdate').disabled=!!state?.planned
       if(focus&&view.contains(focus)&&document.activeElement===document.body)focus.focus()
       else if(focus&&!focus.isConnected&&document.activeElement===document.body)root.querySelector('button,summary')?.focus()
       busy=false
-      if(refresh){refresh=false;void run('status')}
+      if(refresh){refresh=false;return run('status')}
+    }
+    disable(true)
+    if(!background){
+      result.className=''
+      result.textContent=''
+      if(['check','verify','reload','accept','rollback'].includes(action)){
+        showProgress({phase:action==='check'?'checking':reload?'preparing':'verifying'})
+        $('updateProgress').scrollIntoView({block:'nearest'})
+      }
+    }
+    try{
+      const worker=service.controller
+      const next=await requestChoice(worker,action,state,extra,showProgress)
+      if(action==='status')confirmLaunch(next.current)
+      if(next.current.build!==build){
+        view.hidden=true
+        report('Reopen','The saved app differs from this tab. Save edits, close all windows and reopen.')
+        return
+      }
+      if(reload){
+        navigate(worker,next)
+        return
+      }
+      state=next
+      render()
+      if(!background)result.textContent=action==='verify'?'All saved app files passed SHA-256 verification.':
+        action==='check'&&!state.pending?'You have the latest build.':action==='mode'?'Preference saved.':''
+    }catch(e){
+      if(action==='status')confirmLaunch()
+      if(!state)report('Unavailable',e.message)
+      else{
+        mode.value=state.mode
+        if(!background||!result.textContent){
+          // Older workers reject unknown actions as invalid or stale (when queued).
+          const legacy=/^(Unsupported or damaged|Still waiting)/.test(e.message)||
+            state.planned&&e.message.startsWith('The version or choice changed in another window.')
+          if(reload&&legacy)fallback()
+          else problem(e.message,reload)
+        }
+        if(!background)refresh=true
+      }
+    }finally{
+      // If navigation was cancelled by the browser, let the user retry.
+      if(navigating)setTimeout(()=>{
+        navigating=false
+        try{window.sessionStorage.removeItem(targetKey)}catch{}
+        problem('Reload did not finish. Check the current release and try again.',true)
+        unlock()
+      },20000)
+      else await unlock()
     }
   }
   mode.onchange=()=>run('mode',{mode:mode.value})
