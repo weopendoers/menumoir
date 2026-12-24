@@ -134,6 +134,14 @@
       "changes": "Select “Don’t ask again” and Send for Food Log, manual Yummary, daily targets or API tests. Restore each prompt in Settings → AI → Review before sending.",
       "privacy": "Choices stay in this browser for this journal and delivery route. Maximum Privacy still requires review every time. Chat and scheduled reports are unchanged.",
       "cost": "Requests can use credits or VIP quota without another prompt. If AI repair is enabled, reformatting and retrying each ask separately by default. Skipping either review applies across features and can cost extra."
+    },
+    {
+      "version": 19,
+      "displayVersion": "1.7",
+      "title": "Review what changes in your journal",
+      "changes": "Compare meal versions and their changed follow-ups and manual nutrient protections. Restore missing follow-up details from a copy that still has them. Verify uncertain daily target suggestions individually. Yummary refreshes local statistics after meal edits and keeps the original AI report in Archive. Overview shows a dash for unknown amounts, and closing a meal with unsaved edits asks whether to keep editing.",
+      "privacy": "When you first merge a browser-only journal into Google Drive, saved chats sync only if you opt in separately. If sync changes an open chat’s sharing choices or deletes the conversation, check what will be shared before sending. Meal comparisons and recovery use the unlocked journal and the encrypted copies you already have.",
+      "cost": "Comparing meal versions, restoring follow-up details, reviewing target drafts and recalculating local Yummary statistics use no AI credits or VIP quota. Sending in Chat, requesting AI target suggestions and choosing Update with AI can use credits or quota."
     }
   ]
 }

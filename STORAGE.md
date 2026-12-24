@@ -26,6 +26,7 @@ Run `node --test test/recovery-key.test.mjs test/cloud.test.mjs test/passkey.tes
 - [Local storage](src/local-journal.mjs) groups up to 128 revisions in each encrypted block. It reuses unchanged blocks, reads new blocks back and then replaces the encrypted index in local storage. Both stores are necessary to reopen a segmented journal. Keep all site data intact.
 - **Settings → Storage & sync** shows the encrypted size and warns at 80% of the 96 MiB journal limit. Quotas, memory, browser eviction and space needed during a save can limit storage earlier. The app keeps revision history. It does not compact it automatically.
 - Exports and Drive snapshots still use one complete encrypted v1 file. Large Drive writes use an upload session and readback verification. A sync retry inventories and merges the remote versions again. It never resumes an interrupted request blindly.
+- Yummary can save a new local version when meal changes affect the period or its comparison. Earlier local and AI versions remain in encrypted history. While meal conflicts are unresolved or the journal cannot save, current local statistics can be shown without archiving them. This recalculation makes no AI request.
 
 ## Local activity
 
@@ -53,6 +54,8 @@ Run `node --test test/overview.test.mjs test/trends.test.mjs test/cloud.test.mjs
 
 If a local save fails, keep the page open and copy unsaved edits separately. An export includes only committed changes. If local summaries fail to save, check storage and reopen to retry. Missing blocks prevent opening a journal. Keep the affected installation intact and use an independent backup or a verified Drive copy on another updated installation.
 
+An older client can omit a meal's original description, follow-ups and manual protections when copying a revision. Drive sync or encrypted backup import can restore those details from an available copy of the same revision. The import preview lists how many existing revisions will regain details, even when the backup adds no revisions. The app reads back and verifies the merged journal after you confirm. Older copies that already lost the details need a copy that still contains them. Distinct edits and deletions remain separate choices in **Meal conflict**.
+
 For a restore rehearsal, create a separate browser-only journal in a clean profile. Choose **Settings → Backups & export → Import** and open the encrypted backup with its original recovery key or passphrase. Verify the latest meal, daily totals and report archive again after reloading. Import merges revisions. Never test a restore in a live journal. To roll back to an older client, use a compatible pre-upgrade backup in an isolated profile and retain the updated installation for later edits.
 
 See [Local recovery](docs/portability.md) to verify v1 files, read them offline and recover [saved chats](CHAT.md#take-saved-chats-with-you) separately.
@@ -60,6 +63,8 @@ See [Local recovery](docs/portability.md) to verify v1 files, read them offline 
 ## Verify with synthetic data
 
 Run `node --test test/large-journal.test.mjs test/cloud.test.mjs test/journal-sync.test.mjs test/report-reliability.test.mjs`. All tests should pass without accounts or paid requests. The ten-year fixture contains 10,956 meals. Two offline clients compute local reports, merge their histories and verify a v1 backup restore. This exercises simulated storage and Drive. It cannot predict device capacity or verify a live provider.
+
+Run `node --test test/follow-up-storage.test.mjs test/meal-conflict.test.mjs` to check same-revision recovery, verified local and Drive storage, and comparison and resolution of competing edits and deletions.
 
 ## Upgrade and rollback rehearsal
 

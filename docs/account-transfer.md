@@ -18,7 +18,7 @@ A merge with changes clears local automatic AI approval. Active schedules receiv
 
 ## Interrupted transfers
 
-The journal and chats use separate stores. A journal save may succeed before a chat failure. Keep the file, close other tabs, correct any storage or chat capacity issue, reopen the destination and import the same file. The preview matches immutable revisions and chat IDs so retrying can finish the missing work. Inconsistent copies of one immutable revision or chat turn block the merge. Keep both backups if this happens.
+The journal and chats use separate stores. A journal save may succeed before a chat failure. Keep the file, close other tabs, correct any storage or chat capacity issue, reopen the destination and import the same file. The preview matches immutable revisions and chat IDs so retrying can finish the missing work. A complete copy of a meal revision can restore follow-up details or manual protections omitted by older clients. Other inconsistencies in the same revision or chat turn block the merge. Keep both backups if this happens.
 
 Local verification covers saved browser data. It cannot confirm that a download reached disk or that Google received a copy. The transfer file limit is 192 MiB. Each store still has its own capacity and browser quota. Large files may require a device with more memory.
 

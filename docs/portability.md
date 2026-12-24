@@ -53,7 +53,7 @@ node scripts/read-backup.mjs chats /path/to/history.chats.enc --write-json /priv
 
 ## Restore into a separate browser
 
-Use a fresh profile or a dedicated new local port. Choose **This browser only**, save and verify the new recovery key, then choose **Manual only**. Keep the original installation intact. In **Settings → Backups & export**, use **Import → Review backup → Merge backup** for journal files. Verify meals, pending entries, goals, daily totals, reports and conflicts. Check the imported schedule before enabling any paid AI.
+Use a fresh profile or a dedicated new local port. Choose **This browser only**, save and verify the new recovery key, then choose **Manual only**. Keep the original installation intact. In **Settings → Backups & export**, use **Import → Review backup → Merge backup** for journal files. If the preview shows recovered follow-up details, check the affected meals and their saved manual protections after reopening. Verify meals, pending entries, goals, daily totals, reports and conflicts. Check the imported schedule before enabling any paid AI.
 
 Use **Import chats → Review backup → Merge chats** for conversations. Compare the counts and the destination shown. Cancel if anything looks unexpected. If needed, increase **Chat history → Save conversations** before merging. The default is five. Deleted IDs prevent an older backup from reviving conversations. Review an older copy separately using the offline reader if you need to see its text. Importing into a journal with chat sync enabled propagates changes and deletions to Drive. Browser-only imports stay local until you enable chat sync.
 

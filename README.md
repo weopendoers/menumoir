@@ -29,10 +29,13 @@ To keep one version under your control, [pin an offline copy](docs/portability.m
 
 **Try a first entry.** In a new journal, add “Test oats” with 185 kcal by hand. The daily calorie total should be 185 kcal. Change the entry to 210 kcal. The total should become 210 kcal. Reload, unlock and check that the edit persisted. The [two-device test](test/cloud.test.mjs) also exercises edits, conflicts and deletion.
 
+Overview shows a dash for an unrecorded nutrient and `0` for a recorded zero. If you try to leave a meal with unsaved changes, choose **Keep editing** to return to the form or **Discard changes** to leave.
+
 ## Where your data lives
 
 - **This browser only** keeps an encrypted journal in this browser profile. Clearing site data can erase it. Download an encrypted backup first.
 - **Google Drive** synchronizes encrypted files between devices. Go to **Settings → Storage & sync → Open in Google Drive**. Look for the Menumoir folder, journal snapshots, a README and a Backups folder. Keep the folder private. Moving or deleting a journal file can interrupt sync.
+- **Saved chats** have a separate opt-in when you first merge a browser-only journal into Drive. The checkbox starts unchecked. You can enable chat sync later in **Chat history**.
 - **Export encrypted backup** saves your revision history. **Import** merges it using the recovery key or passphrase in effect when the backup was made. **Export readable data** downloads plaintext JSON or CSV. Keep those files private. Synced provider credentials stay in separate private app storage.
 - **Export encrypted chats** downloads saved conversations separately. **Import chats** previews the merge and any deletions. [Local recovery](docs/portability.md) explains how to verify both backups and read them without a hosted account.
 - **Set up recovery key** generates a key in this browser. Write it down separately from your backups. Confirm you have an offline copy, hide the original and enter the full key to create your journal. A new device needs the same key. **Face ID** can protect a local copy on supported devices.
@@ -60,11 +63,11 @@ For example, describe a bowl of oats. **Assumptions & uncertainty** may show an 
 
 Choose **Follow up** while reviewing an estimate or reopen a saved meal. Describe a change, add photos or do both. For example, try “I also had an apple” followed by “I only ate half the oats.” By default, **Update estimate** opens a review. If Food Log review is off, it sends the update directly. Earlier photos are optional and count toward the eight-photo limit. If the estimate needs clarification, edit the update and send it again.
 
-Review the nutrient changes, undo the last update or continue with another follow-up. **Save entry** or **Save changes** commits the result to one meal at its original time. Closing the editor discards unsaved updates. **Reanalyze** starts over and clears the current follow-up list on save.
+Review the nutrient changes, undo the last update or continue with another follow-up. **Save entry** or **Save changes** commits the result to one meal at its original time. Closing the editor with unsaved updates asks you to confirm. **Reanalyze** starts over and clears the current follow-up list on save.
 
 For additions the app sums the previous and extra amounts. If either is unknown, the total is unknown unless a manual value is protected. Corrections use revised totals and keep marked manual values by default. Older AI estimates may have manual changes that were never marked. Check the differences before saving.
 
-The encrypted meal and readable JSON include the original description when available and the latest 12 updates with text, photo counts and change summaries. Older app versions can drop this information when editing. Update all devices before editing across devices. Run `node --test test/meal-follow-up.test.mjs` for synthetic checks.
+The encrypted meal and readable JSON include the original description when available and the latest 12 updates with text, photo counts and change summaries. Older app versions can omit this information. Sync or import an encrypted backup to restore follow-up details and saved manual protections when the same revision is still complete in another copy. Update all devices before editing across devices. See [storage and recovery](STORAGE.md#recover-a-journal).
 
 ### Privacy & Security
 
@@ -93,9 +96,13 @@ By default, **Review before sending** opens for manual AI requests outside Chat.
 
 To skip future reviews for one kind of request, check **Don’t ask again** and choose **Send**. Food Log (estimates, reanalysis and follow-ups), manual Yummary, Daily targets and API test each have their own choice. If you enable AI repair, **Reformat reply** and **Retry original request** each have a separate choice across features. Skipping either review allows that step to run without another prompt and incur extra charges or use VIP quota.
 
+In **Goal → Suggest daily targets**, check any suggestion marked **Check against your goal**. Confirm the nutrient, amount and unit, then select it individually if it fits. **Select all verified changes** skips these rows. Editing and applying the draft make no additional AI requests.
+
 Choices apply to this journal in this browser. A different provider, VIP route, background processing setting or storage mode requires a new review. Restore individual reviews under **Settings → AI → Review before sending**. Maximum Privacy clears these choices and requires review every time.
 
-VIP quota and personal OpenAI background processing start off. Older settings could contain default values saved by unrelated edits, so re-enable these choices explicitly if needed. [Chat](CHAT.md) sends directly unless Maximum Privacy is on. New chats include your saved goal, daily targets and up to five prior turns with available photos. Meals start off. Tap the line under the message box to change or remember your choices for this browser. Existing chats keep their saved selections.
+VIP quota and personal OpenAI background processing start off. Older settings could contain default values saved by unrelated edits, so re-enable these choices explicitly if needed. [Chat](CHAT.md) normally sends directly. Maximum Privacy requires a separate review. New chats include your saved goal, daily targets and up to five prior turns with available photos. Meals start off. Tap the line under the message box to change or remember your choices for this browser. Existing chats keep their saved selections unless the choices are updated through sync.
+
+If Drive sync changes an open chat's sharing choices or removes the conversation, Menumoir keeps your draft and photos and asks you to review the scope before sending.
 
 Open **Settings → AI → Provider & model** to choose the default provider, model and reasoning effort or Manual only. **AI features → On demand** lets you set different models and effort for food logging, Chat and target suggestions. Save those choices separately from the schedule under **AI features → Yummary**. **Usage & cost** shows provider-reported token counts, saved rate estimates, separate VIP usage and optional monthly budget alerts or pauses. See [AI usage and cost](docs/ai-usage.md) for pricing, privacy and limitations.
 
@@ -113,7 +120,7 @@ After unlocking a saved journal, you can browse and log meals while Drive checks
 
 If Drive is unavailable, keep this browser's data intact. Reopening, reconnecting or choosing **Sync now** retries the merge. For temporary failures, background journal sync retries after 15, 30, 60 and 120 seconds. After four retries or a persistent error, address the problem and choose **Sync now**. See [journal storage and recovery](STORAGE.md) for capacity, upgrade and restore checks. Reconnect Google Drive if authorization expires. Export an encrypted backup before clearing browser data or moving to another device. A failed local save needs attention before you close the page.
 
-Concurrent edits to one record, including an edit and a deletion, stay out of totals until you choose a version. Separately logged meals have separate IDs, even if they describe the same food. Review possible duplicates manually. When another tab changes this browser's copy, lock and reopen before editing.
+Concurrent edits to one record, including an edit and a deletion, stay out of totals until you choose a version. **Meal conflict** shows the numbered versions, their modification times and differences, including follow-ups and manual protections. Expand **Full details** for the rest of a version. Review separately logged meals for duplicates. When another tab changes this browser's copy, lock and reopen before editing.
 
 Run `node --test test/journal-sync.test.mjs test/cloud.test.mjs` to check slow requests, interrupted uploads, conflicting edits, retries and late responses using fictional records.
 
@@ -154,6 +161,8 @@ New AI summaries receive the full saved goal, aggregate values for every recorde
 New AI reports open with one observation and a second sentence linking a risk or uncertainty to a practical step. **Risk analysis** explains one or two concerns or why the evidence is limited. A single day cannot establish a habit. Meal counts represent journal entries. Daily requests also include the meal names for that local date, with duplicate names counted together. Keep private details out of meal names. Notes and photos are excluded. Weekly requests include grouped meal names for that week. Monthly, quarterly and yearly requests include bounded AI labels, counts, combinations and changes from available weekly cards. Each report starts with one request. Optional response repair can add up to two more. Longer replies can increase cost. Review the updated disclosure before automatic requests resume. Existing AI reports are never billed again automatically. Newly introduced quarters start with those due in the last seven days. Suggestions should never assume a particular meal type or source of added sugars.
 
 Older reports that omit risk analysis or mention an unverified meal type can be updated manually in **Archive**. An update requires confirmation and may incur another charge. The app does not automatically regenerate these reports. Each successful version stays in the encrypted journal. New reports reference the immutable goal revision to avoid duplicating long text. Go to **Yummary → Archive**, choose a frequency and period, then choose a version when multiple exist. Earlier versions keep their original wording. Sync Drive before switching devices and keep encrypted backups.
+
+When meal changes affect a saved period or its comparison, Yummary recalculates local statistics and archives a new local version when it can save. Open **Saved AI analysis and data at generation** to read the original AI report alongside **Latest local statistics**. Recalculation sends no AI request. Choose **Update with AI** in Archive for a new analysis that can use credits or quota.
 
 ### Short summaries and comparisons
 
