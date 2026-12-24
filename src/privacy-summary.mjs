@@ -10,12 +10,12 @@ export function dataRoutes({drive,synced,state,linked,renewal,recovery,trusted,p
   const status=synced?'complete':linked===false?'paused · reconnect to sync':syncStatus[state]||'pending'
   rows.push(['Journal',drive?'Encrypted in this browser. Google Drive sync '+status+'.':
     'Encrypted in this browser. Switching off sync leaves earlier Drive copies in place.'])
-  rows.push(['Device access',protectedKey?'Face ID or system verification protects the saved key. Your passphrase also works.':
+  rows.push(['Device access',protectedKey?'Face ID or system verification protects the saved key. Your recovery key or passphrase also works.':
     trusted?'Trusted · Anyone using this browser profile can reopen automatically. Lock journal removes ordinary trust.':
-    'Automatic opening is off. Keep your passphrase safe.'])
+    'Automatic opening is off. Keep your recovery key or passphrase safe.'])
   rows.push(['Google recovery',!drive?'Unavailable for browser-only storage. Earlier Drive settings may remain.':
     recovery===true?'On at last check · Signing in can unlock this journal and its synced API keys.':
-    recovery===false?'Off at last check · Keep your passphrase safe.':
+    recovery===false?'Off at last check · Keep your recovery key or passphrase safe.':
     'Unknown · Reconnect and sync to check.'])
   const route=id=>providers[id]?.vip?'OpenDoers → OpenAI (VIP)':id==='gemini'?'Direct to Google Gemini':'Direct to OpenAI'
   const destination=id=>providers[id]?.ready?route(id):'Not connected'

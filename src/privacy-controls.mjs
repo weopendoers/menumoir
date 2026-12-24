@@ -41,9 +41,9 @@ export function privacyControls({session,changed,checkTab,summary,manageHistory,
     const {record,keys}=session()
     const active=!!record?.verifier,ready=faceIDReady(record,keys)
     $('deviceState').textContent=ready?'On':active?'Verify again':'Off'
-    $('deviceInfo').textContent=ready?'Face ID starts automatically when you reopen a locked journal. Turning it off requires your passphrase and a fresh system check.':
-      active?'Restore Face ID with your journal passphrase and original passkey.':
-      'Trust this browser and unlock with Face ID. Your system may allow a device passcode or another screen lock.'
+    $('deviceInfo').textContent=ready?'Face ID starts automatically when you reopen a locked journal. Turning it off requires your recovery key or passphrase and a fresh system check.':
+      active?'Restore Face ID with your recovery key or passphrase and original passkey.':
+      'Protect a local key and unlock with Face ID. Your system may allow a device passcode or another screen lock.'
     $('configureDevice').hidden=ready
     $('configureDevice').textContent=active?'Restore Face ID':'Set up Face ID'
     $('disableDevice').hidden=!active
@@ -99,11 +99,11 @@ export function privacyControls({session,changed,checkTab,summary,manageHistory,
   function configure(disable){
     pending={...session(),disable}
     $('deviceTitle').textContent=disable?'Turn off Face ID':pending.record?'Restore Face ID':'Set up Face ID'
-    $('deviceSteps').textContent=disable?'Confirm your journal passphrase, then verify with your device. Anyone using this browser will be able to reopen this journal automatically.':
-      'Confirm your passphrase once to protect the saved key. Then verify with your device. Keep your passphrase as a backup. Your password manager may sync the passkey.'
+    $('deviceSteps').textContent=disable?'Confirm your recovery key or passphrase, then verify with your device. Next time you open the journal, enter your recovery key or existing passphrase.':
+      'Confirm your recovery key or passphrase, then verify with your device. Keep your offline copy. Your password manager may sync the passkey.'
     $('deviceSecret').hidden=false
     $('devicePass').required=true
-    $('deviceNext').textContent='Confirm passphrase'
+    $('deviceNext').textContent='Confirm key or passphrase'
     error(setup)
     setup.showModal()
     $('devicePass').focus()
@@ -150,7 +150,7 @@ export function privacyControls({session,changed,checkTab,summary,manageHistory,
         else next=await protectDevice(slot,record||job.created,job.value)
         check()
         if(job.until<Date.now())throw Error('Confirmation expired. Cancel and start again.')
-        await deviceKey(slot,disable?'put':'protect',next||keys,record?.revision)
+        await deviceKey(slot,disable?'forget':'protect',next,record?.revision)
         if(session().keys!==keys||session().slot!==slot)return
         if(disable){
           try{localStorage.removeItem(setting('delay'))}catch{}

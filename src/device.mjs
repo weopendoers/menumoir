@@ -9,8 +9,9 @@ export function deviceUpdate(record,action,keys,revision){
   }
   if(record?.revision!==revision)throw Error('Device protection changed. Reopen your journal.')
   if(action==='protect'&&keys?.verifier&&keys.wrapped&&keys.revision&&!keys.key)return keys
-  if(action!=='put'||!keys?.key||keys.key.extractable!==false)throw Error('Invalid device key.')
-  return {key:keys.key,salt:keys.salt}
+  // Disabling device verification must not leave an automatically usable key.
+  if(action==='forget'&&record?.verifier&&revision)return
+  throw Error('Invalid device key.')
 }
 export function deviceKey(slot,action,keys,revision){
   return new Promise((resolve,reject)=>{

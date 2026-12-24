@@ -65,7 +65,10 @@ test('logout removes wrapped key, retains verification and rejects concurrent tr
   const updated=await protectDevice(slot,signedOut,value,client)
   const restored=deviceUpdate(signedOut,'protect',updated,signedOut.revision)
   const unlocked=await verifyDevice(slot,restored,client)
-  assert.deepEqual(deviceUpdate(restored,'put',unlocked,updated.revision),unlocked)
+  assert.throws(()=>deviceUpdate(restored,'put',unlocked,updated.revision),/Invalid/)
+  assert.throws(()=>deviceUpdate(undefined,'put',unlocked),/Invalid/)
+  assert.throws(()=>deviceUpdate(restored,'forget',null,record.revision),/changed/)
+  assert.equal(deviceUpdate(restored,'forget',null,updated.revision),undefined)
   assert.equal(deviceUpdate(unlocked,'delete'),undefined)
 })
 

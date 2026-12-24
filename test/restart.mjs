@@ -95,7 +95,7 @@ createServer(async(req,res)=>{
     const id=profiles.find(p=>grant.code===p||grant.ticket==='mock-'+p)
     if(!id)return res.writeHead(401).end()
     if(grant.ticket)console.log('Renewed fixture',++renewals)
-    return json({token:'test-only-'+id,seconds:3600,ticket:'mock-'+id,recovery:grant.recovery?btoa('x'.repeat(32)):undefined})
+    return json({token:'test-only-'+id,seconds:3600,ticket:'mock-'+id,recovery:grant.legacyRecovery?btoa('x'.repeat(32)):undefined})
   }
   const profile=profiles.find(p=>req.headers.authorization==='Bearer test-only-'+p)
   const entries=stores.get(profile)

@@ -21,7 +21,7 @@ export async function confirmPassphrase(pass,keys){
   const tag='Menumoir device confirmation v1'
   const proof=await seal(true,keys,tag)
   try{await unseal(proof,await importMaterial(value),tag)}
-  catch{throw Error('Incorrect journal passphrase. Try again.')}
+  catch{throw Error('Incorrect recovery key or passphrase. Try again.')}
   return value
 }
 
@@ -75,5 +75,5 @@ export async function verifyDevice(slot,record,credentials=navigator.credentials
   try{
     await unseal(record.verifier,wrapping,tag+' check')
     if(record.wrapped)return await importMaterial(await unseal(record.wrapped,wrapping,tag))
-  }catch{throw Error('Device key unavailable. Use your journal passphrase.')}
+  }catch{throw Error('Device key unavailable. Use your recovery key or passphrase.')}
 }

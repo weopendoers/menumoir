@@ -52,7 +52,9 @@ export async function session(request,env,send=fetch){
     const ticket=value.refresh_token?await cryptoBox.seal(value.refresh_token):data.ticket
     if(!ticket)return denied()
     const grant={token:value.access_token,seconds:value.expires_in,ticket}
-    if(data.recovery===true){
+    // Old clients used the same flag for both enrollment and recovery.
+    // Only the updated, explicit legacy unlock path requests a wrapping key.
+    if(data.legacyRecovery===true&&fields.grant_type==='refresh_token'){
       // Bind recovery to Google's stable identifier, never a user-supplied email or account ID.
       const about=await send('https://www.googleapis.com/drive/v3/about?fields=user(permissionId)',{
         headers:{Authorization:'Bearer '+value.access_token},redirect:'manual',signal:AbortSignal.timeout(10000)})

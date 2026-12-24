@@ -2,6 +2,7 @@ import {insert,listing} from './drive-fixture.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {drive} from '../src/drive.mjs'
+import {generateRecoveryKey} from '../src/recovery-key.mjs'
 import {openAI} from '../src/openai.mjs'
 import {derive,change,summary} from '../src/core.mjs'
 
@@ -170,7 +171,18 @@ test('two devices share encrypted keys separately from backups and propagate rem
   assert.deepEqual(await b.credentials(remote.keys),{gemini})
 })
 
-test('optional account unlock, interrupted rotation, old device repair and recovery revocation',async()=>{
+// Model the v1 access file already present for someone who opted in before the upgrade.
+async function seedLegacyRecovery(files,account,anchor,proof){
+  const {material,importMaterial,seal}=await import('../src/core.mjs')
+  const {salt}=keys,current=await material(pass,salt)
+  const context=role=>['Menumoir',role,'v1',account,anchor,salt].join(':')
+  const history=await seal([],keys,context('history'))
+  const recovery=await seal(current,await importMaterial({salt,raw:proof}),context('recovery'))
+  files.set('legacy-access',{id:'legacy-access',version:'1',name:'Menumoir PWA access v1.json',
+    parents:['appDataFolder'],contents:JSON.stringify({v:1,account,anchor,salt,history,recovery})})
+}
+
+test('legacy account unlock, interrupted rotation, old device repair and recovery revocation',async()=>{
   const m=mock(),a=m.client(),b=m.client(),A=initial()
   A.events.push(change([],food,meal))
   Object.assign(A,await a.sync(A))
@@ -181,19 +193,30 @@ test('optional account unlock, interrupted rotation, old device repair and recov
   assert.equal(A.recovery,false)
   assert.equal((await a.protection(account)).enabled,false)
   await assert.rejects(a.unlock({...common,proof}))
-  await assert.rejects(a.protect({...common,keys,currentPass:'wrong-old',proof}))
-  await a.protect({...common,keys,currentPass:pass,proof})
+  const next=generateRecoveryKey()
+  await assert.rejects(a.protect({...common,keys,currentPass:'wrong-old',newPass:next}))
+  await assert.rejects(a.protect({...common,keys,currentPass:pass,proof}),/enrollment is closed/)
+  await assert.rejects(a.protect({...common,keys,currentPass:pass,newPass:next,proof}),/enrollment is closed/)
+  await seedLegacyRecovery(m.files,account,A.anchor,proof)
   assert.equal((await b.protection(account)).enabled,true)
   assert.equal((await a.sync(A)).recovery,true)
   await assert.rejects(b.unlock({...common,account:'wrong',proof}))
   await assert.rejects(b.unlock({...common,proof:btoa('z'.repeat(32))}))
-  const recovered=await b.unlock({...common,proof})
+  const recover=async()=>proof
+  const recovered=await b.unlock({...common,recover})
+  assert.deepEqual((await b.unlock({...common,pass})).events,recovered.events)
   assert.equal((await b.credentials(recovered.keys)).openai,secret)
   const before=m.files.get(A.anchor).contents
   const provider=[...m.files.values()].find(f=>f.name.includes('keys'))
   provider.rejectWrite=true
-  const next='replacement phrase'
-  await assert.rejects(a.protect({...common,keys,oldProof:proof,newPass:next,proof}),/interrupted/)
+  await assert.rejects(a.protect({...common,keys,recover,newPass:next}),/interrupted/)
+  assert.equal((await b.protection(account)).enabled,false)
+  assert.equal(JSON.parse(m.files.get('legacy-access').contents).recovery,null)
+  let requests=0
+  const stale=async()=>{requests++;return proof}
+  await assert.rejects(b.unlock({...common,recover:stale}),/not enabled/)
+  await assert.rejects(b.unlock({...common,proof}),/not enabled/)
+  assert.equal(requests,0)
   provider.rejectWrite=false
   await assert.rejects(b.unlock({...common,pass}))
   const after=await b.unlock({...common,pass:next})
@@ -207,6 +230,33 @@ test('optional account unlock, interrupted rotation, old device repair and recov
   const final=await a.unlock({...common,pass:'second replacement'})
   assert.equal((await a.credentials(final.keys)).openai,secret)
   for(const f of m.files.values())for(const value of [secret,pass,next,proof])assert(!f.contents.includes(value))
+})
+
+test('failed access commit keeps the original opt-in, retry replaces it and rejects a stale recovery prompt',async()=>{
+  const m=mock(),a=m.client(),b=m.client(),events=[change([],food,meal)]
+  const {anchor}=await a.sync({...initial(),events})
+  const {id:account}=await a.account(),proof=btoa('w'.repeat(32))
+  await seedLegacyRecovery(m.files,account,anchor,proof)
+  const access=m.files.get('legacy-access'),snapshot=m.files.get(anchor).contents
+  const newPass=generateRecoveryKey(),params={account,anchor,check,keys,newPass,currentPass:pass}
+  access.rejectWrite=true
+  await assert.rejects(a.protect(params),/Keep both keys/)
+  assert(m.files.get(anchor).contents===snapshot)
+  assert.deepEqual((await b.unlock({...params,proof})).events,events)
+  assert.deepEqual((await b.unlock({...params,pass})).events,events)
+  access.rejectWrite=false
+  const updated=await a.protect(params)
+  const fresh=m.client()
+  assert.deepEqual((await fresh.unlock({...params,pass:newPass})).events,events)
+  let requests=0
+  await assert.rejects(b.protect({...params,keys:updated,recover:()=>{requests++;return proof}}),/not enabled/)
+  assert.equal(requests,0)
+  assert(!access.contents.includes(newPass))
+  const filename=await fresh.backup(events,updated,anchor,check)
+  const file=[...m.files.values()].find(item=>item.name===filename).contents
+  const {planRestore}=await import('../src/journal-backup.mjs')
+  assert.deepEqual((await planRestore([],file,newPass)).next,events)
+  await assert.rejects(planRestore([],file,pass))
 })
 
 test('verified replacement preserves settings, history, encrypted backup and separate keys',async()=>{
@@ -527,12 +577,13 @@ test('independent device unlock keys preserve encrypted Drive sync, offline edit
   const total=events=>summary(events,'2026-12-19').total.kcal.value
   assert.equal(total(B.events),280)
   assert.equal(total(A.events),280)
-  // Only the phone returns to plain device trust. Desktop still needs its own credential.
-  A.keys=deviceUpdate(first,'put',A.keys,first.revision)
+  // Turning off verification removes the phone key. Desktop still needs its own credential.
+  assert.equal(deviceUpdate(first,'forget',null,first.revision),undefined)
+  A.keys=(await phone.inspect(pass)).keys
   B.keys=await verifyDevice(slot,second,authB)
   B.events.push(change(B.events,crypto.randomUUID(),{...meal,name:'Offline tea',amounts:{kcal:10}}))
   const offline=JSON.stringify({blob:await seal(B.events,B.keys)})
-  const account=(await phone.account()).id,latest='Replacement test phrase'
+  const account=(await phone.account()).id,latest=generateRecoveryKey()
   A.keys=await phone.protect({account,anchor:A.anchor,keys:A.keys,currentPass:pass,newPass:latest,check})
   await assert.rejects(desktop.sync(B),/Passphrase changed/)
   const access=await desktop.unlock({account,anchor:B.anchor,pass:latest,check})

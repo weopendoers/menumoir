@@ -251,7 +251,7 @@ export function drive(request=fetch,renew){
     if(needsUpload){
       const data=await seal(merged,keys,chatPurpose)
       const {record}=await accessFile()
-      if(record&&record.salt!==keys.salt)throw Error('Unlock again with the latest passphrase.')
+      if(record&&record.salt!==keys.salt)throw Error('Unlock again with the latest recovery key or passphrase.')
       check()
       await write(own?.id,writer,data,'Chats.enc',own?.etag,visible.chatSnapshot(layout,writer))
     }
@@ -281,47 +281,52 @@ export function drive(request=fetch,renew){
     for(const row of changes){
       check()
       if((await accessFile()).record?.history!==access.record.history||await read(row.id)!==row.original)
-        throw Error('Drive changed during update. Reconnect with your new passphrase to finish.')
+        throw Error('Drive changed during update. Reconnect with your new recovery key or passphrase to finish.')
       check()
       await write(row.id,null,row.updated,row.filename,row.etag)
     }
   }
-  async function unlock({account,anchor,pass,proof,check}){
+  async function unlock({account,anchor,pass,proof,recover,check}){
     const {info,record}=await identify(account,anchor)
-    if(!record)throw Error('Google recovery was not enabled for this journal.')
+    if(!record||recover&&!record.recovery)throw Error('Google recovery was not enabled for this journal.')
+    if(recover)proof=await recover()
     const access=await openAccess(record,pass,proof)
     const changes=await plan(info,access)
     await finish(changes,{...access,record},check)
     const remote=await inspect(access.keys,anchor)
     return {...remote,history:access.history,enabled:!!record.recovery}
   }
-  async function protect({account,anchor,currentPass,oldProof,newPass,proof,keys,check}){
+  async function protect({account,anchor,currentPass,oldProof,recover,newPass,proof,keys,check}){
+    if(proof||!newPass)throw Error('Use a new recovery key. Google recovery enrollment is closed.')
     const {info,file,record,etag}=await identify(account,anchor)
-    if(!anchor||record&&record.salt!==keys.salt)throw Error('Reconnect and unlock with the latest passphrase.')
+    if(!anchor||record&&record.salt!==keys.salt)throw Error('Reconnect and unlock with the latest recovery key or passphrase.')
+    if((oldProof||recover)&&!record?.recovery)throw Error('Google recovery was not enabled for this journal.')
+    if(recover)oldProof=await recover()
     const prior=record?await openAccess(record,currentPass,oldProof):
       {current:await material(currentPass,keys.salt),history:[]}
     // Prove the old key against the actual journal before committing any change.
     await openJournalFile(await read(anchor),await importMaterial(prior.current))
-    if(record?.recovery&&!proof&&!newPass)throw Error('Choose a new passphrase to turn off Google recovery.')
-    const access=await prepareAccess(account,record?.anchor||anchor,prior,newPass,proof)
+    const access=await prepareAccess(account,record?.anchor||anchor,prior,newPass)
     const changes=await plan(info,access)
     const latest=await accessFile()
     if(latest.file?.id!==file?.id||latest.record?.history!==record?.history)throw Error('Protection settings changed. Reopen before saving.')
     check()
     // Commit the encrypted transition first. A fresh login can finish after any interruption.
-    await write(file?.id,'access',JSON.stringify(access.record),accessName,etag)
     try{
+      await write(file?.id,'access',JSON.stringify(access.record),accessName,etag)
       const saved=await accessFile()
       if(saved.record?.history!==access.record.history)throw Error()
       await finish(changes,access,check)
       await inspect(access.keys,anchor)
-    }catch{throw Error('Update interrupted. Reconnect Google Drive and use the new passphrase to finish.')}
+    }catch{
+      throw Error('Update interrupted. Keep both keys and all site data. Lock, reconnect Drive and try the new recovery key first. If the change did not reach Drive, use the previous unlock method.')
+    }
     return access.keys
   }
   async function inspect(secret,anchor){
     const {record}=await accessFile()
     if(record&&(!secret||typeof secret!=='string'&&secret.salt!==record.salt))
-      throw Error('Passphrase changed. Lock, reconnect and enter the new passphrase.')
+      throw Error('Passphrase changed. Lock, reconnect and enter the new recovery key or passphrase.')
     const {layout,files}=await inventory()
     if(anchor&&!files.some(f=>f.id===anchor)){
       disconnect()
@@ -341,7 +346,7 @@ export function drive(request=fetch,renew){
       // Always authenticate the first snapshot with the supplied passphrase.
       const opened=await openJournalFile(cached.data,keys||secret)
       keys=opened.keys
-      if(record&&keys.salt!==record.salt)throw Error('Use the new passphrase to finish the update.')
+      if(record&&keys.salt!==record.salt)throw Error('Use the new recovery key or passphrase to finish the update.')
       file.revisions=opened.events.length
       file.etag=cached.etag
       events=mergeHistory(events,opened.events)

@@ -23,17 +23,14 @@ export async function openAccess(record,pass,proof){
   return {keys,current,history}
 }
 export async function prepareAccess(account,anchor,prior,newPass,proof){
-  const current=newPass?await material(newPass):prior.current
+  if(proof||!newPass)throw Error('Use a new recovery key. Google recovery enrollment is closed.')
+  const current=await material(newPass)
   const keys=await importMaterial(current)
   // A new passphrase can repair interrupted writes and merge older offline edits.
   // No earlier key can unwrap the current key.
-  const history=newPass?[prior.current,...prior.history]:prior.history
+  const history=[prior.current,...prior.history]
   const record={v:1,account,anchor,salt:keys.salt,recovery:null}
   record.history=await seal(history,keys,context(record,'history'))
-  if(proof){
-    const wrapping=await importMaterial({salt:keys.salt,raw:proof})
-    record.recovery=await seal(current,wrapping,context(record,'recovery'))
-  }
   parseAccess(JSON.stringify(record))
   return {keys,history,record}
 }
@@ -41,6 +38,6 @@ export async function openReplica(data,access,purpose){
   const salt=JSON.parse(data).salt
   const prior=access.history.find(k=>k.salt===salt)
   const keys=salt===access.keys.salt?access.keys:prior&&await importMaterial(prior)
-  if(!keys)throw Error('Journal changed. Reconnect and enter the latest passphrase.')
+  if(!keys)throw Error('Journal changed. Reconnect and enter the latest recovery key or passphrase.')
   return purpose===undefined?openJournalFile(data,keys):unseal(data,keys,purpose)
 }

@@ -107,12 +107,11 @@ document.querySelector('#access').onclick=async event=>{
     if(info.name!=='Menumoir PWA QA recovery v1.enc')throw Error('Expected the isolated recovery fixture.')
     const state=await a.sync({...blank('qa-recovery'),keys:info.count?(await a.inspect(pass)).keys:await derive(pass)})
     const options={account:info.id,anchor:state.anchor,check(){}}
-    const proof=btoa('q'.repeat(32)),newPass='Disposable recovery test two'
+    const newPass='Disposable recovery test two'
     await a.credentials(state.keys,{provider:'gemini',key:'x'.repeat(30)})
-    await a.protect({...options,currentPass:pass,keys:state.keys,proof})
-    const next=await b.unlock({...options,proof})
-    verify(next.keys.salt===state.keys.salt,'Encrypted recovery with a synthetic proof')
-    await b.protect({...options,keys:next.keys,oldProof:proof,newPass})
+    await a.protect({...options,currentPass:pass,keys:state.keys,newPass})
+    const next=await b.unlock({...options,pass:newPass})
+    verify(next.keys.salt!==state.keys.salt,'New journal key verified on a second client')
     verify(!(await a.protection(info.id)).enabled,'Account recovery disabled')
     const final=await a.unlock({...options,pass:newPass})
     verify((await a.credentials(final.keys)).gemini==='x'.repeat(30),'Rotated key file readback')

@@ -50,7 +50,6 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
 
 .trust,#welcome label.trust{display:flex;align-items:center;gap:9px;cursor:pointer}
 .trust input[type=checkbox]{margin:0;width:18px;height:18px;accent-color:var(--green);flex:none}
-#trustNote{text-align:left}
 #setupIntro,#driveReport,.goal-preview{background:#eef5ea;padding:13px 15px;border-radius:14px;margin:12px 0;color:var(--green);line-height:1.55}
 .goal-preview{max-height:25vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
 #driveReport button{margin-top:9px}
@@ -101,7 +100,8 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
 #protect .error{color:#9e3d20}
 #protect .caption{align-items:center;gap:10px}
 #protect .caption h2{font-size:20px}
-#protect #googleRecovery{background:#eef6ef;border-radius:14px;padding:1px 14px 4px;margin-top:16px}
+#protect label.trust{display:flex;min-height:44px}
+#generatedKey{display:block;user-select:all;overflow-wrap:anywhere;background:#eef6ef;color:var(--green);padding:14px;border-radius:12px;margin:14px 0;font:600 17px/1.6 monospace}
 #securityStatus:not(:empty){color:var(--green);text-align:center;font-weight:600}
 .member{width:min(94%,460px)}
 .member p{font-size:14px;line-height:1.5;color:var(--muted);margin:14px 0;overflow-wrap:anywhere}

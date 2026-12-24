@@ -1,0 +1,134 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {bundle} from '../build.mjs'
+import {change,derive,openJournalFile,seal} from '../src/core.mjs'
+import {generateRecoveryKey,loginSecret,recoverySetup} from '../src/recovery-key.mjs'
+import {exportBackup,planRestore} from '../src/journal-backup.mjs'
+import {openLocal,saveLocal} from '../src/local-journal.mjs'
+import {view} from '../src/journal.mjs'
+
+function form(save){
+  const fields=new Map()
+  const $=id=>{
+    if(!fields.has(id))fields.set(id,{focus(){},value:'',textContent:''})
+    return fields.get(id)
+  }
+  const dialog=$('protect')
+  dialog.showModal=()=>{dialog.open=true}
+  dialog.close=()=>{dialog.open=false;dialog.onclose()}
+  $('protection').querySelector=()=>$('error')
+  $('protection').reset=()=>{
+    for(const item of fields.values()){item.value='';item.checked=false}
+  }
+  const setup=recoverySetup($,save)
+  return {$,setup,submit:()=>$('protection').onsubmit({preventDefault(){}})}
+}
+
+test('both routes hide the old passphrase field for setup without blocking submission',()=>{
+  const site=bundle('')
+  for(const file of ['index.html','vip/index.html']){
+    const login=site[file].match(/<form [^>]*id="login"[^]*?<\/form>/)[0]
+    assert.doesNotMatch(login,/required|confirmPass|id="trust"/)
+    assert.match(login,/id="createHint"/)
+    assert.match(site[file],/id="repeatPass" autocomplete="off"/)
+    assert.doesNotMatch(site[file],/enableRecovery/)
+  }
+  const {$}=form()
+  $('password').value='x'
+  loginSecret($,true)
+  assert($('secretFields').hidden&&!$('password').required&&!$('password').value)
+  loginSecret($,false)
+  assert(!$('secretFields').hidden&&$('password').required)
+})
+
+test('only a full copy after hiding the 256-bit key can commit once, with no automatic clipboard or logging',async()=>{
+  let writes=0,match=false
+  const {$,setup,submit}=form(async({newPass,create})=>{writes++;match=create&&newPass===copy;setup.cancel()})
+  setup.start({create:true})
+  let copy
+  $('generatedKey').ownerDocument={
+    createRange:()=>({selectNodeContents(node){this.text=node.textContent}}),
+    getSelection:()=>({removeAllRanges(){copy=''},addRange(range){copy=range.text}})
+  }
+  $('selectKey').onclick()
+  assert(copy===$('generatedKey').textContent)
+  assert(/^[0-9a-f]{8}(-[0-9a-f]{8}){7}$/.test(copy))
+  assert(copy!==generateRecoveryKey())
+  await submit()
+  assert(!$('saveCopy').hidden&&$('checkCopy').hidden)
+  $('offlineCopy').checked=true
+  $('repeatPass').value=copy
+  await submit()
+  assert(!$('generatedKey').textContent&&!$('repeatPass').value&&!$('currentPass').required)
+  for(const wrong of ['',copy.slice(0,-1),copy.replaceAll('-','')]){
+    $('repeatPass').value=wrong
+    await submit()
+    assert.match($('error').textContent,/does not match/)
+    assert(!$('repeatPass').value)
+  }
+  assert.equal(writes,0)
+  $('repeatPass').value=copy
+  await Promise.all([submit(),submit()])
+  assert(match&&writes===1)
+  assert(!$('protect').open&&!$('repeatPass').value)
+  assert.doesNotMatch(bundle('')['recovery-key.mjs'],/console\.|clipboard\.|localStorage|sessionStorage|fetch\(/)
+})
+
+test('cancel leaves the existing journal and legacy opt-in untouched and clears the pending secret',async()=>{
+  const {$,setup,submit}=form(()=>assert.fail('unexpected rotation'))
+  setup.start({legacy:true})
+  assert(!$('legacyNote').hidden)
+  $('offlineCopy').checked=true
+  await submit()
+  assert($('currentPass').required)
+  $('currentPass').value='Fictional current'
+  $('protect').close()
+  assert(!$('generatedKey').textContent&&!$('currentPass').value)
+  setup.start({legacy:true,recovered:true,requireCurrent:false})
+  $('offlineCopy').checked=true
+  await submit()
+  assert(!$('currentPass').required)
+  setup.cancel()
+})
+
+test('v1 rotation preserves old backup access, handles local commit failure and restores twice in isolation',async()=>{
+  const pass='Legacy test only',next=generateRecoveryKey(),keys=await derive(pass),rotated=await derive(next)
+  const meal={name:'Test oats',source:'manual',notes:'',local:'2026-01-13T23:59',zone:'America/Los_Angeles',offset:'-08:00',amounts:{fiber:0}}
+  const events=[]
+  const add=(id,value)=>events.push(change(events,id,value))
+  const kept=crypto.randomUUID(),gone=crypto.randomUUID()
+  add(kept,meal)
+  add(kept,{...meal,amounts:{fiber:0,kcal:200}})
+  add(crypto.randomUUID(),{...meal,amounts:{}})
+  add(gone,meal)
+  add(gone,null)
+  const blob=await seal(events,keys),snapshot=JSON.stringify({mode:'local',blob})
+  let saved=snapshot
+  const storage={getItem:()=>saved,setItem:(_,v)=>{saved=v}}
+  const original=await openLocal(saved,pass)
+  assert.deepEqual(original.events,events)
+  const oldFile=await exportBackup(saved,events,keys)
+  const rotate={slot:'fixture',storage,snapshot,events,keys:rotated,prior:keys}
+  await assert.rejects(saveLocal({...rotate,storage:{...storage,setItem(){throw Error('staged write failed')}}}),/failed/)
+  assert(saved===snapshot)
+  assert.deepEqual((await openLocal(saved,pass)).events,events)
+  await saveLocal(rotate)
+  await assert.rejects(openLocal(saved,pass))
+  assert.deepEqual((await openLocal(saved,next)).events,events)
+  const file=await exportBackup(saved,events,rotated)
+  assert(!file.includes(next)&&!file.includes(pass)&&!file.includes('recovery'))
+  assert.equal(JSON.parse(file).v,1)
+  assert.deepEqual((await openJournalFile(oldFile,pass)).events,events)
+  await assert.rejects(planRestore([],oldFile,next))
+  await assert.rejects(planRestore([],file,pass))
+  const restore=await planRestore([],file,next)
+  const destination=generateRecoveryKey()
+  let target=''
+  await saveLocal({slot:'empty',snapshot:'',events:restore.next,keys:await derive(destination),
+    storage:{getItem:()=>target,setItem:(_,v)=>{target=v}}})
+  const reopened=await openLocal(target,destination)
+  assert.deepEqual(reopened.events,events)
+  assert.equal(view(reopened.events).entries.length,2)
+  assert.equal((await planRestore(reopened.events,file,next)).added,0)
+  assert.deepEqual((await openLocal(saved,next)).events,events)
+})

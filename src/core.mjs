@@ -50,7 +50,7 @@ async function readEnvelope(text,secret,purpose,merge) {
     const value=JSON.parse(new TextDecoder().decode(bytes))
     if(purpose!==tag)return value
     return {keys,events:merge([],value)}
-  } catch { throw Error('Cannot unlock this journal. Check the passphrase and file. Nothing was overwritten.') }
+  } catch { throw Error('Cannot unlock this journal. Check the recovery key or passphrase and file. Nothing was overwritten.') }
 }
 
 export function meal(input) {

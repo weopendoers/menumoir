@@ -75,7 +75,7 @@ test('Gemini uses structured JSON, images and goals with a header-only key',asyn
   assert(!ai.ready())
 })
 
-test('only Google identity determines optional recovery and tickets stay bound to their origin',async()=>{
+test('only explicit legacy ticket recovery uses Google identity and tickets stay bound to their origin',async()=>{
   const domain='https://menumoir.weopendoers.org'
   const at=(site,data)=>new Request(site+'/oauth/session',{method:'POST',headers:{Origin:site,'Content-Type':'application/json'},body:JSON.stringify(data)})
   const verify=(site,id)=>async(url,options)=>{
@@ -83,10 +83,18 @@ test('only Google identity determines optional recovery and tickets stay bound t
       assert.equal(options.headers.Authorization,'Bearer dummy')
       return Response.json({user:{permissionId:id}})
     }
-    assert.equal(options.body.get('redirect_uri'),site+'/oauth-return')
+    if(options.body.get('grant_type')==='authorization_code')assert.equal(options.body.get('redirect_uri'),site+'/oauth-return')
+    else assert.equal(options.body.get('refresh_token'),'sample')
     return Response.json({access_token:'dummy',scope:'https://www.googleapis.com/auth/drive.appdata https://www.googleapis.com/auth/drive.file',refresh_token:'sample',expires_in:3600})
   }
-  const obtain=async(site,id,recovery=true)=>(await session(at(site,{...auth,account:'ignored',recovery}),env,verify(site,id))).json()
+  const obtain=async(site,id,legacyRecovery=true)=>{
+    const send=verify(site,id)
+    const first=await (await session(at(site,{...auth,legacyRecovery:true}),env,send)).json()
+    assert.equal(first.recovery,undefined)
+    const old=await (await session(at(site,{ticket:first.ticket,recovery:true}),env,send)).json()
+    assert.equal(old.recovery,undefined)
+    return (await session(at(site,{ticket:first.ticket,account:'ignored',legacyRecovery}),env,send)).json()
+  }
   const left=await obtain(origin,'owner'),right=await obtain(domain,'owner')
   assert.equal(left.recovery.length,44)
   assert.equal(left.recovery,right.recovery)
