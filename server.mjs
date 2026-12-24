@@ -5,11 +5,13 @@ import {bundle} from './build.mjs'
 
 const types={'.txt':'text/plain','.webmanifest':'application/manifest+json','.html':'text/html','.js':'text/javascript',
   '.mjs':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.png':'image/png'}
-const port=Number(process.env.PORT||47931)
-const files=bundle()
+const offline=process.argv.includes('--offline')
+const port=Number(process.env.PORT||(offline?47932:47931))
+const rehearsal=!offline&&process.env.MENUMOIR_QA==='1'
+const files=offline?bundle(''):bundle()
 const qa={...files}
 const preview={...files}
-if(process.env.MENUMOIR_QA==='1'){
+if(rehearsal){
   preview['openai.mjs']=files['openai.mjs'].replace('request=fetch',`request=async(url,options)=>{
     if(options.headers.Authorization!=='Bearer sk-'+'x'.repeat(32))throw Error('Use only a placeholder.')
     const body=JSON.parse(options.body)
@@ -30,11 +32,14 @@ if(process.env.MENUMOIR_QA==='1'){
 createServer((req,res)=>{
   if(!['localhost:'+port,'127.0.0.1:'+port].includes(req.headers.host))return res.writeHead(403).end()
   if(!['GET','HEAD'].includes(req.method))return res.writeHead(405).end()
-  const testing=process.env.MENUMOIR_QA==='1'&&req.url.startsWith('/qa/')
-  const simulate=process.env.MENUMOIR_QA==='1'&&req.url.startsWith('/sandbox/')
+  const testing=rehearsal&&req.url.startsWith('/qa/')
+  const simulate=rehearsal&&req.url.startsWith('/sandbox/')
   const output=testing?qa:simulate?preview:files
   const path=req.url.split('?')[0]==='/vip/'?'vip/index.html':req.url.split('?')[0].slice(testing?4:simulate?9:1)||'index.html'
   if(!Object.hasOwn(output,path)||!types[extname(path)])return res.writeHead(404).end()
+  // Keep bundle bytes reproducible. The additional policy also travels
+  // with responses stored in the offline cache on this dedicated origin.
+  if(offline)res.setHeader('Content-Security-Policy',"default-src 'self'; connect-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; frame-src 'none'; form-action 'none'")
   res.writeHead(200,{'Content-Type':types[extname(path)],'Cache-Control':'no-cache','X-Frame-Options':'DENY','X-Content-Type-Options':'nosniff'})
   res.end(output[path])
-}).listen(port,'127.0.0.1',()=>console.log('Static Menumoir preview at http://localhost:'+port+'/'))
+}).listen(port,'127.0.0.1',()=>console.log((offline?'Offline Menumoir':'Static Menumoir preview')+' at http://127.0.0.1:'+port+'/'))

@@ -112,7 +112,7 @@ Check **Settings → Privacy & Security → Where your data goes** for your curr
 
 ## Explore the project
 
-Menumoir is a progressive web app (PWA). You can [run it locally with fictional data](../README.md#run-locally) or follow the [setup guide](setup.md) to host your own version. The [MIT license](../LICENSE) covers the code and technical documentation. See the [reuse terms](../README.md#license) for artwork, branding and third-party materials.
+Menumoir is a progressive web app (PWA). You can [run it locally with fictional data](../README.md#run-locally) or follow the [setup guide](setup.md) to host your own version. You can also [keep a specific version offline](portability.md#pin-a-local-copy) and choose when to replace it. The [MIT license](../LICENSE) covers the code and technical documentation. See the [reuse terms](../README.md#license) for artwork, branding and third-party materials.
 
 ## Review privacy before opening a journal
 

@@ -23,6 +23,8 @@ node server.mjs
 
 Open [the local app](http://127.0.0.1:47931/). Choose **This browser only**, set a disposable passphrase and skip AI setup. Use fictional data while testing. Stop the server with Ctrl+C.
 
+To keep one version under your control, [pin an offline copy](docs/portability.md#pin-a-local-copy). [Community review](docs/setup.md#community-review) explains how to reproduce a build from a Git commit and test recovery with fictional records.
+
 **Try a first entry.** In a new journal, add “Test oats” with 185 kcal by hand. The daily calorie total should be 185 kcal. Change the entry to 210 kcal. The total should become 210 kcal. Reload, unlock and check that the edit persisted. The [two-device test](test/cloud.test.mjs) also exercises edits, conflicts and deletion.
 
 ## Where your data lives

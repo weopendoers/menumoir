@@ -2,6 +2,22 @@
 
 Start with the [local instructions](../README.md). The public checkout omits production client configuration, secrets and database identifiers. Build and test from a clean directory. Use Node.js 24.13.0. Run the test suite with no external credentials. Node may report an experimental SQLite warning.
 
+## Community review
+
+To run without a hosted service, [pin a local copy](portability.md#pin-a-local-copy). For a reproducibility check, review the code and [comparison script](../scripts/review-build.sh) first. Use an isolated checkout, Git, tar, diff, shasum and Node.js 24.13.0. No credentials or package downloads are needed for this check. Run from the repository root with a trusted commit.
+
+```sh
+set -eu
+revision=$(git rev-parse --verify 'HEAD^{commit}')
+sh scripts/review-build.sh "$revision"
+```
+
+The script extracts tracked files into two fresh directories. It builds both without deployment configuration, verifies each manifest, compares every output byte and path, then runs synthetic journal, chat and local server recovery tests. Expect two matching builds, a manifest digest and zero failed tests. The comparison includes the manifest and hosting metadata such as `_headers` and `_routes.json` outside the checksum list. To compare a third static directory built from that same revision with the same empty configuration, run `sh scripts/review-build.sh "$revision" /path/to/dist`. Any difference fails the check. Start with an empty output directory to avoid stale files.
+
+Share the full revision, tool versions, configuration type, manifest digest and synthetic test results with another reviewer. Repeating the check independently can expose missing tracked files or local dependencies. Matching builds alone establish neither authorship nor what a host serves. A production OAuth ID, release configuration or a bundled server function can change outputs. Never upload recovery files or personal data for comparison.
+
+For a manual check, use two fresh local origins and the [recovery steps](portability.md#restore-into-a-separate-browser). Test a wrong passphrase, Cancel, a successful merge, reload, repeat import and a deleted conversation. Check both entry routes, keyboard focus and narrow layouts. The [automated check](../test/chat-backup.test.mjs) uses two same-named chats and one deletion, verifies the reopened destination with different keys, and joins exported meal IDs to saved context across a clock change.
+
 ## Test without external accounts
 
 Run `node test/restart.mjs` and open [the isolated rehearsal](http://127.0.0.1:47945/). Choose a simulated account and an invented passphrase. Sync and check that **Settings → Storage & sync** shows the sample account, a verified folder and one encrypted journal. Save a backup and check the receipt. File IDs are simulated. The Google Drive link cannot open a real folder in this rehearsal. The server keeps remote files in memory. Use a disposable browser profile and discard it afterwards.

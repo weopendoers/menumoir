@@ -9,6 +9,28 @@ You can keep using your journal without OpenDoers, Google or an AI provider. You
 3. For a copy you can open in another tool, expand **Export readable data** for journal JSON or meal CSV. The reader below also produces chat JSON. Anyone with readable files can see their contents. Keep them on private encrypted storage, outside the repository and cloud-synced folders.
 4. Test the files before clearing anything. Keep a second offline copy. If you only have downloaded Drive snapshots, preserve every Journal and Chats writer file. Check each individually, then merge all available files of each type in an isolated journal. A single writer can be behind. Hidden account data, recovery files and browser storage indexes are unsuitable for import.
 
+## Pin a local copy
+
+On a computer with Git, tar and Node.js 24.13.0, use a trusted checkout of the [public source](https://github.com/weopendoers/menumoir). Review the exact commit before running its code. Save that source archive and a compatible Node installer while they are available. No package download is needed to run the app. From the repository root, use a new private directory outside the checkout. Replace the example revision and directory first.
+
+```sh
+set -eu
+revision=$(git rev-parse --verify 'REVIEWED_COMMIT^{commit}')
+location="$HOME/Menumoir-$revision"
+mkdir -m 700 "$location"
+git archive --format=tar -o "$location/source.tar" "$revision"
+mkdir "$location/app"
+tar -xf "$location/source.tar" -C "$location/app"
+cd "$location/app"
+PORT=47932 node server.mjs --offline
+```
+
+Open [the pinned local app](http://127.0.0.1:47932/). Use a dedicated port and profile. Stop the server with Ctrl+C. To restart, return to the same extracted app directory and repeat the last command. Keep using the same hostname, port and profile. Browser data belongs to that origin. It is separate from the source archive, any other local port and the hosted journal. Keep exporting backups.
+
+The server binds to loopback and serves only the built app. Offline mode leaves the Google client ID blank, disables rehearsal routes and restricts app connections to that origin. It serves the same code until you replace the source. A hosted change cannot update this origin. Manual logging, charts, saved reports, saved chats and backup checks work without the internet. Sign-in, sync and AI require online services. External links can still navigate away. Disconnect the network for an isolated rehearsal. Never enter provider keys for this workflow.
+
+A pinned copy misses later fixes. To test an upgrade, keep the old copy and port, extract the reviewed new revision separately, choose another unused port and restore copies of the backups. Never reuse the port for unrelated code. Browser storage and the offline cache can be evicted. Keep the source and verified backups independently.
+
 ## Verify or read a file offline
 
 From the trusted source directory, substitute your filenames and enter the original passphrase at the hidden terminal prompt. Do not pass secrets as arguments or environment variables.
