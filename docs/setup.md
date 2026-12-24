@@ -92,12 +92,24 @@ The main and VIP routes use a single client. Build the client, Pages Functions a
 | Build environment | Only the public OAuth web client ID, `GOOGLE_CLIENT_ID`. It is visible in client.mjs. Omit it for local-only use. |
 | Pages production variables | The same `GOOGLE_CLIENT_ID`, the HTTPS origin `MEMBERSHIP_SERVICE` and the verified administrator address `ADMIN_EMAIL` |
 | Pages secrets | `GOOGLE_CLIENT_SECRET` and `MEMBERSHIP_SECRET`. `PASSWORD_RECOVERY_SECRET` protects online Password recovery. |
-| Pages D1 binding | `PASSWORD_RECOVERY_DB` with the [recovery schema](../functions/password-recovery.sql) |
+| Pages D1 bindings | `PASSWORD_RECOVERY_DB` with the [recovery schema](../functions/password-recovery.sql) and `FEEDBACK_DB` with the [feedback schema](../functions/feedback.sql) |
 | Invitation Worker | Existing D1 binding `DB`, rate limiter `LIMIT`, and the secrets `MEMBERSHIP_SECRET` and `OPENAI_API_KEY` |
 
 Older Workers may also have the encrypted `VIP_ACCESS` secret. Leave it in Cloudflare. New installations do not need it. The release check rejects duplicate names, unknown bindings and plaintext substitutes for secrets.
 
 Keep deployment variables and binding identifiers outside Git. Set the runtime variables before deploying the Pages package. Preserve existing secrets, OAuth project, callback, database and rate limiter. The Worker and Pages share the membership secret. Keep the recovery secret stable and independent of the OAuth secret. OAuth renewal tickets still depend on the OAuth secret. Never pass server secrets into the browser build. Do not initialize a new database for an upgrade.
+
+### Set up the feedback database
+
+For the first feedback deployment, create a dedicated D1 database named `menumoir-feedback` in the Cloudflare account. Initialize it with [the feedback schema](../functions/feedback.sql). In the Menumoir Pages project, choose **Settings → Bindings** and add the database as `FEEDBACK_DB` for Production. Preview deployments can use a separate test database. The release preflight requires the production binding to differ from the recovery and membership databases.
+
+Open the database in the Cloudflare dashboard to review submissions. The public endpoint accepts submissions only and has a shared write limit. Keep the database restricted to authorized maintainers. Exclude submission bodies and email addresses from logs and public issues. Review older feedback periodically and remove records once they are no longer needed. The app does not schedule deletions. Keep the database and binding during app rollback so submitted messages stay available.
+
+Store the approved Cloudflare-verified destination address as the `FEEDBACK_ALERT_TO` secret in the GitHub production environment. The release job configures a scheduled `menumoir-feedback-alerts` Worker with public URLs disabled. It uses the same feedback database and an Email Service binding limited to `feedback@weopendoers.org` and the verified destination. Use the existing Email Routing domain and a verified destination. Sends to verified destinations are free. The scheduled Worker checks for new feedback every minute and reads the category for the alert. The email contains the category and a link to this database's authenticated Dashboard console.
+
+The database's `alert_state` tracks provider acceptance. A submission is successful once stored. Mail delivery is independent. The Worker makes bounded retries of confirmed temporary rejections. Inspect `failed` and `unconfirmed` rows in the dashboard. Check the Email Service delivery record before resending a notification with an uncertain outcome. Use the private console to read the report instead. Keep Worker observability off and keep the alert worker and its cron running for pending submissions during app rollback.
+
+Use fictional text to verify the welcome and Settings forms after deploying. Confirm each success appears once in the intended database, that a blank reply email is stored as NULL and that the matching alert was received with only the category and dashboard link. Submit with a fictional email in an isolated test database. For the API, schema and alert checks without Cloudflare credentials, run `node --test test/feedback.test.mjs`.
 
 Before any authorized dashboard upload, [check the disclosure](release-verification.md#prepare-a-disclosure-after-integration) against the previous upstream revision. Manual uploads do not produce upstream attestations. For a dashboard upload, start in a clean checkout with the public ID exported and Wrangler 4.176.0 on PATH. Run the verification commands in the [README](../README.md) first. Build the standalone Pages handler and Worker separately.
 

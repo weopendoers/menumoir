@@ -158,8 +158,17 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
 #welcome .source-links{justify-content:center}
 #installContent>.source-links{margin-top:12px;border-top:1px solid var(--line)}
 .welcome-links{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:0 20px;margin-top:6px}
-.welcome-links a{min-height:36px;font-size:14px;color:#176642}
-.welcome-links a:hover{text-decoration:underline;text-underline-offset:3px}
+.welcome-links .link{min-height:44px;font-size:14px;color:#176642}
+.welcome-links .link:hover{text-decoration:underline;text-underline-offset:3px}
+#feedback{width:min(480px,94vw)}
+.feedback-heading{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.feedback-heading h2{margin:0}
+.feedback-heading .icon{width:18px;height:18px}
+#feedback fieldset{border:0;padding:0;margin:0;min-width:0}
+#feedback label{display:block;font-weight:600;margin-top:12px}
+#feedback select{width:100%;margin-top:5px}
+#feedback .hint{font-size:13px;line-height:1.5}
+#feedback :is(.hint,.error):empty{display:none}
 
 #driveReport,#backupStatus{overflow-wrap:anywhere}
 #driveReport dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:5px 16px;margin:10px 0;font-size:14px}

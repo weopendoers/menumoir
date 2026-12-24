@@ -133,7 +133,9 @@ Run `node --test test/journal-sync.test.mjs test/cloud.test.mjs test/sync-recove
 
 ## Develop and verify
 
-Read [Setup and verification](docs/setup.md) for isolated account tests, self-hosting, OAuth, backups and deployment. See [the storage implementation](src/drive.mjs), [folder discovery](src/drive-folder.mjs), [export formats](src/exports.mjs) and [the offline cache](src/sw.js). Share reproducible issues with fictional inputs in [GitHub Issues](https://github.com/weopendoers/menumoir/issues). Keep private journal files, photos, invitations and credentials out of reports.
+Choose **Send feedback** on the welcome screen or in **Settings → App** to send OpenDoers a private message without an account. You can leave your reply email blank. Use fictional examples and leave out journal details and credentials.
+
+Read [Setup and verification](docs/setup.md) for isolated account tests, self-hosting, OAuth, backups and deployment. See [the storage implementation](src/drive.mjs), [folder discovery](src/drive-folder.mjs), [export formats](src/exports.mjs) and [the offline cache](src/sw.js). Public reproducible issues with fictional inputs are also welcome in [GitHub Issues](https://github.com/weopendoers/menumoir/issues).
 
 ## License
 
