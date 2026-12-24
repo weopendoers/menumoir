@@ -46,37 +46,51 @@ export function localActivity(storage,slot,keys,current,locks=globalThis.navigat
       return item
     })
   }
-  function configure(enabled,blob){
-    if(!current())throw Error()
-    if(!enabled&&!blob)storage.removeItem(name)
-    else storage.setItem(name,JSON.stringify({enabled,generation:crypto.randomUUID(),blob}))
-  }
-  function clear(){
-    // Preserve the latest preference, even if another tab just switched it.
-    let enabled=false
-    try{enabled=read().enabled}catch{} // A damaged log must still be removable.
-    configure(enabled,'')
+  // Every mutation, including a preference change in another tab, must
+  // serialize its read and write. Leave async encryption outside the lock.
+  async function configure(value){
+    const update=()=>{
+      if(!current()||value===true&&storage.getItem(slot+':logout'))throw Error()
+      let enabled=value,blob=''
+      if(value===undefined){
+        try{enabled=read().enabled}catch{enabled=false} // Allow clearing a damaged record.
+      }else blob=read().blob||''
+      if(!enabled&&!blob)storage.removeItem(name)
+      else storage.setItem(name,JSON.stringify({enabled,generation:crypto.randomUUID(),blob}))
+    }
+    if(locks)return locks.request(name,async()=>update())
+    // Allow deletion and opt-out even where cross-tab exclusion is unavailable.
+    if(value===true)throw Error()
+    update()
   }
   async function record(kind,detail){
     const item=entry(kind,detail,Math.floor(Date.now()/60000)*60000)
-    if(!item||!current())return false
+    if(!item||!current()||!locks)return false
     const {enabled,generation}=read()
-    if(!enabled)return false
+    if(!enabled||storage.getItem(slot+':logout'))return false
     async function append(){
-      const state=read()
-      if(!current()||generation!==state.generation)return false
-      const history=await items(state)
-      const blob=await seal([item,...history.slice(0,limit-1)],keys,purpose)
-      if(!current()||storage.getItem(name)!==state.raw)return false
-      storage.setItem(name,JSON.stringify({enabled,generation,blob}))
-      return true
+      // Retry a concurrent append only while the preference and session remain unchanged.
+      for(let attempt=0;attempt<3;attempt++){
+        const state=read()
+        if(!current()||generation!==state.generation||!state.enabled)return false
+        const history=await items(state)
+        const blob=await seal([item,...history.slice(0,limit-1)],keys,purpose)
+        const saved=await locks.request(name,async()=>{
+          if(!current()||storage.getItem(slot+':logout'))return false
+          if(storage.getItem(name)!==state.raw)return
+          storage.setItem(name,JSON.stringify({enabled,generation,blob}))
+          return true
+        })
+        if(saved!==undefined)return saved
+      }
+      throw Error()
     }
-    const job=tail.then(()=>locks?locks.request(name,append):append())
+    const job=tail.then(append)
     tail=job.catch(()=>{})
     return job
   }
-  return {name,record,clear,enabled:()=>read().enabled,
-    setEnabled:enabled=>configure(enabled,read().blob||''),
+  return {name,record,clear:()=>configure(),enabled:()=>read().enabled,
+    supported:!!locks,setEnabled:enabled=>configure(enabled),
     async list(){
       const state=read(),rows=await items(state)
       if(current()&&storage.getItem(name)===state.raw)return rows
@@ -103,7 +117,7 @@ export function activityPanel({session,storage}){
     feedback.textContent=''
     try{
       toggle.checked=log.enabled()
-      $('activityState').textContent=toggle.checked?'On':'Off'
+      $('activityState').textContent=!log.supported?'Unavailable':toggle.checked?'On':'Off'
       if(!panel.open)return
       feedback.textContent='Checking…'
       const rows=await log.list()
@@ -120,22 +134,28 @@ export function activityPanel({session,storage}){
         li.append(describeActivity(row),time)
         list.append(li)
       }
-      feedback.textContent=message||(missed?'Some activity could not be saved. Check browser storage.':
-        rows.length?'Latest first · '+rows.length+' of 50':'No activity recorded here.')
+      const status=!log.supported?'Recording requires browser support for Web Locks. You can still clear earlier entries.':
+        missed?'Some activity could not be saved. Check browser storage.':
+        rows.length?'Latest first · '+rows.length+' of '+limit:'No activity recorded here.'
+      feedback.textContent=message||status
     }catch{
       if(id!==revision)return
       $('activityState').textContent='Unavailable'
       feedback.textContent='Could not read activity. Check browser storage or clear this log.'
     }
   }
-  function change(reset){
+  async function change(reset){
+    const source=log,enabled=toggle.checked
     try{
-      if(reset){log.clear();missed=false}
-      else log.setEnabled(toggle.checked)
-      return refresh(reset?'Activity cleared.':toggle.checked?'Recording new activity.':'Recording stopped. Earlier activity stays here.')
+      if(reset)await source.clear()
+      else await source.setEnabled(enabled)
+      if(log!==source)return
+      if(reset)missed=false
+      return refresh(reset?'Activity cleared.':enabled?'Recording new activity.':'Recording stopped. Earlier activity stays here.')
     }catch{
-      if(!reset)toggle.checked=!toggle.checked
-      feedback.textContent='Could not save this change. Check browser storage and try again.'
+      if(log!==source)return
+      return refresh(!source.supported?'Recording requires browser support for Web Locks.':
+        'Could not save this change. Check browser storage and try again.')
     }
   }
   toggle.onchange=()=>change(false)
@@ -154,7 +174,7 @@ export function activityPanel({session,storage}){
     })
   }
   document.addEventListener('menumoir:ai-dispatch',event=>record('ai',event.detail))
-  function open(rotated=false){
+  async function open(rotated=false){
     const {slot,keys}=session()
     const next=localActivity(storage,slot,keys,()=>{
       const state=session()
@@ -163,8 +183,8 @@ export function activityPanel({session,storage}){
     log=next
     missed=false
     if(rotated){
-      try{log.clear()}catch{missed=true}
-      void refresh()
+      try{await next.clear()}catch{if(log===next)missed=true}
+      if(log===next)void refresh()
     }
   }
   return {open,record,refresh,hide,close(){log=null;hide()}}

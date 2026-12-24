@@ -29,7 +29,7 @@ Run `node --test test/recovery-key.test.mjs test/cloud.test.mjs test/passkey.tes
 
 ## Local activity
 
-In **Settings → Privacy & Security → Local activity**, recording starts off for each journal in this browser. It is a convenience history. Closing the tab, losing storage access or concurrent writes can leave gaps. A logged AI dispatch or download cannot establish completion or cost.
+In **Settings → Privacy & Security → Local activity**, recording starts off for each journal in this browser. Recording requires Web Locks so that all tabs serialize changes to the same log. Without them you can still turn recording off or clear existing entries. Closing the tab, losing storage access or concurrent writes can leave gaps. A logged AI dispatch or download cannot establish completion or cost.
 
 | Source and trigger | Destination and form | Retention and removal | Evidence |
 | --- | --- | --- | --- |

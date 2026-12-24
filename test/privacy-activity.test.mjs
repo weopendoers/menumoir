@@ -21,7 +21,7 @@ test('off by default, only enumerated details survive encryption, newest 50, no 
   assert.equal(log.enabled(),false)
   assert.equal(await log.record('unlock'),false)
   assert.equal(data.size,1)
-  log.setEnabled(true)
+  await log.setEnabled(true)
   const marker='synthetic-sensitive-value'
   for(const item of [null,{...detail,photos:[marker]},{...detail,context:marker},{...detail,provider:'constructor'},{...detail,feature:'__proto__'}])
     assert.equal(await log.record('ai',item),false)
@@ -47,7 +47,7 @@ test('off by default, only enumerated details survive encryption, newest 50, no 
 
 test('activity cannot move to another journal with the same key or be read by a different key',async()=>{
   const {open,data}=fixture(),a=open(),b=open('second')
-  a.setEnabled(true)
+  await a.setEnabled(true)
   await a.record('json')
   assert.deepEqual(await b.list(),[])
   assert.equal(b.enabled(),false)
@@ -55,7 +55,7 @@ test('activity cannot move to another journal with the same key or be read by a 
   await assert.rejects(b.list())
   await assert.rejects(open('demo',next).list())
   await assert.rejects(b.record('csv'))
-  b.clear()
+  await b.clear()
   assert.deepEqual(await b.list(),[])
   assert.equal((await a.list())[0].kind,'json')
 })
@@ -65,16 +65,16 @@ test('clearing, disabling, re-enabling or ending a session invalidates queued wr
   let current=true
   const {promise,resolve}=Promise.withResolvers()
   const log=open('demo',keys,()=>current,{request:async(name,run)=>{await promise;return run()}})
-  other.setEnabled(true)
+  await other.setEnabled(true)
   await other.record('sync')
   const delayed=log.record('json'),pending=log.list()
-  other.setEnabled(false)
+  await other.setEnabled(false)
   assert.equal(await pending,undefined)
   assert.equal((await other.list())[0].kind,'sync')
   assert.equal(await log.record('enc'),false)
-  other.setEnabled(true)
+  await other.setEnabled(true)
   const delayedAgain=log.record('ai',detail)
-  other.clear()
+  await other.clear()
   resolve()
   assert.deepEqual(await Promise.all([delayed,delayedAgain]),[false,false])
   assert.deepEqual(await other.list(),[])
@@ -82,16 +82,16 @@ test('clearing, disabling, re-enabling or ending a session invalidates queued wr
   current=false
   assert.equal(await fresh,false)
   assert.deepEqual(await other.list(),[])
-  assert.throws(()=>log.setEnabled(true))
+  await assert.rejects(log.setEnabled(true))
 })
 
 test('clear during encryption invalidates the write and a storage failure does not break later actions',async()=>{
   const {open,storage}=fixture(),log=open(),other=open()
-  log.setEnabled(true)
+  await log.setEnabled(true)
   const pending=log.record('json')
   await Promise.resolve()
   await Promise.resolve()
-  other.clear()
+  await other.clear()
   assert.equal(await pending,false)
   assert.deepEqual(await log.list(),[])
   const save=storage.setItem
@@ -120,7 +120,7 @@ test('panel listens only while unlocked and drops old ciphertext on key rotation
   const {storage,open,data,panel,state}=panelFixture(t)
   const send=()=>document.dispatchEvent(new CustomEvent('menumoir:ai-dispatch',{detail}))
   const log=open()
-  log.setEnabled(true)
+  await log.setEnabled(true)
   const saved=Promise.withResolvers(),save=storage.setItem
   storage.setItem=(k,v)=>{save(k,v);saved.resolve()}
   send()
@@ -131,7 +131,7 @@ test('panel listens only while unlocked and drops old ciphertext on key rotation
   send()
   assert.equal(data.get(log.name),before)
   state.keys=next
-  panel.open(true)
+  await panel.open(true)
   const rotated=open('demo',next)
   assert.equal(rotated.enabled(),true)
   assert.deepEqual(await rotated.list(),[])
@@ -173,4 +173,87 @@ test('controls show empty, disabled, cancellation, confirmed deletion and unavai
   assert.equal(toggle.checked,false)
   assert.match(feedback.textContent,/Could not save/)
   assert.doesNotMatch(feedback.textContent,/private diagnostic/)
+})
+
+test('another tab disabling or clearing at the final storage write cannot be overwritten',async()=>{
+  for(const action of ['disable','clear']){
+    const {open,storage}=fixture(),a=open(),b=open()
+    await a.setEnabled(true)
+    const save=storage.setItem
+    let revoke
+    storage.setItem=(name,value)=>{
+      // Simulate a second tab acting between the final comparison and write.
+      storage.setItem=save
+      revoke=action==='clear'?b.clear():b.setEnabled(false)
+      save(name,value)
+    }
+    await a.record('sync')
+    await revoke
+    assert.equal(b.enabled(),action==='clear')
+    if(action==='clear')assert.deepEqual(await b.list(),[])
+    else{
+      assert.equal(await a.record('unlock'),false)
+      assert.equal(a.enabled(),false)
+    }
+  }
+})
+
+test('revocation before a delayed commit prevents a stale tab restoring activity or its preference',async()=>{
+  for(const action of ['disable','disable and re-enable','clear','logout']){
+    const {open,storage}=fixture(),control=open()
+    await control.setEnabled(true)
+    await control.record('sync')
+    const ready=Promise.withResolvers(),resume=Promise.withResolvers()
+    const delayed=open('demo',keys,()=>true,{async request(name,run){
+      ready.resolve()
+      await resume.promise
+      return navigator.locks.request(name,run)
+    }})
+    const pending=delayed.record('ai',detail)
+    await ready.promise
+    if(action==='logout'){
+      storage.setItem('demo:logout','synthetic')
+      await assert.rejects(control.setEnabled(true))
+    }else if(action==='clear')await control.clear()
+    else{
+      await control.setEnabled(false)
+      if(action==='disable and re-enable')await control.setEnabled(true)
+    }
+    const before=storage.getItem(control.name)
+    resume.resolve()
+    assert.equal(await pending,false)
+    assert.equal(storage.getItem(control.name),before)
+    assert.equal(control.enabled(),action!=='disable')
+    assert.deepEqual((await control.list()).map(row=>row.kind),action==='clear'?[]:['sync'])
+  }
+})
+
+test('two tabs can append concurrently and all supported AI routes use fixed, content-free labels',async()=>{
+  const {open}=fixture(),a=open(),b=open()
+  await a.setEnabled(true)
+  for(const provider of ['openai','gemini','vip']){
+    for(const feature of ['meal','chat','targets','report','repair','test']){
+      const saved=await Promise.all([a.record('ai',{provider,feature,photos:false,context:true}),b.record('csv')])
+      assert.deepEqual(saved,[true,true])
+    }
+  }
+  const rows=await a.list()
+  assert.equal(rows.length,36)
+  const labels=rows.filter(row=>row.kind==='ai').map(describeActivity)
+  assert.equal(new Set(labels).size,18)
+  for(const label of labels)assert.match(label,/ → (OpenAI|Google Gemini|OpenDoers → OpenAI \(VIP\)) · Context$/)
+})
+
+test('without Web Locks a browser can still disable and clear, but cannot risk an unlocked write',async()=>{
+  const {open}=fixture(),a=open(),b=open('demo',keys,()=>true,null)
+  await a.setEnabled(true)
+  await a.record('sync')
+  assert.equal(b.supported,false)
+  assert.equal(await b.record('enc'),false)
+  await b.setEnabled(false)
+  assert.equal(a.enabled(),false)
+  assert.equal((await b.list()).length,1)
+  await b.clear()
+  assert.deepEqual(await a.list(),[])
+  await assert.rejects(b.setEnabled(true))
 })

@@ -412,7 +412,7 @@ async function cache(next,newKeys=keys,target=mode,link=anchor,access){
   }
   const prior=keys
   events=next;keys=newKeys;mode=target;anchor=link
-  if(!sample&&savedSalt&&savedSalt!==keys.salt)activity.open(true)
+  if(!sample&&savedSalt&&savedSalt!==keys.salt)await activity.open(true)
   savedSalt=keys.salt
   if(prior&&prior.salt!==keys.salt&&!deviceRecord&&remembered){
     remembered=false
@@ -561,10 +561,10 @@ async function openJournal(resuming=false,recover=false,validate,creationKey){
   validate?.()
   if(rekeyed||!snapshot||target!==JSON.parse(snapshot).mode)await cache(state.events,state.keys,target,anchor,rekeyed?state:undefined)
   else {events=state.events;keys=state.keys;mode=target}
-  activity.open()
-  if(reopening||state.files?.length)activity.record(recover?'recover':'unlock')
   restoreAIPrivacy()
   localStorage.removeItem(slot+':logout')
+  activity.open()
+  if(reopening||state.files?.length)activity.record(recover?'recover':'unlock')
   try{accounts.remember(slot)}catch{notify('This browser could not remember your last account.')}
   // Honor a legacy trust only for its original local key. Never persist a
   // new key unless this browser has completed passkey verification.
