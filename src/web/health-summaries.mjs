@@ -31,6 +31,7 @@ export function summaryCards(summaries,day=today()){
 }
 
 const previousLabels={daily:'day',weekly:'week',monthly:'month',quarterly:'quarter','half-year':'half-year',annual:'year'}
+const reportSummary=label=>`<summary>${esc(label)}${icon('ChevronDown',16)}</summary>`
 function comparisonView(report){
   const {previous,analysis,loggedDays,calendarDays,kind}=report
   if(!previous)return ''
@@ -41,7 +42,7 @@ function comparisonView(report){
   const changes=analysis?.changes||[]
   return `${changes.length?'<h3>Changes</h3><ul>'+changes.map(item=>'<li>'+esc(item)+'</li>').join('')+'</ul>':''}
     <details class="comparison">
-      <summary>Compare with previous ${previousLabels[kind]}</summary>
+      ${reportSummary('Compare with previous '+previousLabels[kind])}
       <p class="foot">${period} · ${previous.loggedDays} of ${previous.calendarDays} days logged. This period · ${loggedDays} of ${calendarDays} days logged.</p>
       <p class="foot">Daily averages use days with values for every logged meal. Counts below each average show how many days qualify. Missing values are excluded.</p>
       <table><thead><tr><th scope="col">Nutrient</th><th scope="col">Previous</th><th scope="col">Current</th><th scope="col">Change</th></tr></thead>
@@ -62,7 +63,7 @@ function briefView({analysis,sources=[]}){
   const ai=sources.filter(s=>s.source==='AI'||s.source==='legacy').length
   const local=sources.filter(s=>s.source==='local'||s.source==='partial week').length
   const skipped=sources.length-ai-local
-  return `${lines.length?'<details class="summary-brief"><summary>Short version</summary>'+lines.join('')+'</details>':''}
+  return `${lines.length?'<details>'+reportSummary('Short version')+lines.join('')+'</details>':''}
     ${sources.length?`<p class="foot">Based on ${ai} shorter AI ${ai===1?'summary':'summaries'} and ${local} local ${local===1?'summary':'summaries'}.${skipped?' Unlogged periods skipped · '+skipped+'.':''}</p>`:''}`
 }
 
@@ -96,12 +97,13 @@ export function reportContent(report,showOverview=true){
     `Average first and last meals: ${first} and ${last} local time.`
   const targets=Object.entries(targetSnapshot??{}).map(([key,value])=>
     nutrients[key]?`<li>${nutrients[key].name} · ${Array.isArray(value)?value.map(num).join('–'):num(value)} ${nutrients[key].unit}</li>`:'').join('')
+  const targetReview=targets?`<details>${reportSummary('Daily targets at generation')}<ul>${targets}</ul></details>`:''
   if(analysis){
     const list=items=>'<ul>'+items.map(text=>'<li>'+esc(text)+'</li>').join('')+'</ul>'
     return `<article class="health-report">
       <p class="report-period">${period} · ${loggedDays} of ${calendarDays} days logged · ${num(meals)} ${meals===1?'meal':'meals'}</p>
       <p class="foot">Generated ${esc(timestampLabel(generatedAt))} by ${esc(report.provider??'OpenAI')} · ${esc(model)} · ${esc(effort)} reasoning</p>
-      ${targets?`<details><summary>Daily targets at generation</summary><ul>${targets}</ul></details>`:''}
+      ${targetReview}
       ${hasMealLabels(analysis)?'<p class="report-stale">This report names a meal type that the summary data cannot confirm. The count reflects journal entries only.</p>':''}
       ${showOverview?'<h3>Overview</h3><p>'+esc(analysis.overview)+'</p>':''}
       ${showOverview&&analysis.foodProfile&&!daily?'<h3>Food profile</h3>'+
@@ -113,11 +115,11 @@ export function reportContent(report,showOverview=true){
       ${analysis.riskAnalysis?.length?list(analysis.riskAnalysis):'<p>This version did not include a risk assessment. You can request an update in Archive.</p>'}
       ${analysis.nextSteps.length?'<h3>Suggestions</h3>'+list(analysis.nextSteps):''}
       ${briefView(report)}
-      ${daily&&loggedDays?`<details><summary>Local nutrient review</summary>${localHighlights(report)}</details>`:''}
+      ${daily&&loggedDays?`<details>${reportSummary('Local nutrient review')}${localHighlights(report)}</details>`:''}
       ${first?`<p class="foot">${esc(timing)}</p>`:''}
       ${pendingMeals?`<p class="foot">${pendingMeals} ${pendingMeals===1?'meal still needs':'meals still need'} an estimate.</p>`:''}
       ${coverageGap?'<p class="foot">Some nutrient values are missing from the logged meals.</p>':''}
-      ${coverage?.length?`<details><summary>Logged nutrient averages</summary>
+      ${coverage?.length?`<details>${reportSummary('Logged nutrient averages')}
         <ul>${coverage.map(({key,average,known,complete})=>`<li>${nutrients[key].name} · ${num(average)} ${nutrients[key].unit}
           over ${known} ${known===1?'day':'days'} with values · ${complete} complete</li>`).join('')}</ul></details>`:''}
       </article>`
@@ -125,7 +127,7 @@ export function reportContent(report,showOverview=true){
   return `<article class="health-report">
     <p class="report-period">${period} · ${daily?`${meals} logged ${meals===1?'meal':'meals'}`:`${loggedDays} of ${calendarDays} days logged`}</p>
     <p class="foot">${report.localRules?'Latest input edit':'Generated'} ${esc(timestampLabel(generatedAt))} · Archived rules-based version</p>
-    ${targets?`<details><summary>Daily targets at generation</summary><ul>${targets}</ul></details>`:''}
+    ${targetReview}
     ${comparisonView(report)}
     ${loggedDays?`<h3>Eating pattern</h3>
     <p>${daily?`Logged ${first===last?'at '+first:'between '+first+' and '+last}.`:
