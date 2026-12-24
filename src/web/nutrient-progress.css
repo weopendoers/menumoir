@@ -1,0 +1,44 @@
+.hero .macros { padding-block: 16px; gap: 14px; }
+.secondary-progress .macro { justify-content: space-between; gap: 2px 8px; margin-bottom: 4px; }
+.metric-amount { font-size: 13px; overflow-wrap: anywhere; }
+.hero .bar, .nutrient-progress .bar { display: block; }
+.bar[data-partial] i {
+  background-image: repeating-linear-gradient(135deg, transparent 0 3px, #fff7 3px 5px);
+}
+.secondary-progress .bar { margin-bottom: 4px; }
+.progress-difference, .progress-coverage, .secondary-progress .target-caption {
+  display: block;
+  font-size: 12px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.progress-difference { font-weight: 600; color: var(--ink); }
+.progress-coverage { color: #72512d; }
+.energy > .progress-difference, .energy > .progress-coverage { margin-top: 4px; }
+.nutrient-progress {
+  display: grid;
+  width: 100%;
+  grid-template-columns: minmax(0,1fr) minmax(0,auto);
+  align-items: baseline;
+  gap: 3px 10px;
+  padding: 10px 6px;
+  border-top: 1px solid var(--line);
+  border-radius: 4px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.nutrient-progress:hover, .nutrient-progress[aria-expanded=true] { background: #f1f5ed; }
+.nutrient-progress[aria-expanded=true] .nutrient-row-name svg { transform: rotate(180deg); }
+.nutrient-progress .progress-value { font-weight: 650; text-align: right; }
+.nutrient-progress .bar { grid-column: 1/-1; grid-row: 3; height: 5px; margin-top: 3px; }
+.progress-summary { grid-column: 1/-1; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 8px; }
+.progress-summary:empty { display: none; }
+.progress-summary small { font-size: 12px; }
+.food-day-heading { align-items: start; flex-wrap: wrap; row-gap: 4px; }
+.food-day-heading small { display: block; }
+.food-day-total { margin-left: auto; text-align: right; }
+.split .other { grid-column: 1; }
+.split .meals { grid-column: 2; }
+@media (max-width:780px) {
+  .hero .macros { padding-bottom: 0; }
+}

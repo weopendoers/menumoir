@@ -23,14 +23,44 @@ export const groupOptions=(key,available=Object.keys(N))=>categories.map(group=>
   const keys=available.filter(k=>N[k].group===group)
   return keys.length?`<optgroup label="${group}">${keys.map(k=>`<option value="${k}" ${k===key?'selected':''}>${N[k].name} · ${N[k].unit}</option>`).join('')}</optgroup>`:''
 }).join('')
-export const bar=(pct,color)=>`<div class="bar"><i style="width:${Math.min(pct||0,100)}%;background:${color}"></i></div>`
+export const bar=(pct,color,partial=false)=>`<span class="bar"${partial?' data-partial':''} aria-hidden="true"><i style="width:${Math.min(pct||0,100)}%;background-color:${color}"></i></span>`
 export const empty=(title,sub='')=>`<div class="empty"><div class="doodle">${icon('Salad',57)}</div><b>${title}</b><p>${sub}</p></div>`
-export function row(e,full=false){
-  return `<button class="entry" data-edit="${e.id}">
-    <span class="time">${e.local.slice(11,16)}<small>UTC${e.offset}</small></span>
-    <span class="detail"><b>${esc(e.name)}</b><small>${esc(e.notes)|| (e.source==='manual'?'Manual entry':'')}</small>
-    <span class="tags">${e.needsEstimate?'<em>Needs estimate</em> ':e.source==='photo'?'<em>Photo estimate</em> ':e.source==='text'?'<em>Text estimate</em> ':''}${['protein','carbs','fat'].filter(k=>e.nutrients[k]!=null).map(k=>'<span>'+N[k].name+' '+num(e.nutrients[k])+' g</span>').join('')}</span>
-    ${full?'<small>'+esc(e.zone)+'</small>':''}</span>
+// The estimator can save the original description alongside its own notes.
+function mealNote(entry){
+  const normalize=text=>text.trim().replace(/^Meal description:\s*/i,'').replace(/[.!?]+$/,'').toLowerCase()
+  const seen=new Set([normalize(entry.name)])
+  return (entry.notes||'').trim().split(/\n\s*\n/).map(paragraph=>{
+    const lines=paragraph.split('\n')
+    if(lines.length>1&&normalize(lines[0])===normalize(entry.name))lines.shift()
+    return lines.join('\n').trim()
+  }).filter(paragraph=>{
+    const key=normalize(paragraph)
+    if(!key||seen.has(key))return false
+    seen.add(key)
+    return true
+  }).join('\n\n')
+}
+
+export function mealRows(rows,sharedZone){
+  const sharedOffsets=new Set(rows.filter(e=>e.zone===sharedZone&&e.offset).map(e=>e.offset))
+  return rows.map(e=>{
+    const showZone=!sharedZone||e.zone!==sharedZone
+    return row(e,showZone,showZone||sharedOffsets.size>1)
+  }).join('')
+}
+
+export function row(e,showZone=false,showOffset=true){
+  const note=mealNote(e)||(e.source==='manual'?'Manual entry':'')
+  const offset=e.offset?'UTC'+e.offset:''
+  const timeLabel=[e.zone,offset].filter(Boolean).join(' · ')
+  const source=e.needsEstimate?'Needs estimate':e.source==='photo'?'Photo estimate':e.source==='text'?'Text estimate':''
+  const tags=['protein','carbs','fat'].filter(k=>e.nutrients[k]!=null)
+    .map(k=>'<span>'+N[k].name+' '+num(e.nutrients[k])+' g</span>').join('')
+  return `<button class="entry" data-edit="${esc(e.id)}">
+    <span class="time" title="${esc(timeLabel)}">${esc(e.local.slice(11,16))}${showOffset&&offset?'<small>'+esc(offset)+'</small>':''}</span>
+    <span class="detail"><b>${esc(e.name)}</b>${note?'<small>'+esc(note)+'</small>':''}
+    ${source||tags?'<span class="tags">'+(source?'<em>'+source+'</em>':'')+tags+'</span>':''}
+    ${showZone&&e.zone?'<small>'+esc(e.zone)+'</small>':''}</span>
     <span class="amount">${num(e.nutrients.kcal)} <small>kcal</small></span>${icon('ChevronRight',16)}</button>`
 }
 const targetLabels={limit:'limit',referenceLimit:'reference limit',range:'range',flexible:'flexible target',minimize:'aim low'}

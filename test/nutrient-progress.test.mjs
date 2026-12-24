@@ -1,0 +1,93 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import {foodLogDay} from '../src/web/food-log-day.mjs'
+import {nutrientList} from '../src/web/overview.mjs'
+import {nutrientProgress} from '../src/web/nutrient-progress.mjs'
+import {mealRows} from '../src/web/ui.mjs'
+
+const meal=(nutrients,overrides={})=>({
+  id:'fixture',local:'2026-10-05T08:15:00',zone:'UTC',offset:'+00:00',
+  name:'Oats',notes:'',source:'manual',nutrients,...overrides,
+})
+const progress=(key,amount,target)=>nutrientProgress([meal({[key]:amount})],key,{[key]:target})
+
+test('amounts, references, customized limits, ranges and flexible values keep their meaning',()=>{
+  for(const [key,value,target,caption,difference] of [
+    ['protein',30,60,'Your target 60 g','30 g to target'],
+    ['protein',30,undefined,'Reference 50 g','20 g below reference'],
+    ['sodium',2000,undefined,'Reference limit ≤ 2,300 mg','300 mg below limit'],
+    ['cholesterol',450,400,'Your limit ≤ 400 mg','50 mg over limit'],
+    ['sodium',2300,2300,'Your limit ≤ 2,300 mg','At limit'],
+    ['solubleFiber',2,[5,10],'Your range 5–10 g','3 g below range'],
+    ['solubleFiber',5,[5,10],'Your range 5–10 g','Within range'],
+    ['solubleFiber',10,[5,10],'Your range 5–10 g','Within range'],
+    ['solubleFiber',12,[5,10],'Your range 5–10 g','2 g above range'],
+    ['transFat',1,0,'Your target · aim near 0 g','1 g above target'],
+    ['monoFat',2,4,'Flexible target 4 g','2 g below target'],
+    ['water',75,undefined,'',''],
+  ]){
+    const result=progress(key,value,target)
+    assert.equal(result.caption,caption)
+    assert.equal(result.difference,difference)
+  }
+  assert.equal(nutrientProgress([meal({iron:0.1}),meal({iron:0.2})],'iron',{iron:0.3}).difference,'At target')
+  assert.equal(progress('copper',0.001,0.002).amount,'0.001')
+})
+
+test('per-nutrient coverage and pending estimates qualify comparisons in either expandable list',()=>{
+  const rows=[meal({kcal:60,sodium:2400}),meal({kcal:0,iron:0},{needsEstimate:true})]
+  for(const scope of ['overview','all']){
+    const html=nutrientList(rows,['kcal','sodium','iron','sugar'],scope,{kcal:100})
+    assert.match(html,/Your target 100 kcal/)
+    assert.match(html,/Partial · 1 estimate pending/)
+    assert.match(html,/Partial · Recorded in 1 of 2 meals · 1 estimate pending/)
+    assert.match(html,/100 mg over limit in recorded meals/)
+    assert.match(html,/Recorded in 0 of 2 meals/)
+    assert.match(html,/progress-value">— <small>g/)
+    assert.match(html,/progress-value">0 <small>mg/)
+    assert.match(html,/<span class="bar" data-partial aria-hidden="true">/)
+    assert.doesNotMatch(html,/40 kcal to target|18 mg below reference|below limit|NaN|Infinity/)
+    assert(html.includes('aria-controls="'+scope+'-explanation-iron"'))
+    assert(html.includes('id="'+scope+'-explanation-iron"'))
+  }
+})
+
+test('Food log labels daily or matching totals and counts known zero, unknown and pending meals',()=>{
+  const rows=[meal({kcal:120}),meal({kcal:0}),meal({},{needsEstimate:true})]
+  const day='2026-10-05'
+  const all=foodLogDay(day,rows,false)
+  assert.match(all,/Day total · 120 kcal/)
+  assert.match(all,/Partial · Recorded in 2 of 3 meals · 1 estimate pending/)
+  const matches=foodLogDay(day,rows.slice(1),true)
+  assert.match(matches,/2 matching meals/)
+  assert.match(matches,/Matching subtotal · 0 kcal/)
+  assert.match(matches,/Partial · Recorded in 1 of 2 meals/)
+  assert.doesNotMatch(matches,/Day total/)
+  const unknown=foodLogDay(day,rows.slice(2),false)
+  assert.match(unknown,/Day total · — kcal/)
+  assert.match(unknown,/Recorded in 0 of 1 meal · 1 estimate pending/)
+  const pending=foodLogDay(day,[meal({kcal:10},{needsEstimate:true})],false)
+  assert.match(pending,/Day total · 10 kcal/)
+  assert.match(pending,/Partial · 1 estimate pending/)
+  const complete=foodLogDay(day,rows.slice(0,2),false)
+  assert.doesNotMatch(complete,/Partial|pending|0 of/)
+})
+
+test('meal rows condense repeated notes and shared zones while keeping travel and offset changes visible',()=>{
+  const local=meal({},{notes:'Meal description: Oats.\n\nWith <berries>.\n\nWith <berries>.'})
+  const travel=meal({},{zone:'Europe/Paris',offset:'+02:00'})
+  const html=mealRows([local,travel],'UTC')
+  assert.equal(html.match(/>Oats</g).length,2)
+  assert.equal(html.match(/With &#60;berries&#62;/g).length,1)
+  assert.doesNotMatch(html,/Meal description: Oats|<small>UTC\+00:00/)
+  assert.match(html,/<small>UTC\+02:00/)
+  assert.match(html,/<small>Europe\/Paris/)
+  const change=mealRows([travel,{...travel,offset:'+01:00'}],'Europe/Paris')
+  assert.match(change,/<small>UTC\+02:00/)
+  assert.match(change,/<small>UTC\+01:00/)
+  assert.doesNotMatch(change,/<small>Europe\/Paris/)
+  const legacy=mealRows([local,{...local,offset:undefined}],'UTC')
+  assert.doesNotMatch(legacy,/<small>UTC/)
+  assert.match(legacy,/title="UTC · UTC\+00:00"/)
+  assert.match(mealRows([{...local,zone:''}],''),/<small>UTC\+00:00/)
+})

@@ -1,37 +1,50 @@
 import {defaultLayout,defaultTrends} from '../overview.mjs'
 import {nutrients as N} from './nutrients.mjs'
-import {bar,completeNutrient,groupOptions,icon,num,total} from './ui.mjs'
+import {bar,groupOptions,icon} from './ui.mjs'
+import {nutrientProgress} from './nutrient-progress.mjs'
 
 const icons={kcal:'Flame',protein:'Drumstick',carbs:'Wheat',fat:'Droplet',water:'Droplet',caffeine:'Coffee'}
+function progressBar(progress,color){
+  return progress.percent==null?'':bar(progress.percent,color,progress.partial)
+}
+
+function progressDetails({difference,coverage}){
+  return (difference?'<small class="progress-difference">'+difference+'</small>':'')+
+    (coverage?'<small class="progress-coverage">'+coverage+'</small>':'')
+}
+
 export function highlights(rows,goals,{primary,secondary}){
   function metric(k,main,color){
-    const n=N[k], ref=goals[k]??n.reference
-    const value=total(rows,k)
-    const partial=value!=null&&!completeNutrient(rows,k)
-    const amount=num(k==='kcal'&&value!=null?Math.round(value):value)+(partial?' *':'')
-    const target=goals[k]!=null?'Goal':'Reference'
+    const n=N[k],progress=nutrientProgress(rows,k,goals)
+    const {caption,amount,percent}=progress
     const label=`<button type="button" class="nutrient-name${main?' label':''}" data-explain="${k}" aria-haspopup="dialog">
       <span style="color:${color}">${icon(icons[k]||'Leaf',main?21:17)}</span>${n.name}</button>`
-    const ordinary=ref!=null&&!n.kind
-    const percent=ordinary&&value!=null?value/ref*100:null
-    const progress=percent==null?'':bar(percent,color)
-    const caption=ref==null?'':n.limit?'Limit ≤ '+num(ref):Array.isArray(ref)?'Range '+ref.map(num).join('–'):
-      n.kind==='minimize'?'Aim near '+num(ref):n.kind==='flexible'?'Flexible · '+num(ref):target+' '+num(ref)
     if(main)return `<div class="energy">${label}
       <div class="big${amount.length>6?' compact':''}">${amount} <span>${n.unit}</span></div>
-      ${progress}<button data-do="goals" class="ref">${caption?caption+' '+n.unit:'Daily targets'} ${icon('Settings2',14)}
-      ${percent==null?'':'<b>'+Math.round(percent)+'%</b>'}</button></div>`
-    return `<div><div class="macro${n.name.length>12||amount.length>6||n.kind?' long-metric':''}">${label}<strong>${amount}${ordinary?'':' '+n.unit}</strong>
-      ${caption?'<small>'+(ordinary?'/ '+num(ref):caption)+' '+n.unit+'</small>':''}</div>${progress}</div>`
+      ${progressBar(progress,color)}<button data-do="goals" class="ref">${caption||'Set daily target'} ${icon('Settings2',14)}
+      ${percent==null||percent>100?'':'<b>'+Math.round(percent)+'%'+(progress.partial?' recorded':'')+'</b>'}</button>${progressDetails(progress)}</div>`
+    return `<div class="secondary-progress"><div class="macro${n.name.length>12||amount.length>6||n.kind?' long-metric':''}">${label}
+      <span class="metric-amount"><strong>${amount}</strong> ${n.unit}</span></div>
+      ${progressBar(progress,color)}${caption?'<small class="target-caption">'+caption+'</small>':''}${progressDetails(progress)}</div>`
   }
-  const featured=[primary,...secondary]
-  const partial=rows.length&&featured.some(k=>total(rows,k)!=null&&!completeNutrient(rows,k))
   return `<section class="hero">
     <button class="link customize" data-do="customize" aria-haspopup="dialog">${icon('Settings2',16)}Customize</button>
     ${metric(primary,true,'#27624a')}
     <div class="macros">${secondary.map((k,i)=>metric(k,false,['#cf664a','#ca8a20','#4c8e88'][i])).join('')}</div>
-    <img src="/harvest.svg" alt="" class="dish">
-    ${partial?'<p class="partial-note">* Partial total · Some meals are missing values.</p>':''}</section>`
+    <img src="/harvest.svg" alt="" class="dish"></section>`
+}
+
+export function nutrientList(rows,keys,scope,goals){
+  return `<div class="nutrient-list">${keys.map(k=>{
+    const n=N[k],progress=nutrientProgress(rows,k,goals)
+    const id=`${scope}-explanation-${k}`
+    return `<button type="button" class="nutrient-progress" data-explain="${k}" aria-expanded="false" aria-controls="${id}">
+      <span class="nutrient-row-name">${icon('ChevronDown',14)}<span>${n.name}</span></span>
+      <span class="progress-value">${progress.amount} <small>${n.unit}</small></span>
+      ${progressBar(progress,'#77a076')}
+      <span class="progress-summary">${progress.caption?'<small class="target-caption">'+progress.caption+'</small>':''}${progressDetails(progress)}</span>
+    </button><div hidden id="${id}" class="nutrient-explanation" data-nutrient="${k}"></div>`
+  }).join('')}</div>`
 }
 
 export const ordered=layout=>[layout.primary,...layout.secondary,...layout.additional]

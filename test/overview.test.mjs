@@ -88,11 +88,11 @@ test('swaps across groups, reorders and renders every metric with its own units'
 test('limits, ranges, partial totals and unknown values never look like complete goals',()=>{
   const html=highlights([{nutrients:{sodium:1200,solubleFiber:2}},{nutrients:{}}],
     {solubleFiber:[5,10],transFat:0},layout)
-  assert.match(html,/1,200 \* <span>mg/)
-  assert.match(html,/Limit ≤ 2,300 mg/)
-  assert.match(html,/Range 5–10 g/)
-  assert.match(html,/Aim near 0 g/)
-  assert.match(html,/Partial total/)
+  assert.match(html,/1,200 <span>mg/)
+  assert.match(html,/Reference limit ≤ 2,300 mg/)
+  assert.match(html,/Your range 5–10 g/)
+  assert.match(html,/aim near 0 g/)
+  assert.match(html,/class="progress-coverage">Partial/)
   assert.match(html,/<strong>—<\/strong>/)
   assert.doesNotMatch(html,/class="bar"/)
 })
@@ -105,27 +105,30 @@ test('daily highlights distinguish empty, unknown, known zero, partial and compl
     const html=render(rows)
     assert.match(html,/<div class="big">— <span>kcal<\/span>/)
     assert.equal([...html.matchAll(/<strong>—<\/strong>/g)].length,3)
-    assert.doesNotMatch(html,/class="bar"|<b>0%|Partial total/)
+    assert.doesNotMatch(html,/class="bar"|<b>0%|class="progress-coverage">Partial/)
   }
   const known=render([zero])
   assert.match(known,/<div class="big">0 <span>kcal<\/span>/)
   assert.equal([...known.matchAll(/<strong>0<\/strong>/g)].length,3)
   assert.match(known,/<b>0%<\/b>/)
   assert.equal([...known.matchAll(/class="bar"/g)].length,4)
-  assert.doesNotMatch(known,/Partial total/)
+  assert.doesNotMatch(known,/class="progress-coverage">Partial/)
 
   for(const rows of [[zero,unknown],[{...zero,needsEstimate:true}]]){
     const partial=render(rows)
-    assert.match(partial,/>0 \* <span>kcal/)
-    assert.match(partial,/<strong>0 \*<\/strong>/)
-    assert.match(partial,/Partial total/)
+    assert.match(partial,/>0 <span>kcal/)
+    assert.match(partial,/<strong>0<\/strong>/)
+    assert.match(partial,/class="progress-coverage">Partial/)
+    assert.match(partial,/<b>0% recorded<\/b>/)
+    assert.equal([...partial.matchAll(/class="bar" data-partial/g)].length,4)
+    assert.doesNotMatch(partial,/below reference|to target/)
   }
 
   const complete=render([{nutrients:{kcal:400,protein:15,carbs:60,fat:11}}])
   assert.match(complete,/>400 <span>kcal/)
   assert.match(complete,/<b>20%<\/b>/)
   assert.equal([...complete.matchAll(/class="bar"/g)].length,4)
-  assert.doesNotMatch(complete,/Partial total/)
+  assert.doesNotMatch(complete,/class="progress-coverage">Partial/)
 })
 
 test('Trends and daily review agree on which values are known and complete',()=>{
