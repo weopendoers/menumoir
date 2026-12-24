@@ -1,3 +1,4 @@
+import {journalDeletionCount} from './journal-backup.mjs'
 import {checkEnvelope,journalLimit} from './api.mjs'
 import {change,mergeHistory,restoredFollowUps,seal,unseal} from './core.mjs'
 import {view} from './journal.mjs'
@@ -66,9 +67,7 @@ export async function planPortable(events,keys,chat,file,pass){
   const chats=await chat.review(await exportChats(incoming,keys),keys,{verify:true})
   const changed=journalChanged||chats.changed
   if(changed)pauseSchedule(next,state)
-  const metadata=new Set(rows.filter(e=>e.value?.kind==='schedule'&&
-    (e.value.data.overview||e.value.data.trends||e.value.data.usageV1||e.value.data.budgetV1)).map(e=>e.id))
-  const removed=rows.filter(e=>!e.value&&!metadata.has(e.id)).length
+  const removed=journalDeletionCount(rows)
   const overview=overviewState(next),trends=trendState(next)
   const message=[
     'File · '+source.entries.length+' meals · '+source.reports.length+' Yummary reports · '+source.entries.reduce((n,e)=>n+Object.keys(e.nutrients).length,0)+' nutrient values.',

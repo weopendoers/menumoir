@@ -1,8 +1,16 @@
 {
   "evidence": {
-    "base": "67d25236ef50016beac50eef9ea8e5cccbfd2faa",
-    "digest": "0c3786273733943c8d8c6d6951139d26d5e19fd99587181372e8b4f7857ee71c",
+    "base": "71a129d4295cdb61a65d8a666a6018e60a8e9a9d",
+    "digest": "961d541318c100febd3c311947e977f6af8f2aebd92bfbc3638887d770de11be",
     "changes": [
+      {
+        "path": "build.mjs",
+        "change": "modified",
+        "categories": [
+          "costs",
+          "release"
+        ]
+      },
       {
         "path": "src/app.mjs",
         "change": "modified",
@@ -10,67 +18,7 @@
           "encryption",
           "storage",
           "aiPromptsAndFields",
-          "defaults",
-          "costs"
-        ]
-      },
-      {
-        "path": "src/chat-context.mjs",
-        "change": "modified",
-        "categories": [
-          "aiPromptsAndFields",
           "defaults"
-        ]
-      },
-      {
-        "path": "src/chat-dialogs.mjs",
-        "change": "modified",
-        "categories": [
-          "storage",
-          "aiPromptsAndFields"
-        ]
-      },
-      {
-        "path": "src/chat-view.mjs",
-        "change": "modified",
-        "categories": [
-          "permissions",
-          "storage",
-          "aiPromptsAndFields",
-          "defaults",
-          "costs"
-        ]
-      },
-      {
-        "path": "src/chat.css",
-        "change": "modified",
-        "categories": [
-          "permissions",
-          "storage",
-          "aiPromptsAndFields"
-        ]
-      },
-      {
-        "path": "src/core.mjs",
-        "change": "modified",
-        "categories": [
-          "defaults"
-        ]
-      },
-      {
-        "path": "src/daily-targets.mjs",
-        "change": "modified",
-        "categories": [
-          "aiPromptsAndFields",
-          "defaults",
-          "costs"
-        ]
-      },
-      {
-        "path": "src/drive.mjs",
-        "change": "modified",
-        "categories": [
-          "storage"
         ]
       },
       {
@@ -79,7 +27,9 @@
         "categories": [
           "encryption",
           "storage",
-          "defaults"
+          "aiPromptsAndFields",
+          "defaults",
+          "costs"
         ]
       },
       {
@@ -87,14 +37,7 @@
         "change": "modified",
         "categories": [
           "storage",
-          "aiPromptsAndFields"
-        ]
-      },
-      {
-        "path": "src/journal-sync.mjs",
-        "change": "modified",
-        "categories": [
-          "storage"
+          "costs"
         ]
       },
       {
@@ -102,24 +45,32 @@
         "change": "modified",
         "categories": [
           "storage",
-          "defaults",
+          "defaults"
+        ]
+      },
+      {
+        "path": "src/meal-favorites.mjs",
+        "change": "added",
+        "categories": [
+          "encryption",
+          "aiPromptsAndFields",
           "costs"
         ]
       },
       {
-        "path": "src/local-journal.mjs",
+        "path": "src/meal-search.mjs",
         "change": "modified",
         "categories": [
-          "encryption",
-          "storage"
+          "aiPromptsAndFields",
+          "defaults"
         ]
       },
       {
         "path": "src/portable.mjs",
         "change": "modified",
         "categories": [
-          "encryption",
-          "storage"
+          "storage",
+          "costs"
         ]
       },
       {
@@ -134,22 +85,43 @@
         ]
       },
       {
+        "path": "src/recovery-key.mjs",
+        "change": "modified",
+        "categories": [
+          "encryption",
+          "defaults"
+        ]
+      },
+      {
         "path": "src/release-notes.json",
         "change": "modified",
         "categories": [
           "encryption",
           "storage",
-          "defaults",
           "costs",
           "release"
         ]
       },
       {
-        "path": "src/report-archive.mjs",
+        "path": "src/review-settings.mjs",
         "change": "modified",
         "categories": [
-          "aiPromptsAndFields",
           "defaults"
+        ]
+      },
+      {
+        "path": "src/sample-journal.mjs",
+        "change": "modified",
+        "categories": [
+          "storage"
+        ]
+      },
+      {
+        "path": "src/sample-settings.mjs",
+        "change": "modified",
+        "categories": [
+          "defaults",
+          "costs"
         ]
       },
       {
@@ -171,28 +143,34 @@
         ]
       },
       {
+        "path": "src/web/charts.mjs",
+        "change": "modified",
+        "categories": [
+          "defaults"
+        ]
+      },
+      {
+        "path": "src/web/food-log-day.mjs",
+        "change": "added",
+        "categories": [
+          "other"
+        ]
+      },
+      {
         "path": "src/web/health-summaries.mjs",
         "change": "modified",
         "categories": [
           "storage",
           "aiPromptsAndFields",
-          "defaults"
+          "defaults",
+          "costs"
         ]
       },
       {
-        "path": "src/web/meal-conflict.mjs",
+        "path": "src/web/interaction.css",
         "change": "added",
         "categories": [
-          "aiPromptsAndFields",
-          "defaults"
-        ]
-      },
-      {
-        "path": "src/web/meal-dismissal.mjs",
-        "change": "added",
-        "categories": [
-          "aiPromptsAndFields",
-          "defaults"
+          "storage"
         ]
       },
       {
@@ -207,10 +185,48 @@
         ]
       },
       {
-        "path": "src/web/meal-review.mjs",
-        "change": "modified",
+        "path": "src/web/meal-flow.css",
+        "change": "added",
         "categories": [
           "aiPromptsAndFields",
+          "defaults"
+        ]
+      },
+      {
+        "path": "src/web/meal-guidance.mjs",
+        "change": "modified",
+        "categories": [
+          "aiPromptsAndFields"
+        ]
+      },
+      {
+        "path": "src/web/meal-picker.mjs",
+        "change": "modified",
+        "categories": [
+          "storage",
+          "aiPromptsAndFields",
+          "defaults",
+          "costs"
+        ]
+      },
+      {
+        "path": "src/web/nutrient-display.mjs",
+        "change": "added",
+        "categories": [
+          "other"
+        ]
+      },
+      {
+        "path": "src/web/nutrient-progress.css",
+        "change": "added",
+        "categories": [
+          "defaults"
+        ]
+      },
+      {
+        "path": "src/web/nutrient-progress.mjs",
+        "change": "added",
+        "categories": [
           "defaults"
         ]
       },
@@ -218,19 +234,30 @@
         "path": "src/web/overview.mjs",
         "change": "modified",
         "categories": [
-          "other"
-        ]
-      },
-      {
-        "path": "src/web/reports.mjs",
-        "change": "modified",
-        "categories": [
-          "aiPromptsAndFields",
+          "permissions",
           "defaults"
         ]
       },
       {
-        "path": "src/web/target-review.mjs",
+        "path": "src/web/save-feedback.mjs",
+        "change": "added",
+        "categories": [
+          "permissions",
+          "storage",
+          "aiPromptsAndFields",
+          "defaults",
+          "costs"
+        ]
+      },
+      {
+        "path": "src/web/style.css",
+        "change": "modified",
+        "categories": [
+          "defaults"
+        ]
+      },
+      {
+        "path": "src/web/ui.mjs",
         "change": "modified",
         "categories": [
           "defaults"
@@ -246,13 +273,13 @@
     ]
   },
   "disclosure": {
-    "aiPromptsAndFields": "When Drive sync changes the open conversation’s sharing settings or removes it, the next send offers a review of the recipient, selected journal context and counts for new photos and prior turns. The user can inspect Context or cancel with the draft intact. A confirmed send uses the existing provider route. Comparing target suggestions with the goal, inspecting meal versions and refreshing local Yummary statistics run in the browser without AI requests.",
-    "costs": "Chat sends, AI estimates, target suggestions and Update with AI can use provider credits or VIP quota. Chat sharing review, unsaved meal confirmation, target draft verification, conflict comparison, follow-up recovery and local Yummary recalculation make no paid requests. Ordinary sync and downloads can use network data.",
-    "defaults": "The first Drive merge leaves existing browser-only chats local unless the user opts in with a separate unchecked box. Target suggestions that need verification start unchecked and are skipped by bulk selection. Meal conflict details start collapsed. Keep editing is the initial action in the discard prompt.",
-    "encryption": "The journal and separate chat snapshots use their existing encrypted formats and journal key. Drive sync or import can preserve a complete same-ID meal revision when an old copy omitted follow-ups or manual protections. Backup import reads the saved copy back. Photos still follow their existing local cache rules.",
-    "other": "Overview displays unrecorded amounts as a dash and recorded zeros as zero. Meal conflicts display numbered versions, modification times and changed user-facing fields. The meal editor asks before discarding unsaved work. The migration checkbox uses the shared control sizing.",
-    "permissions": "The first journal merge requires separate consent before uploading eligible saved chats to Drive. Users can also enable or pause separate encrypted chat sync from Chat history. The app uses its existing Google Drive scopes and established AI recipients.",
-    "release": "Public version 1.7 advances the internal sequence to 19. Journal compatibility remains at 1. Earlier release notes are preserved.",
-    "storage": "The browser keeps saved chats in its encrypted local store when the first Drive merge omits them. Opted-in chat history syncs in separate encrypted files. A complete replica, backup or transfer can restore missing follow-up details on a matching revision. Meal corrections can add local Yummary versions to the encrypted journal while preserving earlier versions and their original AI snapshots. Existing journal sync and backup choices apply to those versions."
+    "aiPromptsAndFields": "Log food opens the description and photo controls directly. Estimates and corrections still require a deliberate send with the current sharing preferences. No favorite markers or frequency counts are added to model input.",
+    "costs": "Estimates and follow-ups still use the selected provider or VIP quota. Repeating a meal, viewing nutrient coverage, ranking recent meals and saving a favorite require no model call. No pricing or quota changes.",
+    "defaults": "Overview keeps nutrient progress ahead of the timeline on small screens. Log food opens the AI composer with manual entry and reuse shortcuts. No model is contacted by default and existing review preferences remain in force.",
+    "encryption": "Favorites use the current journal encryption and revision format. The new recovery key progress indicator leaves full-key verification, key derivation and backup authentication unchanged.",
+    "other": "The food log labels partial and filtered totals. Trends and Yummary distinguish missing values, recorded zeros and incomplete days. Save feedback identifies storage status separately from a failed view refresh.",
+    "permissions": "The welcome screen links to local backup recovery. This flow creates a browser-only journal and requires the original backup key for import. No new scopes, recipients, storage grants or service endpoints.",
+    "release": "Version 1.8 ships the same public source to the standard and VIP interfaces. The existing release workflow, production approval, manifest signing and rollback process are unchanged.",
+    "storage": "Favorites link to existing entries in encrypted revision history, including encrypted backups, supported transfers and optional Drive sync. Clearing a star keeps prior revisions. Frequent meals are computed locally. Readable exports omit favorite markers."
   }
 }

@@ -1,3 +1,4 @@
+import {favoriteMeals,starMeal} from '../src/meal-favorites.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {bundle} from '../build.mjs'
@@ -19,7 +20,7 @@ const meal=change([],uuid(),{name:'Rice',local:'2026-11-06T12:00',zone:'UTC',not
 const removed=change([],uuid(),meal.value)
 const setting=(kind,data,id=uuid())=>change([],id,{type:'setting',kind,data})
 const enabled={time:'06:30',zone:'UTC',autoAI:false,selectiveAI:true,periods:['weekly'],dailyFoods:true,foodProfile:true,weeklyFoods:true}
-const events=[meal,removed,change([removed],removed.id,null),setting('goal','Test goal'),setting('goals',{protein:90}),
+const events=[meal,...starMeal(meal.id),removed,change([removed],removed.id,null),setting('goal','Test goal'),setting('goals',{protein:90}),
   setting('report',{generatedAt:'2026-11-06T12:00:00Z',days:1}),setting('photo',{model:'example',guidance:'quick'}),
   setting('schedule',enabled,'00000000-0000-4000-8000-000000000003'),
   ...trendChanges([],['protein','kcal','saturatedFat']),...overviewChanges([],defaultLayout),...budgetChanges([],{limit:42,action:'notify',alerts:[50]},readBudget([]))]
@@ -110,6 +111,7 @@ test('one file restores a complete history and chats into a fresh account with d
   assert.equal(autoApproved(state.values.schedule),false)
   assert.equal(state.values.schedule.time,'06:30')
   assert.equal(state.entries[0].nutrients.fat,0)
+  assert.deepEqual(favoriteMeals(recovered,state.entries).foods.map(e=>e.id),[meal.id])
   assert.equal(state.values.goals.protein,90)
   assert.equal(readBudget(recovered).limit,42)
   assert.deepEqual(overviewState(recovered).layout,defaultLayout)

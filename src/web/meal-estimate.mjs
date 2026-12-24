@@ -151,7 +151,12 @@ function photoDialog({files=[],time=null,description='',draft=null,entry=null,ov
   const availabilityBox=form.querySelector('.estimate-availability')
   const connectionMessage=form.querySelector('.estimate-availability p')
   const connectButton=form.querySelector('#connect-meal')
-  connectButton.onclick=()=>connect()
+  connectButton.onclick=()=>{
+    document.querySelector('#options').addEventListener('close',()=>{
+      if(dialog.open&&form.isConnected)notes.focus({preventScroll:true})
+    },{once:true})
+    connect()
+  }
   const sharing=form.querySelector('.meal-sharing')
   const settings=form.querySelector('.estimate-settings')
   const model=form.querySelector('.meal-model')

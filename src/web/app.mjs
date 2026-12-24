@@ -1,4 +1,5 @@
 import {bindTrendDrag,editWindow,shiftEnd} from './trend-window.mjs'
+import {saveFeedback} from './save-feedback.mjs'
 import {logAgain} from './meal-picker.mjs'
 import {guidanceView,bindGuidance,scalePortion} from './meal-guidance.mjs'
 import {reviewHistory,historyView,changeView} from './meal-review.mjs'
@@ -7,9 +8,10 @@ import {photoJpeg,estimateDialog,mealPhoto,descriptionOf} from './meal-estimate.
 import {scheduleFields,bindSchedule} from './ai-features.mjs'
 import {suggestTargets} from './target-review.mjs'
 import {nutrients as N} from './nutrients.mjs'
-import {$,icon,esc,num,zone,local,today,addDays,dayName,monthDay,groupByDay,total,completeNutrient,bar,empty,row,fields,readTargetInput,targetInputValue} from './ui.mjs'
+import {$,icon,esc,zone,local,today,addDays,dayName,monthDay,groupByDay,empty,mealRows,fields,readTargetInput,targetInputValue} from './ui.mjs'
 import {guideContent,guideTitle,nutrientExplanation} from './nutrient-guide.mjs'
-import {customize,highlights} from './overview.mjs'
+import {customize,highlights,nutrientList} from './overview.mjs'
+import {foodLogDay} from './food-log-day.mjs'
 import {sourcesView} from './profile-view.mjs'
 import {openFoodGuide} from './food-guide.mjs'
 import {openReports,yummaryView} from './health-summaries.mjs'
@@ -29,7 +31,7 @@ const brand=`<div class="brand">
     <svg width="79" height="13" aria-hidden="true"><use href="/icons.svg#ByOpenDoers"/></svg>
   </a>
 </div>`
-let logEntries=[],logBefore=null,logSeq=0,logTimer
+let logEntries=[],logBefore=null,logFilter='',logSeq=0,logTimer
 let fromDate='',toDate=''
 let state,day=today(),trendEnd='',range=7,metric='',query='',page='daily',lastDay=day,seq=0,toastTimer,loading=0
 const targetChanges=new Map(), targetExpected=new Map()
@@ -63,7 +65,22 @@ function repaintReport(button,paint=true){
 function toast(text){
   $('#toast').textContent=text
   clearTimeout(toastTimer)
-  toastTimer=setTimeout(()=>$('#toast').textContent='',3600)
+  toastTimer=setTimeout(()=>$('#toast').textContent='',Math.min(16000,Math.max(3600,text.length*65)))
+}
+async function refreshAfterSave(result,show,force=true){
+  let sync
+  try{sync=(await api('status')).sync}
+  catch{if(state?.sync?.sample)sync=state.sync}
+  if(!unlocked)return
+  if(state&&sync){
+    state.sync=sync
+    syncLabel()
+  }
+  show(saveFeedback(result,sync))
+  const onRefreshError=()=>{
+    if(unlocked)show(saveFeedback(result,sync,{refreshFailed:true}))
+  }
+  await refresh(force,onRefreshError).catch(onRefreshError)
 }
 const btn=(action,label,ico,cls='')=>`<button type="button" class="${cls}" data-do="${action}">${ico?icon(ico):''}${label}</button>`
 const ib=(action,ico,label)=>`<button type="button" class="ib" title="${label}" aria-label="${label}" data-do="${action}">${icon(ico)}</button>`
@@ -71,8 +88,8 @@ function selectedView(){
   const name=viewHash.slice(1)
   return Object.hasOwn(tabs,name)?name:'daily'
 }
-async function refresh(force=false){
-  if(!unlocked||(!force&&loading))return
+async function refresh(force=false,onRefreshError){
+  if(!unlocked||(!force&&loading&&!onRefreshError))return
   const req=++seq
   loading=req
   try{
@@ -83,7 +100,7 @@ async function refresh(force=false){
       lastDay=today()
       force=true
     }
-    if(!force&&state&&view!=='summaries'){
+    if(!force&&!onRefreshError&&state&&view!=='summaries'){
       const status=await api('status')
       if(req!==seq)return
       if(status.revision===state.revision&&status.reportModels.join()===state.reportModels.join()){
@@ -100,7 +117,7 @@ async function refresh(force=false){
     // A temporary metric must not mask a layout synced from another device.
     if(metric&&state?.trends&&next.trends&&state.trends.revisions.join()!==next.trends.revisions.join()){
       metric=''
-      return refresh(true)
+      return refresh(true,onRefreshError)
     }
     if(view!=='trends')metric=''
     page=view
@@ -117,7 +134,7 @@ async function refresh(force=false){
       $('[data-do="summary-archive"]').hidden=!state.hasSummaryArchive
     }else if(view==='chat'){syncLabel();chat.show(main,photoJpeg)}
     else syncLabel()
-    if(view==='log')await loadLog()
+    if(view==='log')await loadLog(null,onRefreshError)
     if(changed)refreshGoalNote()
     if(changed)refreshTargetFields()
     renderTargetStatus()
@@ -128,10 +145,11 @@ async function refresh(force=false){
       document.title='Menumoir · Reconnect'
       main.innerHTML=`<section class="login card">${brand}<p>${esc(e.message)}</p>${btn('retry','Reconnect','RefreshCw','primary')}
         </section>`
-    }else{
+    }else if(!onRefreshError){
       syncLabel({state:'offline',message:'Connection lost'})
       if(force)toast(e.message)
     }
+    onRefreshError?.()
   }finally{
     if(loading===req)loading=0
     if(unlocked&&state)autoCheck?.()
@@ -146,36 +164,13 @@ function syncLabel(info=state.sync){
   const [i,t]=({local:['LockKeyhole',info.sample?'Sample':'This browser'],synced:['CloudCheck','Synced'],syncing:['CloudUpload','Syncing…'],failed:['CloudAlert','Sync failed'],pending:['CloudUpload','Sync pending'],blocked:['CloudAlert','Sync paused'],offline:['CloudAlert','Offline']}[info.state]??['CloudUpload','Sync pending'])
   el.innerHTML=icon(i)+'<span>'+t+'</span>'
 }
-const reference=k=>state.goals[k]??N[k].reference
-const pct=(k,v)=>reference(k)?v/reference(k)*100:0
-function nutrientList(rows,keys,scope){
-  return `<div class="nutrient-list">${keys.map(k=>{
-    const n=N[k], v=total(rows,k), ref=reference(k)
-    const partial=v!=null&&!completeNutrient(rows,k)
-    const ordinary=ref!=null&&!n.kind
-    let detail=''
-    if(ref!=null){
-      if(n.limit)detail=`≤${num(ref)} ${n.unit} ${n.kind==='referenceLimit'?'reference limit':'limit'}`
-      else if(n.kind==='range')detail=`${ref.map(num).join('–')} ${n.unit} range`
-      else if(n.kind==='flexible')detail=`${num(ref)} ${n.unit} flexible target`
-      else if(n.kind==='minimize')detail=`Aim near ${num(ref)} ${n.unit}`
-    }
-    const id=`${scope}-explanation-${k}`
-    return `<button type="button" class="nutrient" data-explain="${k}" aria-expanded="false" aria-controls="${id}">
-    <span class="nutrient-row-name">${icon('ChevronDown',14)}<span>${n.name}${partial?' *':''}</span></span>
-    ${ordinary?bar(pct(k,v),'#77a076'):'<span></span>'}
-    <span>${num(v)} <small>${ordinary?'/ '+num(ref)+' ':''}${n.unit}</small>
-    ${detail?`<small class="target-caption">${detail}</small>`:''}</span></button>
-    <div hidden id="${id}" class="nutrient-explanation" data-nutrient="${k}"></div>`
-  }).join('')}</div>`
-}
 let moreOpen=true
 function moreNutrients(rows,keys){
   return `<section class="card other">
     <div class="caption"><h2><button type="button" data-do="toggle-more" aria-expanded="${moreOpen}" aria-controls="more-nutrients">
       ${icon('Leaf')}More nutrients ${icon('ChevronDown',16)}</button></h2>${btn('all','View all','ChevronRight','link after')}</div>
     <div id="more-nutrients"${moreOpen?'':' hidden'}>
-      ${keys.length?nutrientList(rows,keys,'overview')+'<p class="foot">— Unlogged'+(rows.length?' · * Partial total':'')+'</p>':'<p>Use Customize to add nutrients here.</p>'}
+      ${keys.length?nutrientList(rows,keys,'overview',state.goals)+'<p class="foot">— No value recorded</p>':'<p>Use Customize to add nutrients here.</p>'}
       <div class="guide-pair">${btn('guide','Nutrient guide','CircleHelp','guide-entry')}${btn('food-guide','Food guide','Apple','guide-entry')}</div>
     </div></section>`
 }
@@ -191,31 +186,39 @@ function daily(){
       state.overview.conflicts.length?'<p role="alert">Different layouts were saved. Showing defaults until you choose one in Customize.</p>':''}
     ${highlights(rows,state.goals,state.overview.layout)}
     <div class="split">${moreNutrients(rows,state.overview.layout.additional)}<section class="card meals"><div class="caption"><h2>${icon('Utensils')}Meal timeline <span class="badge">${rows.length} ${rows.length===1?'meal':'meals'}</span></h2>${btn('log','View log','ChevronRight','link after')}</div>
-    ${rows.length?rows.map(e=>row(e)).join(''):`<div class="blank">${empty('No meals logged yet')}
+    ${rows.length?mealRows(rows,zone()):`<div class="blank">${empty('No meals logged yet')}
     <div class="actions">${btn('photo','Describe or add photos','Camera','outline')}${btn('manual','Add manually','Pencil','outline')}</div></div>`}
-    ${rows.some(e=>e.needsEstimate||Object.keys(N).slice(0,4).some(k=>e.nutrients[k]==null))?'<p>Some values are missing. Totals include only recorded nutrients.</p>':''}
     </section></div>`
 }
-function historyRows(){
+function historyRows(filtered){
   const dates=Object.entries(groupByDay(logEntries))
   const more=logBefore?btn('more','Load earlier dates','ChevronDown','outline more'):''
-  return dates.map(([d,rows])=>`
-    <section class="card history"><div class="caption"><button class="link" data-day="${d}">${d} ${dayName(d)} ${icon('ChevronRight',15)}</button>
-    <b>${rows.length} ${rows.length===1?'meal':'meals'} · ${num(total(rows,'kcal'))} kcal</b></div>${rows.map(e=>row(e,true)).join('')}</section>`).join('')+more||'<section class="card blank">'+empty(query||fromDate||toDate?'No matching entries':'No entries yet')+'</section>'
+  return dates.map(([date,rows])=>foodLogDay(date,rows,filtered)).join('')+more||'<section class="card blank">'+empty(filtered?'No matching entries':'No entries yet')+'</section>'
 }
-async function loadLog(before=null){
+async function loadLog(before=null,onRefreshError){
   const panel=$('#results')
   if(!panel)return
+  clearTimeout(logTimer)
+  const q=query.trim()
+  const params=new URLSearchParams({q,from:fromDate,to:toDate})
+  const filter=params.toString()
+  const filtered=Boolean(q||fromDate||toDate)
+  const append=Boolean(before&&filter===logFilter)
+  if(append)params.set('before',before)
   const req=++logSeq
   panel.setAttribute('aria-busy','true')
   try{
-    const data=await api('log?'+new URLSearchParams({q:query,from:fromDate,to:toDate,...(before?{before}:{})}))
+    const data=await api('log?'+params)
     if(req!==logSeq||!panel.isConnected)return
-    logEntries=before?[...logEntries,...data.entries]:data.entries
+    logEntries=append?[...logEntries,...data.entries]:data.entries
     logBefore=data.before
-    panel.innerHTML=historyRows()
+    logFilter=filter
+    panel.innerHTML=historyRows(filtered)
   }catch(e){
-    if(req===logSeq&&panel.isConnected)toast(e.message)
+    if(req===logSeq&&panel.isConnected){
+      if(onRefreshError)onRefreshError()
+      else toast(e.message)
+    }
   }finally{
     if(req===logSeq)panel.removeAttribute('aria-busy')
   }
@@ -228,11 +231,18 @@ function dateFilter(id,label,value){
 }
 function render(){
   if(!state)return
+  const focused=document.activeElement
+  const focusedTab=focused?.closest?.('header nav a')?.hash
+  const headerAction=focused?.closest?.('header .tools button')?.dataset.do
+  const pageAction=focused?.closest?.('.heading button,.log-filters button')?.dataset.do
   document.title='Menumoir · '+tabs[page][1]
   header.innerHTML=`<div class="wrap">${brand}<nav>${Object.entries(tabs).map(([k,[i,t]])=>`<a href="${location.pathname}#${k}"${page===k?' class="active" aria-current="page"':''}>${icon(i,18)}${t}</a>`).join('')}</nav>
     <div class="tools"><button id="sync" data-do="sync"></button>
     ${ib('settings','Settings','Settings')}</div></div>`
   syncLabel()
+  if(focusedTab&&Object.hasOwn(tabs,focusedTab.slice(1)))
+    header.querySelector('a[href$="'+focusedTab+'"]')?.focus({preventScroll:true})
+  if(headerAction)header.querySelector('[data-do="'+CSS.escape(headerAction)+'"]')?.focus({preventScroll:true})
   if(page==='chat')return chat.show(main,photoJpeg)
   main.innerHTML=page==='daily'?daily():page==='trends'?state.chart:page==='goal'?goalPage():page==='summaries'?summariesPage():
     `<div class="heading"><h1>Food log</h1>${btn('add','Log food','Plus','primary')}</div>
@@ -267,6 +277,12 @@ function render(){
     }
   }
   if($('#goal-note'))bindGoalNote()
+  if(focused?.id==='date')$('#date')?.focus({preventScroll:true})
+  if(pageAction){
+    const action=main.querySelector('[data-do="'+CSS.escape(pageAction)+'"]')
+    const target=action||(pageAction==='today'?$('#date'):null)
+    target?.focus({preventScroll:true})
+  }
 }
 async function changeWindow(end,nextRange,focus){
   trendEnd=end
@@ -304,7 +320,10 @@ function reportSchedule(){
   const config={defaults:state.reportDefaults,models:state.reportModels,efforts:state.reportEfforts,routes:state.reportRoutes}
   modal('Yummary schedule',`<form class="report-settings">${scheduleFields(previous,config,'schedule')}</form>`)
   const readSchedule=bindSchedule(dialog.querySelector('.report-settings'),previous,config)
-  submitForm('Save schedule',()=>api('report-schedule',{...readSchedule(),previous}))
+  submitForm('Save schedule',async()=>{
+    await api('report-schedule',{...readSchedule(),previous})
+    return {kind:'schedule'}
+  })
 }
 function refreshGoalNote(){
   const form=$('#goal-note')
@@ -321,23 +340,30 @@ function bindGoalNote(){
   form.onsubmit=async event=>{
     event.preventDefault()
     const button=form.querySelector('[type=submit]')
+    if(button.disabled)return
     button.disabled=true
     note.readOnly=true
     error.textContent=''
     status.textContent='Saving…'
     try{
-      const saved=await api('goal',{note:note.value,previous:form.dataset.saved})
-      note.value=form.dataset.saved=saved.note
-      status.textContent=(await api('status')).sync.message
-      await refresh()
-    }catch(err){
-      status.textContent=''
-      error.textContent=err.message
-      if(err.status===409){
-        await refresh()
-        form.dataset.saved=state?.goalNote??''
-        error.textContent='Saved goal: '+(form.dataset.saved||'(empty)')+'. Review it before saving your draft again.'
+      let saved
+      try{saved=await api('goal',{note:note.value,previous:form.dataset.saved})}
+      catch(err){
+        status.textContent=''
+        error.textContent=err.message
+        if(err.status===409){
+          await refresh()
+          form.dataset.saved=state?.goalNote??''
+          error.textContent='Saved goal: '+(form.dataset.saved||'(empty)')+'. Review it before saving your draft again.'
+        }
+        return
       }
+      if(!form.isConnected)return
+      note.value=form.dataset.saved=saved.note
+      await refreshAfterSave({kind:'goal'},message=>{
+        if(form.isConnected)status.textContent=message
+        else toast(message)
+      },false)
     }finally{
       button.disabled=false
       note.readOnly=false
@@ -387,20 +413,17 @@ function submitForm(label,onSave,left='',freeze=false){
     const values=nutrientValues(fields)
     const submit=f.querySelector('[type=submit]')
     if(submit.disabled)return
+    const focused=document.activeElement
+    const alert=f.querySelector(':scope > [role=alert]')
+    alert.textContent=''
     submit.disabled=true
     if(freeze)f.inert=true
+    let result
     try{
       submit.textContent='Saving…'
-      const warning=await onSave(data,values)
-      if(!dialog.open||!f.isConnected)return
-      meal.clear()
-      dialog.close()
-      const info=(await api('status')).sync
-      toast(typeof warning==='string'?warning:info.state==='syncing'?'Saved locally.':info.message)
-      await refresh(true)
+      result=await onSave(data,values)
     }catch(e){
       if(!dialog.open||!f.isConnected)return
-      const alert=f.querySelector(':scope > [role=alert]')
       alert.textContent=e.message
       submit.textContent=label
       submit.disabled=false
@@ -409,9 +432,15 @@ function submitForm(label,onSave,left='',freeze=false){
       if(offsets?.length===2){
         f.querySelector('.offset')?.remove()
         alert.insertAdjacentHTML('beforebegin',`<label class="offset">UTC offset for repeated hour <select name="offset" required><option value="">Choose offset</option>${offsets.map(o=>'<option>'+o+'</option>').join('')}</select></label>`)
-      }
+        f.querySelector('.offset select')?.focus({preventScroll:true})
+      }else if(freeze)focused?.focus({preventScroll:true})
       alert.scrollIntoView({block:'center'})
+      return
     }
+    if(!dialog.open||!f.isConnected)return
+    meal.clear()
+    dialog.close()
+    await refreshAfterSave(result,toast)
   }
 }
 function renderTargetStatus(){
@@ -570,14 +599,16 @@ function editor(e={},session){
       name:d.name,notes:d.notes,nutrients,followUp:reviewHistory(e,form),draft:e.draft,needsEstimate:pending&&(!edit||d.needsEstimate==='on')})
     day=saved.local.slice(0,10)
     query=''
+    const result={kind:'meal',edited:edit,pending:saved.needsEstimate}
     if(review&&cache){
       try{
         const files=[]
         for(const file of review.files)files.push(await photoJpeg(file))
         const cached=await cache.put('meal',id,id,files)
-        if(cached===false&&(await cache.inspect()).meal)return 'Meal saved. Photos expired or exceeded the cache limit.'
-      }catch{return 'Meal saved. Photos could not be cached.'}
+        if(cached===false&&(await cache.inspect()).meal)result.photo='limit'
+      }catch{result.photo='failed'}
     }
+    return result
   },edit?btn('remove','Delete','Trash2','danger')+btn('copy','Log again','Copy','link'):'',true)
   let deleting=false
   const snapshot=()=>{
@@ -729,7 +760,7 @@ const actions={
   all:()=>modal(monthDay(day)+' · All nutrients',
     btn('guide-from-all','Nutrient guide','CircleHelp','guide-entry')+
     '<p class="guide-hint">Select a nutrient to see what it does.</p>'+
-    nutrientList(state.entries.filter(e=>e.local.startsWith(day)),Object.keys(N),'all')),
+    nutrientList(state.entries.filter(e=>e.local.startsWith(day)),Object.keys(N),'all',state.goals)),
   guide:openGuide,'food-guide':()=>foodGuide(),
   'guide-from-all':()=>openGuide(true),
   'summary-archive':()=>openReports({api,modal,selected:state.selected}),
@@ -841,7 +872,7 @@ function resetView(){
     loading=0
     unlocked=false;seq++;logSeq++;clearTimeout(logTimer);targetChanges.clear();targetExpected.clear()
     trendEnd=metric='';range=7
-    query=fromDate=toDate=targetError='';logEntries=[];logBefore=null;state=null
+    query=fromDate=toDate=targetError=logFilter='';logEntries=[];logBefore=null;state=null
     $('#archiveWarning').textContent=''
     meal.clear()
     viewHash=location.hash

@@ -48,7 +48,8 @@ export function bundle(clientId=process.env.GOOGLE_CLIENT_ID||'',customize){
   const files={
     'index.html':index,
     'demo.html':samplePage(index),
-    'style.css':file('src/web/style.css')+'\n'+file('src/ui.css')+'\n'+file('src/chat.css')+'\n'+file('src/web/food-guide.css')+'\n'+file('src/web/yummary.css')+'\n'+file('src/web/ai-features.css')+'\n'+file('src/web/usage-panel.css'),
+    'style.css':['web/style','ui','chat','web/food-guide','web/yummary','web/ai-features','web/usage-panel',
+      'web/nutrient-progress','web/meal-flow','web/interaction'].map(name=>file('src/'+name+'.css')).join('\n'),
     'client.mjs':'export const clientId='+JSON.stringify(clientId)+'\n'
   }
   for(const key of ['privacy.html','oauth-return.html','oauth-return.js','update.html','update.js','connect.html','connect.js','manifest.webmanifest'])files[key]=file('src/'+key)

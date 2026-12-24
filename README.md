@@ -2,7 +2,7 @@
 
 **A lifetime of meals, one day at a time.**
 
-Keep a food journal on your phone or computer. Log a meal by hand or review an AI estimate from a photo or a few words. Track nutrients over time and revisit your meals in Yummary reports.
+Keep a food journal on your phone or computer. Review an AI estimate from a photo or a few words, repeat a favorite meal or enter nutrients by hand. Track nutrients over time and revisit your meals in Yummary reports.
 
 [Product overview](docs/product-overview.md) · [Chat and privacy controls](CHAT.md) · [Storage and recovery](STORAGE.md)
 
@@ -25,7 +25,9 @@ Open [the local app](http://127.0.0.1:47931/). Choose **This browser only**, set
 
 To keep one version under your control, [pin an offline copy](docs/portability.md#pin-a-local-copy). [Community review](docs/setup.md#community-review) explains how to reproduce a build from a Git commit and test recovery with fictional records.
 
-**Try the sample.** Open [the local sample](http://127.0.0.1:47931/demo) or choose **Explore with sample meals**. The [guest entry](src/sample.mjs) uses the same journal and interface with [90 days of fictional meals](src/sample-journal.mjs) in memory. Load it online. Update installed copies to 1.3 or later to preview Chat, meal photos and Settings. The sample accepts no credentials and sends no AI requests. Choose **Log food**, search past meals for “Apple and peanut butter” and save it. Today’s total goes from 1,470 to 1,660 kcal. Reload to start again. Run `node --test test/sample.test.mjs` to check the example and isolation.
+**Try the sample.** Open [the local sample](http://127.0.0.1:47931/demo) or choose **Explore with sample meals**. The [guest entry](src/sample.mjs) uses the same journal and interface with [90 days of fictional meals](src/sample-journal.mjs) in memory. Load it online. Update installed copies to 1.3 or later to preview Chat, meal photos and Settings. The sample accepts no credentials and sends no AI requests. Choose **Log food → Log again**, search past meals for “Apple and peanut butter” and save it. Today’s total goes from 1,470 to 1,660 kcal. Reload to start again. Run `node --test test/sample.test.mjs` to check the example and isolation.
+
+**Repeat a meal.** Open **Log food → Log again**. Select the star next to a saved meal to keep it in **Favorites**. **Frequent** ranks repeated meals by distinct days in the last 30 days. Select a meal to review the copy before saving. [How reuse works](docs/product-overview.md#reuse-or-compare-a-meal)
 
 **Try a first entry.** In a new journal, add “Test oats” with 185 kcal by hand. The daily calorie total should be 185 kcal. Change the entry to 210 kcal. The total should become 210 kcal. Reload, unlock and check that the edit persisted. The [two-device test](test/cloud.test.mjs) also exercises edits, conflicts and deletion.
 
@@ -36,7 +38,8 @@ Overview shows a dash for an unrecorded nutrient and `0` for a recorded zero. If
 - **This browser only** keeps an encrypted journal in this browser profile. Clearing site data can erase it. Download an encrypted backup first.
 - **Google Drive** synchronizes encrypted files between devices. Go to **Settings → Storage & sync → Open in Google Drive**. Look for the Menumoir folder, journal snapshots, a README and a Backups folder. Keep the folder private. Moving or deleting a journal file can interrupt sync.
 - **Saved chats** have a separate opt-in when you first merge a browser-only journal into Drive. The checkbox starts unchecked. You can enable chat sync later in **Chat history**.
-- **Export encrypted backup** saves your revision history. **Import** merges it using the recovery key or passphrase in effect when the backup was made. **Export readable data** downloads plaintext JSON or CSV. Keep those files private. Synced provider credentials stay in separate private app storage.
+- **Restore a local backup** on the welcome screen starts a new journal in this browser. Keep its new key and use the original key to review the backup before merging.
+- **Export encrypted backup** saves your revision history. **Import backup** merges it using the recovery key or passphrase in effect when the backup was made. **Export readable data** downloads plaintext JSON or CSV. Keep those files private. Synced provider credentials stay in separate private app storage.
 - **Export encrypted chats** downloads saved conversations separately. **Import chats** previews the merge and any deletions. [Local recovery](docs/portability.md) explains how to verify both backups and read them without a hosted account.
 - **Set up recovery key** generates a key in this browser. Write it down separately from your backups. Confirm you have an offline copy, hide the original and enter the full key to create your journal. A new device needs the same key. **Face ID** can protect a local copy on supported devices.
 
@@ -57,7 +60,7 @@ Choose **Settings → AI → Meal guidance**. Quick skips optional questions. Ba
 For example, describe a bowl of oats. **Assumptions & uncertainty** may show an assumed serving size. Choose an assumption to correct it, pick a suggested answer or add a label photo. Review the text and photos before requesting an update. **Skip** hides the questions. **Save entry** saves the current estimate without another request. If AI cannot identify the food, add details or save the new meal as pending.
 
 - **Adjust whole portion** scales the current estimate locally. Choose 50% for half of every item. Check the changes and undo if needed. Manual fields stay fixed and unknowns stay blank.
-- **Choose photos** adds before photos or other references. **Add leftovers** adds after photos. Submit both in one request or opt into sending earlier photos in a follow-up. Include the same plate and a similar angle. Leftover photos stay out of the local cache. Add them again for a fresh comparison.
+- **Choose photos** adds before photos or other references. **References and leftovers → Add leftovers** adds after photos. Submit both in one request or opt into sending earlier photos in a follow-up. Include the same plate and a similar angle. Leftover photos stay out of the local cache. Add them again for a fresh comparison.
 
 ### Follow up on a meal
 

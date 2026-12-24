@@ -93,9 +93,10 @@ function fixture(t,{entries=[],estimate,save,photos,sample=false,aiEnabled=()=>t
         part.hidden=this.html.includes(attr+' class="meal-picker" hidden')
         part.setAttribute=(key,value)=>{part[key]=String(value)}
         if(selector==='#meal-log-picker'){
+          part.closest=selector=>selector==='dialog'?this:null
           const children=new Map()
           part.querySelector=key=>{
-            if(!children.has(key))children.set(key,Object.assign(new Element(),{value:'',querySelectorAll:()=>[]}))
+            if(!children.has(key))children.set(key,Object.assign(new Element(),{value:'',querySelectorAll:()=>[],replaceChildren(){this.innerHTML=''},insertAdjacentHTML(_,html){this.innerHTML+=html}}))
             return children.get(key)
           }
         }
@@ -353,6 +354,7 @@ test('log food starts with the AI composer and keeps a local Log again shortcut'
   await flush()
   assert.equal(toggle['aria-expanded'],'true')
   assert.equal(picker.hidden,false)
+  assert.equal(picker.querySelector('.pick-status').textContent,'Recent meals')
   toggle.onclick()
   assert.equal(picker.hidden,true)
   toggle.onclick()
@@ -385,6 +387,7 @@ test('AI settings and offline reconnect leave the composer mounted and never sta
 
   connected=true
   f.doc.querySelector('#options').dispatchEvent(new Event('close'))
+  assert.equal(f.doc.activeElement,form.elements.description)
   assert.equal(submit.hidden,false)
   assert.equal(submit.disabled,false)
   online=false

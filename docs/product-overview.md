@@ -6,11 +6,11 @@ Menumoir is an installable food journal for phones and computers, maintained by 
 
 [Open Menumoir](https://menumoir.weopendoers.org/) · [Explore fictional meals](https://menumoir.weopendoers.org/demo) · [Run the app locally](../README.md#run-locally)
 
-Choose **Explore with sample meals** to open 90 days of fictional entries without an account or recovery key. Use **Log food → Estimate from text or photos** to preview photos. Explore **Chat**, change a target, browse **Settings** or try a local Yummary schedule. AI actions and account controls are available to preview only. Edits, drafts and selected photos stay in page memory. Reload to reset or choose **Sample → Exit sample** to open Menumoir. The sample does not open your journal, sync, export backups or use AI. Open the sample online. If you see an older interface, update Menumoir to version 1.3 or later.
+Choose **Explore with sample meals** to open 90 days of fictional entries without an account or recovery key. Use **Log food → Choose photos** to preview photos. Explore **Chat**, change a target, browse **Settings** or try a local Yummary schedule. AI actions and account controls are available to preview only. Edits, drafts and selected photos stay in page memory. Reload to reset or choose **Sample → Exit sample** to open Menumoir. The sample does not open your journal, sync, export backups or use AI. Open the sample online. If you see an older interface, update Menumoir to version 1.3 or later.
 
 ## From one breakfast to a pattern
 
-Suppose you want to eat more fiber. In **Overview → Log food**, choose **Enter manually** to record breakfast yourself. If you use AI, choose **Estimate from text or photos**, describe “oats with blueberries and milk” or add a photo, and check the estimated portions. If you remember that you ate only half the oats, choose **Follow up** and describe the correction. Review the changes and save. The breakfast stays together as one entry at its original time.
+Suppose you want to eat more fiber. Open **Overview → Log food** and describe “oats with blueberries and milk” or add a photo. Choose **Estimate nutrients** and check the portions. You can also choose **Enter manually**. If you remember that you ate only half the oats, choose **Follow up** and describe the correction. Review the changes and save. The breakfast stays together as one entry at its original time.
 
 After a few weeks, check **Trends** for days with higher or lower fiber totals. Select a column to see what you logged. In **Yummary**, compare weeks and, if you have weekly AI reports, check how often oats appeared. In **Chat**, select the breakfasts you want to share and ask, “Which of these had the most fiber, and what could I try with the ingredients I already use?”
 
@@ -33,9 +33,13 @@ On phones, **More nutrients** appears above **Meal timeline**. Collapse it to re
 
 The layout travels with the encrypted journal, including Drive sync and encrypted backups. Browser-only journals stay local. After independent offline edits, open **Customize** to choose which layout to keep and save it. The open or closed state lasts for the current session. Layout choices do not change meal data, calculations or AI requests.
 
-Overview shows `—` until a nutrient has a recorded value. A recorded zero appears as `0`. An asterisk marks a partial total.
+Overview shows `—` until a nutrient has a recorded value. A recorded zero appears as `0`. If a meal lacks a value or an estimate is pending, check the coverage next to that nutrient. For example, two meals at 210 kcal each plus one meal awaiting an estimate give a partial total of 420 kcal. **Food log** distinguishes a matching subtotal when you filter results.
+
+Compare recorded amounts with your targets or the daily reference. For a limit such as sodium, a partial total can already exceed the limit. A subtotal below the limit cannot tell you how much room remains.
 
 ## Compare charts in Trends
+
+Check how many days have values and how many are partial. A complete day for one nutrient can still be missing another. Averages can include partial days, and calorie labels round for display.
 
 Open **Trends → Customize**. Keep Calories, choose **Add metric** to add Protein and then Saturated fat, and select **Save**. The arrows change the order. Each chart keeps its own units and daily target. Meal timing appears once at the end. With just one chart, the metric picker lets you explore another nutrient temporarily.
 
@@ -51,19 +55,27 @@ Teal means **At least**, as for fiber. Orange means **At most**, as for sodium. 
 
 ## What a meal can tell you
 
-Enter values manually or request an AI estimate from text, photos or both. You can save a pending entry and fill it in later. **Follow up** lets you add food or correct an estimate before or after saving. Review the differences, undo the last update or continue with another question. **Reanalyze** starts over and clears the prior follow-ups when you save.
+Request an AI estimate from text, photos or both, or enter values manually. If the model is disconnected or you are offline, the form explains your options before you send. **Save text draft** keeps text for later. **Review pending entry** lets you check the meal and time before **Save as pending** adds it to the journal. **Follow up** lets you add food or correct an estimate before or after saving. Review the differences, undo the last update or continue with another question. **Reanalyze** starts over and clears the prior follow-ups when you save.
 
 When you close the meal editor or navigate away in the app with unsaved changes, choose **Keep editing** or **Discard changes**. **Keep editing** returns you to the same work, including selected photos and any estimate already on screen.
 
 When offline edits conflict, **Meal conflict** shows each version and its modification time. Compare changed details, including follow-ups and manual nutrient protections. Open **Full details** for any version to check the rest. A deletion is a separate choice, and the meal stays out of totals until you resolve the conflict.
 
+A save confirmation tells you where the change is stored and whether Drive sync is pending. If the view could not refresh after saving, reopen the page to see the change. Saving the entry again could create a duplicate.
+
 ### Reuse or compare a meal
 
-Under **Log food → Log again**, pick a past meal to copy its name, notes and nutrients into a new entry. Edit before saving. No AI request is needed.
+Open **Log food → Log again** to reuse a food or meal. Pick a row, adjust the new entry if needed and choose **Save entry**. Check the date if you opened a past day in Overview. The original stays in place. Selecting or starring a meal spends no AI credits and adds nothing to your totals.
 
-For a similar meal, choose **Reference past meals** during an estimate, **Follow up** or **Reanalyze**. Pick up to three and choose **Done**. Refer to them in selection order, for example “Chicken like #1 and half the rice in #2.” Check the numbers after removing or replacing a meal. Add text or a photo for a new estimate or reanalysis. A follow-up can use just the selected references to reconsider the current portion.
+- **Recent** shows past meals. Use the star beside a row to add it to **Favorites**. Select the star again to remove it.
+- **Favorites** remembers the saved entry you starred. Editing the source updates that favorite. A deleted source no longer appears.
+- **Frequent** ranks meals logged on at least two distinct days in the last 30 days. Two identical breakfasts on the same day count once for ranking and twice in your journal.
 
-Both pickers start with the five most recent distinct meal names. Long names are shortened to one line, with the time and calories underneath. Expand a row for the full name, notes and nutrient values. **Show more** includes older variations. Search the whole journal by name, ingredients in notes or date. Results appear ten at a time, newest meal first. Repeated copies with identical names, notes and nutrient amounts appear once. Pending meals, unresolved conflicts and the entry being analyzed are excluded. **Food log** keeps every logged occurrence. All three searches run locally.
+Favorite links travel with encrypted journal history, including Drive sync if enabled. They stay out of readable exports and AI requests. The sample keeps changes in memory until reload.
+
+For a similar meal, choose **References and leftovers → Reference past meals** during an estimate, **Follow up** or **Reanalyze**. Pick up to three and choose **Done**. Refer to them in selection order, for example “Chicken like #1 and half the rice in #2.” Check the numbers after removing or replacing a meal. Add text or a photo for a new estimate or reanalysis. A follow-up can use just the selected references to reconsider the current portion.
+
+**Recent** and the reference picker start with the five most recent distinct meal names. Long names are shortened to one line, with the time and calories underneath. Expand a row for the full name, notes and nutrient values. **Show more** includes older variations. Search the whole journal by name, ingredients in notes or date. Results appear ten at a time, newest meal first. Repeated copies with identical names, notes and nutrient amounts appear once. Pending meals, unresolved conflicts and the entry being analyzed are excluded. **Food log** keeps every logged occurrence. All three searches run locally.
 
 AI should prioritize your current measurements, labels, description and photos, using the references as comparisons only. Expand **How references were used** when available. Check the result for errors. Selections stay with this editing session, including further follow-ups. Saving or closing the meal clears the selection. Text drafts do not restore it. Choosing references adds no separate request, though a longer prompt or reply can cost more.
 
@@ -75,7 +87,7 @@ Expand **Assumptions & uncertainty** to check estimates and select an assumption
 
 **Adjust whole portion** scales the current estimated amounts to 25%, 50%, 75%, 150% or 200% on this device. Marked manual values stay fixed. A missing amount stays unknown. Review or undo before saving. If you ate all the chicken and half the rice, use **Follow up** to describe that difference.
 
-To compare photos, add the original plate under **Choose photos** and the same plate after eating under **Add leftovers**. In a follow-up you can check **Include earlier photos** for the original plate. Up to eight photos total are allowed. AI estimates the amount eaten and can miss hidden food or shared portions. Confirm the result before saving. Leftover photos are excluded from the browser cache, so select them again for a new comparison.
+To compare photos, add the original plate under **Choose photos** and the same plate after eating under **References and leftovers → Add leftovers**. In a follow-up you can check **Include earlier photos** for the original plate. Up to eight photos total are allowed. AI estimates the amount eaten and can miss hidden food or shared portions. Confirm the result before saving. Leftover photos are excluded from the browser cache, so select them again for a new comparison.
 
 For a new estimate, reanalysis or follow-up, Menumoir asks AI to consider **all 44 measures** and estimate as many as the evidence supports. Measurements and label values take priority. For other values, the model can use typical food composition, portions and preparation.
 
@@ -91,7 +103,7 @@ When you add food to a meal with known calories, AI estimates the extra food and
 | Minerals | Sodium (mg), Potassium (mg), Calcium (mg), Iron (mg), Magnesium (mg), Zinc (mg), Phosphorus (mg), Iodine (mcg), Selenium (mcg), Copper (mg), Manganese (mg) |
 | Vitamins and choline | Vitamin A (mcg RAE), Vitamin C (mg), Vitamin D (mcg), Vitamin E (mg), Vitamin K (mcg), Vitamin B1 (mg), Vitamin B2 (mg), Niacin (mg NE), Pantothenic acid (mg), Vitamin B6 (mg), Vitamin B12 (mcg), Folate (mcg DFE), Choline (mg), Biotin (mcg) |
 
-**Unknown and zero have different meanings.** If the evidence is too weak, the model should return `null`. A zero means the amount is known to be zero. Overview marks unlogged values with a dash and partial totals with an asterisk. A photo can hide cooking oil, ingredients or how much you ate. Check the estimate against the recipe or label before saving. Use Menumoir for general tracking and discuss medical needs with a clinician.
+**Unknown and zero have different meanings.** If the evidence is too weak, the model should return `null`. A zero means the amount is known to be zero. Overview marks unlogged values with a dash and partial totals with a coverage label. A photo can hide cooking oil, ingredients or how much you ate. Check the estimate against the recipe or label before saving. Use Menumoir for general tracking and discuss medical needs with a clinician.
 
 Under **Overview → More nutrients**, open either guide in English or Chinese.
 
@@ -105,7 +117,7 @@ Open **Yummary → Daily** to review a previous day. Local reports include nutri
 
 If you correct, move or delete a meal in a saved period or its comparison, Yummary recalculates the statistics locally. A new local version can be archived after the meal changes are resolved and the journal can save. **Latest local statistics** uses the current journal. Expand **Saved AI analysis and data at generation** to read the original analysis and its saved statistics. Earlier versions remain in **Yummary → Archive**. Choose **Update with AI** there if you want to request another analysis.
 
-**Nutrition Summary** draws on the journal's local calculations. For comparisons with the previous period, a day qualifies for a nutrient when every logged meal has a value for it and no estimates are pending. Check the number of qualifying days on both sides. Even a complete day can miss a snack you forgot to log. Optional AI analysis considers your goal, recurring patterns, uncertainties and practical next steps.
+**Nutrition Summary** highlights nutrient patterns and next steps from your journal. Check data gaps before interpreting a shortfall. For longer periods, compare the number of complete days behind each daily average. For comparisons with the previous period, a day qualifies for a nutrient when every logged meal has a value for it and no estimates are pending. Check the number of qualifying days on both sides. Even a complete day can miss a snack you forgot to log. Optional AI analysis considers your goal, recurring patterns, uncertainties and practical next steps.
 
 **Food Profile** appears beside **Nutrition Summary** in **Yummary → Weekly, Monthly, Quarterly or Yearly**. Daily reports cover nutrition only. Explore frequent foods, variety, common combinations, changes since the previous period and foods first seen in your available history.
 
@@ -156,7 +168,7 @@ Usage metadata starts with this release and stays in the encrypted journal, incl
 Open [Privacy Center](privacy-center.md) to inspect who can access your data, find cleanup controls and compare the current source with the latest revision. [Maximum Privacy](maximum-privacy.md) keeps new records local and makes updates manual across this installation. [End session when away](device-lock.md) can discard unsaved work. For a new account, [transfer saved chats and journal history together](account-transfer.md) and review conflicts before merging.
 
 - **Journal.** Choose **This browser only** or sync encrypted files through your own **Google Drive**. After installation you can log meals and view charts offline. Reconnect to sync and wait for **Synced** before switching devices. Conflicting edits stay out of totals until you choose a version.
-- **Access and backups.** Save your generated recovery key offline, separately from backups. Hide it and enter the full copy to verify it. Use it on a new device and set up Face ID and automatic locking on supported devices. Existing passphrases still work. In **Settings → Privacy & Security → Recovery key**, replace your key or move off previously enabled Google recovery. Google and OpenDoers cannot reset a new key. Keep earlier secrets for old backups. Clearing site data can erase local records. Export an encrypted backup for recovery. Drive sync and backup import can restore missing follow-up details and manual protections from a copy that still has them for the same revision. Readable JSON and CSV downloads are plaintext. [Storage and recovery](../STORAGE.md) explains how to restore your journal.
+- **Access and backups.** Save your generated recovery key offline, separately from backups. Hide it and enter the full copy to verify it. The counter tracks groups entered. Verification still requires an exact match. From a fresh browser, **Restore a local backup** guides you through creating a new local journal and opening the original backup with its own key. Use it on a new device and set up Face ID and automatic locking on supported devices. Existing passphrases still work. In **Settings → Privacy & Security → Recovery key**, replace your key or move off previously enabled Google recovery. Google and OpenDoers cannot reset a new key. Keep earlier secrets for old backups. Clearing site data can erase local records. Export an encrypted backup for recovery. Drive sync and backup import can restore missing follow-up details and manual protections from a copy that still has them for the same revision. Readable JSON and CSV downloads are plaintext. [Storage and recovery](../STORAGE.md) explains how to restore your journal.
 - **Saved conversations.** The first merge of a browser-only journal into Drive offers a separate, unchecked choice to sync eligible saved chats. Under **Settings → Backups & export**, use **Export encrypted chats** separately. **Import chats** previews changes and deletions. Imported chats follow the destination limit and sync with Drive if chat sync is on. [Local recovery](portability.md) shows how to verify journal and chat files and read them offline without an account.
 - **Photos.** Journal files exclude original photos. By default, the browser caches encrypted, compressed copies locally for a limited time. Clear or disable them in **Settings → Photo cache**. They stay out of Drive and backups.
 - **AI.** Personal requests go directly to OpenAI or Google Gemini. Invited users can use VIP quota through Menumoir's service and OpenAI. Requests can use paid credits, and provider retention policies apply. VIP quota and personal OpenAI background processing start off, including when upgrading from older defaults. Opt in under **Settings → AI → Provider & model** or **Background processing**. With background processing on, OpenAI stores requests and replies for recovery.

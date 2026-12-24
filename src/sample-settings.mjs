@@ -91,7 +91,7 @@ export function sampleSettings(store,chat){
   privacyShortcuts(settings.go)
   for(const [id,status] of Object.entries({
     yourData:'In memory',privacyPanel:'Face ID off',featureSettings:'On demand',
-    usageSettings:'$0.00',reviewSettings:'Always ask',repairSettings:'Local only',processingSettings:'Unavailable',
+    usageSettings:'$0.00',reviewSettings:'Ask every time',repairSettings:'Local only',processingSettings:'Unavailable',
     photoSettings:'0 MB',offlineSettings:'Online only'
   }))settings.status(id,status)
   $('provider').onchange()
