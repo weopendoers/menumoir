@@ -23,7 +23,7 @@ export async function preview(req,res){
   if(req.headers.host!==host+':'+port)return res.writeHead(403).end()
   if(req.url==='/phone')return res.writeHead(200,{'Content-Type':'text/html'}).end(
     '<iframe title="Phone preview" width="360" height="700" src="/vip/#chat"></iframe>')
-  const path=req.url==='/'?'index.html':req.url==='/vip/'?'vip/index.html':req.url.slice(1)
+  const path=req.url==='/'?'index.html':req.url==='/vip/'?'vip/index.html':req.url.slice(1).split('?')[0]
   if(Object.hasOwn(files,path)&&types[extname(path)])
     return res.writeHead(200,{'Content-Type':types[extname(path)],'Cache-Control':'no-cache'}).end(files[path])
   if(path==='mock'&&req.method==='POST'){

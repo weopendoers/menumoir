@@ -1,6 +1,6 @@
 import {drawerControls} from './chat-model.mjs'
 import {esc,icon} from './web/ui.mjs'
-import {defaults,periods,includesToday,sharedJournal,priorTurns} from './chat-context.mjs'
+import {defaults,noContext,periods,includesToday,sharedJournal,priorTurns} from './chat-context.mjs'
 import {retain} from './chat-history.mjs'
 import {maxContext} from './chat-stream.mjs'
 
@@ -22,10 +22,10 @@ export function photoDialog(dialog,files,camera){
   find('.photo-actions button').onclick=()=>{dialog.close();files.click()}
   find('.photo-actions button:last-child').onclick=()=>{dialog.close();camera.click()}
 }
-export function contextDialog(dialog,chat,read,apply){
+export function contextDialog(dialog,chat,read,apply,canRemember){
   const choice=chat.choice
   const find=open(dialog,'Context',`<form>
-    <p>Every message shares the selected data, even with zero prior turns.</p>
+    <p>Each send shares your selections with the chosen AI provider. Charges may apply.</p>
     <label><input type="checkbox" name="goal"> Nutrition goal</label>
     <label><input type="checkbox" name="targets"> Daily targets</label>
     <label>Food log <select name="period">${Object.entries(periods).map(([key,title])=>`<option value="${key}">${title}</option>`).join('')}</select></label>
@@ -39,8 +39,13 @@ export function contextDialog(dialog,chat,read,apply){
     <div class="meal-choices"></div>
     <label class="granularity">Include <select name="detail"><option value="true">Meal details and notes</option><option value="false">Nutrient summary only</option></select></label>
     <label>Prior turns<input type="number" name="prior" min="0" max="40" step="1" required></label>
-    <p>0–40 turns within the text limit. Available photos from these turns are sent again, up to 8 photos total including new ones. Choose 0 to exclude earlier photos.</p>
+    <p>0–40 turns. Available photos are sent again, up to 8 total. Choose 0 to skip earlier messages and photos.</p>
     <details><summary>Preview journal data</summary><pre></pre></details>
+    <div class="context-defaults" ${canRemember?'':'hidden'}>
+      <label><input type="checkbox" name="remember"> Save for new chats here</label>
+      <button class="link" type="button" name="restore">Reset defaults</button>
+    </div>
+    <small class="default-note" role="status"></small>
     <p class="chat-error" role="alert"></p>
     <div class="chat-row"><button type="button" class="link" name="none">No context</button>
       <button class="primary">Apply</button></div>
@@ -48,7 +53,7 @@ export function contextDialog(dialog,chat,read,apply){
   const form=find('form'),fields=form.elements
   const entries=read().entries
   const selected=new Set(choice.ids)
-  let populated=false
+  let populated=false,reset=false,saving=false
   function set(v){
     fields.includeToday.checked=includesToday(v)
     fields.goal.checked=v.goal
@@ -64,6 +69,8 @@ export function contextDialog(dialog,chat,read,apply){
   }
   function update(){
     const v=get(),list=find('.meal-choices')
+    find('.default-note').textContent=fields.remember.checked?'Apply to use these choices for new chats in this browser.':
+      reset?'Apply to restore the original defaults for new chats too.':''
     list.hidden=v.period!=='selected'
     if(!list.hidden&&!populated){
       populated=true
@@ -91,9 +98,19 @@ export function contextDialog(dialog,chat,read,apply){
     option.hidden=!showToday
     find('.primary').disabled=!!error.textContent
   }
-  fields.none.onclick=()=>{
+  function clearSelection(){
     selected.clear()
     for(const el of find('.meal-choices').querySelectorAll('input'))el.checked=false
+  }
+  fields.none.onclick=()=>{
+    clearSelection()
+    reset=false
+    set(noContext())
+  }
+  fields.restore.onclick=()=>{
+    clearSelection()
+    fields.remember.checked=false
+    reset=true
     set(defaults())
   }
   form.onchange=e=>{
@@ -104,7 +121,22 @@ export function contextDialog(dialog,chat,read,apply){
     }
     update()
   }
-  form.onsubmit=e=>{e.preventDefault();apply(get());dialog.close()}
+  form.onsubmit=async e=>{
+    e.preventDefault()
+    if(saving||find('.primary').disabled)return
+    const choice=get()
+    saving=true
+    const controls=dialog.querySelectorAll('button,input,select')
+    for(const el of controls)el.disabled=true
+    dialog.oncancel=event=>event.preventDefault()
+    try{
+      await apply(choice,fields.remember.checked?choice:reset?null:undefined)
+      dialog.close()
+    }catch(error){
+      find('.chat-error').textContent=error.message
+      for(const el of controls)el.disabled=false
+    }finally{saving=false;dialog.oncancel=null}
+  }
   set(choice)
 }
 

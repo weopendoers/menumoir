@@ -184,7 +184,7 @@
           <dl id="providerRoutes"></dl>
           <p>Personal requests and your key go directly to OpenAI or Google Gemini. VIP requests pass through OpenDoers to OpenAI using a managed key. Provider retention rules apply even to temporary chats.</p>
           <p>Meal updates can include notes, previous estimates and selected photos. Targets use the goal you review. For manual and automatic Yummary reports, the AI provider receives your saved goal, daily targets and nutrient statistics. Depending on the period, it also receives meal names, food labels or earlier summaries.</p>
-          <p>Review Chat context before sending. Previous turns can include photos even after switching providers. Choose No context to omit journal data and prior turns.</p>
+          <p>Chat sends directly unless Maximum Privacy is on. New chats start with your goal, targets and up to five prior turns. Context lets you change these defaults and add meals. Earlier photos can be sent again even after switching providers. Choose No context to omit journal data and prior turns.</p>
           <p>Key status describes loaded keys. A different encrypted key or earlier revision may still exist in Drive. Manual only pauses AI features. A confirmed API test can still send a sample.</p>
           <div data-privacy-tools="aiSettings featureSettings repairSettings processingSettings"></div>
         </details>
@@ -322,7 +322,7 @@
       <label for="provider">AI provider</label>
       <select id="provider"><option value="none">Manual only</option><option value="openai">OpenAI API</option><option value="gemini">Google Gemini API</option></select>
       <label class="trust" id="memberChoice" hidden><input type="checkbox" id="useBenefit"> Use VIP OpenAI quota</label>
-      <p class="hint" id="aiCost">Review each manual request before sending. AI requests can use API credits or VIP quota. Usage &amp; cost saves request metadata in your encrypted journal, including for temporary chats.</p>
+      <p class="hint" id="aiCost">Chat sends directly unless Maximum Privacy is on. Other manual requests open a review. AI requests can use API credits or VIP quota. Usage &amp; cost saves request metadata in your encrypted journal, including for temporary chats.</p>
       <p id="model" class="hint"></p>
       <p id="aiStatus" role="status" class="hint"></p>
       <p class="hint" id="lastUsage"></p>

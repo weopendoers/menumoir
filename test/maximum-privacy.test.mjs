@@ -6,7 +6,7 @@ import {prepareSend} from '../src/ai-review.mjs'
 import {defaultModel} from '../src/api.mjs'
 import {openAI} from '../src/openai.mjs'
 import {gemini} from '../src/gemini.mjs'
-import {defaults,sharedJournal} from '../src/chat-context.mjs'
+import {noContext,sharedJournal} from '../src/chat-context.mjs'
 import {chatView} from '../src/chat.mjs'
 import {historyStore} from '../src/chat-history.mjs'
 import {derive} from '../src/core.mjs'
@@ -136,7 +136,7 @@ test('each direct session request needs a fresh review and shares only the selec
     api.configure((google?'':'sk-')+'Q'.repeat(25))
     const guard=()=>{checkAIPrivacy(storage,slot,session);guardPersonal(state(),{managed:api.managed,background:api.background?.()})}
     for(const selected of [true,false]){
-      const {context}=sharedJournal(journal,selected?{...defaults(),period:'selected',ids:['a']}:defaults())
+      const {context}=sharedJournal(journal,selected?{...noContext(),period:'selected',ids:['a']}:noContext())
       const input={model:google?'gemini-3.8-flash':defaultModel,effort:'medium',text:'CurrentQuestion',images:[],context,history:[]}
       const options=await prepareSend(input,{api,feature:'chat',temporary:true,guard,
         review:view=>reviews.push(view),dispatch(){}})

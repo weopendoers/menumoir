@@ -1,129 +1,119 @@
 {
   "evidence": {
-    "base": "09419170adf25093e3856fb7e368215103b26e59",
-    "digest": "c34a6a40e514eeb5ca0e39901d3d23d1f7872409523388897fe15248700e603e",
+    "base": "5a1f0c23708f545fe1ffed1861e320c07c81099d",
+    "digest": "e712c30086ff6671a07629902d0be4dfa685d1756f366984a434ec5fd8af6c56",
     "changes": [
       {
-        "path": "build.mjs",
+        "path": "src/ai-review.mjs",
         "change": "modified",
         "categories": [
-          "permissions",
-          "storage",
-          "defaults",
-          "release"
-        ]
-      },
-      {
-        "path": "scripts/pinned-build.mjs",
-        "change": "modified",
-        "categories": [
-          "permissions",
-          "storage",
-          "release"
-        ]
-      },
-      {
-        "path": "server.mjs",
-        "change": "modified",
-        "categories": [
-          "release"
+          "aiPromptsAndFields",
+          "defaults"
         ]
       },
       {
         "path": "src/app.mjs",
         "change": "modified",
         "categories": [
-          "network",
+          "aiPromptsAndFields"
+        ]
+      },
+      {
+        "path": "src/chat-context.mjs",
+        "change": "modified",
+        "categories": [
+          "aiPromptsAndFields",
+          "defaults"
+        ]
+      },
+      {
+        "path": "src/chat-dialogs.mjs",
+        "change": "modified",
+        "categories": [
+          "storage",
+          "aiPromptsAndFields",
+          "defaults"
+        ]
+      },
+      {
+        "path": "src/chat-history.mjs",
+        "change": "modified",
+        "categories": [
+          "storage",
+          "aiPromptsAndFields",
+          "defaults"
+        ]
+      },
+      {
+        "path": "src/chat-stream.mjs",
+        "change": "modified",
+        "categories": [
+          "storage",
+          "aiPromptsAndFields"
+        ]
+      },
+      {
+        "path": "src/chat.css",
+        "change": "modified",
+        "categories": [
+          "aiPromptsAndFields",
+          "defaults"
+        ]
+      },
+      {
+        "path": "src/chat.mjs",
+        "change": "modified",
+        "categories": [
           "encryption",
           "storage",
           "aiPromptsAndFields",
           "defaults",
           "costs"
-        ],
-        "oldHosts": [
-          "weopendoers.org"
         ]
       },
       {
-        "path": "src/demo.html",
-        "change": "added",
-        "categories": [
-          "network",
-          "storage",
-          "defaults",
-          "dependencies"
-        ]
-      },
-      {
-        "path": "src/journal.mjs",
+        "path": "src/index.html",
         "change": "modified",
         "categories": [
+          "encryption",
           "storage",
-          "defaults"
+          "aiPromptsAndFields",
+          "defaults",
+          "costs"
         ]
       },
       {
         "path": "src/privacy.html",
         "change": "modified",
         "categories": [
-          "storage"
-        ]
-      },
-      {
-        "path": "src/release-notes.json",
-        "change": "modified",
-        "categories": [
           "permissions",
-          "storage",
-          "costs",
-          "release"
-        ]
-      },
-      {
-        "path": "src/sample-journal.mjs",
-        "change": "added",
-        "categories": [
-          "storage",
-          "defaults",
-          "costs"
-        ]
-      },
-      {
-        "path": "src/sample.mjs",
-        "change": "added",
-        "categories": [
-          "storage"
-        ]
-      },
-      {
-        "path": "src/ui.css",
-        "change": "modified",
-        "categories": [
-          "defaults"
-        ]
-      },
-      {
-        "path": "src/web/app.mjs",
-        "change": "modified",
-        "categories": [
           "encryption",
           "storage",
           "aiPromptsAndFields",
           "defaults",
           "costs"
         ]
+      },
+      {
+        "path": "src/release-notes.json",
+        "change": "modified",
+        "categories": [
+          "storage",
+          "aiPromptsAndFields",
+          "defaults",
+          "costs",
+          "release"
+        ]
       }
     ]
   },
   "disclosure": {
-    "aiPromptsAndFields": "The guest entry supplies no AI clients or connected models. It shows local reports and a Chat explanation. Ordinary journal prompts, sent fields and consent checks stay the same.",
-    "costs": "The sample never uses a paid provider, VIP quota or report reservations. Existing journals retain their billing options. Loading the page uses network data.",
-    "defaults": "Explore with sample meals now opens 90 fictional days in the app. Opening the standard or VIP route still follows the existing storage, trust and update choices.",
-    "dependencies": "The new HTML page loads first-party modules, artwork and the shared stylesheet from the app origin. It introduces no external scripts, packages or analytics.",
-    "encryption": "The sample has no journal keys and offers no encrypted exports. Removing the unreachable sample flag from the personal entry leaves encryption, key handling and recovery formats unchanged.",
-    "network": "The sample button now opens /demo on the app host instead of the website. The host can see ordinary page and asset requests. The page blocks connections and never sends edits. Exit opens the regular app.",
-    "permissions": "The guest entry does not load sign-in, photo storage or Drive clients. It requests no account access. Existing OAuth scopes and production permissions are unchanged.",
-    "release": "Version 1.1 includes the online sample page in the static checksums and its modules in the verified app cache. Older installed versions need an update. The pinned personal copy omits the sample. Deployment gates are unchanged.",
-    "storage": "Each guest page creates its own in-memory history. Reloading resets meals, targets and local reports. The sample never opens saved profiles or writes journal storage. Regular encrypted storage and Drive sync remain unchanged."
+    "aiPromptsAndFields": "Send or the Chat keyboard shortcut requests one generation from the chosen OpenAI, Gemini or managed VIP service without opening a review. Maximum Privacy keeps its review. The instruction now directs users to Context → Food log when records are missing. The model cannot change selections or fetch meals. No new request fields or recipients.",
+    "costs": "A single send can spend API credits or VIP quota. Earlier messages, goals, targets and available photos can increase input costs. Budget, activity, cancellation and usage checks remain in place. No new automatic calls or retries.",
+    "defaults": "New chats move from no added context to saved nutrition goal, daily targets and up to five prior exchanges with available photos. Meals remain off unless selected. The line under the composer opens Context. No context clears all selections for the chat. Paused history under Maximum Privacy keeps defaults inactive. Existing chats retain their own settings.",
+    "encryption": "The optional new-chat preference uses the existing encrypted browser history record and key rotation. No change to keys, algorithms, recovery, transfer or backup formats.",
+    "permissions": "The revised privacy page explains direct sending and the existing Maximum Privacy exception. This requests no new account, browser, photo or Drive permissions.",
+    "release": "Version 1.2 updates the browser client and the prompt shared with the VIP Worker. The release sequence advances to 13 with the same data compatibility and deployment controls.",
+    "storage": "Save for new chats here opts in to keeping the selection, including optional dates or meal IDs, for this browser and journal until reset or replaced. The preference stays out of Drive and exports. Saved conversations retain their own choices under existing sync rules. Temporary messages and photos stay in memory."
   }
 }

@@ -4,7 +4,7 @@ import {renderAnswer,copyCode} from './chat-answer.mjs'
 import {chatSelection,quickControls,showModels} from './chat-model.mjs'
 import {icon,esc} from './web/ui.mjs'
 import {maxPhotos} from './web/photo-limits.mjs'
-import {defaults,sharedJournal,priorWithPhotos,priorTurns} from './chat-context.mjs'
+import {defaults,noContext,contextHint,sharedJournal,priorWithPhotos,priorTurns} from './chat-context.mjs'
 import {maxContext,maxMessage} from './chat-stream.mjs'
 import {exportChats,readChats,planChats} from './chat-backup.mjs'
 import {mergeChats,revise} from './chat-merge.mjs'
@@ -12,7 +12,6 @@ import {historyStore,updated,browserOnly} from './chat-history.mjs'
 import {contextDialog,historyDialog,photoDialog} from './chat-dialogs.mjs'
 import {historySwipe} from './chat-swipe.mjs'
 
-const fresh=temporary=>({id:crypto.randomUUID(),title:'',temporary,turns:[],choice:defaults()})
 export function chatView({profile,provider,read,check,drive=()=>false,syncHistory}){
   let session,encode
   const current=(autoSync=true)=>session??=createChat(profile(),provider,read,check,file=>encode(file),drive,syncHistory,autoSync)
@@ -76,7 +75,7 @@ function createChat({slot,keys,cache,paused=false},provider,read,check,photoJpeg
             <circle cx="6.5" cy="17.5" r="3.3"/><circle cx="17.5" cy="17.5" r="3.3"/>
           </svg>
         </button>
-        <button class="primary send" aria-label="Send" title="Review before sending"><span>Send</span>
+        <button class="primary send" aria-label="Send" title="Send to AI · Charges may apply" aria-describedby="chat-sharing"><span>Send</span>
           <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7" stroke-width="2.4"/></svg>
         </button>
         <button class="outline stop" aria-label="Stop" hidden><span>Stop</span>
@@ -84,12 +83,16 @@ function createChat({slot,keys,cache,paused=false},provider,read,check,photoJpeg
         </button>
       </div>
     </div>
+    <button class="chat-sharing" id="chat-sharing" aria-haspopup="dialog" title="Change context"></button>
     <p class="chat-status" role="status"></p>
     <p class="chat-error" role="alert"></p>
     <dialog class="chat-dialog" aria-label="Chat options"></dialog>`
   const feed=find('.chat-feed'),input=find('textarea'),files=find('[multiple]'),camera=find('[capture]')
   const status=find('.chat-status'),error=find('.chat-error'),dialog=find('dialog')
-  let chat=fresh(false),images=[],history,store,request,disposed=false,loading=true,saving=false,converting=false
+  let history,store,request,disposed=false,loading=true,saving=false,converting=false
+  const fresh=temporary=>({id:crypto.randomUUID(),title:'',temporary,turns:[],
+    choice:paused||!store?noContext():structuredClone(store.newChatContext??defaults())})
+  let chat=fresh(false),images=[]
   const busy=()=>loading||saving||converting||!!request
   const temporary=()=>paused||chat.temporary||!history?.limit
   const atEnd=()=>feed.scrollHeight-feed.clientHeight-feed.scrollTop<64
@@ -98,11 +101,14 @@ function createChat({slot,keys,cache,paused=false},provider,read,check,photoJpeg
     if(disposed)return
     const connection=selection.current()
     showModels(root,selection,connection,busy(),refresh)
+    const note=find('.temporary-note')
+    if(note)note.hidden=loading||!temporary()
     find('.temporary').setAttribute('aria-pressed',String(!loading&&temporary()))
     find('.history').disabled=paused||busy()||!store
+    find('.chat-sharing').textContent=loading?'':contextHint(chat.choice,chat.turns)
     find('.send').hidden=!!request
     find('.stop').hidden=!request
-    for(const el of root.querySelectorAll('.new-chat,.temporary,.context,.photo-menu,.attach,.camera,.send,.chat-attachments button,textarea'))el.disabled=busy()
+    for(const el of root.querySelectorAll('.new-chat,.temporary,.context,.chat-sharing,.photo-menu,.attach,.camera,.send,.chat-attachments button,textarea'))el.disabled=busy()
     if(paused)find('.temporary').disabled=true
     find('.send').disabled=busy()||!input.value.trim()&&!images.length
     find('.temporary').title=paused?pausedNotice:!history?.limit?'Saving disabled in Chat history':temporary()?'Leave temporary chat':'Start temporary chat'
@@ -183,8 +189,7 @@ function createChat({slot,keys,cache,paused=false},provider,read,check,photoJpeg
     if(!chat.turns.length){
       feed.innerHTML=`<div class="chat-welcome"><img src="/harvest.svg" alt="">
         <h2>${chat.temporary?'Temporary chat':'What’s on your mind?'}</h2>
-        ${temporary()?'<p>This conversation stays out of your history. Usage &amp; cost records request metadata only.</p>':''}
-        <p>Review what you share in Context before sending.</p></div>`
+        <p class="temporary-note" hidden>This conversation stays out of your history. Usage &amp; cost records request metadata only.</p></div>`
     }
     for(const turn of chat.turns)bubble(turn)
     bottom()
@@ -207,14 +212,17 @@ function createChat({slot,keys,cache,paused=false},provider,read,check,photoJpeg
     if(!chat.turns.length){chat.temporary=!chat.temporary;render()}
     else pick(fresh(!chat.temporary))
   }
-  find('.context').onclick=()=>contextDialog(dialog,chat,read,choice=>{
+  find('.chat-sharing').onclick=find('.context').onclick=()=>contextDialog(dialog,chat,read,async(choice,preference)=>{
+    const saved=!temporary()&&history.chats.some(c=>c.id===chat.id)
+    if(saved){
+      const chats=history.chats.map(c=>c.id===chat.id?{...c,choice}:c)
+      await persist({...history,chats},local,preference)
+    }else if(preference!==undefined)await persist(history,local,preference)
+    if(disposed)return
     chat.choice=choice
-    if(!temporary()&&history.chats.some(c=>c.id===chat.id)){
-      void persist({...history,chats:history.chats.map(c=>c.id===chat.id?{...c,choice}:c)})
-        .catch(e=>error.textContent=e.message)
-    }
+    status.textContent=''
     refresh()
-  })
+  },!!store&&!paused)
   let local=false,syncing=false,pending=false,syncFailed=false,syncState=''
   const location=()=>!drive()?'Encrypted in this browser.':local?'Encrypted in this browser. Enable sync to merge these chats with Drive.':
     syncState||'Waiting for Google Drive.'
@@ -228,13 +236,18 @@ function createChat({slot,keys,cache,paused=false},provider,read,check,photoJpeg
     try{await cache.remove('chat',new Set(value.deleted))}
     catch{if(!disposed)error.textContent='Photo cleanup pending. Check browser storage.'}
   }
-  async function persist(next,deviceOnly=local){
+  async function persist(next,deviceOnly=local,preference){
     saving=true
     refresh()
     try{
       check()
+      // A default for future chats is local, even when saved from a temporary chat.
+      if(next===history){
+        await store.save({...history,deviceOnly},preference)
+        return
+      }
       const value=revise(history,next)
-      await store.save({...value,deviceOnly})
+      await store.save({...value,deviceOnly},preference)
       history=value
       await purgeDeleted(value)
       local=deviceOnly
@@ -360,7 +373,7 @@ function createChat({slot,keys,cache,paused=false},provider,read,check,photoJpeg
   }
   input.oninput=()=>{find('.send').disabled=busy()||!input.value.trim()&&!images.length}
   input.onkeydown=e=>{
-    if(e.key==='Enter'&&!e.isComposing&&!e.shiftKey&&(e.ctrlKey||e.metaKey||matchMedia('(pointer:fine)').matches)){
+    if(e.key==='Enter'&&!e.repeat&&!e.isComposing&&!e.shiftKey&&(e.ctrlKey||e.metaKey||matchMedia('(pointer:fine)').matches)){
       e.preventDefault()
       void send()
     }
@@ -488,6 +501,7 @@ function createChat({slot,keys,cache,paused=false},provider,read,check,photoJpeg
   const loaded=historyStore(slot,keys,undefined,maySave).then(value=>{
     if(disposed)return
     store=value
+    chat=fresh(false)
     const old=value.initial
     local=browserOnly(old)
     history=mergeChats(old)

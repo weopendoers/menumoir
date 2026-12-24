@@ -43,14 +43,17 @@ function transaction(slot,before,after,guard){
 const purpose=slot=>'Menumoir:chat:v1:'+slot
 export async function historyStore(slot,keys,io=transaction,guard=()=>{}){
   let previous=await io(slot)
-  const initial=previous?await unseal(previous,keys,purpose(slot)):{limit:5,chats:[]}
-  async function save(value){
-    const next=await seal(value,keys,purpose(slot))
+  // Keep this browser's preference out of the replicated history and backups.
+  const {newChatContext,...initial}=previous?await unseal(previous,keys,purpose(slot)):{limit:5,chats:[]}
+  let preference=newChatContext
+  async function save(value,choice=preference){
+    const next=await seal({...value,newChatContext:choice??undefined},keys,purpose(slot))
     guard()
     await io(slot,previous,next,guard)
     previous=next
+    preference=choice
   }
-  return {initial,save,current:async()=>await io(slot)===previous}
+  return {initial,save,get newChatContext(){return preference},current:async()=>await io(slot)===previous}
 }
 export async function rotateChats(slot,prior,keys,access,io=transaction){
   const before=await io(slot)

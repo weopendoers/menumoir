@@ -5,7 +5,7 @@ import {openAI} from '../src/openai.mjs'
 import {gemini} from '../src/gemini.mjs'
 import {membership} from '../src/membership.mjs'
 import {delivery,inspection,prepareSend,reviewRequest,cancelReview,scheduleDisclosure} from '../src/ai-review.mjs'
-import {defaults,sharedJournal,priorWithPhotos,priorTurns} from '../src/chat-context.mjs'
+import {noContext,sharedJournal,priorWithPhotos,priorTurns} from '../src/chat-context.mjs'
 
 const model=defaultModel,effort='medium',photo='data:image/jpeg;base64,/9j/AA=='
 const base={model,effort,description:'Fictional meal'}
@@ -50,7 +50,7 @@ test('chat preview shows exactly the selected journal, prior pairs and photos th
     const client=provider==='vip'?member.managed:provider==='openai'?openAI(send,{backgroundByDefault:true}):gemini(send)
     client.configure?.((provider==='openai'?'sk-':'')+'Q'.repeat(25))
     for(const selected of [true,false]){
-      const choice=selected?{...defaults(),period:'selected',ids:['a'],prior:1}:defaults()
+      const choice=selected?{...noContext(),period:'selected',ids:['a'],prior:1}:noContext()
       const {context}=sharedJournal(journal,choice)
       const history=await priorWithPhotos(turns,priorTurns(choice),7,async()=>[photo])
       const input={model:provider==='gemini'?'gemini-3.8-flash':model,effort,text:'NextMsg',images:[photo],context,history}
@@ -128,7 +128,7 @@ test('review requires its own click, escapes text and clears the dialog on cance
   assert.deepEqual(events,[{provider:'openai',feature:'meal',photos:true,context:false}])
 })
 
-test('chat rehearsal cancels without transmission and sends the revised draft exactly once to the mock stream',async t=>{
+test('direct Chat sends once without a dialog and still honors abort, guards and activity logging',async t=>{
   const {preview}=await import('./chat-preview.mjs')
   const {doc,events,buttons}=mockDocument(t)
   const calls=[]
@@ -141,28 +141,43 @@ test('chat rehearsal cancels without transmission and sends the revised draft ex
   })
   client.configure('sk-'+'x'.repeat(25))
   const signal=new AbortController().signal
-  async function send(text){
+  async function send(text,signal,guard=()=>{},directChat=true){
     const input={model,effort,text,images:[],history:[],context:''}
-    const options=await prepareSend(input,{api:client,feature:'chat',signal,guard(){}})
+    const options=await prepareSend(input,{api:client,feature:'chat',directChat,signal,guard})
     let result=''
     await client.chat(input,{...options,signal,append:delta=>{result+=delta}})
     return result
   }
-  const pending=send('Canceled draft')
+  await assert.rejects(send('Canceled draft',AbortSignal.abort()),{name:'AbortError'})
+  await assert.rejects(send('Changed context',signal,()=>{throw Error('Changed')}),/Changed/)
+  assert.equal(calls.length,0)
+  assert.equal(events.length,0)
+  assert.equal(doc.body.children.length,0)
+  const pending=send('Protected draft',signal,undefined,false)
   const [cancel,stale]=buttons()
   cancel.onclick()
   await assert.rejects(pending,{name:'ReviewCanceled'})
-  const next=send('Revised draft')
+  const next=send('Revised draft',signal)
   stale.onclick()
-  assert.equal(calls.length,0)
-  assert.equal(events.length,0)
-  assert.equal(doc.body.children[0].open,true)
-  const confirm=buttons()[1]
-  confirm.onclick()
-  confirm.onclick()
+  assert.equal(doc.body.children.length,0)
   assert.equal(await next,'Simulated reply. 0 prior turns. 0 photos. No oats. No goal. No targets.')
   assert.equal(calls.length,1)
+  assert.match(calls[0].instructions,/missing food log data.*Context → Food log.*Apply/)
   assert.equal(calls[0].input[0].content[0].text,'Question\nRevised draft')
   assert.deepEqual(events,[{provider:'openai',feature:'chat',photos:false,context:false}])
   assert.equal(doc.body.children.length,0)
+})
+
+test('the chat rehearsal serves the versioned stylesheet from both entry pages',async()=>{
+  const {preview}=await import('./chat-preview.mjs')
+  const read=async url=>{
+    let body
+    const headers={host:'127.0.0.1:'+(process.env.PORT||47966)}
+    await preview({headers,url},{writeHead(status){assert.equal(status,200);return this},end(data){body=data}})
+    return body
+  }
+  for(const entry of ['/','/vip/']){
+    const path=(await read(entry)).match(/href="\.(\/style\.css\?build=[a-f0-9]+)"/)[1]
+    assert.match(await read(path),/\.chat-sharing/)
+  }
 })

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {derive} from '../src/core.mjs'
-import {defaults,sharedJournal,recentMessages} from '../src/chat-context.mjs'
+import {defaults,noContext,contextHint,sharedJournal,recentMessages} from '../src/chat-context.mjs'
 import {historyStore,rotateChats,updated,retain} from '../src/chat-history.mjs'
 import {chatPayload,deltas} from '../src/chat-stream.mjs'
 import {openAI} from '../src/openai.mjs'
@@ -19,8 +19,20 @@ const journal={values:{goal:'Vegetables',goals:{sodium:1700},draft:'private draf
     {name:'Rice',id:'b',local:'2026-10-31T23:59',nutrients:{protein:3}},
     {name:'Beans',id:'c',local:'2026-10-01T08:00',nutrients:{protein:5}}]}
 const share=v=>sharedJournal(journal,{...defaults(),...v},'2026-11-01').context
-test('new conversations share nothing until context is selected',()=>{
-  assert.equal(share({}),'')
+test('new chats share the saved goal, targets and up to five turns without meal records',()=>{
+  const choice=defaults()
+  assert.deepEqual(JSON.parse(share({})),{goal:'Vegetables',dailyTargets:{sodium:{value:1700,unit:'mg',kind:'limit'}}})
+  assert.equal(choice.period,'none')
+  assert.equal(choice.prior,5)
+  const turns=Array.from({length:6},(_,i)=>({text:'turn '+i,answer:'answer '+i,photos:i===0?1:0}))
+  assert.deepEqual(recentMessages(turns,choice.prior).map(m=>m.content),turns.slice(1).flatMap(t=>[t.text,t.answer]))
+  assert.equal(contextHint(choice,turns),'AI context · goal, targets, up to 5 turns')
+  assert.match(contextHint({...choice,period:'today'},turns.slice(0,5)),/meals.*photos/)
+  assert.equal(share(noContext()),'')
+  assert.equal(noContext().prior,0)
+  assert.equal(contextHint(noContext(),turns),'Only this message goes to AI')
+})
+test('journal selections include only the requested meal windows and fields',()=>{
   const text=share({goal:true,targets:true,period:'today'}),data=JSON.parse(text)
   assert.equal(data.goal,'Vegetables')
   assert.deepEqual(data.dailyTargets.sodium,{value:1700,unit:'mg',kind:'limit'})
@@ -128,13 +140,20 @@ test('encrypted browser history survives reopen and passphrase changes, rejectin
   const store=await historyStore('one',keys,io),stale=await historyStore('one',keys,io)
   assert.equal(store.initial.limit,5)
   const data={limit:3,chats:[{title:'fictional sample'}]}
+  const choice={...noContext(),period:'selected',ids:['private-meal']}
+  await store.save(data,choice)
+  assert(!record.includes('private-meal'))
   await store.save(data)
   assert(!record.includes('fictional'))
   await assert.rejects(stale.save(data),/stale/)
   await assert.rejects(historyStore('two',keys,io))
   await rotateChats('one',keys,next,null,io)
   await assert.rejects(historyStore('one',keys,io))
-  assert.deepEqual((await historyStore('one',next,io)).initial,data)
+  const reopened=await historyStore('one',next,io)
+  assert.deepEqual(reopened.initial,data)
+  assert.deepEqual(reopened.newChatContext,choice)
+  await reopened.save(data,null)
+  assert.equal((await historyStore('one',next,io)).newChatContext,undefined)
 })
 const image='data:image/jpeg;base64,/9j/AAAA'
 const input={text:'Compare',context:share({period:'today',goal:true,targets:true}),images:[image,image],model:defaultModel,effort:'medium',
@@ -244,7 +263,7 @@ test('both routes ship the Chat tab and offline modules without the test endpoin
 test('chat UI module loads and journal context survives a zero prior-turn budget',async()=>{
   assert.equal(typeof (await import('../src/chat.mjs')).chatView,'function')
   const {priorTurns}=await import('../src/chat-context.mjs')
-  assert.equal(priorTurns(defaults()),0)
+  assert.equal(priorTurns(noContext()),0)
   assert.equal(priorTurns({previous:false}),0)
   for(const model of ['gpt-6.1-terra','gpt-6-luna']){
     const payload=chatPayload({...input,model,history:recentMessages([{text:'private',answer:'omit'}],0)})

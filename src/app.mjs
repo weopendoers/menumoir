@@ -369,7 +369,8 @@ async function metered(api,input,feature,automatic=false,options){
       throw Error('AI settings changed. Check the provider before sending.')
     if(!navigator.onLine)throw Error('Offline. Reconnect to use AI.')
   }
-  const approval=await prepareSend(input,{api,feature,guard:validate,signal:options?.signal,temporary:options?.temporary})
+  const approval=await prepareSend(input,{api,feature,guard:validate,signal:options?.signal,
+    temporary:options?.temporary,directChat:feature==='chat'&&!protectedHere()})
   return meter.track({model,effort,provider,feature,automatic,vip},async onUsage=>{
     try{
       const result=await (options?api.chat(input,{...options,...approval,onUsage}):api.run(input,{...approval,onUsage}))

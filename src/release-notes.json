@@ -86,6 +86,14 @@
       "changes": "Try 90 days of fictional meals in the same journal interface. Log a snack, adjust targets or explore Trends and local Yummary reports. Open the sample online and reload to start over.",
       "privacy": "The sample keeps edits in page memory, separate from your saved journal. It does not sign in, sync with Drive, use AI or export backups. Exit sample opens the regular app.",
       "cost": "No AI calls, fees or new permissions."
+    },
+    {
+      "version": 13,
+      "displayVersion": "1.2",
+      "title": "Send Chat messages directly",
+      "changes": "Tap the line below your message to change Context. Save your choices for new chats in this browser or reset them. If a question needs past meals, AI can point you to Food log.",
+      "privacy": "Send now shares your message without a separate review unless Maximum Privacy is on. New chats include your saved goal, daily targets and up to five earlier exchanges with available photos. Meals start off. Choose No context to omit journal data and prior turns. Existing chats keep their choices.",
+      "cost": "Each send can use API credits or VIP quota. Extra context and earlier photos can increase costs. Chat never retries automatically."
     }
   ]
 }

@@ -163,10 +163,11 @@ export async function reviewRequest(view,signal){
 // A review belongs to one generation. The caller owns a private input snapshot
 // and repeats the guard after queued journal writes, immediately before fetch.
 export async function prepareSend(input,{api,feature,phase,enabled,automatic,temporary,signal,drive,guard,
-  review=reviewRequest,dispatch=detail=>document.dispatchEvent(new CustomEvent('menumoir:ai-dispatch',{detail}))}){
+  directChat=false,review=reviewRequest,dispatch=detail=>document.dispatchEvent(new CustomEvent('menumoir:ai-dispatch',{detail}))}){
   guard()
   const route=delivery(input.model,api,{temporary,phase})
-  if(!automatic){
+  signal?.throwIfAborted()
+  if(!automatic&&!(feature==='chat'&&directChat)){
     await review(inspection(input,route,{feature,phase,enabled,temporary,drive}),signal)
     signal?.throwIfAborted()
     guard()
