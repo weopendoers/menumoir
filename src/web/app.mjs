@@ -722,6 +722,7 @@ resume.sync=info=>{
   renderTargetStatus()
   if($('#sync-message'))$('#sync-message').textContent=info.message
 }
+resume.pendingTargets=()=>savingTargets||targetChanges.size>0
 resume.reset=resetView
 return resume
 }

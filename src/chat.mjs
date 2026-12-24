@@ -25,6 +25,7 @@ export function chatView({profile,provider,read,check,drive=()=>false,syncHistor
     sync(){if(drive())current().sync()},
     refreshPhotos(items){session?.refreshPhotos(items)},
     model:()=>session?.model(),
+    reloadState:()=>session?.reloadState(),
     async privacy(){
       if(session)return session.privacy()
       const {slot,keys}=profile()
@@ -537,6 +538,17 @@ function createChat({slot,keys,cache},provider,read,check,photoJpeg,drive,syncHi
     }
   }
   return {root,refresh,refreshPhotos,sync,backup,review,
+    // The chat root can be detached while another tab in the app is visible.
+    reloadState(){
+      const saved=history?.chats.find(c=>c.id===chat.id)
+      return {
+        busy:busy()||syncing||dialog.open||!!policy?.open,
+        draft:!!input.value||images.length>0,
+        temporary:temporary()&&chat.turns.length>0,
+        unsaved:chat.turns.length>0&&(saved?.turns.at(-1)?.id!==chat.turns.at(-1).id||
+          JSON.stringify(saved.choice)!==JSON.stringify(chat.choice))
+      }
+    },
     model:()=>selection.current().model,
     async privacy(){
       await loaded

@@ -16,6 +16,7 @@ import {prepareSend,cancelReview,scheduleDisclosure,delivery} from './ai-review.
 import {runStructured} from './structured-run.mjs'
 import {connect} from './authorize.mjs'
 import {setupInstall} from './install.mjs'
+import {reloadReason,trackRequests} from './reload-guard.mjs'
 import {verifyDevice} from './passkey.mjs'
 import {readAIPrivacy,checkAIPrivacy,saveAIPrivacy,scheduleConsent} from './ai-privacy.mjs'
 import {dataRoutes,cacheLocation,chatLocation,autoApproved,autoDisclosure} from './privacy-summary.mjs'
@@ -1074,7 +1075,13 @@ const settings=settingsNavigation({
     return true
   }
 })
-const install=setupInstall(value=>settings.status('offlineSettings',value))
+function reloadBlocker(){
+  return reloadReason(document,{
+    busy,writing:store.working(),syncing:background.running(),ai:autoRunning||manualAI.running(),
+    transfer:!!recipient,targets:refresh.pendingTargets(),chat:chat.reloadState()
+  })
+}
+const install=setupInstall(value=>settings.status('offlineSettings',value),reloadBlocker)
 $('skipAI').onclick=settings.close
 function settingsSummary(){
   const id=selectedAI(),api=apiFor(id)
@@ -1741,7 +1748,8 @@ const chat=chatView({
     return {...store.featureModel('chat'),names:connectedModels(),clientFor:chatClient}
   }
 })
-const refresh=mount({...store,chat,photos,autoCheck,preferences,lock,install,exportReadable,aiEnabled:(feature='food')=>!aiPrivacy?.manual&&apiFor(providerFor(store.featureModel(feature).model)).ready(),download:()=>{
+const manualAI=trackRequests(store.api)
+const refresh=mount({...store,api:manualAI.request,chat,photos,autoCheck,preferences,lock,install,exportReadable,aiEnabled:(feature='food')=>!aiPrivacy?.manual&&apiFor(providerFor(store.featureModel(feature).model)).ready(),download:()=>{
   if(sample)throw Error('Backups are disabled in sample mode.')
   $('download').click()
 }})
