@@ -135,22 +135,53 @@ test('both offline routes include separate chat actions and a shared review step
   assert.ok(files['sw.js'].includes('chat-backup.mjs'))
 })
 
+// Only the empty conversation controls and async history transactions are needed.
+function element(){
+  const children=new Map()
+  return {
+    ownerDocument:{defaultView:{}},dataset:{},classList:{toggle(){}},options:[],value:'',
+    setAttribute(){},addEventListener(){},close(){},remove(){},querySelectorAll(){return []},
+    get parentElement(){return this},
+    querySelector(name){
+      if(!children.has(name))children.set(name,element())
+      return children.get(name)
+    },
+    replaceChildren(){this.options=[]},append(option){this.options.push(option)}
+  }
+}
+
+test('sample Chat keeps unsent drafts in the shared composer without opening saved history',async t=>{
+  const {sampleChat}=await import('../src/sample-chat.mjs')
+  globalThis.document={createElement:element}
+  t.after(()=>{delete globalThis.document})
+  const sample=sampleChat({featureModel:()=>({model:'',effort:'low'}),read:()=>assert.fail('Unexpected context read')})
+  let root
+  const main={contains:()=>false,replaceChildren:node=>{root=node}}
+  sample.show(main)
+  assert.deepEqual(await sample.privacy(),{limit:5,local:true})
+  assert.equal(sample.backup,undefined)
+  assert.equal(sample.review,undefined)
+  const find=s=>root.querySelector(s)
+  assert.equal(find('.history').disabled,false)
+  assert.equal(find('.chat-controls').querySelector('.chat-connect').hidden,false)
+  assert.equal(typeof find('.context').onclick,'function')
+  assert.equal(typeof find('.photo-menu').onclick,'function')
+  const input=find('textarea')
+  input.value='Fictional question'
+  input.oninput()
+  await find('.send').onclick()
+  assert.match(find('.chat-error').textContent,/Sending is off in the sample/)
+  sample.show(main)
+  assert.equal(find('textarea').value,'Fictional question')
+  sample.reset()
+  sample.show(main)
+  await sample.privacy()
+  assert.equal(find('textarea').value,'')
+  sample.reset()
+})
+
 test('chat controller separates review from commit, checks the destination and keeps a local restore off Drive',async t=>{
   const {chatView}=await import('../src/chat.mjs')
-  // Only the empty conversation controls and async history transactions are needed.
-  function element(){
-    const children=new Map()
-    return {
-      ownerDocument:{defaultView:{}},dataset:{},classList:{toggle(){}},options:[],value:'',
-      setAttribute(){},addEventListener(){},close(){},remove(){},querySelectorAll(){return []},
-      get parentElement(){return this},
-      querySelector(name){
-        if(!children.has(name))children.set(name,element())
-        return children.get(name)
-      },
-      replaceChildren(){this.options=[]},append(option){this.options.push(option)}
-    }
-  }
   const rows=new Map(),writes=[],purges=[],syncs=[]
   const db={close(){},transaction(){
     const tx={abort(){this.aborted=true;this.onabort()},objectStore(){return {

@@ -139,7 +139,7 @@ export function reportContent(report,showOverview=true){
   </article>`
 }
 
-export function openReports({api,modal,owner,selected}) {
+export function openReports({api,modal,selected}) {
   modal('Yummary archive',`<section id="health-summaries">
     <div class="report-filters">
       <label>Frequency<select name="kind">${Object.entries(reportLabels).map(([id,label])=>`<option value="${id}">${label}</option>`).join('')}</select></label>
@@ -149,7 +149,7 @@ export function openReports({api,modal,owner,selected}) {
     </div>
     <p class="foot report-run-status"></p>
     <div class="report-body" aria-live="polite" aria-busy="true"></div>
-    ${owner?'<button type="button" class="link report-schedule" data-do="report-schedule">Yummary schedule</button>':''}
+    <button type="button" class="link report-schedule" data-do="report-schedule">Yummary schedule</button>
     </section>`)
   const panel=document.querySelector('#health-summaries')
   const kind=panel.querySelector('[name=kind]')
@@ -179,8 +179,8 @@ export function openReports({api,modal,owner,selected}) {
       runStatus.textContent=[last,pendingCount?pendingCount+' '+(pendingCount===1?'summary':'summaries')+' pending.':''].filter(Boolean).join(' ')
       const queue=job?`<div class="report-queue-status"><strong>${esc(jobLabels[job.state])}</strong>
         <p>${esc([job.message,quotaTiming(job.nextAt,job.resetUnknown)].filter(Boolean).join(' '))}</p>
-        ${owner&&kind.value!=='half-year'&&job.canRetry?'<button type="button" class="outline" id="retry-report">Retry summary</button>':''}</div>`:''
-      const refresh=owner&&!job&&kind.value!=='half-year'&&canRefresh
+        ${kind.value!=='half-year'&&job.canRetry?'<button type="button" class="outline" id="retry-report">Retry summary</button>':''}</div>`:''
+      const refresh=!job&&kind.value!=='half-year'&&canRefresh
       const button=refresh?`<button type="button" class="outline" id="revise-report">${report.analysis?'Update with AI':'Generate with AI'}</button>`:''
       const body=queue+(stale?staleNotice:'')+(data.outdatedFoods?foodNotice:'')+
         button+(!report&&job?'':reportContent(report))+'<p class="report-error" role="alert"></p>'

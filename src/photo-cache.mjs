@@ -1,6 +1,6 @@
 // Only this database holds image bytes. Keep the journal and chat replicas text-only.
-const day=86400000
-export const limits={meal:{age:day,count:10,bytes:20000000},chat:{age:30*day,count:Infinity,bytes:50000000}}
+import {limits} from './web/photo-limits.mjs'
+export {limits}
 const empty=()=>({meal:true,chat:true,items:[]})
 const matches=(a,b)=>a.kind===b.kind&&a.owner===b.owner&&a.id===b.id
 

@@ -105,11 +105,11 @@
     },
     {
       "version": 15,
-      "displayVersion": "1.2.2",
-      "title": "More room for sample meals",
-      "changes": "The sample now opens without a banner below the header. Tap Sample to reset your changes or exit.",
-      "privacy": "Sample edits still stay in memory and disappear when you reload. Your saved journal stays separate.",
-      "cost": "No new fees or requests."
+      "displayVersion": "1.3",
+      "title": "Explore the full journal interface with sample meals",
+      "changes": "Try Chat, preview meal photos, explore Settings and review the Yummary schedule. The Sample button replaces the banner and opens reset and exit controls.",
+      "privacy": "In the sample, drafts and photos stay in page memory. Reload to reset. Sending, AI analysis, account access, backups and sync stay off.",
+      "cost": "The sample makes no AI requests and uses no credits or VIP quota."
     }
   ]
 }

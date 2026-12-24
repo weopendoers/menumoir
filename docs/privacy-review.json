@@ -1,13 +1,124 @@
 {
   "evidence": {
     "base": "8a156c4eb0ed8b8447638266d9511c952bd941fd",
-    "digest": "bd8d5e91b2fb4285a0c1b8fa96262275b723321354da958387d45169a16beb6c",
+    "digest": "607f8970a6543d2fb736576c028fd9dcbad325799af0b21c8375415a0d18d78d",
     "changes": [
+      {
+        "path": "build.mjs",
+        "change": "modified",
+        "categories": [
+          "storage",
+          "release"
+        ]
+      },
+      {
+        "path": "scripts/pinned-build.mjs",
+        "change": "modified",
+        "categories": [
+          "permissions",
+          "storage",
+          "release"
+        ]
+      },
+      {
+        "path": "src/chat-context.mjs",
+        "change": "modified",
+        "categories": [
+          "aiPromptsAndFields"
+        ]
+      },
+      {
+        "path": "src/chat-dialogs.mjs",
+        "change": "modified",
+        "categories": [
+          "aiPromptsAndFields"
+        ]
+      },
+      {
+        "path": "src/chat-history.mjs",
+        "change": "modified",
+        "categories": [
+          "storage",
+          "aiPromptsAndFields",
+          "defaults"
+        ]
+      },
+      {
+        "path": "src/chat-limits.mjs",
+        "change": "added",
+        "categories": [
+          "aiPromptsAndFields"
+        ]
+      },
+      {
+        "path": "src/chat-merge.mjs",
+        "change": "modified",
+        "categories": [
+          "storage",
+          "aiPromptsAndFields",
+          "defaults"
+        ]
+      },
+      {
+        "path": "src/chat-photos.mjs",
+        "change": "modified",
+        "categories": [
+          "storage",
+          "aiPromptsAndFields"
+        ]
+      },
+      {
+        "path": "src/chat-stream.mjs",
+        "change": "modified",
+        "categories": [
+          "aiPromptsAndFields"
+        ]
+      },
+      {
+        "path": "src/chat-view.mjs",
+        "change": "added",
+        "categories": [
+          "permissions",
+          "encryption",
+          "storage",
+          "aiPromptsAndFields",
+          "defaults",
+          "costs"
+        ]
+      },
+      {
+        "path": "src/chat.mjs",
+        "change": "modified",
+        "categories": [
+          "permissions",
+          "encryption",
+          "storage",
+          "aiPromptsAndFields",
+          "defaults",
+          "costs"
+        ]
+      },
       {
         "path": "src/demo.html",
         "change": "modified",
         "categories": [
-          "other"
+          "network",
+          "defaults"
+        ]
+      },
+      {
+        "path": "src/photo-cache.mjs",
+        "change": "modified",
+        "categories": [
+          "storage"
+        ]
+      },
+      {
+        "path": "src/privacy.html",
+        "change": "modified",
+        "categories": [
+          "storage",
+          "defaults"
         ]
       },
       {
@@ -20,19 +131,97 @@
         ]
       },
       {
+        "path": "src/sample-chat.mjs",
+        "change": "added",
+        "categories": [
+          "storage",
+          "aiPromptsAndFields",
+          "defaults",
+          "costs"
+        ]
+      },
+      {
+        "path": "src/sample-journal.mjs",
+        "change": "modified",
+        "categories": [
+          "storage",
+          "costs"
+        ]
+      },
+      {
+        "path": "src/sample-settings.mjs",
+        "change": "added",
+        "categories": [
+          "storage",
+          "aiPromptsAndFields",
+          "defaults",
+          "costs"
+        ]
+      },
+      {
+        "path": "src/sample.mjs",
+        "change": "modified",
+        "categories": [
+          "storage",
+          "defaults"
+        ]
+      },
+      {
         "path": "src/ui.css",
         "change": "modified",
         "categories": [
+          "storage",
           "defaults"
+        ]
+      },
+      {
+        "path": "src/web/app.mjs",
+        "change": "modified",
+        "categories": [
+          "encryption",
+          "storage",
+          "aiPromptsAndFields",
+          "defaults",
+          "costs"
+        ]
+      },
+      {
+        "path": "src/web/health-summaries.mjs",
+        "change": "modified",
+        "categories": [
+          "aiPromptsAndFields",
+          "defaults",
+          "costs"
+        ]
+      },
+      {
+        "path": "src/web/meal-estimate.mjs",
+        "change": "modified",
+        "categories": [
+          "encryption",
+          "storage",
+          "aiPromptsAndFields",
+          "costs"
+        ]
+      },
+      {
+        "path": "src/web/photo-limits.mjs",
+        "change": "modified",
+        "categories": [
+          "other"
         ]
       }
     ]
   },
   "disclosure": {
-    "costs": "Removing the sample banner makes no network requests and leaves billing and AI usage unchanged.",
-    "defaults": "Only the unused banner styles were removed. No account settings or defaults have changed.",
-    "other": "The demo no longer displays a reset reminder and exit link below the header. The Sample button still opens the reminder, reset and exit controls.",
-    "release": "Version 1.2.2 advances the internal sequence to 15. Release permissions, compatibility and update behavior stay the same.",
-    "storage": "The release note describes existing behavior. Fictional edits still live only in page memory, disappear on reload and never reach the saved journal or Drive."
+    "aiPromptsAndFields": "The sample now shows Chat, context, photo analysis, follow-ups, targets and Yummary actions. Sending and generation stop locally. No provider receives prompts, photos or journal fields. The regular app uses the same Chat controller, context, prompts and limits as before.",
+    "costs": "Previewing controls cannot use a key, VIP quota or provider credits. Paid request reviews, Chat sending and automatic schedules in a regular journal are unchanged.",
+    "defaults": "The sample now shows the controls of a journal without a connected provider. Reload clears local changes. It cannot enable automatic AI. The regular journal keeps its existing settings and Chat defaults.",
+    "encryption": "Moving the Chat view separates the history adapter from its UI. Regular journals keep the same encryption and recovery formats. Sample drafts and pictures remain in memory and never enter encrypted storage.",
+    "network": "The sample now allows blob image URLs for local thumbnails. Its policy still blocks connections and form submission. No AI, Drive, sign-in or update clients load in the sample. Opening an external help link visits its destination.",
+    "other": "Chat and photo limits moved into shared modules so the sample can use them without importing network or database code. The limits are unchanged.",
+    "permissions": "Selecting photos uses the same file picker as the journal. The sample disables password, key and backup inputs and cannot sign in, change device permissions or sync. The regular app requests no new access.",
+    "release": "Version 1.3 advances the sequence to 15. The sample reuses the journal settings markup and keeps the Sample control visible. The personal offline build omits the sample. Update selection, compatibility and publication permissions are unchanged.",
+    "storage": "Sample meals, edits, text drafts, preview photos, context and settings stay in page memory until reset or reload. The sample cannot access the saved journal, persistent Chat history or photo cache. It cannot import or export backups."
   }
 }

@@ -1,17 +1,6 @@
 import {seal,unseal} from './core.mjs'
 import {openReplica} from './protection.mjs'
-import {retain} from './chat-merge.mjs'
-
-export {retain}
-// Older browser histories require explicit consent before their first sync.
-export const browserOnly=history=>history.deviceOnly??(history.changed==null&&(history.chats.length>0||history.limit!==5))
-export function updated(history,chat){
-  if(chat.temporary||!history.limit)return history
-  const {id,title,turns,choice}=chat
-  const item={id,title,choice:structuredClone(choice),
-    turns:turns.map(({id,at,text,answer,photos,stopped})=>({id,at,text,answer,photos,stopped}))}
-  return {...history,chats:retain([item,...history.chats.filter(c=>c.id!==id)],history.limit)}
-}
+export {retain,browserOnly,updated} from './chat-merge.mjs'
 
 // Keep conversation storage independent of the replicated journal and its
 // localStorage quota. Compare the last ciphertext inside the write transaction.

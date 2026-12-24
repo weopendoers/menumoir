@@ -1,6 +1,13 @@
-import {mountSample} from './web/app.mjs'
+import {mount} from './web/app.mjs'
 import {sampleJournal} from './sample-journal.mjs'
+import {sampleChat} from './sample-chat.mjs'
+import {sampleSettings} from './sample-settings.mjs'
 
-// Keep the normal account, unlock, storage and service clients out of this entry.
-const open=mountSample(sampleJournal())
+// Use the same views with no account, persistent storage or service clients.
+const store=sampleJournal()
+const chat=sampleChat(store)
+const preferences=sampleSettings(store,chat)
+const backups=()=>preferences('backups')
+const open=mount({...store,chat,preferences,aiEnabled:()=>false,
+  download:backups,exportReadable:backups,lock:()=>location.replace('./')})
 await open()

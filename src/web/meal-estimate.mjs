@@ -53,7 +53,7 @@ export async function photoJpeg(file,edge=1600){
   if(jpeg.size>maxJpegBytes)throw Error('A converted photo is larger than 4 MB. Choose a smaller image.')
   return jpeg
 }
-export function estimateDialog({api,featureModel,dialog,modal,editor,toast,writeDraft,clearDraft,keyHint,timestamp}){
+export function estimateDialog({api,featureModel,dialog,modal,editor,toast,writeDraft,clearDraft,keyHint,draftMessage,timestamp}){
 function photoDialog(files=[],time=null,description='',draft=null,entry=null,overrides={},pendingId=entry?.id??crypto.randomUUID(),follow=null,references=entry?.references||[]){
   files=[...files]
   let failed=false,clarified
@@ -198,7 +198,7 @@ function photoDialog(files=[],time=null,description='',draft=null,entry=null,ove
       for(const field of form.elements)field.disabled=true
       draft=await writeDraft(notes.value.trim(),time??timestamp(),draft,entry?.version?entry:null)
       showError('')
-      status.textContent='Text draft saved in the encrypted journal.'
+      status.textContent=draftMessage()
     }catch(error){
       showError(error.status===409?'A saved draft already exists or changed. Resume it before saving again.':error.message)
     }finally{

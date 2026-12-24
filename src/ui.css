@@ -47,6 +47,10 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
 #options .row{margin-top:8px}
 #options .hint:empty,#welcome .hint:empty{display:none}
 #sync.local{color:var(--green)}
+.sample #sync span{display:inline}
+@media(max-width:364px),(min-width:781px) and (max-width:1190px){
+  .sample #sync svg{display:none}
+}
 
 .trust,#welcome label.trust{display:flex;align-items:center;gap:9px;cursor:pointer}
 .trust input[type=checkbox]{margin:0;width:18px;height:18px;accent-color:var(--green);flex:none}

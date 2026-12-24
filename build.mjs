@@ -33,11 +33,21 @@ export function page(name='index.html'){
   const icons=file('assets/icons.svg').replace('<svg ','<svg style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true" ')
   return adjust(file('src/'+name).replace('<!--icons-->',()=>icons).replace('SECURITY_POLICY',policy))
 }
+// Reuse the actual settings controls without loading account or storage code.
+function samplePage(index){
+  const [settings]=index.match(/<dialog id="options"[\s\S]*?<\/dialog>/)
+  const [,install]=index.match(/(<div id="installContent">[\s\S]*?)<\/dialog>/)
+  const preview=settings.replace(/<section id="offlineSettings"[^>]*>/,match=>match+install)
+    .replaceAll('autocomplete="current-password"','autocomplete="off"')
+    .replace(/type="(password|file)"/g,'$& disabled')
+  return page('demo.html').replace('<!--sample-settings-->',()=>preview)
+}
 export function bundle(clientId=process.env.GOOGLE_CLIENT_ID||'',customize){
   if(clientId&&!/^\d+-[a-zA-Z0-9_-]+\.apps\.googleusercontent\.com$/.test(clientId))throw Error('Expected a public Google web client ID.')
+  const index=page()
   const files={
-    'index.html':page(),
-    'demo.html':page('demo.html'),
+    'index.html':index,
+    'demo.html':samplePage(index),
     'style.css':file('src/web/style.css')+'\n'+file('src/ui.css')+'\n'+file('src/chat.css')+'\n'+file('src/web/food-guide.css')+'\n'+file('src/web/yummary.css')+'\n'+file('src/web/ai-features.css')+'\n'+file('src/web/usage-panel.css'),
     'client.mjs':'export const clientId='+JSON.stringify(clientId)+'\n'
   }
@@ -51,8 +61,8 @@ export function bundle(clientId=process.env.GOOGLE_CLIENT_ID||'',customize){
   files['notices.txt']=[file('assets/lucide-license.txt'),file('assets/DM-Sans-LICENSE.txt'),file('assets/marked-license.txt')].join('\n')
   if(customize)customize(files)
   const source=customize?null:commit
-  for(const name of ['index.html','privacy.html'])
-    files[name]=files[name].replaceAll('<!--CURRENT_SOURCE-->',sourceLinks(source))
+  for(const name of ['index.html','demo.html','privacy.html'])
+    if(Object.hasOwn(files,name))files[name]=files[name].replaceAll('<!--CURRENT_SOURCE-->',sourceLinks(source))
   files['vip/index.html']=files['index.html'].replace('<head>','<head><base href="/">').replace("base-uri 'none'","base-uri 'self'")
   const worker=file('src/sw.js')
   const hash=createHash('sha256').update(worker).update(source||'').update(JSON.stringify(notes))

@@ -1,7 +1,7 @@
 import {nutrients} from './web/nutrients.mjs'
 import {today,addDays,total,completeNutrient,groupByDay} from './web/ui.mjs'
 import {dayCount} from './web/report-context.mjs'
-import {maxHistory} from './chat-stream.mjs'
+import {maxHistory} from './chat-limits.mjs'
 
 export const periods={none:'No meals',today:'Today',yesterday:'Yesterday',week:'Previous 7 days',month:'Previous 30 days',custom:'Custom dates',selected:'Selected meals'}
 export function defaults(){

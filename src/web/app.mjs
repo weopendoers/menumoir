@@ -12,15 +12,6 @@ import {sourcesView} from './profile-view.mjs'
 import {openFoodGuide} from './food-guide.mjs'
 import {openReports,yummaryView} from './health-summaries.mjs'
 
-// Older cached interfaces lack this entry and must not open a partial sample.
-export function mountSample(store){
-  const chat={show(main){
-    main.innerHTML='<h1>Chat</h1><section class="card">'+empty('Chat is off in the sample',
-      'Open your own journal and connect an AI provider to ask questions about meals.')+'</section>'
-  }}
-  return mount({...store,chat,lock:()=>location.replace('./')})
-}
-
 export function mount({api,featureModel,chat,photos,autoCheck,preferences,aiEnabled,lock,download,exportReadable,readDraft,writeDraft,clearDraft}){
 let unlocked=false
 const main=$('main'), header=$('header'), dialog=$('dialog')
@@ -188,7 +179,7 @@ function daily(){
     ${highlights(rows,state.goals,state.overview.layout)}
     <div class="split">${moreNutrients(rows,state.overview.layout.additional)}<section class="card meals"><div class="caption"><h2>${icon('Utensils')}Meal timeline <span class="badge">${rows.length} ${rows.length===1?'meal':'meals'}</span></h2>${btn('log','View log','ChevronRight','link after')}</div>
     ${rows.length?rows.map(e=>row(e)).join(''):`<div class="blank">${empty('No meals logged yet')}
-    <div class="actions">${state.owner?btn('photo','Describe or add photos','Camera','outline'):''}${btn('manual','Add manually','Pencil','outline')}</div></div>`}
+    <div class="actions">${btn('photo','Describe or add photos','Camera','outline')}${btn('manual','Add manually','Pencil','outline')}</div></div>`}
     ${rows.some(e=>e.needsEstimate||Object.keys(N).slice(0,4).some(k=>e.nutrients[k]==null))?'<p>Some values are missing. Totals include only recorded nutrients.</p>':''}
     </section></div>`
 }
@@ -227,7 +218,7 @@ function render(){
   document.title='Menumoir · '+tabs[page][1]
   header.innerHTML=`<div class="wrap">${brand}<nav>${Object.entries(tabs).map(([k,[i,t]])=>`<a href="${location.pathname}#${k}"${page===k?' class="active" aria-current="page"':''}>${icon(i,18)}${t}</a>`).join('')}</nav>
     <div class="tools"><button id="sync" data-do="sync"></button>
-    ${state.sync.sample?ib('goals','Settings2','Edit daily targets'):ib('settings','Settings','Settings')}</div></div>`
+    ${ib('settings','Settings','Settings')}</div></div>`
   syncLabel()
   if(page==='chat')return chat.show(main,photoJpeg)
   main.innerHTML=page==='daily'?daily():page==='trends'?state.chart:page==='goal'?goalPage():page==='summaries'?summariesPage():
@@ -262,7 +253,7 @@ function summariesPage(){
     <p>Nutrition and food patterns from your journal</p></div>
     <div class="summary-tools">
       <button type="button" class="link" data-do="summary-archive"${state.hasSummaryArchive?'':' hidden'}>${icon('CalendarRange',17)}Archive</button>
-      ${state.owner?btn('report-schedule','Schedule','Clock3','link'):''}</div></div>
+      ${btn('report-schedule','Schedule','Clock3','link')}</div></div>
     <p id="autoStatus" role="status" class="foot" hidden></p>
     <div id="summary-cards" class="summary-cards">${reportView()}</div>`
 }
@@ -270,13 +261,13 @@ function goalPage(){
   return `<div class="heading"><h1>Goal</h1></div><div class="goal-grid">
     <section class="card goal-card"><form id="goal-note"><label for="personal-goal">My nutrition goal</label>
       <textarea id="personal-goal" name="note" rows="5" placeholder="Eat more fiber by adding beans or whole grains to one meal a day.">${esc(state.goalNote)}</textarea>
-      ${state.owner?'<p class="foot">AI summaries use the full saved goal. Leave out details you do not want to send.</p>':''}
+      <p class="foot">AI summaries use the full saved goal. Leave out details you do not want to send.</p>
       <p role="alert"></p><div class="actions"><button type="submit" class="primary">${icon('Check')}Save goal</button><span role="status"></span></div>
     </form></section>
     <section class="card goal-card"><h2>${icon('Target')}Daily targets</h2><p>Set the amounts, ranges and limits used in Overview and the daily review.</p>
-    ${state.sync.sample?'':btn('suggest','Suggest daily targets','Sparkles','primary')}
+    ${btn('suggest','Suggest daily targets','Sparkles','primary')}
     ${btn('goals','Edit daily targets','Settings2','outline')}
-    ${state.owner?btn('report-schedule','Yummary schedule','Clock3','link report-schedule'):''}</section></div>`
+    ${btn('report-schedule','Yummary schedule','Clock3','link report-schedule')}</section></div>`
 }
 function reportSchedule(){
   const previous=state.reportSchedule
@@ -441,13 +432,13 @@ async function saveTargets(){
 }
 function settings(){
   modal('Daily targets',`<p>Enter an amount or a range such as 5–10. Clear a field to restore its label reference when available. Limits are upper bounds.</p>
-    ${state.sync.sample?'':'<p>For guided suggestions, open Goal → Suggest daily targets.</p>'}
-    ${state.owner?'<p>Targets save automatically to your encrypted journal.</p>':''}
+    <p>For guided suggestions, open Goal → Suggest daily targets.</p>
+    <p>Targets save automatically ${state.sync.sample?'until you reload':'to your encrypted journal'}.</p>
     <form id="target-form">${fields({...state.goals,...Object.fromEntries(targetChanges)},true)}
       <div class="target-feedback">
         <p role="status"></p><p role="alert"></p>
         <button type="button" id="retry-targets" class="outline" hidden>Retry saving targets</button>
-        ${state.owner?btn('backup','Download encrypted journal','Download','link')+btn('export','Export JSON','Download','link'):''}
+        ${btn('backup','Download encrypted journal','Download','link')+btn('export','Export JSON','Download','link')}
       </div>
     </form>`)
   const form=$('#target-form')
@@ -480,8 +471,8 @@ function timestamp(date){
 }
 function openLogChoices(){
   modal('Log food',`<div class="entry-choices">
-    ${state.owner?btn('photo','Estimate from text or photos','Sparkles','primary'):''}
-    ${state.owner&&readDraft()?btn('resume-draft','Resume meal draft','Pencil','outline'):''}
+    ${btn('photo','Estimate from text or photos','Sparkles','primary')}
+    ${readDraft()?btn('resume-draft','Resume meal draft','Pencil','outline'):''}
     ${btn('manual','Enter manually','Pencil','outline')}
     </div><section class="meal-picker"></section>`)
   logAgain(dialog.querySelector('.meal-picker'),api,entry=>{
@@ -494,8 +485,8 @@ function editor(e={}){
   const cache=photos?.(),review=e.photoDraft
   const edit=!!e.version, id=e.id||crypto.randomUUID(), t=e.local?e:timestamp(page==='daily'?day:today())
   const pending=Boolean(e.needsEstimate)
-  const canFollow=state.owner&&!pending
-  const canEstimate=review||edit&&state.owner&&(pending||e.source==='photo'||e.source==='text')
+  const canFollow=!pending
+  const canEstimate=review||edit&&(pending||e.source==='photo'||e.source==='text')
   const editEstimate=review&&!e.previous&&!pending
   modal(e.previous?'Review changes':edit?'Edit entry':pending?'Save pending estimate':e.source==='photo'?'Review photo estimate':e.source==='text'?'Review text estimate':'Log food',`
     <form>
@@ -525,7 +516,7 @@ function editor(e={}){
       name:d.name,notes:d.notes,nutrients,followUp:reviewHistory(e,form),draft:e.draft,needsEstimate:pending&&(!edit||d.needsEstimate==='on')})
     day=saved.local.slice(0,10)
     query=''
-    if(review){
+    if(review&&cache){
       try{
         const files=[]
         for(const file of review.files)files.push(await photoJpeg(file))
@@ -569,7 +560,7 @@ function editor(e={}){
     if(!files&&!edit)files=[]
     if(!files){
       for(const button of [estimate,follow])if(button)button.disabled=true
-      try{files=(await cache.get('meal',id,id)).map(mealPhoto)}
+      try{files=(await cache?.get('meal',id,id)??[]).map(mealPhoto)}
       catch{files=[]}
       if(!dialog.open||!form.isConnected)return
     }
@@ -597,6 +588,7 @@ function editor(e={}){
 }
 const photoDialog=estimateDialog({api,featureModel,dialog,modal,editor,toast,writeDraft,clearDraft,
   keyHint:'Add or remove a key under Settings → AI.',
+  draftMessage:()=>state.sync.sample?'Text draft saved until you reload.':'Text draft saved in the encrypted journal.',
   timestamp:()=>timestamp(page==='daily'?day:today())})
 function go(view){
   dialog.close()
@@ -639,7 +631,7 @@ const actions={
     nutrientList(state.entries.filter(e=>e.local.startsWith(day)),Object.keys(N),'all')),
   guide:openGuide,'food-guide':()=>foodGuide(),
   'guide-from-all':()=>openGuide(true),
-  'summary-archive':()=>openReports({api,modal,owner:state.owner,selected:state.selected}),
+  'summary-archive':()=>openReports({api,modal,selected:state.selected}),
   'report-schedule':reportSchedule,
 
   sync:()=>state.sync.sample?modal('Privacy and sync',`<p id="sync-message">${esc(state.sync.message)}</p>

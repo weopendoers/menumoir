@@ -1,8 +1,8 @@
 import {drawerControls} from './chat-model.mjs'
 import {esc,icon} from './web/ui.mjs'
 import {defaults,noContext,periods,includesToday,sharedJournal,priorTurns} from './chat-context.mjs'
-import {retain} from './chat-history.mjs'
-import {maxContext} from './chat-stream.mjs'
+import {retain} from './chat-merge.mjs'
+import {maxContext} from './chat-limits.mjs'
 
 const rangeDate=new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',timeZone:'UTC'})
 

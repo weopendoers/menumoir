@@ -4,6 +4,8 @@ Start with the [README](README.md) and [setup guide](docs/setup.md). Use English
 
 Use Node 24.13+ on the 24 line. Run `npm test`, `npm run build` and `(cd dist && shasum -a 256 -c checksums.txt)` in order. Add regression tests for changed behavior. Check affected UI on phones and desktop, including keyboard access and failures. Exercise both entry routes after auth or offline cache changes. Code publication does not authorize deployment.
 
+Keep the [sample](src/sample.mjs) on the same journal screens and controls as a journal without an API key, including Chat, photo estimates and Settings. Keep the Sample button visible at every width. Use fictional data in memory and block service calls, credentials and persistent changes at the action boundary.
+
 ## Version releases
 
 Use the [versioning rules](docs/versioning.md) for each release. Increment the internal sequence separately and keep published notes immutable. Show public versions in the app and user-facing release records. Preserve exact build identifiers for verification and rollback.

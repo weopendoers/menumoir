@@ -1,7 +1,7 @@
 // Invented examples for interface testing. These figures are not a food database.
 import {addDays,today} from './web/ui.mjs'
 import {combine} from './core.mjs'
-import {journal,idOf} from './journal.mjs'
+import {journal,idOf,view} from './journal.mjs'
 
 const demoGoal='Include beans or whole grains in one example meal each day.'
 
@@ -60,10 +60,21 @@ export function sampleJournal(day=today()){
   rows.push({id:idOf('goal'),rev:'30000000-0000-4000-8000-000000000001',
     parents:[],edited:rows[0].edited,value:{type:'setting',kind:'goal',data:demoGoal}})
   let events=combine([],rows)
-  return journal({
+  const store=journal({
     history:()=>events,
     save:changes=>{events=events.concat(changes)},
     status:()=>({state:'local',sample:true,message:'Sample only. Reload to reset your changes.'}),
     model:()=>null,connectedModels:()=>({})
   })
+  // Keep local reports, drafts and edits available without scheduling or
+  // submitting requests. Archive reads share the route used for generation.
+  async function api(path,data){
+    const [action]=path.split('?')
+    if(action==='photo'||action==='suggest-targets'||(action==='health-reports'&&data)||
+      (action==='report-schedule'&&data?.autoAI)){
+      throw Error('AI is off in the sample. Nothing was sent.')
+    }
+    return store.api(path,data)
+  }
+  return {...store,api,read:()=>view(events)}
 }

@@ -27,6 +27,7 @@ test('personal copy uses a closed module graph, local attribution and manual ent
   assert.match(page,/Local only/)
   assert.ok(page.includes(commit))
   assert.doesNotMatch(page,/value="(?:drive|openai|gemini)"|id="appUpdates"|CURRENT_SOURCE/)
+  assert.deepEqual(Object.keys(files).filter(name=>name==='demo.html'||name.startsWith('sample')),[])
   assert.equal(text('client.mjs'),'export const clientId=""\n')
   assert.doesNotMatch(text('app.mjs'),/\[value=drive\]|transferAction\('portableSwitch'/)
   if(files['portable.mjs']){
@@ -50,7 +51,8 @@ test('personal copy uses a closed module graph, local attribution and manual ent
 test('personal settings keep AI manual and preserve privacy changes without an update service',async t=>{
   const dir=mkdtempSync(join(tmpdir(),'personal-privacy-'))
   t.after(()=>rmSync(dir,{recursive:true,force:true}))
-  for(const name of ['ai-privacy.mjs','maximum-privacy.mjs','photo-cache.mjs']){
+  mkdirSync(join(dir,'web'))
+  for(const name of ['ai-privacy.mjs','maximum-privacy.mjs','photo-cache.mjs','web/photo-limits.mjs']){
     if(files[name])writeFileSync(join(dir,name),text(name))
   }
   const {readAIPrivacy,checkAIPrivacy}=await import(join(dir,'ai-privacy.mjs'))

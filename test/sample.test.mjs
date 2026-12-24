@@ -40,19 +40,49 @@ test('a new guest gets the same 90 days and edits stay inside one journal',async
     assert.deepEqual((await guest.api(daily)).entries,initial.entries)
     await guest.api('goal',{previous:initial.goalNote,note:'Example'})
     assert.equal((await second.api(daily)).goalNote,initial.goalNote)
-    await assert.rejects(guest.api('suggest-targets',{settings:guest.featureModel('targets')}),/connected model/)
+    assert.equal(guest.read().values.goal,'Example')
   }
+})
+
+test('sample offers local drafts and schedules while rejecting every AI action',async t=>{
+  t.mock.timers.enable({apis:['Date'],now:Date.parse(day+'T16:00:00Z')})
+  const guest=sampleJournal()
+  const time={local:day+'T12:00:00',zone:'UTC',offset:'+00:00'}
+  await guest.writeDraft('Fictional sandwich',time)
+  assert.equal(guest.readDraft().text,'Fictional sandwich')
+  assert.equal(sampleJournal().readDraft(),undefined)
+  const previous=guest.scheduleNow()
+  const schedule={...previous,previous,time:'09:00'}
+  await guest.api('report-schedule',{...schedule,autoAI:false})
+  assert.equal(guest.scheduleNow().time,'09:00')
+  await guest.api('state')
+  const {report}=await guest.api('health-reports?kind=daily')
+  assert.ok(report)
+  const cases=[
+    ['photo',new FormData()],
+    ['suggest-targets',{settings:guest.featureModel('targets')}],
+    ['health-reports',{kind:'daily',from:report.from}],
+    ['report-schedule',{...schedule,previous:guest.scheduleNow(),autoAI:true}]
+  ]
+  for(const [path,data] of cases)await assert.rejects(guest.api(path,data),/AI is off in the sample/)
+  assert.equal(guest.scheduleNow().autoAI,false)
+  assert.equal(guest.readDraft().text,'Fictional sandwich')
 })
 
 test('sample loads the same UI and journal without account, storage or network clients',async()=>{
   const files=bundle('123-example.apps.googleusercontent.com')
   const html=files['demo.html']
-  assert.match(html,/connect-src 'none'/)
   assert.match(html,/src="\.\/sample\.mjs"/)
   assert.doesNotMatch(html,/id="login"|src="\.\/app\.mjs"|BUILD_ID/)
   assert.doesNotMatch(html,/sample-bar|Edits reset on reload|Exit sample/)
-  assert.match(files['sample.mjs'],/import \{mountSample\} from '\.\/web\/app\.mjs'/)
-  assert.match(files['web/app.mjs'],/export function mountSample\(store\)/)
+  assert.match(html,/img-src 'self' blob: data:; connect-src 'none'/)
+  assert.match(html,/form-action 'none'/)
+  const categories=page=>page.match(/<section [^>]+data-category=[^>]+>/g)
+  assert.deepEqual(categories(html),categories(files['index.html']))
+  assert.match(html,/id="installContent"/)
+  assert.match(html,/type="password" disabled id="apiKey"/)
+  for(const [field] of html.matchAll(/<input [^>]*type="(?:password|file)"[^>]*>/g))assert.match(field,/ disabled/)
+  assert.doesNotMatch(files['web/app.mjs'],/state\.owner|Chat is off in the sample/)
   const dependencies=new Set()
   function visit(path){
     if(dependencies.has(path))return
@@ -64,8 +94,8 @@ test('sample loads the same UI and journal without account, storage or network c
     }
   }
   visit('sample.mjs')
-  for(const key of ['web/app.mjs','journal.mjs'])assert(dependencies.has(key))
-  for(const key of ['app.mjs','drive.mjs','chat.mjs','client.mjs','openai.mjs','gemini.mjs'])assert(!dependencies.has(key))
+  for(const key of ['web/app.mjs','journal.mjs','chat-view.mjs','settings.mjs','web/meal-estimate.mjs'])assert(dependencies.has(key))
+  for(const key of ['app.mjs','drive.mjs','chat.mjs','chat-history.mjs','chat-stream.mjs','photo-cache.mjs','client.mjs','openai.mjs','gemini.mjs'])assert(!dependencies.has(key))
   const installed=installation(files)
   await installed.cycle()
   assert.equal(await installed.serve('demo'),undefined)

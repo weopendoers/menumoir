@@ -1,4 +1,4 @@
-import {limits} from './photo-cache.mjs'
+import {limits} from './web/photo-limits.mjs'
 import {photoJpeg} from './web/meal-estimate.mjs'
 
 export const dataURL=blob=>new Promise((resolve,reject)=>{

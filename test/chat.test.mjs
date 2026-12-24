@@ -258,7 +258,7 @@ test('both routes ship the Chat tab and offline modules without the test endpoin
 })
 
 test('the single-line provider notice opens Context and describes Send',()=>{
-  const files=bundle(),chat=files['chat.mjs']
+  const files=bundle(),chat=files['chat-view.mjs']
   assert.match(chat,/aria-describedby="chat-sharing"/)
   assert.match(chat,/id="chat-sharing"[^>]*aria-haspopup="dialog"[^>]*>Chat goes to your AI provider\. <span>Context<\/span><\/button>/)
   assert.match(chat,/find\('\.chat-sharing'\)\.onclick=find\('\.context'\)\.onclick/)
