@@ -182,6 +182,14 @@
       "changes": "Link Google when you create a journal. Choose Forgot passphrase? Reset with Google to reopen and set a new passphrase. Existing journals can enroll from Privacy & Security.",
       "privacy": "Google holds an encrypted recovery copy in private app data. Browser-only journal entries still stay on your device. Recovery needs the linked Google account and an encrypted journal copy.",
       "cost": "Google recovery makes no AI requests and uses no credits or VIP quota."
+    },
+    {
+      "version": 25,
+      "displayVersion": "1.10",
+      "title": "Choose how to reset your journal Password",
+      "changes": "Create a journal with a Password and skip recovery if you prefer. Reset from an enrolled Face ID device or use Google and one security answer. Review or re-enroll under Settings → Privacy & Security → Password recovery.",
+      "privacy": "Browser-only journals stay on this device. Online recovery is optional. Menumoir stores your questions, salted answer verifiers and an encrypted journal key. Google sign-in alone cannot reset your Password.",
+      "cost": "Password recovery uses no AI credits or VIP quota. Online recovery uses network data and depends on Google and Menumoir's service."
     }
   ]
 }

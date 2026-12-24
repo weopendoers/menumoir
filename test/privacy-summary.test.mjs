@@ -87,10 +87,10 @@ test('both app routes keep privacy controls offline and restrict network access'
 })
 
 test('privacy center distinguishes last verified recovery, device access and effective Drive routes',()=>{
-  assert.match(describe()['Google recovery'],/Unknown/)
-  assert.match(describe({recovery:true})['Google recovery'],/^On at last check/)
-  assert.match(describe({recovery:false})['Google recovery'],/^Off at last check/)
-  assert.match(describe({drive:false,recovery:true})['Google recovery'],/encrypted recovery data/)
+  assert.match(describe()['Password recovery'],/Unknown/)
+  assert.match(describe({recovery:true})['Password recovery'],/^On at last check/)
+  assert.match(describe({recovery:false})['Password recovery'],/^Off at last check/)
+  assert.match(describe({drive:false,recovery:true})['Password recovery'],/encrypted journal/)
   assert.match(describe({trusted:true})['Device access'],/Trusted/)
   assert.match(describe({trusted:true,protectedKey:true})['Device access'],/Face ID/)
   assert.match(describe({drive:false,linked:true})['Drive services'],/journal sync off/)

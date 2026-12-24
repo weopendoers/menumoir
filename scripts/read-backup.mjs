@@ -33,7 +33,7 @@ async function prompt(){
   const rl=createInterface({input:process.stdin,output,terminal:true,historySize:0})
   rl.once('SIGINT',()=>rl.close())
   try{
-    process.stderr.write('Original recovery key or passphrase (hidden): ')
+    process.stderr.write('Original Password or recovery key (hidden): ')
     return await rl.question('')
   }finally{rl.close();process.stderr.write('\n')}
 }
@@ -54,7 +54,7 @@ async function main([kind,path,flag,out,...extra]){
 }
 if(resolve(process.argv[1]||'')===fileURLToPath(import.meta.url)){
   main(process.argv.slice(2)).catch(()=>{
-    console.error('Unable to finish. Check the file type, recovery key or passphrase, supported version and size. For JSON, resolve conflicts first and choose a new, writable path.')
+    console.error('Unable to finish. Check the file type, Password or recovery key, supported version and size. For JSON, resolve conflicts first and choose a new, writable path.')
     process.exitCode=1
   })
 }

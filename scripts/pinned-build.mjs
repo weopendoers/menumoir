@@ -50,7 +50,7 @@ function customize(files,commit){
   }
   files['web/app.mjs']=files['web/app.mjs'].replace("document.title='Menumoir · '","document.title='Menumoir · Local · '")
   const source='<p style="overflow-wrap:anywhere">Personal copy of Menumoir by OpenDoers. Source at github.com/weopendoers/menumoir, commit <code>'+commit+'</code>.</p>'
-  const info='<p>'+scope+'</p>'+source+'<p>Keep an encrypted backup and your recovery key separately. Clearing site data can erase this journal. Your local software, browser and extensions must be trusted.</p>'
+  const info='<p>'+scope+'</p>'+source+'<p>Keep an encrypted backup and your Password separately. Clearing site data can erase this journal. Your local software, browser and extensions must be trusted.</p>'
   let page=replace(files['index.html'],policy,documentPolicy)
   // The fixed local host and worker accept exact file paths without queries.
   page=replace(page,'./style.css?build=BUILD_ID','./style.css')

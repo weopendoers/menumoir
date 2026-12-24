@@ -1,11 +1,11 @@
 # Local recovery
 
-You can keep using your journal without OpenDoers, Google or an AI provider. You need a trusted copy of the source, Node.js 24.13.0, the files below and their original recovery keys or passphrases. The reader runs without a browser, network, package install or sign-in.
+You can keep using your journal without OpenDoers, Google or an AI provider. You need a trusted copy of the source, Node.js 24.13.0, the files below and their original recovery keys or Passwords. The reader runs without a browser, network, package install or sign-in.
 
 ## Before leaving a host
 
 1. Finish edits. If you sync, wait for **Synced** and check **Chat history** separately on each device. Preserve files from any device with offline changes. A backup contains only committed records available here.
-2. In **Settings → Backups & export**, choose **Export encrypted backup** for the journal and **Export encrypted chats** for saved conversations. Keep the files with their dates and store the original recovery keys or passphrases separately. A later key change leaves older files unchanged. Face ID and account recovery cannot unlock these downloads independently.
+2. In **Settings → Backups & export**, choose **Export encrypted backup** for the journal and **Export encrypted chats** for saved conversations. Keep the files with their dates and store the original recovery keys or Passwords separately. A later key change leaves older files unchanged. Face ID and account recovery cannot unlock these downloads independently.
 3. For a copy you can open in another tool, expand **Export readable data** for journal JSON or meal CSV. The reader below also produces chat JSON. Anyone with readable files can see their contents. Keep them on private encrypted storage, outside the repository and cloud-synced folders.
 4. Test the files before clearing anything. Keep a second offline copy. If you only have downloaded Drive snapshots, preserve every Journal and Chats writer file. Check each individually, then merge all available files of each type in an isolated journal. A single writer can be behind. Hidden account data, recovery files and browser storage indexes are unsuitable for import.
 
@@ -29,20 +29,20 @@ PORT=47932 node server.mjs --offline
 
 The fetch reads only the local repository. This independent checkout keeps the exact commit for builds that display source information. Check that the status is clean. Open [the pinned local app](http://127.0.0.1:47932/). Use a dedicated port and profile. Stop the server with Ctrl+C. To restart, return to the same checkout and repeat the last command. Keep using the same hostname, port and profile. Browser data belongs to that origin. It is separate from the checkout, any other local port and the hosted journal. Keep exporting backups.
 
-The server binds to loopback and serves only the built app. Offline mode leaves the Google client ID blank, disables rehearsal routes and restricts app connections to that origin. Use the hosted app for new journal enrollment and passphrase resets. The offline reader below can still open existing backups with their original credential. It serves the same code until you replace the source. A hosted change cannot update this origin. Manual logging, charts, saved reports, saved chats and backup checks work without the internet. Sign-in, sync and AI require online services. External links can still navigate away. Disconnect the network for an isolated rehearsal. Never enter provider keys for this workflow.
+The server binds to loopback and serves only the built app. Offline mode leaves the Google client ID blank, disables rehearsal routes and restricts app connections to that origin. Create and unlock browser-only journals locally. The hosted app is required for online Password recovery. The offline reader below can still open existing backups with their original credential. It serves the same code until you replace the source. A hosted change cannot update this origin. Manual logging, charts, saved reports, saved chats and backup checks work without the internet. Sign-in, sync and AI require online services. External links can still navigate away. Disconnect the network for an isolated rehearsal. Never enter provider keys for this workflow.
 
 A pinned copy misses later fixes. To test an upgrade, keep the old copy and port, check out the reviewed new revision separately, choose another unused port and restore copies of the backups. Never reuse the port for unrelated code. Browser storage and the offline cache can be evicted. Keep the source and verified backups independently.
 
 ## Verify or read a file offline
 
-From the trusted source directory, substitute your filenames and enter the original recovery key or passphrase at the hidden terminal prompt. Do not pass secrets as arguments or environment variables.
+From the trusted source directory, substitute your filenames and enter the original recovery key or Password at the hidden terminal prompt. Do not pass secrets as arguments or environment variables.
 
 ```sh
 node scripts/read-backup.mjs journal /path/to/journal.enc
 node scripts/read-backup.mjs chats /path/to/history.chats.enc
 ```
 
-A successful check authenticates and decodes that file and prints counts only. Compare them with what you expect. Nonzero conflict or incompatible counts need review in the app. No check can detect a missing newer snapshot or prove who supplied a file. Wrong type, wrong key or passphrase, unsupported data or damage can prevent reading. Keep the originals intact.
+A successful check authenticates and decodes that file and prints counts only. Compare them with what you expect. Nonzero conflict or incompatible counts need review in the app. No check can detect a missing newer snapshot or prove who supplied a file. Wrong type, wrong key or Password, unsupported data or damage can prevent reading. Keep the originals intact.
 
 For **unencrypted UTF-8 JSON**, supply a new output filename explicitly. The reader refuses to overwrite a file. Journal conflicts block readable export until resolved.
 
@@ -53,11 +53,11 @@ node scripts/read-backup.mjs chats /path/to/history.chats.enc --write-json /priv
 
 ## Restore into a separate browser
 
-Use a fresh profile at the hosted app or in the isolated rehearsal with fictional data. On the welcome screen, expand **Restore a local backup**, choose **Create journal for restore** and verify your Google recovery account. Set a new journal passphrase for this browser. Keep the original key or passphrase to open the backup. Keep the original installation intact. In **Settings → Backups & export**, use **Import backup → Review backup → Merge backup** for journal files. If the preview shows recovered follow-up details, check the affected meals and their saved manual protections after reopening. Verify meals, pending entries, goals, daily totals, reports and conflicts. Check the imported schedule before enabling any paid AI.
+Use a fresh profile at the hosted app or in the isolated rehearsal with fictional data. On the welcome screen, expand **Restore a local backup**, choose **Create journal for restore**. Set a new journal Password for this browser. Keep the original key or Password to open the backup. Keep the original installation intact. In **Settings → Backups & export**, use **Import backup → Review backup → Merge backup** for journal files. If the preview shows recovered follow-up details, check the affected meals and their saved manual protections after reopening. Verify meals, pending entries, goals, daily totals, reports and conflicts. Check the imported schedule before enabling any paid AI.
 
 Use **Import chats → Review backup → Merge chats** for conversations. Compare the counts and the destination shown. Cancel if anything looks unexpected. If needed, increase **Chat history → Save conversations** before merging. The default is five. Deleted IDs prevent an older backup from reviving conversations. Review an older copy separately using the offline reader if you need to see its text. Importing into a journal with chat sync enabled propagates changes and deletions to Drive. Browser-only imports stay local until you enable chat sync.
 
-Lock, reload and unlock with the new journal passphrase. Compare the same records again. Import the same files a second time and expect no additions. A failed local write, changed tab or changed preview calls for a fresh review. Keep backups and free space elsewhere if storage runs low. The file limit is 96 MiB. Drive chat sync has a smaller 3,500,000-byte limit.
+Lock, reload and unlock with the new journal Password. Compare the same records again. Import the same files a second time and expect no additions. A failed local write, changed tab or changed preview calls for a fresh review. Keep backups and free space elsewhere if storage runs low. The file limit is 96 MiB. Drive chat sync has a smaller 3,500,000-byte limit.
 
 ## Understand the formats
 

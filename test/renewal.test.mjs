@@ -75,57 +75,39 @@ test('Gemini uses structured JSON, images and goals with a header-only key',asyn
   assert(!ai.ready())
 })
 
-test('only explicit legacy ticket recovery uses Google identity and tickets stay bound to their origin',async()=>{
+test('both hosts retire account-wide wrapping material for legacy requests and fresh recovery uses scoped sign-in',async()=>{
   const domain='https://menumoir.weopendoers.org'
-  const at=(site,data)=>new Request(site+'/oauth/session',{method:'POST',headers:{Origin:site,'Content-Type':'application/json'},body:JSON.stringify(data)})
-  const verify=(site,id)=>async(url,options)=>{
-    if(url.includes('/about?')){
-      assert.equal(options.headers.Authorization,'Bearer dummy')
-      return Response.json({user:{permissionId:id}})
-    }
-    if(options.body.get('grant_type')==='authorization_code')assert.equal(options.body.get('redirect_uri'),site+'/oauth-return')
-    else assert.equal(options.body.get('refresh_token'),'sample')
-    return Response.json({access_token:'dummy',scope:'https://www.googleapis.com/auth/drive.appdata https://www.googleapis.com/auth/drive.file',refresh_token:'sample',expires_in:3600})
-  }
-  const obtain=async(site,id,legacyRecovery=true)=>{
-    const send=verify(site,id)
-    const first=await (await session(at(site,{...auth,legacyRecovery:true}),env,send)).json()
-    assert.equal(first.recovery,undefined)
-    const old=await (await session(at(site,{ticket:first.ticket,recovery:true}),env,send)).json()
-    assert.equal(old.recovery,undefined)
-    return (await session(at(site,{ticket:first.ticket,account:'ignored',legacyRecovery}),env,send)).json()
-  }
-  const left=await obtain(origin,'owner'),right=await obtain(domain,'owner')
-  assert.equal(left.recovery.length,44)
-  assert.equal(left.recovery,right.recovery)
-  assert.notEqual(left.recovery,(await obtain(domain,'other')).recovery)
-  assert.equal((await obtain(domain,'owner',false)).recovery,undefined)
-  assert.equal((await session(at(domain,{ticket:left.ticket}),env,verify(domain,'owner'))).status,401)
-})
-
-test('Google recovery is account-bound and only a fresh code can request it',async()=>{
+  const config={...env,PASSWORD_RECOVERY_SECRET:'1'.repeat(64)}
   const appData='https://www.googleapis.com/auth/drive.appdata'
   const syncScope=appData+' https://www.googleapis.com/auth/drive.file'
-  const send=(id,scope)=>async(url,{body,headers})=>{
+  const at=(site,data)=>new Request(site+'/oauth/session',{method:'POST',
+    headers:{Origin:site,'Content-Type':'application/json'},body:JSON.stringify(data)})
+  const send=(id,scope)=>async(url,{headers})=>{
     if(url.includes('/about?')){
       assert.equal(headers.Authorization,'Bearer synthetic')
       return Response.json({user:{permissionId:id}})
     }
     return Response.json({access_token:'synthetic',scope,expires_in:3600,refresh_token:'synthetic refresh'})
   }
-  const recoveryOnly=await (await session(request({...auth,recoveryOnly:true}),env,send('owner',appData))).json()
-  assert(recoveryOnly.journalRecovery&&recoveryOnly.recoveryAccount)
-  assert(!recoveryOnly.ticket&&!recoveryOnly.recovery)
-  const driveGrant=await (await session(request({...auth,googleRecovery:true}),env,send('owner',syncScope))).json()
-  assert(driveGrant.ticket)
-  assert.equal(driveGrant.journalRecovery,recoveryOnly.journalRecovery)
-  assert.equal(driveGrant.recoveryAccount,recoveryOnly.recoveryAccount)
-  const another=await (await session(request({...auth,recoveryOnly:true}),env,send('other',appData))).json()
-  assert.notEqual(another.journalRecovery,recoveryOnly.journalRecovery)
-  assert.equal((await session(request({...auth,recoveryOnly:true}),env,send('owner',syncScope))).status,403)
-  assert.equal((await session(request({ticket:driveGrant.ticket,recoveryOnly:true}),env,send('owner',appData))).status,401)
-  const renewed=await (await session(request({ticket:driveGrant.ticket,googleRecovery:true}),env,send('owner',syncScope))).json()
-  assert(!renewed.journalRecovery&&!renewed.recoveryAccount)
+  const grants=[]
+  for(const site of [origin,domain]){
+    const old=await (await session(at(site,{...auth,googleRecovery:true}),config,send('owner',syncScope))).json()
+    assert(old.ticket)
+    assert(!old.journalRecovery&&!old.recovery&&!old.recoverySession)
+    const retired=await (await session(at(site,{ticket:old.ticket,legacyRecovery:true,passwordRecovery:true}),config,send('owner',syncScope))).json()
+    assert(!retired.recovery&&!retired.recoverySession)
+    const oldLocal=await (await session(at(site,{...auth,recoveryOnly:true}),config,send('owner',appData))).json()
+    assert(!oldLocal.journalRecovery&&!oldLocal.recovery&&!oldLocal.recoverySession)
+    const payload={...auth,recoveryOnly:true,passwordRecovery:true}
+    const verified=await (await session(at(site,payload),config,send('owner',appData))).json()
+    assert(verified.recoverySession&&verified.recoveryAccount)
+    assert(!verified.ticket&&!verified.journalRecovery&&!verified.recovery)
+    assert.equal((await session(at(site,payload),config,send('owner',syncScope))).status,403)
+    grants.push({old,verified})
+  }
+  assert.equal(grants[0].verified.recoveryAccount,grants[1].verified.recoveryAccount)
+  assert.notEqual(grants[0].verified.recoverySession,grants[1].verified.recoverySession)
+  assert.equal((await session(at(domain,{ticket:grants[0].old.ticket}),config,send('owner',syncScope))).status,401)
 })
 
 test('handoff targets only the fixed app routes and uses the exact registered gateway on exchange',async()=>{

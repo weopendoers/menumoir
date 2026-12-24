@@ -40,7 +40,7 @@ export function passphraseSetup($,save){
   function start({create=false,restore=false,recovered=false,enroll=false,requireCurrent=true,info}){
     reset()
     pending={create,restore,recovered,enroll}
-    const action=enroll?'Set up Google recovery':create?'Set a journal passphrase':'Change journal passphrase'
+    const action=create?'Set a journal Password':recovered?'Reset password':'Change password'
     $('protectionTitle').textContent=action
     $('protectionInfo').textContent=info
     $('rotationNote').hidden=create||enroll
@@ -48,7 +48,7 @@ export function passphraseSetup($,save){
     next.required=repeat.required=!enroll
     $('currentBox').hidden=create||!requireCurrent
     current.required=!$('currentBox').hidden
-    $('protectNext').textContent=enroll?'Set up recovery':create?'Create journal':'Save passphrase'
+    $('protectNext').textContent=create?'Create journal':recovered?'Reset password':'Save password'
     dialog.showModal()
     focus()
   }
@@ -64,12 +64,12 @@ export function passphraseSetup($,save){
     error.textContent=''
     const newPass=next.value
     if(!job.enroll&&Array.from(newPass.trim()).length<6){
-      error.textContent='Use at least 6 characters for your new passphrase.'
+      error.textContent='Use at least 6 characters for your new Password.'
       next.focus()
       return
     }
     if(!job.enroll&&newPass!==repeat.value){
-      error.textContent='The passphrases don’t match.'
+      error.textContent='The passwords don’t match.'
       repeat.focus()
       return
     }

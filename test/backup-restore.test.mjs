@@ -76,7 +76,7 @@ test('both entry routes expose a separate password form and a review step before
     assert.match(welcome,/Restore a local backup/)
     assert.match(welcome,/id="startRestore"[^>]*hidden>Create journal for restore/)
     assert.match(welcome,/\.chats\.enc[^<]*Import chats/)
-    assert.match(html,/id="restoreIntro" hidden>[^<]*original recovery key or passphrase to preview/)
+    assert.match(html,/id="restoreIntro" hidden>[^<]*original Password or recovery key to preview/)
     assert.match(html,/<input type="file" id="backup"/)
     const dialog=html.match(/<dialog id="restore"[^]*?<\/dialog>/)?.[0]
     assert.match(dialog,/<input id="restorePass" type="password"[^>]*required/)

@@ -3,7 +3,7 @@ import {cacheLocation,chatLocation} from './privacy-summary.mjs'
 const $=id=>document.getElementById(id)
 const groups={
   routeList:['Journal','Device access','AI requests','Auto Yummary'],
-  storageRoutes:['Drive services','Google recovery','Membership']
+  storageRoutes:['Drive services','Password recovery','Membership']
 }
 
 // Keep controls outside the lists. Sync can refresh the values while a keyboard

@@ -1,6 +1,6 @@
 # Leaving the app
 
-Open **Settings → Privacy & Security → Privacy Center** in an unlocked journal. Save your work and keep a recovery key offline before changing lock settings.
+Open **Settings → Privacy & Security → Privacy Center** in an unlocked journal. Save your work and keep your Password offline before changing lock settings.
 
 - **Hide app preview** tries to cover the page immediately. The system can take a snapshot before the app receives the event.
 - With Face ID enabled, the default **Auto-lock** covers the screen after two minutes away. Verification restores your work. The session, drafts and running requests stay in memory.

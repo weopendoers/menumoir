@@ -16,7 +16,7 @@ function encode(bytes) {
 const random = n => crypto.getRandomValues(new Uint8Array(n))
 const tag = 'Menumoir:drive:v1'
 export async function material(pass, salt=encode(random(16))) {
-  if (Array.from(pass.trim()).length < 6) throw Error('Use a passphrase of at least 6 characters.')
+  if (Array.from(pass.trim()).length < 6) throw Error('Use a Password of at least 6 characters.')
   const base=await crypto.subtle.importKey('raw',encoder.encode(pass),'PBKDF2',false,['deriveBits'])
   const raw=await crypto.subtle.deriveBits({name:'PBKDF2',salt:decode(salt),hash:'SHA-256',iterations:600000},base,256)
   return {salt,raw:encode(new Uint8Array(raw))}
@@ -50,7 +50,7 @@ async function readEnvelope(text,secret,purpose,merge) {
     const value=JSON.parse(new TextDecoder().decode(bytes))
     if(purpose!==tag)return value
     return {keys,events:merge([],value)}
-  } catch { throw Error('Cannot unlock this journal. Check the recovery key or passphrase and file. Nothing was overwritten.') }
+  } catch { throw Error('Cannot unlock this journal. Check the Password or older recovery key and file. Nothing was overwritten.') }
 }
 
 export function meal(input) {

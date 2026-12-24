@@ -10,14 +10,14 @@ export function dataRoutes({drive,synced,state,linked,renewal,member,recovery,tr
   const status=state==='blocked'?syncStatus.blocked:linked===false?'paused · reconnect to sync':synced?'complete':syncStatus[state]||'pending'
   rows.push(['Journal',drive?'Encrypted in this browser. Google Drive sync '+status+'.':
     'Encrypted in this browser. Switching off sync leaves earlier Drive copies in place.'])
-  rows.push(['Device access',protectedKey?'Face ID or system verification protects the saved key. Your recovery key or passphrase also works.':
+  rows.push(['Device access',protectedKey?'Face ID or system verification protects the saved key. Your Password or older recovery key also works.':
     trusted?'Trusted · Anyone using this browser profile can reopen automatically. Lock journal removes ordinary trust.':
-    'Automatic opening is off. Keep your recovery key or passphrase safe.'])
-  rows.push(['Google recovery',recovery===true?(drive?
-    'On at last check · Signing in can unlock this journal and its synced API keys.':
-    'On at last check · Google holds encrypted recovery data for this browser’s journal.'):
-    recovery===false?'Off at last check · Set up Google recovery in Privacy & Security.':
-    'Unknown · Review Google recovery in Privacy & Security.'])
+    'Automatic opening is off. Keep your Password or older recovery key safe.'])
+  rows.push(['Password recovery',recovery===true?(drive?
+    'On at last check · Online reset needs the linked Google account, a security answer and access to the synced journal.':
+    'On at last check · Online reset needs the linked Google account, a security answer and this browser’s encrypted journal.'):
+    recovery===false?'Off at last check · Add questions in Password recovery.':
+    'Unknown · Review your options in Password recovery.'])
   const route=id=>providers[id]?.vip?'OpenDoers → OpenAI (VIP)':id==='gemini'?'Direct to Google Gemini':'Direct to OpenAI'
   const destination=id=>providers[id]?.ready?route(id):'Not connected'
   const names={openai:'OpenAI',gemini:'Gemini'}

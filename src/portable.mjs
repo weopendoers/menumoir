@@ -54,7 +54,7 @@ export async function planPortable(events,keys,chat,file,pass){
   try{
     checkEnvelope(file,portableLimit)
     payload=await unseal(file,pass,purpose)
-  }catch{throw Error('Cannot open transfer. Check the original key or passphrase and the .transfer.enc file.')}
+  }catch{throw Error('Cannot open transfer. Check the original Password or recovery key and the .transfer.enc file.')}
   if(payload?.version!==1||!payload.chats)throw Error('Incomplete or unsupported transfer. Keep the original file.')
   const rows=history(payload.events)
   const next=mergeHistory(events,rows)
