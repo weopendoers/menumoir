@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import {drive} from '../src/drive.mjs'
 import {scheduleConsent} from '../src/ai-privacy.mjs'
 import {openAI} from '../src/openai.mjs'
-import {derive,material,importMaterial,change,seal,summary} from '../src/core.mjs'
+import {derive,material,importMaterial,change,seal,openJournalFile,sameHistory,summary} from '../src/core.mjs'
 
 const local='2026-12-19T09:15'
 const meal={name:'Synthetic oats',local,zone:'UTC',amounts:{kcal:185},notes:'Fictional',source:'manual'}
@@ -14,9 +14,16 @@ const check=()=>{}
 const initial=()=>({events:[],keys,writer:crypto.randomUUID(),check})
 const food=crypto.randomUUID()
 function mock(beforePatch){
-  const files=new Map(),sessions=[]
+  const files=new Map(),sessions=[],uploads=[],downloads=[]
   let pending
-  let fail=0
+  let fail=0,lostReply=false
+  function saved(id,body){
+    if(files.get(id).appProperties?.role==='journal'){
+      uploads.push({id,bytes:body.length})
+      if(lostReply){lostReply=false;throw Error('Synthetic lost acknowledgement')}
+    }
+    return Response.json({id})
+  }
   const request=async(url,opts)=>{
     assert.equal(opts.headers.Authorization,'Bearer testing')
     assert.equal(opts.cache,'no-store')
@@ -38,13 +45,16 @@ function mock(beforePatch){
         if(pending.method==='POST'){
           const {id}=insert(files,JSON.stringify(pending.meta),false)
           files.get(id).contents=opts.body
-          return Response.json({id})
+          return saved(id,opts.body)
         }
         assert.equal(id,pending.id)
         assert.equal(pending.match,'"'+files.get(id).version+'"')
         opts={...opts,method:'PATCH'}
       }
-      if(opts.method==='POST')return Response.json(insert(files,opts.body,u.searchParams.has('uploadType')))
+      if(opts.method==='POST'){
+        const {id}=insert(files,opts.body,u.searchParams.has('uploadType'))
+        return saved(id,opts.body)
+      }
       assert.equal(opts.method,'PATCH')
       const file=files.get(id)
       await beforePatch?.(file)
@@ -52,14 +62,20 @@ function mock(beforePatch){
       if(file.rejectWrite)return new Response('',{status:503})
       file.version=String(Number(file.version)+1)
       file.contents=opts.body
-      return Response.json({id})
+      return saved(id,opts.body)
     }
-    if(u.searchParams.has('alt'))return new Response(files.get(id).contents,{headers:{etag:'"'+files.get(id).version+'"'}})
+    if(u.searchParams.has('alt')){
+      const file=files.get(id)
+      if(file.appProperties?.role==='journal')downloads.push({id,bytes:file.contents.length})
+      return new Response(file.contents,{headers:{etag:'"'+file.version+'"'}})
+    }
     return Response.json({files:listing(files,u)})
   }
   const client=()=>{const api=drive(request);api.authorize('testing',3600);return api}
-  return {files,client,sessions,fail:n=>{fail=n}}
+  return {files,client,sessions,uploads,downloads,fail:n=>{fail=n},loseReply:()=>{lostReply=true}}
 }
+
+const changesFile=(m,writer)=>[...m.files.values()].find(f=>f.appProperties?.writer===writer+'-tail')
 
 test('a legacy encrypted recovery copy is left intact and cannot be requested by the new client',async()=>{
   const m=mock(),api=m.client(),journal=initial()
@@ -82,6 +98,8 @@ test('a synced journal opens with verified recovery material and repairs interru
   const recovered=new Map([[current.salt,current]])
   A.events.push(change([],food,meal))
   Object.assign(A,await client.sync(A))
+  A.events.push(change(A.events,food,{...meal,notes:'Synced change before rotation'}))
+  Object.assign(A,await client.sync(A))
   const account=(await client.account()).id,anchor=A.anchor
   const recover=async api=>{
     const salt=await api.recoverySalt(account,anchor)
@@ -92,10 +110,12 @@ test('a synced journal opens with verified recovery material and repairs interru
   assert.deepEqual(reopened.events,A.events)
   const nextPass='Fictional Drive replacement',nextMaterial=await material(nextPass)
   recovered.set(nextMaterial.salt,nextMaterial)
-  const replica=m.files.get(anchor)
+  const replica=changesFile(m,A.writer)
   replica.rejectWrite=true
   await assert.rejects(client.protect({account,anchor,keys:reopened.keys,recoveryMaterial:reopened.recoveryMaterial,
     nextMaterial,newPass:nextPass,check}),/interrupted/)
+  assert.equal(JSON.parse(m.files.get(anchor).contents).salt,nextMaterial.salt)
+  assert.equal(JSON.parse(replica.contents).salt,current.salt)
   replica.rejectWrite=false
   const finished=await recover(m.client())
   assert.equal(finished.keys.salt,nextMaterial.salt)
@@ -106,21 +126,25 @@ test('a synced journal opens with verified recovery material and repairs interru
 })
 
 test('an intervening write to this replica is preserved and merged after a stale upload fails',async()=>{
-  const {seal}=await import('../src/core.mjs')
-  const remote=change([],food,meal)
+  const remote=change([],crypto.randomUUID(),meal)
   const m=mock(async file=>{
-    if(file.version==='1'){
-      file.contents=await seal([remote],keys)
+    if(file.appProperties?.changes&&file.version==='1'){
+      const prior=await openJournalFile(file.contents,keys)
+      file.contents=await seal([...prior.events,remote],keys)
       file.version='2'
     }
   })
   const a=m.client(),A=initial()
   Object.assign(A,await a.sync(A))
-  A.events=[change([],crypto.randomUUID(),{...meal,name:'Test toast'})]
-  await assert.rejects(a.sync(A),/412/)
-  assert.deepEqual((await m.client().inspect(pass)).events,[remote])
+  const first=change([],food,meal)
+  A.events=[first]
   await a.sync(A)
-  assert.deepEqual((await m.client().inspect(pass)).events,[remote,...A.events])
+  const next=change([],crypto.randomUUID(),{...meal,name:'Test toast'})
+  A.events.push(next)
+  await assert.rejects(a.sync(A),/412/)
+  assert.deepEqual((await m.client().inspect(pass)).events,[first,remote])
+  await a.sync(A)
+  assert.deepEqual((await m.client().inspect(pass)).events,[first,remote,next])
 })
 
 test('two writers merge independent snapshots, edits, offline writes and deletions',async()=>{
@@ -148,7 +172,7 @@ test('two writers merge independent snapshots, edits, offline writes and deletio
   await a.sync(A)
   Object.assign(B,await b.sync(B))
   assert.equal(summary(B.events,'2026-12-19').meals.length,0)
-  assert.equal([...m.files.values()].filter(f=>f.appProperties.role==='journal'||f.name.includes('keys')).length,2)
+  assert.equal([...m.files.values()].filter(f=>f.appProperties.role==='journal'||f.name.includes('keys')).length,3)
 })
 test('account changes, wrong passwords, expired authorization and corrupt data fail closed',async()=>{
   const m=mock(),a=m.client(),A=initial()
@@ -414,7 +438,8 @@ test('migration verifies one visible merged copy, keeps hidden history, and sepa
   const update=change(A.events,food,{...meal,notes:'New revision'})
   A.events.push(update)
   await a.sync(A)
-  assert.notEqual(journal.contents,prior)
+  assert.equal(journal.contents,prior)
+  assert.deepEqual((await unseal(changesFile({files},A.writer).contents,keys)).events,[first,update])
   assert.equal(files.get('legacy').contents,original)
   assert.deepEqual((await client().inspect(pass)).events,A.events)
   const filename=await a.backup(A.events,keys,A.anchor,check)
@@ -561,21 +586,146 @@ test('personal background estimates recover by ID and request cleanup without a 
   assert.equal(ai.background(),false)
 })
 
-test('large v1 snapshots use a verified upload session for create, update and backup',async()=>{
+test('a large journal exchanges only recent revisions after the baseline is cached',async t=>{
   const m=mock()
-  const api=m.client(),writer=crypto.randomUUID()
-  const events=Array.from({length:1000},()=>change([],crypto.randomUUID(),{...meal,notes:'x'.repeat(3900)}))
-  const {anchor}=await api.sync({events,keys,writer,check})
-  assert(m.files.get(anchor).contents.length>5000000)
-  events.push(change(events,events[0].id,null))
-  await api.sync({events,keys,writer,anchor,check})
+  const a=m.client(),b=m.client(),A=initial(),B=initial()
+  A.events=Array.from({length:1000},()=>change([],crypto.randomUUID(),{...meal,notes:'x'.repeat(3900)}))
+  Object.assign(A,await a.sync(A))
+  const checkpoint=m.files.get(A.anchor)
+  const baselineBytes=checkpoint.contents.length
+  assert(baselineBytes>5000000)
+  await a.inspect(keys,A.anchor)
+  Object.assign(B,await b.sync(B))
+  m.uploads.length=m.downloads.length=0
+  const parent=A.events[0],edit=change(A.events,parent.id,{...meal,amounts:{kcal:0}})
+  A.events.push(edit)
+  await a.sync(A)
+  Object.assign(B,await b.sync(B))
+  const tail=changesFile(m,A.writer)
+  assert.deepEqual((await openJournalFile(tail.contents,keys)).events,[parent,edit])
+  assert.deepEqual(B.events,A.events)
+  assert.equal(checkpoint.version,'1')
+  assert.deepEqual(m.uploads.map(f=>f.id),[tail.id])
+  assert(m.uploads[0].bytes<baselineBytes/500)
+  assert.deepEqual(m.downloads.map(f=>f.id),[tail.id,tail.id])
+  t.diagnostic(`${baselineBytes} baseline bytes, ${m.uploads[0].bytes} upload bytes, ${m.downloads[1].bytes} peer download bytes`)
+  await b.sync(B)
+  assert.equal(m.uploads.length,1)
+  assert.equal(m.downloads.length,2)
+  const current=await m.client().reread(keys,A.anchor)
+  assert.deepEqual(current,A.events)
+})
+
+test('large consolidation keeps the prior tail and verified v1 backups retain every revision',async()=>{
+  const {planRestore}=await import('../src/journal-backup.mjs')
+  const m=mock(),api=m.client(),A=initial()
+  A.events=Array.from({length:1000},()=>change([],crypto.randomUUID(),{...meal,notes:'x'.repeat(3900)}))
+  Object.assign(A,await api.sync(A))
+  const parent=A.events[0]
+  A.events.push(change(A.events,parent.id,null))
+  await api.sync(A)
+  const tail=changesFile(m,A.writer),initialTail=tail.contents
+  A.events.push(...Array.from({length:128},()=>change([],crypto.randomUUID(),meal)))
+  const checkpoint=m.files.get(A.anchor)
+  checkpoint.rejectWrite=true
+  await assert.rejects(api.sync(A),error=>error.retryable===true)
+  assert.equal(tail.contents,initialTail)
+  assert.equal((await m.client().reread(keys,A.anchor)).length,1001)
+  checkpoint.rejectWrite=false
+  await api.sync(A)
+  assert.equal(tail.contents,initialTail)
+  assert.deepEqual((await openJournalFile(m.files.get(A.anchor).contents,keys)).events,A.events)
+  const next=change([],crypto.randomUUID(),meal)
+  A.events.push(next)
   const fresh=m.client()
-  assert.deepEqual(await fresh.reread(keys,anchor),events)
-  await fresh.backup(events,keys,anchor,check)
+  await fresh.sync(A)
+  assert.deepEqual((await openJournalFile(tail.contents,keys)).events,[next])
+  assert.equal((await fresh.describe()).count,2)
+  assert.deepEqual(await fresh.reread(keys,A.anchor),A.events)
+  await fresh.backup(A.events,keys,A.anchor,check)
   const file=[...m.files.values()].find(f=>f.appProperties?.role==='backup')
-  const {unseal}=await import('../src/core.mjs')
-  assert.deepEqual((await unseal(file.contents,keys)).events,events)
-  assert.deepEqual(m.sessions,['POST','PATCH','POST'])
+  const restored=await planRestore([],file.contents,keys)
+  assert.deepEqual(restored.next,A.events)
+  assert.equal((await planRestore(restored.next,file.contents,keys)).added,0)
+  assert.deepEqual(m.sessions,['POST','PATCH','PATCH','POST'])
+})
+
+test('lost acknowledgements reconcile both change creation and update without writing again',async()=>{
+  const m=mock(),A=initial()
+  Object.assign(A,await m.client().sync(A))
+  for(let i=0;i<2;i++){
+    A.events.push(change([],crypto.randomUUID(),meal))
+    m.loseReply()
+    await assert.rejects(m.client().sync(A),error=>error.retryable===true)
+    const before=m.uploads.length
+    assert.deepEqual((await m.client().sync(A)).events,A.events)
+    assert.equal(m.uploads.length,before)
+    assert.equal((await m.client().describe()).count,2)
+  }
+  const tail=changesFile(m,A.writer)
+  assert([...m.files.values()].some(f=>f.appProperties?.journal===tail.id))
+  tail.trashed=true
+  await assert.rejects(m.client().sync(A),/missing or moved/)
+  assert.equal(m.uploads.length,3)
+})
+
+test('follow-up recovery persists even when the checkpoint has the same revision ID',async()=>{
+  const m=mock(),a=m.client(),A=initial()
+  const parent=change([],food,meal)
+  const full=change([parent],food,{...meal,followUp:{original:'Fictional oats',turns:[],fixed:['kcal']}})
+  A.events=[parent,{...full,value:meal}]
+  Object.assign(A,await a.sync(A))
+  A.events=[parent,full]
+  await a.sync(A)
+  const tail=changesFile(m,A.writer)
+  assert.deepEqual((await openJournalFile(tail.contents,keys)).events,A.events)
+  const append=change([],crypto.randomUUID(),meal)
+  A.events.push(append)
+  await a.sync(A)
+  assert.deepEqual(await m.client().reread(keys,A.anchor),A.events)
+  assert.deepEqual((await openJournalFile(tail.contents,keys)).events,A.events)
+})
+
+test('an encrypted delta over the byte limit goes into the writer checkpoint',async()=>{
+  const m=mock(),a=m.client(),A=initial()
+  Object.assign(A,await a.sync(A))
+  A.events=Array.from({length:51},()=>change([],crypto.randomUUID(),{...meal,notes:'x'.repeat(3900)}))
+  await a.sync(A)
+  assert.equal((await a.describe()).count,1)
+  assert(m.files.get(A.anchor).contents.length>256*1024)
+  assert.deepEqual(await m.client().reread(keys,A.anchor),A.events)
+})
+
+test('offline edit and deletion retain both versions in either arrival order and resolve once',async()=>{
+  const start=change([],food,meal),control=change([],crypto.randomUUID(),meal)
+  const deleted=change([start],food,null),edited=change([start],food,{...meal,amounts:{kcal:210}})
+  for(const order of [[deleted,edited],[edited,deleted]]){
+    const m=mock(),a=m.client(),b=m.client(),A=initial(),B=initial()
+    A.events=[start,control]
+    Object.assign(A,await a.sync(A))
+    B.anchor=A.anchor
+    A.events=[start,control,order[0]]
+    B.events=[start,control,order[1]]
+    await a.sync(A)
+    await b.sync(B)
+    const fresh=m.client(),remote=await fresh.reread(keys,A.anchor)
+    const day=summary(remote,'2026-12-19')
+    assert.equal(day.conflicts.length,1)
+    assert.deepEqual(day.meals.map(event=>event.id),[control.id])
+    const resolution=change(remote,food,null)
+    assert.deepEqual(new Set(resolution.parents),new Set([deleted.rev,edited.rev]))
+    const oldTail=changesFile(m,B.writer).contents
+    await a.sync({...A,events:[...remote,resolution]})
+    const previousUploads=m.uploads.length
+    await b.sync(B)
+    assert.equal(m.uploads.length,previousUploads)
+    assert.equal(changesFile(m,B.writer).contents,oldTail)
+    const reread=await m.client().reread(keys,A.anchor)
+    assert(sameHistory(reread,[...remote,resolution]))
+    const resolved=summary(reread,'2026-12-19')
+    assert.equal(resolved.conflicts.length,0)
+    assert.deepEqual(resolved.meals.map(event=>event.id),[control.id])
+  }
 })
 
 test('Drive only marks network, timeout, stale precondition, rate limit and server failures for retry',async()=>{

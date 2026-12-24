@@ -9,6 +9,7 @@ import {checkMembership,manage} from './membership.mjs'
 import {exportPortable,planPortable,portableLimit} from './portable.mjs'
 import {exportBackup,planRestore} from './journal-backup.mjs'
 import {openLocal,saveLocal} from './local-journal.mjs'
+import {localCredentials,personalProviders} from './local-credentials.mjs'
 import {gemini} from './gemini.mjs'
 import {sameTab,begin,returning,exchange} from './offline-auth.mjs'
 import {profiles,keepGrant,takeGrant} from './accounts.mjs'
@@ -43,7 +44,7 @@ import {photoCache} from './photo-cache.mjs'
 import {chatView} from './chat.mjs'
 import {rotateChats} from './chat-history.mjs'
 import {journal,view} from './journal.mjs'
-import {journalSync,syncRetries} from './journal-sync.mjs'
+import {journalSync,journalWatch,syncRetries} from './journal-sync.mjs'
 import {mealConflict} from './web/meal-conflict.mjs'
 import { material, importMaterial, seal, unseal, historyExtends, mergeHistory, change, summary } from './core.mjs'
 const $=id=>document.getElementById(id)
@@ -66,24 +67,29 @@ const protectedHere=()=>maximum().enabled
 function checkPersonal(api,automatic=false){
   guardPersonal(checkMaximum(localStorage,slot,aiPrivacy),{
     managed:api.managed,automatic,background:aiPrivacy.background,repair:aiPrivacy.repair,
-    synced:synced.size>0,drive:mode==='drive'
+    synced:driveKeys.size>0,drive:mode==='drive'
   })
 }
 const ai=openAI(fetch,{backgroundSetting:()=>aiPrivacy?.background??false})
 const clients={openai:ai,gemini:gemini()}
-const synced=new Set()
+const deviceCredentials=()=>localCredentials(localStorage,slot)
+const personalSources=new Map(),driveKeys=new Set(),unreadableKeys=new Set(),forgottenKeys=new Set()
+const driveKeySignal=()=>slot+':drive-key-change'
+const driveKeyMarker=()=>localStorage.getItem(driveKeySignal())
 const tabId=crypto.randomUUID()
 let syncedRevision
 const revokeSchedule=()=>scheduleConsent(localStorage,slot).revoke()
 const viaInvite=location.pathname==='/vip/'
 const membership=()=>cloud.available()&&metadata&&metadata.id===account?metadata.membership:null
 const activePlan=()=>!protectedHere()&&mode==='drive'&&membership()?.state.active
+const unavailableVIP={managed:true,ready:()=>false,usage:()=>''}
 const apiFor=(id,preview=false)=>{
-  if(id==='openai'&&activePlan()&&(preview?$('useBenefit').checked:aiPrivacy?.personal===false))return membership().managed
+  if(id==='openai'&&(preview?$('useBenefit').checked:aiPrivacy?.personal===false))
+    return activePlan()?membership().managed:unavailableVIP
   return clients[id]
 }
 $('adminLogin').onclick=$('adminSettings').onclick=()=>manage(membership())
-$('useBenefit').onchange=()=>{$('sessionKey').checked=true;$('apiKey').value='';keyInfo();saveAIChoice()}
+$('useBenefit').onchange=()=>{resetKeyForm();keyInfo();saveAIChoice()}
 function restoreAIPrivacy(){
   aiPrivacy=readAIPrivacy(localStorage,slot)
   if($('options').open)settingsSummary()
@@ -96,15 +102,25 @@ function restoreAIPrivacy(){
 const editingAI=()=>$('provider').value
 const selectedAI=()=>providerFor(store.modelSettings().model)
 const connectedModels=()=>aiPrivacy?.manual?{}:availableModels(apiFor('openai').ready(),apiFor('gemini').ready())
-function restoreKeys({values,revision}){
-  if(ai.managed||maximum().keysPaused)return
-  syncedRevision=undefined
-  for(const [id,client] of Object.entries(clients)){
-    if(values[id]){
-      if(!client.ready()||synced.has(id)){client.configure(values[id]);synced.add(id)}
-    }else if(synced.delete(id))client.clear()
-  }
-  syncedRevision=revision
+function clearPersonal(id){
+  clients[id].clear()
+  personalSources.delete(id)
+}
+function setPersonal(id,value,source){
+  const previous=personalSources.get(id)
+  if(previous?.kind!==source.kind||previous?.record!==source.record)clearPersonal(id)
+  clients[id].configure(value)
+  personalSources.set(id,source)
+}
+function credentialCurrent(id,api,version){
+  const source=personalSources.get(id)
+  if(version!==api.credentialVersion?.())return false
+  if(api.managed)return true
+  if(source?.kind==='device')return deviceCredentials().current(id,source.record)
+  if(source?.kind==='drive')return driveKeyMarker()===source.record
+  return true
+}
+function refreshKeyStatus(){
   if(!aiPrivacy.manual)provider=apiFor(selectedAI()).ready()?selectedAI():'none'
   if($('options').open){
     if(!$('aiSettings').hidden&&!$('apiKey').value)keyInfo()
@@ -112,8 +128,58 @@ function restoreKeys({values,revision}){
     settingsSummary()
   }
 }
+function restoreKeys({values,revision,marker}){
+  if(ai.managed||maximum().keysPaused||driveKeyMarker()!==marker)return
+  for(const id of personalProviders){
+    const source=personalSources.get(id)
+    if(values[id]){
+      driveKeys.add(id)
+      if(!unreadableKeys.has(id)&&!forgottenKeys.has(id)&&(!source||source.kind==='drive'&&(revision!==syncedRevision||marker!==source.record)))
+        setPersonal(id,values[id],{kind:'drive',record:marker})
+    }else{
+      driveKeys.delete(id)
+      if(source?.kind==='drive')clearPersonal(id)
+    }
+  }
+  syncedRevision=revision
+  refreshKeyStatus()
+}
+async function driveCredentialSnapshot(update){
+  const current={cloud,slot,keys},marker=driveKeyMarker()
+  const result=await cloud.credentialSnapshot(keys,update)
+  checkTab()
+  if(cloud!==current.cloud||slot!==current.slot||keys!==current.keys||mode!=='drive')
+    throw Error('Journal changed. Check API key settings.')
+  return {...result,marker}
+}
 async function readKeys(){
-  if(!ai.managed&&!maximum().keysPaused&&mode==='drive'&&anchor&&cloud.available())restoreKeys(await cloud.credentialSnapshot(keys))
+  if(!ai.managed&&!maximum().keysPaused&&mode==='drive'&&anchor&&cloud.available())
+    restoreKeys(await driveCredentialSnapshot())
+}
+async function restoreDeviceKeys(){
+  if(ai.managed||protectedHere())return
+  const storage=deviceCredentials(),current=keys
+  for(const id of personalProviders){
+    const record=storage.record(id)
+    if(!record)continue
+    try{
+      const value=await storage.read(id,current,record)
+      checkTab()
+      if(keys===current&&storage.current(id,record))setPersonal(id,value,{kind:'device',record})
+    }catch{unreadableKeys.add(id)}
+  }
+}
+function deviceKeysChanged(id){
+  const source=personalSources.get(id)
+  if(source?.kind==='device'&&!deviceCredentials().current(id,source.record)){
+    clearPersonal(id)
+    cancelReview()
+    forgottenKeys.add(id)
+  }
+  unreadableKeys.delete(id)
+  refreshKeyStatus()
+  privacy.refreshSummary()
+  void refresh.update()
 }
 async function rememberDrive(){
   try{
@@ -178,8 +244,7 @@ function modelOptions(){
   else if(Object.hasOwn(list,previousModel.model))select.value=previousModel.model
 }
 $('provider').onchange=()=>{
-  $('apiKey').value=''
-  $('sessionKey').checked=true
+  resetKeyForm()
   keyInfo()
   saveAIChoice()
 }
@@ -421,19 +486,26 @@ async function metered(api,input,feature,automatic=false,options){
     checkPersonal(api,automatic)
     options?.validate?.()
     if(session!==autoSession||!keys||!test&&aiPrivacy.manual||!api.ready()||api!==apiFor(provider,test)||
-        credential!==api.credentialVersion?.()||$('screenLock').open||document.hidden)
+        !credentialCurrent(provider,api,credential)||$('screenLock').open||document.hidden)
       throw Error('AI settings changed. Check the provider before sending.')
     if(!navigator.onLine)throw Error('Offline. Reconnect to use AI.')
   }
   const approval=await prepareSend(input,{api,feature,guard:validate,signal:options?.signal,
     preferences:test?reviews():undefined,temporary:options?.temporary,directChat:feature==='chat'&&!protectedHere()})
-  return meter.track({model,effort,provider,feature,automatic,vip},async onUsage=>{
+  const result=await meter.track({model,effort,provider,feature,automatic,vip},async onUsage=>{
     try{
-      const result=await (options?api.chat(input,{...options,...approval,onUsage}):api.run(input,{...approval,onUsage}))
+      const result=await (options?api.chat(input,{...options,...approval,onUsage,append(delta){
+        if(session===autoSession&&credentialCurrent(provider,api,credential))options.append?.(delta)
+      }}):api.run(input,{...approval,onUsage}))
       approval.onResult(true)
       return result
     }catch(error){approval.onResult(false);throw error}
   },{queued:test,signal:options?.signal,validate:()=>{validate();approval.checkReview?.()}})
+  checkTab()
+  checkAIPrivacy(localStorage,slot,privacy)
+  if(session!==autoSession||api!==apiFor(provider,test)||!credentialCurrent(provider,api,credential))
+    throw Error('AI access changed. Check usage before trying again.')
+  return result
 }
 function chatClient(model){
   const api=apiFor(providerFor(model))
@@ -443,12 +515,13 @@ async function analyze(input,{feature=input.targets?'targets':input.meal?'follow
   const id=providerFor(input.model)
   if(aiPrivacy.manual||!apiFor(id).ready())throw Error('Enable '+(id==='gemini'?'Gemini':'OpenAI')+' in Settings → AI for this model.')
   if(!navigator.onLine)throw Error('Offline. Save as pending and estimate when you reconnect.')
-  const api=apiFor(id),session=autoSession,privacy=aiPrivacy
+  const api=apiFor(id),session=autoSession,privacy=aiPrivacy,credential=api.credentialVersion?.()
   const panel=!automatic&&document.querySelector('main + dialog[open] > .caption')
   const schedule=input.summary&&JSON.stringify(store.scheduleNow())
-  return runStructured(input,{api,meter,feature,automatic,beforeSend,preferences:reviews(),drive:mode==='drive',enabled:privacy.repair,validate(phase){
+  const result=await runStructured(input,{api,meter,feature,automatic,beforeSend,preferences:reviews(),drive:mode==='drive',enabled:privacy.repair,validate(phase){
     checkTab()
-    if(session!==autoSession||!keys||aiPrivacy.manual||api!==apiFor(id)||!api.ready()||!navigator.onLine)
+    if(session!==autoSession||!keys||aiPrivacy.manual||api!==apiFor(id)||!api.ready()||!navigator.onLine||
+       !credentialCurrent(id,api,credential))
       throw Error('Check your AI settings and connection before trying again.')
     checkAIPrivacy(localStorage,slot,privacy)
     checkPersonal(api,automatic)
@@ -458,6 +531,11 @@ async function analyze(input,{feature=input.targets?'targets':input.meal?'follow
        schedule&&schedule!==JSON.stringify(current)||panel&&(!panel.isConnected||!panel.closest('dialog[open]')))
       throw Error('Request changed. Check usage before trying again.')
   }})
+  checkTab()
+  checkAIPrivacy(localStorage,slot,privacy)
+  if(session!==autoSession||api!==apiFor(id)||!credentialCurrent(id,api,credential))
+    throw Error('AI access changed. Check usage before trying again.')
+  return result
 }
 
 function notify(text='',ok=false){
@@ -498,18 +576,33 @@ function checkTab(){
 async function cache(next,newKeys=keys,target=mode,link=anchor,access,recoveryAccount){
   checkTab()
   if(keys?mode!==target:snapshot&&JSON.parse(snapshot).mode!==target)revokeSchedule()
+  const keyChanged=savedSalt&&savedSalt!==newKeys.salt
+  const failedKeys=[]
   const persist=async()=>{
     checkTab()
     const existing=newKeys.salt===savedSalt?JSON.parse(snapshot||'{}').recoveryAccount:undefined
     snapshot=await saveLocal({slot,snapshot,storage:localStorage,events:next,keys:newKeys,
       previous:events,prior:keys,access,check:checkTab,
       metadata:{mode:target,anchor:link,writer,account,recoveryAccount:recoveryAccount||existing}})
+    if(keyChanged){
+      const storage=deviceCredentials()
+      for(const id of personalProviders){
+        try{
+          const record=storage.record(id)
+          if(record!==null)storage.forget(id,record)
+        }catch{failedKeys.push(id)}
+      }
+    }
   }
   if(navigator.locks)await navigator.locks.request(slot+':storage',persist)
   else await persist()
   const prior=keys
   events=next;keys=newKeys;mode=target;anchor=link
-  if(savedSalt&&savedSalt!==keys.salt)await activity.open(true)
+  if(keyChanged){
+    clearAIConnections()
+    for(const id of failedKeys)unreadableKeys.add(id)
+    await activity.open(true)
+  }
   savedSalt=keys.salt
   if(prior&&prior.salt!==keys.salt&&!deviceRecord&&remembered){
     remembered=false
@@ -653,7 +746,8 @@ async function openJournal(resuming=false,recover=false,validate,{creationMateri
     throw Error('Drive is paused. Reopen to review the local copy.')
   let state,rekeyed=false
   if(recover&&target==='drive'&&!cloud.available())throw Error('Reconnect the original Google Drive account before resetting your Password.')
-  if(target==='drive'&&!resuming&&cloud.available()&&(recover||metadata?.protection?.salt)){
+  const remoteSalt=metadata?.protection?.salt
+  if(target==='drive'&&!resuming&&cloud.available()&&(recover||remoteSalt&&savedSalt!==remoteSalt)){
     const result=await cloud.unlock({account,anchor,pass,recoveryMaterial,
       check:checkTab})
     if(snapshot){
@@ -692,6 +786,7 @@ async function openJournal(resuming=false,recover=false,validate,{creationMateri
   }else {events=state.events;keys=state.keys;mode=target}
   restoreAIPrivacy()
   localStorage.removeItem(slot+':logout')
+  await restoreDeviceKeys()
   activity.open()
   if(reopening||state.files?.length)activity.record(recover?'recover':'unlock')
   try{accounts.remember(slot)}catch{notify('This browser could not remember your last account.')}
@@ -1063,7 +1158,7 @@ function endSession(){
   location.replace(location.pathname)
 }
 $('logoutHome').onclick=$('logout').onclick=()=>task(keys?$('preferences'):$('login'),async()=>{
-  if(keys&&!confirm('Log out and remove the saved journal key and Drive connection from this browser? Your encrypted records stay here. Restoring Face ID requires your original passkey. Google stays signed in.'))return
+  if(keys&&!confirm('Log out and remove the saved journal key and Drive connection from this browser? Your encrypted records and any encrypted browser API keys stay here. Restoring Face ID requires your original passkey. Google stays signed in.'))return
   try{revokeSchedule()}catch{}
   localStorage.setItem(slot+':logout',crypto.randomUUID())
   localStorage.removeItem(slot+':grant')
@@ -1086,6 +1181,19 @@ window.addEventListener('storage',event=>{
       return
     }
     if(!keys&&!busy&&event.key===slot+maximumSuffix)startScreen({skipTrust:true})
+  }
+  if(keys&&event.key===driveKeySignal()){
+    for(const id of personalProviders){
+      if(personalSources.get(id)?.kind==='drive')clearPersonal(id)
+    }
+    syncedRevision=undefined
+    cancelReview()
+    refreshKeyStatus()
+    privacy.refreshSummary()
+    void refresh.update()
+  }
+  if(keys&&event.key)for(const id of personalProviders){
+    if(event.key===deviceCredentials().name(id))deviceKeysChanged(id)
   }
   if(keys&&[slot+':ai-privacy',slot+':ai-schedule'].includes(event.key)&&$('autoNotice').open)
     $('autoNotice').close('cancel')
@@ -1151,7 +1259,7 @@ function resetJournal(keepGrant=false){
   deviceRecord=null
   stopSync()
   chat.reset()
-  autoSession++
+  clearAIConnections()
   meter.reset()
   dismissedBudget=''
   $('budgetNotice').hidden=true
@@ -1166,7 +1274,9 @@ function resetJournal(keepGrant=false){
   clearTransfer()
   trusted=metadata=googleRecovery=resetMaterial=lastRecoveryStatus=null
   remembered=false
-  forgetDrive(keepGrant);ai.clear();clients.gemini.clear();synced.clear();syncedRevision=undefined;aiPrivacy=editingPrivacy=null;store.release();provider='none'
+  forgetDrive(keepGrant)
+  aiPrivacy=editingPrivacy=null
+  store.release()
   $('lastUsage').textContent=$('checkResult').textContent=''
   keys=null;events=[];connected=invalidated=false
   notify();mode='local';$('preferences').reset()
@@ -1399,13 +1509,13 @@ $('clearPhotos').onclick=()=>updatePhotos()
 function clearAIConnections(){
   cancelReview()
   autoSession++
-  ai.clear()
-  clients.gemini.clear()
-  synced.clear()
+  for(const id of personalProviders)clearPersonal(id)
+  driveKeys.clear()
+  forgottenKeys.clear()
+  unreadableKeys.clear()
   syncedRevision=undefined
   provider='none'
-  $('apiKey').value=''
-  $('sessionKey').checked=true
+  resetKeyForm()
   $('useBenefit').checked=false
 }
 const resumeOptions={maximumResume:'paused',maximumPhotos:'photosPaused',maximumKeys:'keysPaused'}
@@ -1502,8 +1612,9 @@ function showDataRoutes(){
   const providers={}
   for(const [id,client] of Object.entries(clients)){
     const api=apiFor(id)
-    providers[id]={ready:api.ready(),vip:!!api.managed,key:client.ready(),synced:synced.has(id),
-      syncUnknown:synced.has(id)&&!syncedRevision}
+    providers[id]={ready:api.ready(),vip:!!api.managed&&api.ready(),key:client.ready(),source:personalSources.get(id)?.kind,
+      device:deviceCredentials().record(id)!==null,devicePaused:protectedHere(),deviceUnreadable:unreadableKeys.has(id),
+      synced:driveKeys.has(id),syncUnknown:driveKeys.has(id)&&!syncedRevision}
   }
   const model=chat.model()??store.featureModel('chat').model
   const rows=dataRoutes({drive,state,synced:state==='synced',linked:cloud.available(),renewal:!!cloud.grant()?.ticket,
@@ -1626,11 +1737,11 @@ function loadAISettings(){
   $('aiStatus').textContent=''
   previousModel=store.modelSettings()
   editingPrivacy=aiPrivacy
-  $('useBenefit').checked=!!activePlan()&&!aiPrivacy.personal
+  $('useBenefit').checked=!aiPrivacy.personal
   $('provider').value=aiPrivacy.manual?'none':ai.managed?'openai':selectedAI()
   $('aiModel').replaceChildren()
   $('aiEffort').value=previousModel.effort
-  $('sessionKey').checked=true
+  resetKeyForm()
   keyInfo()
 }
 function loadStorage(){
@@ -1673,15 +1784,31 @@ $('testKey').onclick=()=>task($('preferences'),async()=>{
   }catch(error){result.textContent='';throw error}
   finally{reviewSummary()}
 })
+let editKey=false
+function resetKeyForm(){
+  editKey=false
+  $('apiKey').value=''
+  $('sessionKey').checked=true
+}
 function keyInfo(){
   modelOptions()
   const id=editingAI(),api=apiFor(id,true),name=id==='gemini'?'Gemini':'OpenAI'
   $('checkResult').textContent=''
-  $('memberChoice').hidden=id!=='openai'||!activePlan()
+  $('memberChoice').hidden=id!=='openai'||!activePlan()&&!$('useBenefit').checked
   $('checkBox').hidden=!api?.ready()
-  $('keyBox').hidden=!api||!!api.managed||api.ready()
-  $('forget').hidden=!api?.ready()
-  $('syncKeyBox').hidden=mode!=='drive'||maximum().keysPaused
+  const personal=!!api&&!api.managed
+  const device=personal&&deviceCredentials().record(id)!==null
+  const source=personalSources.get(id)?.kind
+  const hasDrive=personal&&driveKeys.has(id)
+  const canSyncKey=mode==='drive'&&!maximum().keysPaused
+  $('keyBox').hidden=!personal||api.ready()&&!editKey
+  $('editKey').hidden=!personal||!api.ready()
+  $('editKey').textContent=editKey?'Cancel replacement':'Replace key'
+  $('forget').hidden=!api?.ready()||personal&&source!=='tab'
+  $('forgetDeviceKey').hidden=!device
+  $('forgetDriveKey').hidden=!hasDrive||!canSyncKey
+  $('deviceKeyBox').hidden=protectedHere()
+  $('syncKeyBox').hidden=!canSyncKey
   $('lastUsage').textContent=api?.usage()?'Last request · '+api.usage():''
   $('aiCost').hidden=!api
   $('model').textContent=''
@@ -1691,6 +1818,10 @@ function keyInfo(){
     $('model').textContent='VIP active · OpenAI requests go through Menumoir and use the owner’s quota. Personal keys stay separate.'
     return
   }
+  if(api===unavailableVIP){
+    $('model').textContent='VIP unavailable. Clear “Use VIP OpenAI quota” to choose a personal key.'
+    return
+  }
   if(api.managed){
     $('forget').textContent='Disconnect VIP on this device'
     $('model').textContent=api.ready()?'VIP · Requests use the owner’s quota through the private Worker.':'Open your original VIP link to enable OpenAI.'
@@ -1698,9 +1829,22 @@ function keyInfo(){
   }
   $('apiKeyLabel').textContent=name+' API key'
   $('apiKey').placeholder=id==='gemini'?'Gemini API key':'sk-…'
-  $('keyHint').textContent=maximum().keysPaused?'This key stays in this tab. Lock or reload to forget it.':'Lock, log out or reload to forget a session key. Browser extensions and scripts can read keys in use. Use a restricted key on a trusted device.'
-  $('forget').textContent=synced.has(id)?'Remove synced '+name+' key':'Forget '+name+' key'
-  if(api.ready())$('model').textContent=synced.has(id)?'Encrypted key synced via Google Drive.':'Key in this tab only.'
+  $('forget').textContent='Forget tab key'
+  const details=[]
+  if(source==='tab')details.push('Using a key in this tab only.')
+  if(device)details.push(source==='device'?'Using the encrypted key saved in this browser.':
+    protectedHere()?'The encrypted key saved in this browser is paused.':
+    unreadableKeys.has(id)?'The encrypted key saved in this browser could not be opened.':
+    'An encrypted key is saved in this browser for your next unlock.')
+  if(hasDrive)details.push(!syncedRevision?'Drive copy unverified.':
+    source==='drive'?'Using the encrypted key synced via Google Drive.':'A separate encrypted key is saved in Google Drive.')
+  $('model').textContent=details.join(' ')
+}
+$('editKey').onclick=()=>{
+  if(editKey)resetKeyForm()
+  else editKey=true
+  keyInfo()
+  if(editKey)$('apiKey').focus()
 }
 async function saveModel(){
   const model=$('aiModel').value,effort=$('aiEffort').value
@@ -1710,35 +1854,23 @@ async function saveModel(){
     previousModel=store.modelSettings()
   }
 }
-async function applyKey(remove){
-  const id=editingAI(),api=clients[id],value=$('apiKey').value.trim()
-  $('apiKey').value=''
-  if(!api)return
-  if(!remove)(id==='gemini'?gemini():openAI()).configure(value)
-  revokeSchedule()
-  const sync=remove?synced.has(id):mode==='drive'&&$('syncKey').checked
-  if(sync){
-    if(maximum().keysPaused)throw Error(pausedNotice)
-    if(mode!=='drive'||!cloud.available()||!anchor)throw Error('Connect and sync Drive before changing a synced key.')
+async function changeDriveKey(id,value){
+  if(maximum().keysPaused)throw Error(pausedNotice)
+  if(mode!=='drive'||!cloud.available()||!anchor)throw Error('Connect and sync Drive before changing a synced key.')
+  const run=async()=>{
     checkTab()
-    restoreKeys(await cloud.credentialSnapshot(keys,{provider:id,key:remove?'':value}))
+    const result=await driveCredentialSnapshot({provider:id,key:value})
+    const marker=crypto.randomUUID()
+    localStorage.setItem(driveKeySignal(),marker)
+    restoreKeys({...result,marker})
+    if(value)setPersonal(id,value,{kind:'drive',record:marker})
   }
-  if(remove){api.clear();synced.delete(id)}
-  else{
-    api.configure(value)
-    if(sync)synced.add(id)
-    modelOptions()
-    await saveModel()
-  }
-  $('sessionKey').checked=true
-  provider=api.ready()?id:'none'
-  $('setupIntro').hidden=api.ready()||!welcomeSetup
-  $('finishAISetup').hidden=!api.ready()||!welcomeSetup
-  keyInfo()
+  if(navigator.locks)await navigator.locks.request(slot+':drive-credentials',run)
+  else await run()
 }
-function changeKey(remove){
+function changeKey(action){
   if(ai.managed){
-    if(remove&&confirm('Disconnect VIP? You will need your original private link.'))task($('preferences'),async()=>{
+    if(action==='tab'&&confirm('Disconnect VIP? You will need your original private link.'))task($('preferences'),async()=>{
       revokeSchedule()
       await ai.signOut()
       provider=$('provider').value='none'
@@ -1747,25 +1879,70 @@ function changeKey(remove){
     })
     return
   }
-  if(remove&&!confirm(synced.has(editingAI())?'Remove this encrypted key from Drive? Other devices forget it on their next sync. Revoke it with the provider to invalidate all copies.':'Forget this key in this tab?'))return
+  const id=editingAI(),api=clients[id],storage=deviceCredentials()
+  if(!api||apiFor(id,true)?.managed||busy)return
+  const record=storage.record(id)
+  if(action==='device'&&!confirm('Remove this encrypted key from this browser? Any separate Drive copy stays in Drive.'))return
+  if(action==='drive'&&!confirm('Remove this encrypted key from Drive? Other devices forget it on their next sync. Revoke it with the provider to invalidate all copies.'))return
+  const value=action==='connect'?$('apiKey').value.trim():''
+  const destination=$('deviceKey').checked?'device':$('syncKey').checked?'drive':'tab'
+  const current=keys
   task($('preferences'),async()=>{
+    checkTab()
     checkAIPrivacy(localStorage,slot,editingPrivacy)
     $('aiStatus').textContent=''
-    await applyKey(remove)
-    if(!remove){
-      // Use key takes effect immediately, even if the dialog is later dismissed.
+    if(action==='connect')(id==='gemini'?gemini():openAI()).configure(value)
+    revokeSchedule()
+    if(action==='connect'){
+      if(destination==='device'){
+        const save=()=>storage.write(id,current,value,record,()=>{
+          checkTab()
+          checkAIPrivacy(localStorage,slot,editingPrivacy)
+          if(keys!==current||protectedHere())throw Error('Journal privacy changed. Review your settings.')
+        })
+        const encrypted=await (navigator.locks?navigator.locks.request(slot+':storage',save):save())
+        checkTab()
+        if(!storage.current(id,encrypted))throw Error('The key saved in this browser changed. Review it before continuing.')
+        setPersonal(id,value,{kind:'device',record:encrypted})
+        unreadableKeys.delete(id)
+      }else if(destination==='drive')await changeDriveKey(id,value)
+      else setPersonal(id,value,{kind:'tab'})
+      forgottenKeys.delete(id)
+      modelOptions()
+      await saveModel()
+      // Use key takes effect even if the user closes Settings.
       aiPrivacy=editingPrivacy=saveAIPrivacy(localStorage,slot,editingPrivacy,{
-        ...editingPrivacy,manual:false,personal:editingAI()==='openai'?!$('useBenefit').checked:editingPrivacy.personal
+        ...editingPrivacy,manual:false,personal:id==='openai'?true:editingPrivacy.personal
       })
-      $('aiStatus').textContent='Key connected.'
+    }else if(action==='drive')await changeDriveKey(id,'')
+    else{
+      if(action==='device'){
+        const forget=()=>{checkTab();storage.forget(id,record)}
+        if(navigator.locks)await navigator.locks.request(slot+':storage',forget)
+        else forget()
+        unreadableKeys.delete(id)
+      }
+      if(personalSources.get(id)?.kind===action){
+        clearPersonal(id)
+        forgottenKeys.add(id)
+      }
     }
-    settingsSummary()
+    resetKeyForm()
+    refreshKeyStatus()
+    $('setupIntro').hidden=api.ready()||!welcomeSetup
+    $('finishAISetup').hidden=!api.ready()||!welcomeSetup
+    $('aiStatus').textContent=action==='connect'?'Key connected.':'Key removed.'
+    privacy.refreshSummary()
   }).then(()=>{
-    if(!remove&&!$('finishAISetup').hidden)$('finishAISetup').focus()
+    if($('aiSettings').hidden||!$('options').open)return
+    if(action==='connect'&&!$('finishAISetup').hidden)$('finishAISetup').focus()
+    else if(action!=='connect'&&!$('keyBox').hidden)$('apiKey').focus()
   })
 }
-$('connectKey').onclick=()=>changeKey(false)
-$('forget').onclick=()=>changeKey(true)
+$('connectKey').onclick=()=>changeKey('connect')
+$('forget').onclick=()=>changeKey('tab')
+$('forgetDeviceKey').onclick=()=>changeKey('device')
+$('forgetDriveKey').onclick=()=>changeKey('drive')
 // Ordinary choices save in their own section. Only Use key may submit a credential.
 function saveAIChoice(){
   const id=editingAI(),ready=apiFor(id,true)?.ready()
@@ -1876,8 +2053,11 @@ $('applyStorage').onclick=()=>task($('preferences'),async()=>{
     notify('Drive sync paused. Changes stay in this browser.',true)
     stopSync()
     forgetDrive();metadata=null
-    for(const id of synced)clients[id].clear()
-    synced.clear()
+    for(const id of personalProviders){
+      if(personalSources.get(id)?.kind==='drive')clearPersonal(id)
+    }
+    driveKeys.clear()
+    syncedRevision=undefined
   }
   $('drivePass').value=$('backupStatus').textContent=''
   loadStorage()
@@ -2190,7 +2370,7 @@ function scheduleRoutes(){
   for(const model of Object.keys(connectedModels())){
     const id=providerFor(model),api=apiFor(id),repair=aiPrivacy.repair
     const {provider,background}=delivery(model,api)
-    const connection=api.managed?'vip':synced.has(id)?syncedRevision:tabId+':'+api.credentialVersion()
+    const connection=api.managed?'vip':personalSources.get(id)?.kind==='drive'?syncedRevision:tabId+':'+api.credentialVersion()
     if(connection)routes[model]={provider,background,repair,connection,drive:mode==='drive',notice:scheduleDisclosure(model,api,repair)}
   }
   return routes
@@ -2228,6 +2408,11 @@ const background=journalSync({
       check()
       return cloud.sync({events:snapshotEvents,keys,writer,anchor,check})
     }
+    // Fetch the independent key file alongside the journal. Apply it only
+    // after the account, session and merged journal have passed their checks.
+    check()
+    const credentials=!ai.managed&&!maximum().keysPaused?
+      driveCredentialSnapshot().then(credentials=>({credentials}),()=>({keyError:true})):null
     // Never wait for the local edit queue while holding the Drive lock.
     const merged=await (navigator.locks?navigator.locks.request(slot,run):run())
     check()
@@ -2235,10 +2420,7 @@ const background=journalSync({
       await checkMembership(cloud,metadata,firstSync&&viaInvite,guard)
       check()
     }
-    if(!ai.managed&&!maximum().keysPaused){
-      try{merged.credentials=await cloud.credentialSnapshot(keys)}
-      catch{merged.keyError=true}
-    }
+    if(credentials)Object.assign(merged,await credentials)
     check()
     if(!cloud.available())throw Error('Reconnect Google Drive.')
     return merged
@@ -2398,7 +2580,23 @@ function pull(){
 window.addEventListener('online',()=>{pull();void completeRecoveryRotation()})
 window.addEventListener('offline',()=>{refresh.sync(status());privacy.refreshSummary()})
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)void pull()})
-setInterval(()=>{if(!document.hidden)void pull()},120000)
+const probe=journalWatch({
+  current:()=>!document.hidden&&!busy&&connected&&!invalidated&&keys&&mode==='drive'&&
+    !protectedHere()&&!background.running()&&!retries.blocked()&&navigator.onLine?cloud:null,
+  changed:service=>service.journalChanged(verified?.count),
+  refresh:pull,
+  failed(error){
+    syncFailed(error)
+    refresh.sync(status())
+    displayProof()
+  }
+})
+let ticks=0
+setInterval(()=>{
+  if(document.hidden)return
+  if(++ticks%6===0)pull()
+  else void probe()
+},20000)
 try{
   const pending=returning()
   startScreen({skipTrust:!!pending,launch:!pending,continuation})

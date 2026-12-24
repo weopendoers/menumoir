@@ -72,3 +72,20 @@ export function syncRetries(request,clock=globalThis){
   }
   return {failed,reset,blocked:()=>paused||timer!==undefined}
 }
+
+// Between full checks, a visible, caught-up journal only needs a hint that
+// another device wrote something. A hint can request a sync, never confirm one.
+export function journalWatch({current,changed,refresh,failed}){
+  let checking=false
+  return async function probe(){
+    if(checking)return
+    const session=current()
+    if(!session)return
+    checking=true
+    try{
+      if(await changed(session)&&current()===session)refresh()
+    }catch(error){
+      if(current()===session)failed(error)
+    }finally{checking=false}
+  }
+}

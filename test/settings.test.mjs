@@ -8,7 +8,7 @@ const groups={
   yourData:['target','drivePass','driveFolder'],
   privacyPanel:['dataRoutes','lockDelay','hidePreview','routeList','providerRoutes','activityPanel','activityEnabled','activityList'],
   backups:['readable','transfer','backupStatus'],
-  aiSettings:['provider','useBenefit','aiModel','aiEffort'],
+  aiSettings:['provider','useBenefit','sessionKey','deviceKey','syncKey','aiModel','aiEffort'],
   guidanceSettings:['mealMode','foodModel'],
   featureSettings:[],
   usageSettings:[],
@@ -22,7 +22,7 @@ const actions={
   yourData:['linkSettings','switchAccount','verifyDrive','applyStorage'],
   privacyPanel:['clearActivity','configureDevice','disableDevice','privacyChats','enrollRecovery','security'],
   backups:['download','import','driveBackup','downloadChats','importChats','exportJson','exportCsv','receive','receiveReports','chooseTransfer','replaceMeals'],
-  aiSettings:['skipAI','connectKey','testKey','forget','finishAISetup'],
+  aiSettings:['skipAI','connectKey','testKey','editKey','forget','forgetDeviceKey','forgetDriveKey','finishAISetup'],
   guidanceSettings:['foodChoice'],
   featureSettings:[],
   usageSettings:[],
@@ -164,4 +164,17 @@ test('desktop selection, pending edits, resize and reopening keep one pane activ
   phone.changeEvent()
   assert.equal(body.scrollTop,0)
   assert.deepEqual(visible(),['yourData'])
+})
+
+test('session is the default and device and Drive key storage require separate choices',()=>{
+  for(const route of ['index.html','vip/index.html']){
+    const panel=panels(files[route]).find(match=>match[1]==='aiSettings')[5]
+    const choices=[...panel.matchAll(/<input type="radio" name="keyStorage"[^>]+>/g)].map(([input])=>input)
+    assert.equal(choices.length,3)
+    assert.match(choices[0],/id="sessionKey"[^>]+checked/)
+    assert.match(choices[1],/id="deviceKey"[^>]+aria-describedby="deviceKeyHint"/)
+    assert.match(choices[2],/id="syncKey"[^>]+aria-describedby="syncKeyHint"/)
+    assert(choices.slice(1).every(input=>!input.includes('checked')))
+  }
+  assert.ok(files['sw.js'].includes('local-credentials.mjs'))
 })

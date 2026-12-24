@@ -164,8 +164,8 @@
         <p id="maximumScope">Keep this journal in this browser. Disconnect active AI keys and start with AI off. You can add a personal key for this tab and review each paid request directly to OpenAI or Gemini.</p>
         <details>
           <summary>What changes and what stays</summary>
-          <p>No VIP, background processing, paid repair, automatic Yummary, key sync, new photo cache entries or saved chats. Only manual app update checks are allowed for all journals here. A queued update may be canceled. Your browser still manages the service worker.</p>
-          <p>Earlier Drive files, synced keys, saved chats and cached photos remain subject to their usual retention. Online Password recovery is optional and managed separately for this browser copy. Journal changes stay in this browser.</p>
+          <p>No VIP, background processing, paid repair, automatic Yummary, saved API keys, key sync, new photo cache entries or saved chats. Only manual app update checks are allowed for all journals here. A queued update may be canceled. Your browser still manages the service worker.</p>
+          <p>Earlier Drive files, encrypted keys, saved chats and cached photos remain subject to their usual retention. Online Password recovery is optional and managed separately for this browser copy. Journal changes stay in this browser.</p>
           <p>AI usage and any enabled local activity log remain in this browser. Keep an encrypted backup and its Password or recovery key separately. Turning this off does not restore earlier approvals.</p>
         </details>
         <div id="maximumResumeBox" hidden>
@@ -195,7 +195,7 @@
           <p>Personal requests and your key go directly to OpenAI or Google Gemini. VIP requests pass through OpenDoers to OpenAI using a managed key. Provider retention rules apply even to temporary chats.</p>
           <p>Meal updates can include notes, previous estimates and selected photos. Targets use the goal you review. For manual and automatic Yummary reports, the AI provider receives your saved goal, daily targets and nutrient statistics. Depending on the period, it also receives meal names, food labels or earlier summaries.</p>
           <p>Chat sends directly unless Maximum Privacy is on. New chats start with your goal, targets and up to five prior turns. Context lets you change these defaults and add meals. Earlier photos can be sent again even after switching providers. Choose No context to omit journal data and prior turns.</p>
-          <p>Key status describes loaded keys. A different encrypted key or earlier revision may still exist in Drive. Manual only pauses AI features. Test API can still send a sample.</p>
+          <p>Key status shows where keys are saved and which copy is in use. Earlier revisions may still exist in Drive. Manual only pauses AI features. Test API can still send a sample.</p>
           <div data-privacy-tools="aiSettings featureSettings reviewSettings repairSettings processingSettings"></div>
         </details>
         <details>
@@ -221,7 +221,7 @@
         </details>
         <details>
           <summary>Keys &amp; account access<i data-icon="ChevronDown"></i></summary>
-          <p>Save edits first. Lock journal or reload to forget tab API keys. Synced keys can load again. Choose the provider and remove its synced key while connected to Drive. Older revisions and other devices can retain copies. Revoke exposed keys at the provider.</p>
+          <p>Lock, log out or reload to clear keys in use. If you chose to save a key in this browser or sync it to Drive, it can load again after unlock. Use Provider &amp; model to remove each saved copy. Older revisions and other devices can retain copies. Revoke exposed keys at the provider.</p>
           <p>Manage security questions under Password recovery. Earlier backups may still open with old credentials. Logging out removes saved access here. It leaves the journal, Google sign-in and system passkey in place.</p>
           <div data-privacy-tools="aiSettings"></div>
         </details>
@@ -343,14 +343,18 @@
         <input type="password" id="apiKey" autocomplete="off" placeholder="sk-…">
         <div class="key-privacy">
           <strong>Your key, your control.</strong>
-          <p>Your API key is sent directly to your AI provider. OpenDoers does not store it. If you enable sync, an encrypted copy is saved in your own Google Drive.</p>
+          <p>Your API key is sent directly to your AI provider. OpenDoers does not store it. You can save it encrypted in this browser or choose Google Drive separately.</p>
           <a href="./privacy.html#data-flow" target="_blank" rel="noopener noreferrer">How it works</a>
         </div>
-        <p class="hint" id="keyHint"></p>
+        <p class="hint">Browser extensions and scripts can read keys in use. Use a restricted key on a trusted device.</p>
         <label class="trust"><input type="radio" name="keyStorage" id="sessionKey" value="session" checked> Use for this session only</label>
+        <div id="deviceKeyBox" hidden>
+          <label class="trust"><input type="radio" name="keyStorage" id="deviceKey" value="device" aria-describedby="deviceKeyHint"> Save encrypted in this browser</label>
+          <p class="hint" id="deviceKeyHint">Anyone who unlocks this journal here can use the key, even while Drive syncs. This copy stays out of Drive and backups.</p>
+        </div>
         <div id="syncKeyBox" hidden>
-          <label class="trust"><input type="radio" name="keyStorage" id="syncKey" value="drive"> Encrypt and sync to my Google Drive</label>
-          <p class="hint">Anyone who can unlock this journal and access its Drive can use this key. Keep your Password or older recovery key private.</p>
+          <label class="trust"><input type="radio" name="keyStorage" id="syncKey" value="drive" aria-describedby="syncKeyHint"> Encrypt and sync to my Google Drive</label>
+          <p class="hint" id="syncKeyHint">Anyone who can unlock this journal and access its Drive can use this key. Keep your Password or older recovery key private.</p>
         </div>
         <button type="button" class="outline" id="connectKey">Use key</button>
       </div>
@@ -366,7 +370,10 @@
         <button type="button" class="outline" id="testKey">Test API</button>
         <p role="status" id="checkResult"></p>
       </div>
-      <button type="button" class="outline" id="forget" hidden>Remove API key</button>
+      <button type="button" class="outline" id="editKey" hidden>Replace key</button>
+      <button type="button" class="outline" id="forget" hidden>Forget tab key</button>
+      <button type="button" class="outline" id="forgetDeviceKey" hidden>Remove browser key</button>
+      <button type="button" class="outline" id="forgetDriveKey" hidden>Remove Drive key</button>
       <button type="button" class="primary wide" id="finishAISetup" hidden>Back to journal</button>
     </section>
     <section id="guidanceSettings" data-category="intelligence" data-title="Meal guidance" data-symbol="Utensils" hidden>
@@ -526,7 +533,7 @@
   <form id="protection">
     <div class="caption"><h2 id="protectionTitle">Journal Password</h2><button type="button" class="outline" data-close>Cancel</button></div>
     <p id="protectionInfo" class="hint"></p>
-    <p id="rotationNote" class="hint" hidden>Sync and back up your devices first. Old backups still need their original Password or recovery key. Set up Face ID again after the change.</p>
+    <p id="rotationNote" class="hint" hidden>Sync and back up your devices first. Old backups still need their original Password or recovery key. Set up Face ID again after the change. Re-enter any API keys you saved in this browser.</p>
     <div id="currentBox" hidden>
       <label for="currentPass">Current Password</label>
       <input id="currentPass" name="currentPassphrase" type="password" autocomplete="current-password" autocapitalize="none" spellcheck="false">

@@ -242,3 +242,40 @@ test('background sync waits, stops after four retries and resets on manual sync 
   assert(retries.blocked())
   assert.equal(jobs.size,0)
 })
+
+test('version hints only wake the same idle session and never confirm a sync',async()=>{
+  const {journalWatch}=await import('../src/journal-sync.mjs')
+  let session,reply,calls=0,syncs=0
+  const failures=[]
+  const probe=journalWatch({current:()=>session,changed:()=>{
+    calls++
+    reply=Promise.withResolvers()
+    return reply.promise
+  },refresh:()=>syncs++,failed:error=>failures.push(error.message)})
+  await probe()
+  assert.equal(calls,0)
+  session={}
+  const stale=probe()
+  await probe()
+  assert.equal(calls,1)
+  session={}
+  reply.resolve(true)
+  await stale
+  const quiet=probe()
+  reply.resolve(false)
+  await quiet
+  assert.equal(syncs,0)
+  const active=probe()
+  reply.resolve(true)
+  await active
+  assert.equal(syncs,1)
+  const lost=probe()
+  session=null
+  reply.reject(Error('Old connection'))
+  await lost
+  session={}
+  const retry=probe()
+  reply.reject(Error('Temporary failure'))
+  await retry
+  assert.deepEqual(failures,['Temporary failure'])
+})

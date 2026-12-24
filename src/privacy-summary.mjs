@@ -24,8 +24,12 @@ export function dataRoutes({drive,synced,state,linked,renewal,member,recovery,tr
   const keys=[]
   for(const id of Object.keys(names)){
     const p=providers[id]||{}
-    if(p.key)keys.push(names[id]+(p.syncUnknown?' · loaded here, Drive copy unverified':
-      p.synced?' · encrypted copy in Drive':' · this tab only'))
+    if(p.key&&(!p.source&&!p.synced||p.source==='tab'))keys.push(names[id]+' · this tab only')
+    if(p.device)keys.push(names[id]+(p.source==='device'?' · using encrypted key in this browser':
+      p.devicePaused?' · encrypted key in this browser, paused':
+      p.deviceUnreadable?' · encrypted key in this browser could not be opened':' · encrypted key in this browser'))
+    if(p.synced)keys.push(names[id]+(p.syncUnknown?' · Drive copy unverified':
+      p.source==='drive'?' · using encrypted copy in Drive':' · encrypted copy in Drive'))
     if(p.vip)keys.push('VIP · managed by OpenDoers')
   }
   const enabled=!manual&&Object.values(providers).some(p=>p.ready)
