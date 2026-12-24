@@ -17,20 +17,19 @@
 #featureSettings [role=status]{text-align:center;color:var(--green);font-weight:600}
 #featureSettings [role=alert]:empty{display:none}
 #featureSettings .ai-model{margin:16px 0}
-.ai-model select,.report-settings input:not([type=checkbox]){display:block;min-width:0;width:100%;margin-top:5px;font-weight:400;min-height:44px}
+.ai-model select,.report-settings input[data-zone]{display:block;min-width:0;width:100%;margin-top:5px;font-weight:400;min-height:44px}
 #featureSettings .ai-model label,.ai-model label,.schedule-time label{font-size:14px;font-weight:600}
 #featureSettings .ai-effort,.ai-model .ai-effort{display:grid;align-items:center;grid-template-columns:minmax(0,1fr) minmax(140px,44%);gap:12px;margin-top:8px;font-weight:500}
 #featureSettings .ai-effort select,.ai-model .ai-effort select{margin:0}
 .report-settings{container-type:inline-size}
 .report-settings .hint,.ai-periods small{display:block;font-size:14px;line-height:1.5;color:var(--muted)}
 .schedule-time{display:grid;grid-template-columns:minmax(140px,1fr) minmax(0,2fr);gap:0 12px;align-items:end}
-.report-settings .schedule-time input{height:48px}
-.report-settings input[type=time]::-webkit-date-and-time-value{text-align:left}
+.schedule-time .native-field,.schedule-time input[data-zone]{height:48px}
 .report-settings input[data-zone]{font-size:16px}
 @container (max-width:479px){
   .schedule-time{grid-template-columns:minmax(0,1fr)}
   #featureSettings .schedule-time label:first-child,.schedule-time label:first-child{display:grid;align-items:center;grid-template-columns:minmax(0,1fr) minmax(140px,44%);gap:8px;margin-top:0}
-  .schedule-time input[type=time]{margin-top:0}
+  .schedule-time .native-field{margin-top:0}
 }
 #featureSettings .auto-choice,.report-settings .auto-choice{min-height:48px;border-top:1px solid var(--line);padding:14px 0 4px;margin:16px 0 0;font-size:15px}
 .ai-periods{margin:14px 0 0}

@@ -206,6 +206,12 @@ async function loadLog(before=null){
     if(req===logSeq)panel.removeAttribute('aria-busy')
   }
 }
+function dateFilter(id,label,value){
+  return `<label>${label}<span class="native-field">
+    <input id="log-${id}" type="date" value="${esc(value)}">
+    <span aria-hidden="true"${value?' hidden':''}>Any date${icon('CalendarDays',16)}</span>
+  </span></label>`
+}
 function render(){
   if(!state)return
   document.title='Menumoir · '+tabs[page][1]
@@ -217,8 +223,8 @@ function render(){
   main.innerHTML=page==='daily'?daily():page==='trends'?state.chart:page==='goal'?goalPage():page==='summaries'?summariesPage():
     `<div class="heading"><h1>Food log</h1>${btn('add','Log food','Plus','primary')}</div>
     <label class="search">${icon('Search')}<input type="search" id="query" value="${esc(query)}" placeholder="Search food, ingredients or dates" aria-label="Search entries"></label>
-    <div class="log-filters"><label>From <input id="log-from" type="date" value="${fromDate}"></label>
-    <label>To <input id="log-to" type="date" value="${toDate}"></label>${btn('clear-log','Clear filters',null,'link')}</div>
+    <div class="log-filters">${dateFilter('from','From',fromDate)}${dateFilter('to','To',toDate)}
+    ${btn('clear-log','Clear filters',null,'link')}</div>
     <div id="results" aria-live="polite"></div>`
   if($('#query'))$('#query').oninput=e=>{
     query=e.target.value
@@ -227,7 +233,8 @@ function render(){
     logTimer=setTimeout(loadLog,220)
   }
   if($('#log-from')){
-    const dates=()=>{
+    const dates=event=>{
+      event.target.nextElementSibling.hidden=!!event.target.value
       clearTimeout(logTimer)
       fromDate=$('#log-from').value
       toDate=$('#log-to').value
@@ -490,7 +497,7 @@ function editor(e={}){
     </div>
     ${historyView(e.followUp)}
     ${e.usage?'<p class="foot">'+esc(e.usage)+'</p>':''}${pending?'<p class="foot">Unknown nutrients can be filled in later. Keep the original meal time.</p>':''}<label>Food<input name="name" placeholder="Salmon and avocado bowl" value="${esc(e.name)}" required maxlength="200"></label>
-    <div class="pair"><label>Local date and time<input type="datetime-local" name="local" value="${esc(t.local)}" step="1" required></label>
+    <div class="pair"><label>Local date and time<span class="native-field"><input type="datetime-local" name="local" value="${esc(t.local)}" step="1" required></span></label>
     </div>
     <details><summary>Time zone ${icon('ChevronDown',16)}</summary>
     <label>Time zone<input name="zone" required list="zones" value="${esc(t.zone)}"></label>

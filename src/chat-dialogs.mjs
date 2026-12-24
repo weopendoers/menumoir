@@ -29,7 +29,8 @@ export function contextDialog(dialog,chat,read,apply){
     <label><input type="checkbox" name="goal"> Nutrition goal</label>
     <label><input type="checkbox" name="targets"> Daily targets</label>
     <label>Food log <select name="period">${Object.entries(periods).map(([key,title])=>`<option value="${key}">${title}</option>`).join('')}</select></label>
-    <div class="pair"><label>From<input type="date" name="from"></label><label>To<input type="date" name="to"></label></div>
+    <div class="pair"><label>From<span class="native-field"><input type="date" name="from"></span></label>
+      <label>To<span class="native-field"><input type="date" name="to"></span></label></div>
     <small class="log-coverage"></small>
     <div class="today-option" hidden>
       <label><input type="checkbox" name="includeToday" aria-describedby="today-help"> Include today separately</label>

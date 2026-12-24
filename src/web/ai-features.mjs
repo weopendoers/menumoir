@@ -47,7 +47,7 @@ export function scheduleFields(previous,config,scope){
   const zones=[...new Set([tz,zone(),'UTC',...Intl.supportedValuesOf('timeZone')])]
   return `<p class="hint schedule-intro">Local summaries run after the start time while your journal is open. You can also request AI reports manually.</p>
     <div class="schedule-time">
-      <label>Start time<input data-time type="time" value="${esc(time)}"></label>
+      <label>Start time<span class="native-field"><input data-time type="time" value="${esc(time)}"></span></label>
       <label>Time zone<input data-zone list="${scope}-zones" value="${esc(tz)}" spellcheck="false" autocapitalize="off"></label>
       <datalist id="${scope}-zones">${zones.map(z=>'<option>'+esc(z)+'</option>').join('')}</datalist>
     </div>

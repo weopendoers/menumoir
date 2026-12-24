@@ -135,6 +135,14 @@ h3 small{margin-left:5px}
 input,textarea{background:white;border:1px solid #dce2d8;border-radius:10px;display:block;padding:10px 12px;width:100%;min-width:0;font-size:15px;font-weight:400}
 form label{font-size:13px;font-weight:500;display:block;margin:10px 0 0;min-width:0}
 form input,textarea{margin-top:5px}
+/* iOS can add native date/time padding outside the specified dimensions. Size the frame instead. */
+.native-field{position:relative;display:flex;align-items:center;min-width:0;margin-top:5px;height:44px;
+  padding-inline:10px;background:white;border:1px solid #dce2d8;border-radius:10px}
+.native-field input{display:flex;align-items:center;-webkit-appearance:none;appearance:none;
+  width:100%;min-width:0;max-width:100%;height:100%;line-height:normal;padding:0;border:0;margin:0;border-radius:0}
+.native-field input::-webkit-date-and-time-value{text-align:left;margin:0}
+.native-field:focus-within{outline:3px solid #e8873c;outline-offset:2px}
+.native-field input:focus{outline:none}
 textarea{resize:vertical}
 .pair,.fields{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
 .fields{grid-template-columns:repeat(3,1fr);margin-bottom:16px}
@@ -349,18 +357,21 @@ dialog .nutrient .bar{margin-right:4px}
 .entry-choices button{justify-content:flex-start}
 .entry-choices h3{margin-top:12px}
 .log-filters,.report-filters{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin:12px 0}
-.log-filters label{flex:1 1 125px;font-size:13px}
-.log-filters input{margin-top:4px}
+.log-filters label{flex:1 1 174px;min-width:0;font-size:13px}
+.log-filters .native-field{margin-top:4px}
+.log-filters .native-field>span{display:none}
+.log-filters input:not(:focus)+span:not([hidden]){display:flex;align-items:center;justify-content:space-between;
+  position:absolute;inset:1px;padding-inline:10px;background:white;border-radius:9px;pointer-events:none;color:var(--muted);font-size:15px}
 @media(max-width:460px){
  .log-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:16px}
- .log-filters label{min-width:0}
- .log-filters input{padding-inline:8px;min-height:44px}
+ .log-filters .native-field{padding-inline:8px}
+ .log-filters input::-webkit-calendar-picker-indicator{margin-inline-start:2px}
  .log-filters .link{grid-column:1/-1;justify-self:start}
 }
-@media(max-width:350px){
- .log-filters{column-gap:12px}
- .log-filters input{padding-inline:4px}
- .log-filters input::-webkit-calendar-picker-indicator{margin-inline-start:2px}
+@media(max-width:369px){
+ .log-filters{grid-template-columns:minmax(0,1fr);gap:8px}
+ .log-filters label{display:grid;grid-template-columns:54px minmax(0,1fr);align-items:center}
+ .log-filters .native-field{margin:0}
 }
 .dot-density{position:absolute;left:50%;width:75%;height:5px;transform:translate(-50%,-50%);background:#be5c27;border-radius:2px}
 .column.partial{background:repeating-linear-gradient(135deg,#6a9777 0 3px,#c2d4bf 3px 6px)}
