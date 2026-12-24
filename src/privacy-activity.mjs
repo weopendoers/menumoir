@@ -4,6 +4,7 @@ const actions={
   unlock:'Journal unlocked',recover:'Unlocked with Google recovery',
   sync:'Journal synced with Drive',chats:'Chat history checked with Drive',
   backup:'Encrypted Drive backup verified',enc:'Encrypted backup requested',
+  'chats.enc':'Encrypted chat backup requested',
   json:'Readable JSON requested',csv:'Readable CSV requested'
 }
 const features={meal:'Meal estimate',chat:'Chat',targets:'Target suggestions',report:'Yummary',repair:'Response repair',test:'API test'}

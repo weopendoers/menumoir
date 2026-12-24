@@ -257,3 +257,18 @@ test('without Web Locks a browser can still disable and clear, but cannot risk a
   assert.deepEqual(await a.list(),[])
   await assert.rejects(b.setEnabled(true))
 })
+
+test('encrypted chat download is distinct from journal backup and chat sync and omits chat data',async()=>{
+  const {open}=fixture(),log=open()
+  await log.setEnabled(true)
+  await log.record('chats')
+  await log.record('enc')
+  assert.equal(await log.record('chats.enc',{title:'Synthetic title',messages:['Synthetic message']}),true)
+  assert.equal(await log.record('Synthetic title.chats.enc'),false)
+  const rows=await log.list()
+  assert.deepEqual(rows.map(describeActivity),[
+    'Encrypted chat backup requested','Encrypted backup requested','Chat history checked with Drive'
+  ])
+  assert.deepEqual(Object.keys(rows[0]).sort(),['at','kind'])
+  assert.doesNotMatch(JSON.stringify(rows),/Synthetic/)
+})
