@@ -22,9 +22,9 @@ The **Chat history** sidebar keeps the latest five conversations by activity by 
 
 ## Take saved chats with you
 
-Choose **Settings → Backups & export → Export encrypted chats**. Keep the resulting `.chats.enc` and the journal passphrase used at export. For an offline check or a readable JSON copy, see [Local recovery](docs/portability.md). Temporary chats, photos, keys, device settings and unsent drafts stay out. Text you typed or received can still contain private information.
+Choose **Settings → Backups & export → Export encrypted chats**. Keep the resulting `.chats.enc` and the recovery key or passphrase used at export. For an offline check or a readable JSON copy, see [Local recovery](docs/portability.md). Temporary chats, photos, keys, device settings and unsent drafts stay out. Text you typed or received can still contain private information.
 
-Choose **Import chats** with the original passphrase. Check the change counts, deletions and sync destination before **Merge chats**. Cancel to leave history unchanged. Import keeps your current conversation limit. Increase it first if the combined conversations would exceed it. If chat sync is on, the merge and deletions will sync with Drive. Pause chat sync first to keep a merge local. Importing into a browser-only journal keeps its chats local until you explicitly enable chat sync. Reopen **Chat history** to verify the result. Review **Context** before sending, especially when the destination journal has different meals.
+Choose **Import chats** with the original recovery key or passphrase. Check the change counts, deletions and sync destination before **Merge chats**. Cancel to leave history unchanged. Import keeps your current conversation limit. Increase it first if the combined conversations would exceed it. If chat sync is on, the merge and deletions will sync with Drive. Pause chat sync first to keep a merge local. Importing into a browser-only journal keeps its chats local until you explicitly enable chat sync. Reopen **Chat history** to verify the result. Review **Context** before sending, especially when the destination journal has different meals.
 
 ## Reading replies
 

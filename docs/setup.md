@@ -16,7 +16,7 @@ The script creates two independent Git repositories from local objects, with no 
 
 Share the full revision, tool versions, configuration type, manifest digest and synthetic test results with another reviewer. Repeating the check independently can expose missing tracked files or local dependencies. Matching builds alone establish neither authorship nor what a host serves. A production OAuth ID, release configuration or a bundled server function can change outputs. Never upload recovery files or personal data for comparison.
 
-For a manual check, use two fresh local origins and the [recovery steps](portability.md#restore-into-a-separate-browser). Test a wrong passphrase, Cancel, a successful merge, reload, repeat import and a deleted conversation. Check both entry routes, keyboard focus and narrow layouts. The [automated check](../test/chat-backup.test.mjs) uses two same-named chats and one deletion, verifies the reopened destination with different keys, and joins exported meal IDs to saved context across a clock change.
+For a manual check, use two fresh local origins and the [recovery steps](portability.md#restore-into-a-separate-browser). Test a wrong key or passphrase, Cancel, a successful merge, reload, repeat import and a deleted conversation. Check both entry routes, keyboard focus and narrow layouts. The [automated check](../test/chat-backup.test.mjs) uses two same-named chats and one deletion, verifies the reopened destination with different keys, and joins exported meal IDs to saved context across a clock change.
 
 ## Test without external accounts
 

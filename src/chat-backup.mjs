@@ -54,7 +54,7 @@ export async function readChats(file,pass){
   try{
     checkEnvelope(file)
     value=await unseal(file,pass,chatPurpose)
-  }catch{throw Error('Cannot unlock chats. Check the original passphrase and encrypted chat file.')}
+  }catch{throw Error('Cannot unlock chats. Check the original recovery key or passphrase and encrypted chat file.')}
   try{return portable(value)}
   catch{throw Error('Invalid or incompatible chat history. Keep the original file.')}
 }
