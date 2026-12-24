@@ -4,7 +4,7 @@ Start with the [local instructions](../README.md). The public checkout omits pro
 
 ## Community review
 
-To run without a hosted service, [pin a local copy](portability.md#pin-a-local-copy). For a reproducibility check, review the code and [comparison script](../scripts/review-build.sh) first. Use an isolated checkout, Git, tar, diff, shasum and Node.js 24.13.0. No credentials or package downloads are needed for this check. Run from the repository root with a trusted commit.
+To run without a hosted service, [pin a local copy](portability.md#pin-a-local-copy). For a reproducibility check, review the code and [comparison script](../scripts/review-build.sh) first. Use an isolated checkout, Git, diff, shasum and Node.js 24.13.0. No credentials or package downloads are needed for this check. Run from the repository root with a trusted commit.
 
 ```sh
 set -eu
@@ -12,7 +12,7 @@ revision=$(git rev-parse --verify 'HEAD^{commit}')
 sh scripts/review-build.sh "$revision"
 ```
 
-The script extracts tracked files into two fresh directories. It builds both without deployment configuration, verifies each manifest, compares every output byte and path, then runs synthetic journal, chat and local server recovery tests. Expect two matching builds, a manifest digest and zero failed tests. The comparison includes the manifest and hosting metadata such as `_headers` and `_routes.json` outside the checksum list. To compare a third static directory built from that same revision with the same empty configuration, run `sh scripts/review-build.sh "$revision" /path/to/dist`. Any difference fails the check. Start with an empty output directory to avoid stale files.
+The script creates two independent Git repositories from local objects, with no network fetch. Each checks out the reviewed commit with a detached HEAD and verifies a clean tree. It builds both without deployment configuration, verifies each manifest and checks the commit in `release.txt` for revisions with release metadata. It compares every output byte and path, then runs synthetic journal, chat and local server recovery tests. Expect two matching builds, a manifest digest and zero failed tests. The comparison includes the manifest and hosting metadata such as `_headers` and `_routes.json` outside the checksum list. To compare a third static directory built from that same revision with the same empty configuration, run `sh scripts/review-build.sh "$revision" /path/to/dist`. Any difference fails the check. Start with an empty output directory to avoid stale files.
 
 Share the full revision, tool versions, configuration type, manifest digest and synthetic test results with another reviewer. Repeating the check independently can expose missing tracked files or local dependencies. Matching builds alone establish neither authorship nor what a host serves. A production OAuth ID, release configuration or a bundled server function can change outputs. Never upload recovery files or personal data for comparison.
 

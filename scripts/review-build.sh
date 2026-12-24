@@ -5,20 +5,38 @@ if [ "$#" -lt 1 ] || [ "$#" -gt 2 ]; then
   echo 'Usage: sh scripts/review-build.sh COMMIT [STATIC_DIRECTORY]' >&2
   exit 2
 fi
-revision=$(git rev-parse --verify --end-of-options "$1^{commit}")
-test "$(git rev-parse --show-prefix)" = ""
+# Local objects only, even for a partial clone. Ignore hooks, URL rewrites
+# and caller-provided Git directory overrides in the isolated repositories.
+local_git(){
+  env -i PATH="$PATH" TMPDIR="${TMPDIR:-/tmp}" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null \
+    GIT_NO_LAZY_FETCH=1 GIT_ALLOW_PROTOCOL=file git "$@"
+}
+revision=$(local_git rev-parse --verify --end-of-options "$1^{commit}")
+root=$(local_git rev-parse --show-toplevel)
+test "$root" = "$(pwd -P)"
 work=$(mktemp -d "${TMPDIR:-/tmp}/menumoir-review.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
 trap 'exit 1' HUP INT TERM
 printf 'Reviewing %s with %s\n' "$revision" "$(node --version)"
-git archive --format=tar -o "$work/source.tar" "$revision"
 for copy in first second
 do
-  mkdir "$work/$copy"
-  tar -xf "$work/source.tar" -C "$work/$copy"
+  local_git init -q --template= "$work/$copy"
   (
     cd "$work/$copy"
+    local_git fetch -q --no-tags --depth=1 "$root" "$revision"
+    local_git checkout -q --detach "$revision"
+    test "$(local_git rev-parse HEAD)" = "$revision"
+    changes=$(local_git status --porcelain)
+    test -z "$changes"
     env -i PATH="$PATH" node build.mjs
+    # Earlier builds predate release.txt. A release-aware build must bind
+    # the exact reviewed commit even if both copies made the same mistake.
+    if [ -f src/release-notes.mjs ] || [ -f dist/release.txt ]; then
+      env -i PATH="$PATH" node -e '
+        const release=JSON.parse(require("node:fs").readFileSync("dist/release.txt","utf8"))
+        if(release.commit!==process.argv[1])throw Error("Release commit differs from the reviewed revision.")
+      ' "$revision"
+    fi
     cd dist
     shasum -a 256 -c checksums.txt > /dev/null
   )
