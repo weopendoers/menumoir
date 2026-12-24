@@ -1,62 +1,68 @@
 {
   "evidence": {
-    "base": "267b7c965198cbec044a76c0a337804df7e44490",
-    "digest": "7ca70c11f7d88601cf46c6b1bf8bbc5fcd73c04342b9afb6160620f5ed0fba62",
+    "base": "0da60c639277d2c9a8d4bc14ddcdd9df380c2570",
+    "digest": "147ea8f6213edf1781fd66cf52c402a992904ce162c036302bb19cf1906eb080",
     "changes": [
       {
-        "path": "build.mjs",
+        "path": "src/app.mjs",
         "change": "modified",
         "categories": [
-          "defaults",
-          "release"
+          "aiPromptsAndFields",
+          "costs"
         ]
       },
       {
-        "path": "scripts/pinned-build.mjs",
+        "path": "src/install.mjs",
         "change": "modified",
         "categories": [
-          "release"
+          "other"
         ]
       },
       {
-        "path": "src/index.html",
+        "path": "src/maximum-privacy.mjs",
         "change": "modified",
         "categories": [
-          "defaults"
+          "storage"
+        ]
+      },
+      {
+        "path": "src/privacy.html",
+        "change": "modified",
+        "categories": [
+          "storage"
         ]
       },
       {
         "path": "src/release-notes.json",
         "change": "modified",
         "categories": [
-          "storage",
-          "defaults",
+          "permissions",
           "costs",
           "release"
         ]
       },
       {
-        "path": "src/web/meal-picker.mjs",
+        "path": "src/ui.css",
         "change": "modified",
         "categories": [
-          "aiPromptsAndFields",
-          "defaults"
+          "other"
         ]
       },
       {
-        "path": "src/web/style.css",
+        "path": "src/updates.mjs",
         "change": "modified",
         "categories": [
-          "defaults"
+          "other"
         ]
       }
     ]
   },
   "disclosure": {
-    "aiPromptsAndFields": "Checkmarks follow the selected references. This changes only the list display. The same names, notes, nutrient values and manual markers go into confirmed requests.",
-    "costs": "Search and selection still run locally. This layout change makes no AI calls and adds no API charges or quota use.",
-    "defaults": "Both pickers still start with five recent meals. A single line shows the name, with time and calories underneath. Expand a row to read the full name.",
-    "release": "The hosted app requests style.css with the public build ID so an upgrade can load the matching layout. The fixed personal copy continues to use an exact file path.",
-    "storage": "The offline worker still verifies the selected stylesheet by path. The build ID contains no journal data. No records, settings or selection history are added or migrated."
+    "aiPromptsAndFields": "No changes to prompts, request contents or AI recipients.",
+    "costs": "No fee, quota or AI usage change. A manual update check still uses data.",
+    "other": "The panel reuses the local worker response without a new network poll. Signature links still contact the same destinations when opened. No changes to keys, recovery or encryption. The privacy notice consolidates the existing timed session lock explanation.",
+    "permissions": "No additional permissions or service access.",
+    "release": "The current tab adopts the confirmed revision so the first manual check can proceed. Mobile verification links and file inputs are clearer. Release verification rules are unchanged.",
+    "storage": "No new stored data. The same-window update fixes a stale in-memory display after enabling Maximum Privacy."
   }
 }
