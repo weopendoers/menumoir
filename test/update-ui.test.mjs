@@ -271,8 +271,10 @@ test('old workers, stale tickets and unavailable tab storage keep the next launc
 test('incompatible downloads and queued rollbacks cannot reload a pending release',async t=>{
   for(const snapshot of [{...state,pending:{...pending,compatibility:99}},{...state,previous:pending,planned:'previous'}])
     await t.test(snapshot.planned||'incompatible',async t=>{
-      const {ready,text}=view(t,worker(snapshot),site)
+      const {ready,get}=view(t,worker(snapshot),site)
       await ready
-      assert.doesNotMatch(text(),/Update & Reload/)
+      // Historical release notes can mention the action even when it is unavailable.
+      const buttons=get('updateDetails').querySelectorAll('button')
+      assert(!buttons.some(button=>button.textContent==='Update & Reload'))
     })
 })
