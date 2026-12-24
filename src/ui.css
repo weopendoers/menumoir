@@ -11,6 +11,19 @@
 #options .wide{width:100%;margin-top:15px}
 #budgetNotice:not([hidden]),#archiveWarning:not([hidden]),#message:not(:empty),#conflicts .alert{padding:12px;background:#fff3df;color:#80492c;text-align:center}
 #conflicts button{padding:8px;margin:auto;overflow-wrap:anywhere;max-width:100%}
+#conflicts .meal-conflict{width:min(1136px,91%);margin:16px auto 0;padding:clamp(12px,2.5vw,22px);
+  border:1px solid #ecd6b9;border-radius:18px;background:#fff3df;overflow-wrap:anywhere}
+.meal-conflict-name{font-weight:650}
+.meal-conflict-versions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr));gap:12px;margin-top:12px}
+.meal-conflict-version{min-width:0;border:1px solid var(--line);border-radius:14px;background:var(--white);padding:12px}
+.meal-conflict-version h3{margin:0}
+#conflicts .meal-conflict-version button{min-height:44px;margin:8px 0 0}
+.meal-conflict-version details{margin-top:12px}
+.meal-conflict-version summary{min-height:44px;gap:8px;color:var(--green)}
+.meal-conflict-version dl{display:grid;gap:8px;margin:0}
+.meal-conflict-version dt{color:var(--muted);font-size:13px;font-weight:600}
+.meal-conflict-version dd{margin:0;white-space:pre-wrap}
+.meal-conflict-differences{margin-top:12px;padding:8px 10px;border-inline-start:3px solid #d68a48;background:#fff8ed}
 #options .error,#welcome .error{color:#9e3d20}
 #welcome select,#options select{width:100%;margin-top:5px}
 #welcome .hint:empty,#options .hint:empty{display:none}

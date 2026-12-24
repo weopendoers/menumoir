@@ -42,7 +42,7 @@ import {chatView} from './chat.mjs'
 import {rotateChats} from './chat-history.mjs'
 import {journal,view} from './journal.mjs'
 import {journalSync,syncRetries} from './journal-sync.mjs'
-import { nutrients } from './web/nutrients.mjs'
+import {mealConflict} from './web/meal-conflict.mjs'
 import { derive, seal, mergeHistory, change, summary } from './core.mjs'
 const $=id=>document.getElementById(id)
 const icon=id=>'<svg class="icon" aria-hidden="true"><use href="#'+id+'"/></svg>'
@@ -51,7 +51,6 @@ const pad=n=>String(n).padStart(2,'0')
 const dateKey=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())
 const nowDay=()=>dateKey(new Date())
 const zone=()=>Intl.DateTimeFormat().resolvedOptions().timeZone
-const amount=(k,v)=>v==null?'—':v+' '+nutrients[k].unit
 const node=(tag,text,cls='')=>{const el=document.createElement(tag);el.textContent=text;el.className=cls;return el}
 const root='menumoir-pwa-v1:'+new URL('./',document.baseURI).pathname
 const accounts=profiles(root,localStorage)
@@ -983,30 +982,38 @@ function spendingNotice(){
   box.querySelector('span').textContent=text
   box.querySelector('button').onclick=()=>{dismissedBudget=key;box.hidden=true}
 }
+const displayedConflicts=new WeakMap()
 function showConflicts(){
   spendingNotice()
   usageRefresh?.()
   if($('options').open&&aiPrivacy)settingsSummary()
   const {conflicts}=summary(events,nowDay())
-  $('conflicts').replaceChildren()
-  for(const list of conflicts){
-    const box=node('div','Choose one version to keep. Conflicting records are excluded until resolved.','alert')
-    const meals=list.map(e=>e.value).filter(v=>v?.amounts)
-    const changed=Object.keys(nutrients).filter(k=>k==='kcal'||new Set(meals.map(m=>m.amounts[k])).size>1)
-    for(const item of list){
-      const v=item.value
-      const label=!v?'Keep deletion':v.kind?v.kind+' · '+JSON.stringify(v.data):
-        [v.name,v.local+' '+v.zone,v.offset,v.needsEstimate?'Needs estimate':v.source,
-          ...changed.map(k=>nutrients[k].name+' '+amount(k,v.amounts[k])),v.notes].filter(Boolean).join(' · ')
-      const b=node('button',label)
-      b.onclick=()=>{
-        if(busy||!confirm('Use this version across devices?'))return
-        void store.resolveConflict(list,item).then(refresh).catch(error=>notify(error.message))
+  const container=$('conflicts')
+  conflicts.forEach((list,index)=>{
+    const previous=container.children[index]
+    const shown=displayedConflicts.get(previous)
+    if(shown?.length===list.length&&list.every((item,i)=>item===shown[i]))return
+    const mealChoices=list.every(({value})=>!value||value.amounts)&&list.some(({value})=>value?.amounts)
+    const box=node('section','',mealChoices?'meal-conflict':'alert')
+    if(mealChoices)box.innerHTML=mealConflict(list)
+    else{
+      box.textContent='Choose one version to keep. Conflicting records are excluded until resolved.'
+      for(const {value} of list){
+        const label=!value?'Keep deletion':value.kind?value.kind+' · '+JSON.stringify(value.data):value.name
+        box.append(node('button',label))
       }
-      box.append(b)
     }
-    $('conflicts').append(box)
-  }
+    box.querySelectorAll('button').forEach((button,i)=>{
+      button.onclick=()=>{
+        if(busy||!confirm('Use this version across devices?'))return
+        void store.resolveConflict(list,list[i]).then(refresh).catch(error=>notify(error.message))
+      }
+    })
+    displayedConflicts.set(box,list)
+    if(previous)previous.replaceWith(box)
+    else container.append(box)
+  })
+  while(container.children.length>conflicts.length)container.lastElementChild.remove()
 }
 for(const el of document.querySelectorAll('[data-close]'))el.onclick=()=>el.closest('dialog').close()
 function switchInfo(){
