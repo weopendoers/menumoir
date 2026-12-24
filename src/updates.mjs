@@ -131,8 +131,11 @@ export function setupUpdates(report,show,reloadBlocker=()=>'',manualRequired=()=
     const choice=paused?'manual':state.mode
     for(const option of mode.options)option.defaultSelected=option.value===choice
     mode.value=choice
+    const retry=planned?
+      'To stay on this release, choose Cancel version change first. Then choose Check for updates to retry saving manual mode.':
+      'Choose Check for updates to retry saving manual mode.'
     $('modeHint').textContent=paused?
-      'Automatic checks paused here. Manual mode is not saved yet. Check for updates to retry saving it first.':hints[state.mode]
+      'Automatic checks paused here. Manual mode is not saved yet. Free up storage if needed. '+retry:hints[state.mode]
     banner.hidden=!(planned||offer||warning)
     banner.querySelector('span').textContent=warning||(planned?'Release '+version(state[planned])+' scheduled for next launch.':
       offer?'Release '+version(pending)+' is ready to review.':'')

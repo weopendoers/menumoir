@@ -63,6 +63,13 @@
       "changes": "When Maximum Privacy is on and this window cannot confirm manual updates, the app explains the problem. Free up storage if needed, then choose Check for updates to retry.",
       "privacy": "The app skips automatic release checks while Maximum Privacy is required, even if the offline worker still remembers an older setting. Your browser still manages service worker updates.",
       "cost": "No new charges, permissions or AI requests."
+    },
+    {
+      "version": 10,
+      "title": "Clearer guidance for a scheduled update",
+      "changes": "If manual mode could not be saved and a version change is scheduled, the panel now explains how to stay on this release. Choose Cancel version change before checking for updates.",
+      "privacy": "Your existing selection stays in place until you change it. When Maximum Privacy is on, automatic release checks remain paused. If enabling Maximum Privacy failed, check its status before relying on it.",
+      "cost": "No change to fees, permissions or data sent."
     }
   ]
 }
