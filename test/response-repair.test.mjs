@@ -8,6 +8,7 @@ import {membership} from '../src/membership.mjs'
 import {handle} from '../vip/worker.mjs'
 import {fixtureDB} from './memory-db.mjs'
 import {combine} from '../src/core.mjs'
+import {reviewPreferences} from '../src/review-preferences.mjs'
 import {runStructured} from '../src/structured-run.mjs'
 import {usageMeter,readBudget,budgetChanges} from '../src/usage.mjs'
 import {requestView} from '../src/web/usage-panel.mjs'
@@ -24,7 +25,7 @@ const openai=text=>({status:'completed',output:[{type:'message',content:[{type:'
   usage:{input_tokens:1000,output_tokens:1000}})
 const google=text=>({candidates:[{finishReason:'STOP',content:{parts:[{text}]}}],
   usageMetadata:{promptTokenCount:1000,candidatesTokenCount:1000,totalTokenCount:2000}})
-function fixture(route,answers,{enabled=true,limit,failSave,guard=()=>{},automatic=false,review=()=>{},dispatch=()=>{},beforeSend}={}){
+function fixture(route,answers,{enabled=true,limit,failSave,guard=()=>{},automatic=false,preferences,review=()=>{},dispatch=()=>{},beforeSend}={}){
   const calls=[],relay=[],warnings=[]
   let events=[],writes=0
   if(limit)events=budgetChanges([],{action:'all',limit,alerts:[100]},readBudget([]))
@@ -65,7 +66,7 @@ function fixture(route,answers,{enabled=true,limit,failSave,guard=()=>{},automat
   }
   const model=route==='gemini'?'gemini-3.8-flash':defaultModel
   const run=(input=meal,feature='food')=>runStructured({model,effort:'medium',...input},
-    {api,meter,feature,automatic,enabled,review,dispatch,beforeSend,validate:phase=>guard(phase,api)})
+    {api,meter,feature,automatic,enabled,preferences,review,dispatch,beforeSend,validate:phase=>guard(phase,api)})
   return {calls,relay,run,api,warnings,rows:()=>meter.state().records,history:()=>events}
 }
 
@@ -268,4 +269,33 @@ test('scheduled reports emit dispatch metadata without interactive review, even 
   await assert.rejects(f.run({summary:true,prompt:'Synthetic report'},'daily'),/No response/)
   assert.deepEqual(events,[{provider:'openai',feature:'report',context:true,photos:false}])
   assert.equal(f.calls.length,1)
+})
+
+test('skipping ordinary reviews never authorizes either extra step or changes billing and repair limits',async()=>{
+  const data=new Map()
+  const preferences=reviewPreferences({getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)},'fixture',false)
+  async function run(remember,expected,enabled=true){
+    const seen=[]
+    const f=fixture('openai',[malformed(result),decline,result],{preferences,enabled,
+      review(view){
+        seen.push(view.rememberLabel)
+        assert.equal(view.extra,view.title!=='Meal estimate')
+        return view.rememberLabel===remember
+      }})
+    if(enabled)await f.run()
+    else await assert.rejects(f.run())
+    assert.deepEqual(seen,expected)
+    assert.equal(f.calls.length,enabled?3:1)
+    assert.equal(f.rows().length,f.calls.length)
+  }
+  const all=['Food Log','Reformat reply','Retry original request']
+  await run('Food Log',all)
+  await run(null,all.slice(1))
+  await run('Reformat reply',all.slice(1))
+  await run('Retry original request',all.slice(2))
+  await run(null,[])
+  await run(null,[],false)
+  preferences.restore('reformat')
+  await run(null,['Reformat reply'])
+  assert.doesNotMatch(JSON.stringify([...data]),/Private description|Test bowl|sk-|jpeg/)
 })

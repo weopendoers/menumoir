@@ -15,6 +15,8 @@ import {profiles,keepGrant,takeGrant} from './accounts.mjs'
 import {clientId} from './client.mjs'
 import {drive} from './drive.mjs'
 import {openAI} from './openai.mjs'
+import {reviewPreferences,reviewPrefix} from './review-preferences.mjs'
+import {reviewGroups,showReviewSettings} from './review-settings.mjs'
 import {prepareSend,cancelReview,scheduleDisclosure,delivery} from './ai-review.mjs'
 import {runStructured} from './structured-run.mjs'
 import {connect} from './authorize.mjs'
@@ -58,6 +60,7 @@ const newDrive=()=>drive(fetch,ticket=>exchange({ticket}))
 let cloud=newDrive()
 let aiPrivacy,editingPrivacy
 const maximum=()=>maximumState(localStorage,slot)
+const reviews=()=>reviewPreferences(localStorage,slot,mode==='drive')
 const protectedHere=()=>maximum().enabled
 function checkPersonal(api,automatic=false){
   guardPersonal(checkMaximum(localStorage,slot,aiPrivacy),{
@@ -370,14 +373,14 @@ async function metered(api,input,feature,automatic=false,options){
     if(!navigator.onLine)throw Error('Offline. Reconnect to use AI.')
   }
   const approval=await prepareSend(input,{api,feature,guard:validate,signal:options?.signal,
-    temporary:options?.temporary,directChat:feature==='chat'&&!protectedHere()})
+    preferences:test?reviews():undefined,temporary:options?.temporary,directChat:feature==='chat'&&!protectedHere()})
   return meter.track({model,effort,provider,feature,automatic,vip},async onUsage=>{
     try{
       const result=await (options?api.chat(input,{...options,...approval,onUsage}):api.run(input,{...approval,onUsage}))
       approval.onResult(true)
       return result
     }catch(error){approval.onResult(false);throw error}
-  },{queued:test,signal:options?.signal,validate})
+  },{queued:test,signal:options?.signal,validate:()=>{validate();approval.checkReview?.()}})
 }
 function chatClient(model){
   const api=apiFor(providerFor(model))
@@ -390,7 +393,7 @@ async function analyze(input,{feature=input.targets?'targets':input.meal?'follow
   const api=apiFor(id),session=autoSession,privacy=aiPrivacy
   const panel=!automatic&&document.querySelector('main + dialog[open] > .caption')
   const schedule=input.summary&&JSON.stringify(store.scheduleNow())
-  return runStructured(input,{api,meter,feature,automatic,beforeSend,drive:mode==='drive',enabled:privacy.repair,validate(phase){
+  return runStructured(input,{api,meter,feature,automatic,beforeSend,preferences:reviews(),drive:mode==='drive',enabled:privacy.repair,validate(phase){
     checkTab()
     if(session!==autoSession||!keys||aiPrivacy.manual||api!==apiFor(id)||!api.ready()||!navigator.onLine)
       throw Error('Check your AI settings and connection before trying again.')
@@ -798,6 +801,10 @@ window.addEventListener('storage',event=>{
     privacy.refreshSummary()
     void refresh.update()
   }
+  if(keys&&event.key?.startsWith(slot+reviewPrefix)&&$('options').open){
+    reviewSummary()
+    if(!$('reviewSettings').hidden)loadReviews()
+  }
   if(event.key===slot+':lock'&&event.newValue&&keys&&deviceRecord){cancelReview();privacy.mask()}
   if(event.key===slot+':device-change'&&event.newValue){
     if(!keys&&!busy)startScreen()
@@ -1126,6 +1133,8 @@ async function changeProtection(action){
           async makeLocal(){
             if(mode==='drive')await cache(events,keys,'local')
             if(mode!=='local'||JSON.parse(readCache()).mode!=='local')throw Error('Could not verify the local journal. Check Storage & sync.')
+            const prefs=reviews()
+            for(const id of Object.keys(reviewGroups))prefs.restore(id)
             stopSync()
             clearAIConnections()
             connected=false
@@ -1210,6 +1219,7 @@ const settings=settingsNavigation({
       })
     })
     if(id==='processingSettings')loadProcessing()
+    if(id==='reviewSettings')loadReviews()
     if(id==='repairSettings')loadRepair()
     if(id==='offlineSettings')install($(id))
     if(id==='yourData')loadStorage()
@@ -1250,7 +1260,16 @@ const continuation=receiveAccess(updateService)
 const install=setupInstall(value=>settings.status('offlineSettings',value),reloadBlocker,updatePrivacy.required,updateAccess)
 updatePrivacy.onManual=install.onManual
 $('skipAI').onclick=settings.close
+function reviewSummary(){
+  const prefs=reviews()
+  const count=Object.keys(reviewGroups).filter(id=>prefs.read(id)).length
+  settings.status('reviewSettings',count?count+' skipped':'Always ask')
+}
+function loadReviews(){
+  showReviewSettings($('reviewSettings'),reviews(),protectedHere(),reviewSummary)
+}
 function settingsSummary(){
+  reviewSummary()
   const id=selectedAI(),api=apiFor(id)
   $('lockNote').textContent=remembered&&!deviceRecord?'Locking clears device trust. You’ll need your recovery key or passphrase next time.':''
   settings.status('yourData',mode==='drive'?'Google Drive':'This browser')
@@ -1322,6 +1341,7 @@ $('testKey').onclick=()=>task($('preferences'),async()=>{
     result.textContent='API verified · '+reply.name+' · '+reply.amounts.kcal+' kcal'
     $('lastUsage').textContent=api.usage()
   }catch(error){result.textContent='';throw error}
+  finally{reviewSummary()}
 })
 function keyInfo(){
   modelOptions()

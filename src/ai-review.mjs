@@ -74,8 +74,8 @@ export function inspection(input,route,{feature,phase,enabled,temporary,drive}){
     input.meal?'Your update, current meal, notes, amounts and recent follow-ups.'+referenceNotice:
     feature==='test'?'Fictional banana only.':count?'Meal description and selected photos.'+referenceNotice:'Meal description and selected photos only.'
   const retry=phase==='retry'?'Final attempt. Earlier calls may already be billed.':
-    phase==='reformat'?'You can review one retry if the reply is unusable. The first call may already be billed.':
-    enabled?'AI repair can use up to two more requests. Review each separately.':'No automatic retries.'
+    phase==='reformat'?'An unusable reply can trigger one more paid retry. The first call may already be billed.':
+    enabled?'AI repair can use up to two more paid requests. Each has its own review setting.':'No automatic retries.'
   return {...route,title,context,retry,prompt,photos,model:input.model,effort:input.effort,
     instructions:google?body.systemInstruction?.parts[0].text:body.instructions,
     schema:google?body.generationConfig.responseJsonSchema:body.text?.format.schema,
@@ -131,6 +131,15 @@ export async function reviewRequest(view,signal){
   detail('Instructions',view.instructions)
   detail('Response format',JSON.stringify(view.schema,null,2))
   const controls=add(dialog,'div',null,'ai-actions')
+  let remember
+  if(view.rememberLabel){
+    const label=add(controls,'label',null,'trust')
+    remember=add(label,'input')
+    remember.type='checkbox'
+    const copy=add(label,'span','Don’t ask again for '+view.rememberLabel)
+    add(copy,'small',view.extra?'Across features. Each extra request may cost more.':
+      'This journal and provider only. Reset in Settings → AI.')
+  }
   const cancel=add(controls,'button','Cancel','outline')
   const send=add(controls,'button','Send','primary')
   cancel.type=send.type='button'
@@ -158,23 +167,27 @@ export async function reviewRequest(view,signal){
     try{dialog.showModal()}catch{stop()}
   })
   if(!approved)throw Object.assign(Error('Request canceled before sending.'),{name:'ReviewCanceled'})
+  return remember?.checked===true
 }
 
 // A review belongs to one generation. The caller owns a private input snapshot
 // and repeats the guard after queued journal writes, immediately before fetch.
 export async function prepareSend(input,{api,feature,phase,enabled,automatic,temporary,signal,drive,guard,
-  directChat=false,review=reviewRequest,dispatch=detail=>document.dispatchEvent(new CustomEvent('menumoir:ai-dispatch',{detail}))}){
+  preferences,directChat=false,review=reviewRequest,dispatch=detail=>document.dispatchEvent(new CustomEvent('menumoir:ai-dispatch',{detail}))}){
   guard()
   const route=delivery(input.model,api,{temporary,phase})
   signal?.throwIfAborted()
-  if(!automatic&&!(feature==='chat'&&directChat)){
-    await review(inspection(input,route,{feature,phase,enabled,temporary,drive}),signal)
+  const choice=automatic?undefined:preferences?.choice(input,feature,phase,route)
+  if(!automatic&&!(feature==='chat'&&directChat)&&!choice?.skip){
+    const view=inspection(input,route,{feature,phase,enabled,temporary,drive})
+    const remember=await review({...view,rememberLabel:choice?.label,extra:!!phase},signal)
     signal?.throwIfAborted()
     guard()
+    if(remember===true)choice?.remember()
   }
   const detail=dispatchDetail(input,route.provider,feature,phase)
   let log
-  return {useBackground:route.background,onDispatch:()=>{
+  return {checkReview:choice?.check,useBackground:route.background,onDispatch:()=>{
     log=activityScope()
     dispatch(detail)
   },onResult:ok=>log?.(route.provider+(ok?'Reply':'Incomplete'))}

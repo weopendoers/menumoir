@@ -58,7 +58,7 @@ For example, describe a bowl of oats. **Assumptions & uncertainty** may show an 
 
 ### Follow up on a meal
 
-Choose **Follow up** while reviewing an estimate or reopen a saved meal. Describe a change, add photos or do both. For example, try “I also had an apple” followed by “I only ate half the oats.” **Update estimate** opens a review before you send the request. Earlier photos are optional and count toward the eight-photo limit. If the estimate needs clarification, edit the update and send it again.
+Choose **Follow up** while reviewing an estimate or reopen a saved meal. Describe a change, add photos or do both. For example, try “I also had an apple” followed by “I only ate half the oats.” By default, **Update estimate** opens a review. If Food Log review is off, it sends the update directly. Earlier photos are optional and count toward the eight-photo limit. If the estimate needs clarification, edit the update and send it again.
 
 Review the nutrient changes, undo the last update or continue with another follow-up. **Save entry** or **Save changes** commits the result to one meal at its original time. Closing the editor discards unsaved updates. **Reanalyze** starts over and clears the current follow-up list on save.
 
@@ -89,7 +89,11 @@ Run `node --test test/passkey.test.mjs test/cloud.test.mjs` for mocked credentia
 
 ### AI settings
 
-Before sending a meal, follow-up, target request, API test or manual Yummary, check **Review before sending**. It shows the destination, model, billing details, retention, messages, instructions, available output schema and actual re-encoded photos. VIP goes through OpenDoers to OpenAI. Its provider prompt is reconstructed locally using the shared Worker code. Choose **Cancel** or press Escape to return without sending, recording an attempt or reserving a report. Each manual repair and retry has its own review. Installing an update grants no AI permission.
+By default, **Review before sending** opens for manual AI requests outside Chat. It shows the destination, model, billing details, retention, messages, instructions, available output schema and actual re-encoded photos. VIP goes through OpenDoers to OpenAI. Its provider prompt is reconstructed locally using the shared Worker code. Choose **Cancel** or press Escape to return without sending, recording an attempt or reserving a report. Installing an update grants no AI permission.
+
+To skip future reviews for one kind of request, check **Don’t ask again** and choose **Send**. Food Log (estimates, reanalysis and follow-ups), manual Yummary, Daily targets and API test each have their own choice. If you enable AI repair, **Reformat reply** and **Retry original request** each have a separate choice across features. Skipping either review allows that step to run without another prompt and incur extra charges or use VIP quota.
+
+Choices apply to this journal in this browser. A different provider, VIP route, background processing setting or storage mode requires a new review. Restore individual reviews under **Settings → AI → Review before sending**. Maximum Privacy clears these choices and requires review every time.
 
 VIP quota and personal OpenAI background processing start off. Older settings could contain default values saved by unrelated edits, so re-enable these choices explicitly if needed. [Chat](CHAT.md) sends directly unless Maximum Privacy is on. New chats include your saved goal, daily targets and up to five prior turns with available photos. Meals start off. Tap the line under the message box to change or remember your choices for this browser. Existing chats keep their saved selections.
 

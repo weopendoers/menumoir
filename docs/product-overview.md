@@ -113,13 +113,21 @@ For Drive journals, the app sends a hashed period identifier to Menumoir before 
 
 **Chat** sends your message, attachments and selected context directly to the chosen AI service. Each send can use API credits or VIP quota. The one-line notice below the message box tells you where your chat goes. Tap **Context** there to review or change what you share. Maximum Privacy keeps a separate review for Chat.
 
-**Review before sending** opens for meal estimates, follow-ups, daily targets, manual Yummary and API tests. Check the recipient, model, reasoning effort, retention and possible charges. Inspect the actual messages, selected photos and context. Expand **Instructions** or **Response format** when available. VIP requests pass through Menumoir’s service, which builds the OpenAI request using the same code as the preview. Authentication details stay out of the preview.
+By default, **Review before sending** opens for Food Log, manual Yummary, Daily targets and API test. Check the recipient, model, reasoning effort, retention and possible charges. Inspect the actual messages, selected photos and context. Expand **Instructions** or **Response format** when available. VIP requests pass through Menumoir’s service, which builds the OpenAI request using the same code as the preview. Authentication details stay out of the preview.
 
-Choose **Send** for this request only. **Cancel** or Escape returns without sending or reserving a report. Hiding the app during review cancels it. Review each manual reformat or retry separately. Earlier attempts may already have cost money. An app update grants no permission to send.
+Leave **Don’t ask again** unchecked and choose **Send** to approve just this request. **Cancel**, Escape or hiding the app cancels the review without sending, reserving a report or saving the checkbox choice.
+
+Check **Don’t ask again** and choose **Send** to skip future reviews for that kind of request. Review your selections before starting another request because it can share data and use API credits or VIP quota immediately.
+
+- **Food Log** covers new estimates, **Reanalyze** and **Follow up**.
+- Manual **Yummary** reports, **Daily targets** and **API test** each have their own choice. Skipping manual Yummary review leaves the schedule and checks for repeated reports in place.
+- **Reformat reply** and **Retry original request** each have their own review by default if you enable AI repair. Each choice applies across features. For example, skipping reformat reviews for a meal also skips them for a manual Yummary report using the same provider and settings. You’ll still review retries unless you skip those separately. Either step can cost extra even when it runs without a prompt.
+
+This browser remembers each choice for this journal only. Menumoir asks again if the provider, use of VIP quota, background processing or storage mode (Google Drive or this browser only) differs. To turn a review back on, open **Settings → AI → Review before sending**. **Maximum Privacy** clears these choices and requires review for every request. An app update grants no permission to send.
 
 **Settings → AI → Response repair** starts in **Local only** mode. For example, Menumoir can read a meal estimate wrapped in a code block or rebuild a damaged short summary from a valid report. These fixes use no extra API credits.
 
-If you enable AI repair, meals, follow-ups, target suggestions and Yummary (including scheduled reports) can use up to two extra paid requests or VIP quota. First, GPT 6 Luna or Gemini 3.5 Flash-Lite receives the reply and formatting instructions through the same provider. The reply can contain personal details. Only an explicit finding that the reply is unusable triggers one retry with the original model, prompt and selected photos. Review **Reformat** and **Retry** in **Usage & cost**. This choice stays with this journal in this browser. Chat and API tests are excluded.
+If you enable AI repair, meals, follow-ups, target suggestions and Yummary (including scheduled reports) can use up to two extra paid requests or VIP quota. First, GPT 6 Luna or Gemini 3.5 Flash-Lite receives the reply and formatting instructions through the same provider. The reply can contain personal details. Only an explicit finding that the reply is unusable allows one retry with the original model, prompt and selected photos. Review **Reformat** and **Retry** in **Usage & cost**. This choice stays with this journal in this browser. Chat and API tests are excluded.
 
 In **Goal → Suggest daily targets**, review the goal text, including unsaved edits, before choosing **Suggest all 44**. The request sends the goal and standard nutrient definitions to the chosen provider. Your saved targets and meals stay on your device for this comparison. Reviewing all 44 measures can use more tokens than a short list. Check **Usage & cost** for the recorded usage.
 

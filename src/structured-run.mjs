@@ -12,7 +12,7 @@ function formatInput(input,source){
 
 // One journal operation (and at most one report reservation), with a
 // separate budget check, usage row and credential check for each generation.
-export async function runStructured(input,{api,meter,feature,automatic,enabled,validate,review,dispatch,drive,beforeSend}){
+export async function runStructured(input,{api,meter,feature,automatic,enabled,validate,preferences,review,dispatch,drive,beforeSend}){
   input=structuredClone(input)
   const provider=providerFor(input.model),vip=!!api.managed
   const credential=api.credentialVersion?.()
@@ -24,13 +24,14 @@ export async function runStructured(input,{api,meter,feature,automatic,enabled,v
       if(!recorded||credential!==api.credentialVersion?.())
         throw Error('AI access or usage changed. Check usage before trying again.')
     }
-    const options=await prepareSend(data,{api,feature,phase,enabled,automatic,drive,guard,review,dispatch})
+    const options=await prepareSend(data,{api,feature,phase,enabled,automatic,drive,guard,preferences,review,dispatch})
     // Meal references use a read-only version check, unlike the one-time
     // report reservation. Repeat it on retry and after queued usage writes.
+    const validateRequest=()=>{guard();options.checkReview?.()}
     const recheck=data.references?.length&&beforeSend
     if(beforeSend&&(!phase||recheck))await beforeSend()
     return meter.track({model,effort,provider,feature,automatic,vip,phase},async onUsage=>{
-      if(recheck)await recheck()
+      if(recheck){await recheck();validateRequest()}
       let answer
       try{answer=await api.run(data,{...options,onUsage,allowRepair:enabled&&!phase})}
       catch(error){options.onResult(false);throw error}
@@ -39,7 +40,7 @@ export async function runStructured(input,{api,meter,feature,automatic,enabled,v
       if(answer.verdict==='unusable'&&answer.result===null)return null
       if(answer.verdict!=='formatted'||!answer.result)throw unusable()
       return {...readResult(answer.result,input),usage:answer.usage}
-    },{validate:guard,onUnrecorded:()=>{recorded=false}})
+    },{validate:validateRequest,onUnrecorded:()=>{recorded=false}})
   }
   let source
   try{return await send(input)}

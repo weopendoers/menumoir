@@ -1,5 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {reviewPreferences,reviewPrefix} from '../src/review-preferences.mjs'
+import {showReviewSettings} from '../src/review-settings.mjs'
+import {maximumSuffix} from '../src/maximum-privacy.mjs'
 import {defaultModel} from '../src/api.mjs'
 import {openAI} from '../src/openai.mjs'
 import {gemini} from '../src/gemini.mjs'
@@ -80,7 +83,7 @@ test('chat preview shows exactly the selected journal, prior pairs and photos th
 function mockDocument(t){
   class Element{
     children=[]
-    append(child){this.children.push(child)}
+    append(...children){this.children.push(...children)}
     setAttribute(){}
     showModal(){this.open=true}
     close(){this.open=false}
@@ -180,4 +183,114 @@ test('the chat rehearsal serves the versioned stylesheet from both entry pages',
     const path=(await read(entry)).match(/href="\.(\/style\.css\?build=[a-f0-9]+)"/)[1]
     assert.match(await read(path),/\.chat-sharing/)
   }
+})
+
+function reviewStore(){
+  const map=new Map()
+  return {getItem:key=>map.get(key)??null,setItem:(key,value)=>map.set(key,value),removeItem:key=>map.delete(key),map}
+}
+
+test('only checked Send remembers a review, never hiding, canceling, failed validation or ordinary Send',async t=>{
+  const {doc,buttons}=mockDocument(t)
+  const storage=reviewStore(),preferences=reviewPreferences(storage,'one',false)
+  for(const action of ['escape','cancel','hide','changed','once','remember']){
+    let changed=false
+    const pending=prepareSend(base,{api,feature:'food',preferences,guard(){if(changed)throw Error('Changed')}})
+    const [label,cancel,send]=buttons()
+    const [box,copy]=label.children
+    assert.equal(box.type,'checkbox')
+    assert(!box.checked)
+    assert.match(copy.textContent,/Don’t ask again for Food Log/)
+    box.checked=action!=='once'
+    if(action==='escape')doc.body.children[0].oncancel({preventDefault(){}})
+    if(action==='cancel')cancel.onclick()
+    if(action==='hide'){doc.hidden=true;doc.dispatchEvent(new Event('visibilitychange'));doc.hidden=false}
+    changed=action==='changed'
+    send.onclick()
+    if(['once','remember'].includes(action))await pending
+    else await assert.rejects(pending,/Changed|canceled/)
+    assert.equal(storage.map.size,action==='remember'?1:0)
+  }
+  const options=await prepareSend(base,{api,feature:'food',preferences,guard(){},review:()=>assert.fail()})
+  assert.equal(doc.body.children.length,0)
+  preferences.restore('food')
+  assert.throws(options.checkReview,/preference changed/)
+})
+
+test('manual groups survive reopening separately and only on their approved journal and route',async()=>{
+  const storage=reviewStore()
+  const seen=[]
+  async function send(feature,input=base,{slot='one',drive=false,client=api,remember=true,automatic=false}={}){
+    return prepareSend(input,{feature,api:client,automatic,preferences:reviewPreferences(storage,slot,drive),
+      guard(){},review:view=>{seen.push(view.rememberLabel);return remember}})
+  }
+  const report={model,effort,summary:true,prompt:'Fictional weekly report'}
+  const targets={model,effort,targets:true,goal:'Fictional goal'}
+  for(let pass=0;pass<2;pass++){
+    await send('food')
+    await send('followUp')
+    await send('weekly',report)
+    await send('daily',report)
+    await send('targets',targets)
+    await send('test')
+  }
+  assert.deepEqual(seen,['Food Log','Manual Yummary','Daily targets','API test'])
+  await send('daily',report,{slot:'other',automatic:true})
+  assert.equal(storage.map.size,4)
+  await send('food',base,{slot:'other'})
+  await send('food',base,{drive:true,remember:false})
+  await send('food',base,{client:{},remember:false})
+  await send('food',base,{client:{managed:true},remember:false})
+  await send('food',{...base,model:'gemini-3.8-flash'},{remember:false})
+  assert.deepEqual(seen.slice(4),Array(5).fill('Food Log'))
+  assert.doesNotMatch(JSON.stringify([...storage.map]),/Fictional|goal|prompt/)
+  const prefs=reviewPreferences(storage,'one',false)
+  prefs.restore('report')
+  await send('daily',report)
+  await send('food')
+  assert.deepEqual(seen.slice(9),['Manual Yummary'])
+  storage.setItem('one'+reviewPrefix+'food','invalid')
+  await send('food')
+  assert.equal(seen.length,11)
+  storage.setItem=()=>{throw Error('Full')}
+  await assert.rejects(send('test',base,{slot:'new'}),/Could not save/)
+  await send('test',base,{slot:'new',remember:false})
+})
+
+test('Maximum Privacy offers no skip control and old choices stay invalid after leaving it',async()=>{
+  const storage=reviewStore(),preferences=reviewPreferences(storage,'one',false)
+  const prompts=[]
+  const send=()=>prepareSend(base,{api,feature:'food',preferences,guard(){},review:view=>{prompts.push(view.rememberLabel);return true}})
+  await send()
+  const skipped=await send()
+  for(const enabled of [true,false]){
+    storage.setItem('one'+maximumSuffix,JSON.stringify({enabled,epoch:String(enabled),paused:true,photosPaused:true,keysPaused:true}))
+    assert.throws(skipped.checkReview,/changed/)
+    await send()
+  }
+  assert.deepEqual(prompts,['Food Log',undefined,'Food Log'])
+})
+
+test('settings list each review, isolate reset from other approvals and keep the sample read-only',t=>{
+  const {doc}=mockDocument(t)
+  const list=doc.body,status={}
+  const panel={querySelector:s=>s==='[data-reviews]'?list:status}
+  const prefs=reviewPreferences(reviewStore(),'fixture',false)
+  const route=delivery(model,api)
+  for(const feature of ['test','food'])prefs.choice(base,feature,null,route).remember()
+  let refreshed=0
+  showReviewSettings(panel,prefs,false,()=>refreshed++)
+  assert.deepEqual(list.children.map(row=>row.children[0].textContent),
+    ['Food Log','Manual Yummary','Daily targets','API test','Reformat reply','Retry original request'])
+  const [label,detail,reset]=list.children[0].children
+  label.focus=()=>{}
+  reset.remove=()=>{}
+  reset.onclick()
+  assert.equal(refreshed,1)
+  assert.equal(detail.textContent,'Ask every time')
+  assert(!prefs.read('food'))
+  assert(prefs.read('test'))
+  showReviewSettings(panel,null,false)
+  assert.equal(list.children.length,6)
+  assert(list.children.every(row=>row.children.length===2))
 })

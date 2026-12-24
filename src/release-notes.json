@@ -126,6 +126,14 @@
       "changes": "Use Customize to show several metrics in your preferred order. Choose Custom for an exact number of days. Swipe or drag any chart to move them all together, or use the arrows to move one day.",
       "privacy": "Saved metric choices and order are included in your encrypted journal, backups and optional Google Drive sync. Browsing dates stay in memory. No new permissions or AI data sharing.",
       "cost": "Viewing and arranging charts uses no AI credits."
+    },
+    {
+      "version": 18,
+      "displayVersion": "1.6",
+      "title": "Choose when to review AI requests",
+      "changes": "Select “Don’t ask again” and Send for Food Log, manual Yummary, daily targets or API tests. Restore each prompt in Settings → AI → Review before sending.",
+      "privacy": "Choices stay in this browser for this journal and delivery route. Maximum Privacy still requires review every time. Chat and scheduled reports are unchanged.",
+      "cost": "Requests can use credits or VIP quota without another prompt. If AI repair is enabled, reformatting and retrying each ask separately by default. Skipping either review applies across features and can cost extra."
     }
   ]
 }

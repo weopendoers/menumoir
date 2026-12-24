@@ -1,51 +1,20 @@
 {
   "evidence": {
-    "base": "c4804256cdaf064fc7c6527b1bb2eca362653adf",
-    "digest": "29b426f5aa9bc56e0929c6b8baa12b4e0918a0b951256ff43b2fceacc72f3213",
+    "base": "26a200d389db25a7835f166c52fbcb41635d27a2",
+    "digest": "6b343d9967d5123f07a40818d2fddbd030aee50d600832717723ef718643cf54",
     "changes": [
       {
-        "path": "src/journal.mjs",
+        "path": "src/ai-review.mjs",
         "change": "modified",
         "categories": [
-          "storage"
-        ]
-      },
-      {
-        "path": "src/overview.mjs",
-        "change": "modified",
-        "categories": [
+          "storage",
+          "aiPromptsAndFields",
           "defaults",
           "costs"
         ]
       },
       {
-        "path": "src/portable.mjs",
-        "change": "modified",
-        "categories": [
-          "costs"
-        ]
-      },
-      {
-        "path": "src/privacy.html",
-        "change": "modified",
-        "categories": [
-          "encryption",
-          "storage"
-        ]
-      },
-      {
-        "path": "src/release-notes.json",
-        "change": "modified",
-        "categories": [
-          "permissions",
-          "encryption",
-          "storage",
-          "costs",
-          "release"
-        ]
-      },
-      {
-        "path": "src/web/app.mjs",
+        "path": "src/app.mjs",
         "change": "modified",
         "categories": [
           "storage",
@@ -54,44 +23,91 @@
         ]
       },
       {
-        "path": "src/web/charts.mjs",
+        "path": "src/index.html",
         "change": "modified",
         "categories": [
-          "defaults"
+          "encryption",
+          "storage",
+          "defaults",
+          "costs"
         ]
       },
       {
-        "path": "src/web/overview.mjs",
+        "path": "src/privacy.html",
+        "change": "modified",
+        "categories": [
+          "permissions",
+          "encryption",
+          "storage",
+          "aiPromptsAndFields",
+          "defaults",
+          "costs"
+        ]
+      },
+      {
+        "path": "src/release-notes.json",
         "change": "modified",
         "categories": [
           "storage",
-          "defaults"
+          "aiPromptsAndFields",
+          "defaults",
+          "costs",
+          "release"
         ]
       },
       {
-        "path": "src/web/style.css",
-        "change": "modified",
-        "categories": [
-          "defaults"
-        ]
-      },
-      {
-        "path": "src/web/trend-window.mjs",
+        "path": "src/review-preferences.mjs",
         "change": "added",
         "categories": [
           "permissions",
+          "storage",
+          "aiPromptsAndFields",
+          "defaults",
+          "costs"
+        ]
+      },
+      {
+        "path": "src/review-settings.mjs",
+        "change": "added",
+        "categories": [
+          "defaults",
+          "costs"
+        ]
+      },
+      {
+        "path": "src/sample-settings.mjs",
+        "change": "modified",
+        "categories": [
+          "defaults",
+          "costs"
+        ]
+      },
+      {
+        "path": "src/structured-run.mjs",
+        "change": "modified",
+        "categories": [
+          "storage",
+          "aiPromptsAndFields",
           "defaults"
+        ]
+      },
+      {
+        "path": "src/ui.css",
+        "change": "modified",
+        "categories": [
+          "other"
         ]
       }
     ]
   },
   "disclosure": {
-    "aiPromptsAndFields": "Trends uses recorded totals in the browser. Chart choices and date windows add no fields to AI prompts or requests.",
-    "costs": "Customizing and browsing charts makes no paid calls and leaves report schedules and billing unchanged.",
-    "defaults": "Trends starts with Calories and seven days. Only saving a changed layout records a preference. The selected dates and window length stay in memory.",
-    "encryption": "The metric list uses the existing encrypted journal and backup format with a separate inactive record. Key handling and recovery are unchanged.",
-    "permissions": "No new scopes or device permissions are requested. Layouts sync only through a journal already linked to Google Drive.",
-    "release": "Version 1.5 explains the saved chart order and optional sync. Earlier clients can retain the preference while editing the journal.",
-    "storage": "Saved Trends metric keys and their order travel with journal revisions and encrypted backups. Browser-only journals keep them local unless exported."
+    "aiPromptsAndFields": "No prompt, selected field, image, model or recipient changes. Users can skip the preview of future matching manual requests, including selected context and photos. A new destination or delivery mode needs its own choice.",
+    "costs": "Personal credits or VIP quota may be used immediately. Optional AI response repair stays off by default. Reformatting and retrying each ask separately unless explicitly skipped across features. Each can cost extra. Limits, budgets, usage records and report reservations remain in force.",
+    "defaults": "Food Log, manual Yummary, target suggestions, API tests, reformatting and retrying each ask by default. Only checking the box and pressing Send remembers the choice. Chat and schedule authorization stay unchanged. Maximum Privacy disables skipping and invalidates previous choices.",
+    "encryption": "The encrypted journal, credential handling and backup formats are unchanged. Review preferences are ordinary local browser settings stored outside the encrypted journal.",
+    "other": "The checkbox sits beside the review actions. Settings and Privacy Center provide access to individual resets. The sample shows the default list without reading or changing personal settings.",
+    "permissions": "No new browser, Drive or service permissions. A remembered choice removes the confirmation for that request type on the same route. It grants no API key access or schedule approval.",
+    "release": "Version 1.6 adds optional review preferences. Internal sequence 18 advances independently. Compatibility stays at 1 and published history remains intact.",
+    "storage": "One local storage entry per journal and request group records provider route, background mode, Drive mode and privacy generation. It holds no content or secrets and does not sync. Ask again removes the entry. Unreadable or mismatched entries require review."
   }
 }

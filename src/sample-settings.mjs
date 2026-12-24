@@ -1,4 +1,5 @@
 import {providerFor} from './api.mjs'
+import {showReviewSettings} from './review-settings.mjs'
 import {settingsNavigation} from './settings.mjs'
 import {privacyShortcuts,renderRoutes} from './transparency.mjs'
 import {readBudget} from './usage.mjs'
@@ -77,6 +78,7 @@ export function sampleSettings(store,chat){
         void renderRoutes([['Journal','In memory until reload'],['AI requests','Off'],['Drive services','Not connected']],
           false,()=>({meal:false,chat:false}),()=>({limit:0}))
       }
+      if(id==='reviewSettings')showReviewSettings($(id),null,false)
       if(id==='featureSettings')panel=featurePanel($(id),{store})
       if(id==='usageSettings')panel=usagePanel($(id),{
         records:()=>[],budget:()=>budget,saveBudget:next=>{budget=next}
@@ -89,7 +91,7 @@ export function sampleSettings(store,chat){
   privacyShortcuts(settings.go)
   for(const [id,status] of Object.entries({
     yourData:'In memory',privacyPanel:'Face ID off',featureSettings:'On demand',
-    usageSettings:'$0.00',repairSettings:'Local only',processingSettings:'Unavailable',
+    usageSettings:'$0.00',reviewSettings:'Always ask',repairSettings:'Local only',processingSettings:'Unavailable',
     photoSettings:'0 MB',offlineSettings:'Online only'
   }))settings.status(id,status)
   $('provider').onchange()

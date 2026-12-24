@@ -13,6 +13,8 @@ If this journal uses Drive, confirm the switch to **This browser only**. The app
 
 ## Optional paid requests
 
+Maximum Privacy requires review for every AI request, including Chat. It clears earlier **Don’t ask again** choices for this journal in this browser. Turning the mode off leaves reviews on for Food Log, manual Yummary, Daily targets and API test. If you enable AI repair again, both **Reformat reply** and **Retry original request** also require review by default.
+
 AI starts off. To use a personal session key, open **Settings → AI → Provider & model** and select OpenAI or Gemini. Check the recipient, prompt, context, images and cost before confirming each request. Requests go directly to the selected provider. Provider charges and retention policies still apply. Canceling a review sends nothing. Locking or reloading forgets the key.
 
 ## Earlier copies and access
