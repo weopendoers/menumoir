@@ -56,6 +56,13 @@
       "changes": "When you turn on Maximum Privacy, App updates & offline now shows the confirmed manual setting in the same window. You can check for updates right away without a second try. Signature links are easier to read on a phone.",
       "privacy": "Maximum Privacy already switched this installation to manual checks. The app now shows that choice immediately without requesting another download. The privacy notice describes when leaving the app ends a session.",
       "cost": "No change to costs, permissions or AI requests."
+    },
+    {
+      "version": 9,
+      "title": "Pause update checks if manual mode cannot be saved",
+      "changes": "When Maximum Privacy is on and this window cannot confirm manual updates, the app explains the problem. Free up storage if needed, then choose Check for updates to retry.",
+      "privacy": "The app skips automatic release checks while Maximum Privacy is required, even if the offline worker still remembers an older setting. Your browser still manages service worker updates.",
+      "cost": "No new charges, permissions or AI requests."
     }
   ]
 }
