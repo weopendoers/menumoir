@@ -40,7 +40,9 @@
 <h2 id="verify">Check this build</h2>
 <p>Client build <code>BUILD_ID</code></p>
 <p><a href="./checksums.txt">SHA-256 file list</a> · This link shows the host’s latest build, which can differ from your saved version. Compare files only with hashes for the matching build. This list comes from the same host. It cannot independently verify the operator, server functions or future updates.</p>
-<p>In <strong>Settings → App updates &amp; offline</strong>, choose whether to review updates first (default), check manually or enable automatic updates. Checks download public files from this host without sending journal data or keys. Saved versions and choices stay in this browser. The browser controls the initial page and can update the service worker independently. The same host supplies the code and hashes.</p>
+<p>In <strong>Settings → App updates &amp; offline</strong>, open <strong>Current version</strong> to see the build you’re using. <strong>Ask before switching</strong> is the default. You can also check manually or enable automatic updates. Checks download public files from this host without sending your journal or keys. Saved versions and choices stay in this browser.</p>
+<p><strong>Update &amp; Reload</strong> checks the selected files again before switching. This tab temporarily stores the target build, release number and manifest hash to check the result. A short-lived, single-use value in the reload URL identifies the switch. It contains no journal data or keys. You may need to unlock again.</p>
+<p>The browser controls the initial page and can update the service worker independently. The same host supplies the code and hashes.</p>
 <p>OpenDoers publishes the web app. A change to the code you run could read an unlocked journal. Your browser can use a key to decrypt data even when it cannot export the key. A personal download of a reviewed version lets you control when to change that code.</p>
 <details class="privacy-review">
 <summary>Check the public record on GitHub</summary>

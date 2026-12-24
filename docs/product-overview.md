@@ -122,15 +122,31 @@ See [Privacy and data use](https://menumoir.weopendoers.org/privacy) for details
 
 ## App updates on this device
 
-Open **Settings → App updates & offline**, or select **Install & updates** on the welcome screen. An installed app shows **App updates & offline** there. Both entry links share the choice within one browser storage area. Another browser or home-screen installation can have separate storage. The choice stays out of Drive and journal backups.
+Open **Settings → App updates & offline** or choose **Install & updates** on the welcome screen. An installed app shows **App updates & offline** there. Expand **Current version** to see the running build, release notes, source commit when available and SHA-256 hash of the release manifest. Both entry links share your choice within one browser storage area. Another browser or home-screen installation can have separate storage. Choices stay out of Drive and backups.
 
-- **Ask before switching** checks when you open or return online. The app saves a verified download separately and offers **Review**. If you missed several releases, read their changes, privacy effects and costs together. **Remind tomorrow** holds the reminder for 24 hours. **Skip this version** survives closing every window. You can still choose a skipped build while it is available.
-- **Manual checks only** waits for **Check for updates**. **Automatic** opts into scheduling compatible newer releases after a check. A skipped build stays skipped. If a release number is reused with a different manifest, review the build and choose it explicitly. Switching to Manual cancels a queued automatic update. Checks request public files from the app host and can use mobile data. They send no journal or keys and make no AI calls.
-- Choose **Use on next launch** or cancel a scheduled change. Finish pending work, save edits and close every Menumoir tab and window. Reopen either entry link, even offline. An open editor is never reloaded by the updater. Face ID checks again. Ordinary device trust can still reopen a journal automatically.
-- Expand a version to see its source commit when available and the SHA-256 hash of its release manifest. **Verify saved files** checks the local app, pending download and previous version offline. If verification fails, keep your data intact and check again online. A damaged download cannot replace your current app.
-- Under **Previous version**, choose **Use previous version on next launch** to return to the last compatible app and switch to manual checks. Back up first. This changes app code only. It cannot undo journal edits, restore deleted records or roll back server changes. Older versions may miss fixes or lose access to online services.
+### Switch now
 
-The browser can update the service worker independently. First visits and the first upgrade from older workers still rely on the host. Hashes from the same host cannot independently establish who supplied the code. Storage eviction or clearing site data can remove saved versions, choices and browser-only journals. Keep encrypted backups. See [setup and recovery](setup.md#app-release-verification).
+1. Choose **Check for updates** online. Watch the progress as Menumoir checks for a release, downloads any missing files and verifies them. The new build stays separate until you switch. Review changes, privacy effects and costs since your version. Downloads can use mobile data. Update checks send no journal or keys and make no AI calls.
+2. Save edits and finish pending work. Keep this window open and close all other Menumoir windows and tabs, including VIP. Choose **Update & Reload** for a compatible download, even if you already scheduled it. If another window or unfinished work blocks the switch, resolve the issue shown and try again.
+3. After the reload, check **Current version** against the build you chose. Unlock again if asked. Face ID requires fresh verification. A browser trusted without Face ID may reopen the journal automatically. Reconnect any session-only API key you still need.
+
+**Upgrading from an older version?** If you see **Use on next launch** but no **Update & Reload**, use the earlier process once. Save your work, choose **Use on next launch**, close all Menumoir windows and tabs, then reopen. A new release cannot remotely change the text or buttons in your saved version.
+
+### Wait or change your mind
+
+- **Ask before switching** is the default. It checks when you open or return online. **Remind tomorrow** defers the reminder for 24 hours. **Skip this version** persists across restarts. You can still select the skipped build while it is available.
+- **Manual checks only** waits for you to check. **Automatic** schedules compatible newer releases after a check. Skipped builds stay skipped. A reused release number with different files requires explicit review. Switching to manual checks cancels a queued automatic update.
+- **Use on next launch** schedules a switch after all Menumoir windows close. Reopen either entry link, even offline, if the verified files are still saved. Choose **Cancel version change** before the switch to keep your current version.
+
+### If an update fails
+
+**Verify saved files** checks the current, pending and previous versions offline. A damaged download cannot replace your current app. If the old build is still running, cancel any scheduled change before checking again. Check available storage and site permissions, reconnect and retry **Check for updates**. Keep site data intact. Clearing it can erase browser-only journals.
+
+Switching between different data formats is blocked. Keep an encrypted backup and review the migration instructions.
+
+To return to an earlier build, back up your journal first. Under **Previous version**, choose **Use previous version on next launch** if a compatible copy is available. Close all Menumoir windows and reopen, even offline. This restores the app code and enables manual checks. It cannot undo journal edits, restore deleted records or roll back server changes. Older versions may lack fixes or lose online services. See [recovery if the app won’t open](setup.md#app-release-verification).
+
+The browser controls the first visit and can update the service worker independently. The same host supplies the files and hashes. Matching hashes cannot independently establish who supplied the code. Browser storage eviction can remove saved versions and local data. Keep encrypted backups.
 
 ## Explore the project
 
