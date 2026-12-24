@@ -253,6 +253,7 @@ export function setupUpdates(report,show,reloadBlocker=()=>''){
       if(downloaded)log('downloaded')
       else if(checked||action==='check')log('checked')
       if(action==='verify')log('verified')
+      if(action==='attest')log('signed')
       if(next.planned&&state?.planned!==next.planned&&action!=='status')log('scheduled')
       if(action==='status')confirmLaunch(next.current)
       if(next.current.build!==build){
@@ -276,7 +277,7 @@ export function setupUpdates(report,show,reloadBlocker=()=>''){
         action==='check'&&!state.pending?'You have the latest build.':action==='mode'?'Preference saved.':''
     }catch(e){
       if(action==='status')confirmLaunch()
-      else log('updateFailed')
+      else log(action==='attest'?'unsigned':'updateFailed')
       if(!state)report('Unavailable',e.message)
       else{
         mode.value=state.mode
@@ -285,6 +286,7 @@ export function setupUpdates(report,show,reloadBlocker=()=>''){
           const legacy=/^(Unsupported or damaged|Still waiting)/.test(e.message)||
             state.planned&&e.message.startsWith('The version or choice changed in another window.')
           if(reload&&legacy)fallback()
+          else if(action==='attest'&&legacy)problem('The offline worker may be older than this screen. Save your work, close all Menumoir windows once, reopen and verify again.',true)
           else problem(e.message,reload||action==='attest')
         }
         if(!background)refresh=true

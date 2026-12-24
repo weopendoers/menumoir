@@ -25,6 +25,8 @@ const actions={
   checked:'App host · Checked for updates',
   downloaded:'App host · Update files downloaded and verified',
   verified:'This browser · Saved app files verified',
+  signed:'This browser · Release signature and current offline files verified',
+  unsigned:'This browser · Release signature or files not verified',
   updateFailed:'App update · Check or change incomplete',
   switching:'This browser · Update and reload requested',
   scheduled:'This browser · Version change scheduled',

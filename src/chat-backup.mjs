@@ -82,6 +82,6 @@ export function planChats(history,imported){
     'Conversations to add: '+added+' · update: '+updated+' · delete: '+removed+'.',
     'New deletion markers: '+markers+'. Deleted chats stay deleted, even after importing older copies.',
     'Conversation limit here: '+before.limit+'. Review saved Context before sending a message.'
-  ].join('\n'):'No changes. Saved chats and deletions are already covered.'
+  ].join('\n'):'No chat changes. Saved chats and deletions are already covered.'
   return {next,changed,message}
 }

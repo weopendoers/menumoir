@@ -392,6 +392,7 @@ dialog.ai-review[open]{display:flex;flex-direction:column;padding:0;overflow:hid
 #appUpdates .link{padding:0 6px}
 #appUpdates summary::after{content:'+';margin-left:8px}
 #appUpdates details[open]>summary::after{content:'−'}
+#appUpdates input[type=file]{display:block;max-width:100%;width:100%}
 #appUpdates code{display:block;user-select:all;overflow-wrap:anywhere}
 #appUpdates .release-note{padding:12px 14px;margin:10px 0;background:var(--mint);border-radius:12px}
 #appUpdates .release-note p:last-child{margin-bottom:0}
