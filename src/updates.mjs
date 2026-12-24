@@ -1,3 +1,6 @@
+import {activityScope} from './activity-scope.mjs'
+import {verifyRelease} from './attest.mjs'
+
 const $=id=>document.getElementById(id)
 const hints={
   ask:'Check and save verified updates when online. You choose which version to use.',
@@ -92,6 +95,7 @@ export function setupUpdates(report,show,reloadBlocker=()=>''){
   const banner=$('updateBanner'),result=$('updateResult'),root=$('updateDetails')
   const build=document.querySelector('meta[name=app-build]').content
   const notice=$('updateNotice')
+  const proof=$('attestProof'),list=$('attestList')
   notice.querySelector('button').onclick=()=>{notice.hidden=true}
   let state,busy=false,refresh=false,navigating=false
   let target=takeTarget()
@@ -120,6 +124,7 @@ export function setupUpdates(report,show,reloadBlocker=()=>''){
     const skip=pending&&skipped.includes(pending.hash),defer=pending&&later>Date.now()
     const offer=pending&&!skip&&!defer&&(state.mode!=='manual'||later)
     view.hidden=false
+    $('attestCommit').textContent=current.commit||'Source commit unavailable for this build'
     // The installation panel also lives inside the journal preferences form.
     // Locking resets that form, so its default must match the saved choice.
     for(const option of mode.options)option.defaultSelected=option.value===state.mode
@@ -201,11 +206,18 @@ export function setupUpdates(report,show,reloadBlocker=()=>''){
   }
   async function run(action,extra){
     if(busy){if(action==='status')refresh=true;return}
+    const log=activityScope()
+    let checked=false,downloaded=false
+    function progress(value){
+      if(value.phase==='checking')checked=true
+      if(value.phase==='downloading')downloaded=true
+      showProgress(value)
+    }
     const reload=action==='reload',background=action==='status'||action==='poll'
     if(reload&&blocked())return
     busy=true
     const focus=view.contains(document.activeElement)?document.activeElement:null
-    const disable=value=>view.querySelectorAll('button,select').forEach(control=>control.disabled=value)
+    const disable=value=>view.querySelectorAll('button,select,input').forEach(control=>control.disabled=value)
     function unlock(){
       $('updateProgress').hidden=true
       disable(false)
@@ -226,7 +238,23 @@ export function setupUpdates(report,show,reloadBlocker=()=>''){
     }
     try{
       const worker=service.controller
-      const next=await requestChoice(worker,action,state,extra,showProgress)
+      if(action==='attest'){
+        result.textContent='Checking release signature…'
+        const bundle=proof.files[0],checksums=list.files[0]
+        if(bundle&&checksums)proof.value=list.value=''
+        await verifyRelease(bundle,checksums,state.current)
+        showProgress({phase:'verifying'})
+      }
+      const next=await requestChoice(worker,action,state,extra,progress)
+      if(action==='attest'&&(worker!==service.controller||next.revision!==state.revision||
+        next.verifiedHash!==state.current.hash||next.current.hash!==state.current.hash))
+        throw Error('The saved release changed or verification is unavailable. Reopen and try again.')
+      if(state&&state.current.hash!==next.current.hash)result.textContent=''
+      if(downloaded)log('downloaded')
+      else if(checked||action==='check')log('checked')
+      if(action==='verify')log('verified')
+      if(action==='attest')log('signed')
+      if(next.planned&&state?.planned!==next.planned&&action!=='status')log('scheduled')
       if(action==='status')confirmLaunch(next.current)
       if(next.current.build!==build){
         view.hidden=true
@@ -234,15 +262,22 @@ export function setupUpdates(report,show,reloadBlocker=()=>''){
         return
       }
       if(reload){
+        // Record intent, never a successful switch before the next page confirms it.
+        await log('switching')
         navigate(worker,next)
         return
       }
       state=next
       render()
-      if(!background)result.textContent=action==='verify'?'All saved app files passed SHA-256 verification.':
+      if(action==='attest'){
+        result.textContent='Verified the GitHub Actions signature for weopendoers/menumoir on main, commit '+next.current.commit+
+          ', and all '+Object.keys(next.current.resources).length+' current offline files.'
+        result.focus()
+      }else if(!background)result.textContent=action==='verify'?'All saved app files passed SHA-256 verification.':
         action==='check'&&!state.pending?'You have the latest build.':action==='mode'?'Preference saved.':''
     }catch(e){
       if(action==='status')confirmLaunch()
+      else log(action==='attest'?'unsigned':'updateFailed')
       if(!state)report('Unavailable',e.message)
       else{
         mode.value=state.mode
@@ -251,7 +286,8 @@ export function setupUpdates(report,show,reloadBlocker=()=>''){
           const legacy=/^(Unsupported or damaged|Still waiting)/.test(e.message)||
             state.planned&&e.message.startsWith('The version or choice changed in another window.')
           if(reload&&legacy)fallback()
-          else problem(e.message,reload)
+          else if(action==='attest'&&legacy)problem('The offline worker may be older than this screen. Save your work, close all Menumoir windows once, reopen and verify again.',true)
+          else problem(e.message,reload||action==='attest')
         }
         if(!background)refresh=true
       }
@@ -269,6 +305,8 @@ export function setupUpdates(report,show,reloadBlocker=()=>''){
   mode.onchange=()=>run('mode',{mode:mode.value})
   $('checkUpdate').onclick=()=>run('check')
   $('verifyUpdate').onclick=()=>run('verify')
+  proof.onchange=list.onchange=()=>{result.textContent=''}
+  $('attestUpdate').onclick=()=>run('attest',{hash:state.current.hash})
   async function sync(){
     await run('status')
     if(state&&!view.hidden&&navigator.onLine&&!state.planned&&state.mode!=='manual')await run('poll')
@@ -278,7 +316,10 @@ export function setupUpdates(report,show,reloadBlocker=()=>''){
   })
   document.addEventListener('visibilitychange',()=>{if(!document.hidden&&service.controller)void sync()})
   window.addEventListener('online',()=>{if(service.controller)void sync()})
-  service.addEventListener('controllerchange',()=>{if(service.controller)void sync()})
+  service.addEventListener('controllerchange',()=>{
+    result.textContent=''
+    if(service.controller)void sync()
+  })
   if(service.controller)void sync()
   else{
     service.register('./sw.js',{scope:'./',updateViaCache:'none'}).then(registration=>{

@@ -134,6 +134,10 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
 .privacy h3{margin:20px 0 8px}
 #options label.trust{display:flex}
 
+.source-links{display:flex;flex-wrap:wrap;align-items:center;gap:0 16px;font-size:13px;overflow-wrap:anywhere}
+.source-links a,.source-review .link{display:inline-flex;align-items:center;min-height:44px;max-width:100%;color:var(--green);text-decoration:underline;text-underline-offset:3px}
+#welcome .source-links{justify-content:center}
+#installContent>.source-links{margin-top:12px;border-top:1px solid var(--line)}
 .welcome-links{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:0 20px;margin-top:6px}
 .welcome-links a{min-height:36px;font-size:14px;color:#176642}
 .welcome-links a:hover{text-decoration:underline;text-underline-offset:3px}
@@ -191,7 +195,10 @@ html.covered body>:not(#screenLock),html.covered body>:not(#screenLock) *{visibi
 html.covered dialog:not(#screenLock)::backdrop{background:transparent}
 html.covered{overflow:hidden}
 
-#dataRoutes summary,#activityPanel summary{color:var(--green);font-size:15px;font-weight:600;gap:8px}
+#dataRoutes summary,#activityPanel summary,.source-review summary,#retentionCenter>summary{color:var(--green);font-size:15px;font-weight:600;gap:8px}
+#privacyPanel [data-privacy-tools]{display:flex;flex-wrap:wrap;gap:0 16px}
+#privacyPanel [data-privacy-tools] button{min-height:44px;width:auto;max-width:100%;text-align:left;padding:6px 0}
+#privacyPanel #routeList{background:var(--mint);margin-bottom:16px}
 #dataRoutes dl{margin:12px 0 4px;font-size:14px;line-height:1.45;background:white;border-radius:14px;padding:4px 14px}
 #dataRoutes dt{font-weight:600;padding-top:9px}
 #dataRoutes dd{margin:2px 0 0;color:#4d6055;white-space:pre-line;padding-bottom:9px}
@@ -283,11 +290,14 @@ html.covered{overflow:hidden}
 #settingsBody #dataRoutes a{min-height:44px}
 #checkBox,#modelSettings{margin:18px 0 0;border-top:1px solid var(--line);padding-top:8px}
 #dataRoutes>summary{border-top:0}
-#dataRoutes details:not([open]) summary svg{transform:none}
+#retentionCenter details:not([open]) summary svg,#dataRoutes details:not([open]) summary svg{transform:none}
 #dataRoutes details summary{font-size:14px}
 #dataRoutes details[open]{padding-bottom:12px}
 #dataRoutes details dl{margin-top:0}
-#dataRoutes p,#activityPanel p{color:#4d6055}
+#retentionCenter ol{padding-left:20px;margin:8px 0}
+#retentionCenter li{margin:6px 0;font-size:14px}
+#retentionCenter a{display:inline;color:var(--green);text-decoration:underline}
+#retentionCenter p,#dataRoutes p,#activityPanel p{color:#4d6055}
 #activityState{margin-left:auto;font-size:13px;background:var(--mint);padding:2px 10px;border-radius:12px}
 #activityPanel .trust{min-height:44px}
 .activity-actions{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 12px}
@@ -382,6 +392,7 @@ dialog.ai-review[open]{display:flex;flex-direction:column;padding:0;overflow:hid
 #appUpdates .link{padding:0 6px}
 #appUpdates summary::after{content:'+';margin-left:8px}
 #appUpdates details[open]>summary::after{content:'−'}
+#appUpdates input[type=file]{display:block;max-width:100%;width:100%}
 #appUpdates code{display:block;user-select:all;overflow-wrap:anywhere}
 #appUpdates .release-note{padding:12px 14px;margin:10px 0;background:var(--mint);border-radius:12px}
 #appUpdates .release-note p:last-child{margin-bottom:0}

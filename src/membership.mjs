@@ -1,4 +1,5 @@
 import {mealReferences} from './meal-references.mjs'
+import {activityScope} from './activity-scope.mjs'
 import {malformed,bounded} from './response-repair.mjs'
 import {normalizeUsage} from './token-usage.mjs'
 import {streamChat} from './chat-stream.mjs'
@@ -9,6 +10,19 @@ export function membership(cloud,info,send=fetch){
   async function request(action,input={},onUsage,onDispatch){
     const ticket=cloud.grant()?.ticket
     if(!ticket)throw Error('Reconnect your Google account.')
+    const log=activityScope(info.id)
+    try{
+      const result=await submit(action,input,ticket,onUsage,onDispatch)
+      log('identity')
+      if(action==='reserve')log(result.granted===true?'reserved':'duplicate')
+      return result
+    }catch(error){
+      log('identityFailed')
+      if(action==='reserve')log('reservationFailed')
+      throw error
+    }
+  }
+  async function submit(action,input,ticket,onUsage,onDispatch){
     let response
     try{
       const pending=send('/oauth/member',{method:'POST',credentials:'omit',cache:'no-store',redirect:'error',

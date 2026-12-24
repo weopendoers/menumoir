@@ -1,28 +1,42 @@
+import {maximumState,maximumNotice,checkMaximum} from './maximum-privacy.mjs'
+
 // Device preferences only. Never persist a credential or a membership decision.
 export function readAIPrivacy(storage,slot){
+  const {enabled,epoch}=maximumState(storage,slot)
+  const safe={background:false,personal:true,manual:true,repair:false,...(epoch?{epoch}:{})}
+  if(enabled)return safe
   try{
     const saved=storage.getItem(slot+':ai-privacy')
+    if(epoch&&JSON.parse(saved)?.epoch!==epoch)return safe
     if(saved===null)return {background:false,personal:true,manual:false,repair:false}
     const {background,personal,manual,repair=false,explicit}=JSON.parse(saved)
     if([background,personal,manual,repair].every(v=>typeof v==='boolean')){
       // Old clients wrote their VIP and recovery defaults alongside unrelated
       // edits. Those booleans alone cannot establish affirmative consent.
-      return {background:explicit===true&&background,personal:explicit!==true||personal,manual,repair}
+      return {background:explicit===true&&background,personal:explicit!==true||personal,manual,repair,...(epoch?{epoch}:{})}
     }
   }catch{}
   // Do not resume paid requests with unknown settings.
-  return {background:false,personal:true,manual:true,repair:false}
+  return safe
 }
 
 export function checkAIPrivacy(storage,slot,previous){
+  const {enabled}=checkMaximum(storage,slot,previous)
   const current=readAIPrivacy(storage,slot)
+  // Connecting a personal key while protected only enables AI in this tab.
+  if(enabled)current.manual=previous.manual
   if(Object.keys(current).some(k=>previous[k]!==current[k]))
     throw Error('AI settings changed in another tab. Close and reopen settings to review them.')
 }
 
 export function saveAIPrivacy(storage,slot,previous,{background,personal,manual,repair}){
   checkAIPrivacy(storage,slot,previous)
-  const next={background,personal,manual,repair:repair===true}
+  const {enabled,epoch}=checkMaximum(storage,slot,previous)
+  const next={background,personal,manual,repair:repair===true,...(epoch?{epoch}:{})}
+  if(enabled){
+    if(!personal||background||repair)throw Error(maximumNotice)
+    return next
+  }
   if(Object.keys(next).some(k=>next[k]!==previous[k])){
     try{
       // Reverting a preference later must not reactivate the prior grant.
@@ -37,8 +51,11 @@ export function saveAIPrivacy(storage,slot,previous,{background,personal,manual,
 // connection. Keep only the opaque schedule revision and delivery choices.
 export function scheduleConsent(storage,slot){
   const key=slot+':ai-schedule'
-  const signature=(revision,{provider,background,repair,drive,connection})=>
-    JSON.stringify([revision,provider,background,repair,drive,connection])
+  const signature=(revision,{provider,background,repair,drive,connection})=>{
+    const {enabled,epoch}=maximumState(storage,slot)
+    if(enabled)throw Error(maximumNotice)
+    return JSON.stringify([revision,provider,background,repair,drive,connection,...(epoch?[epoch]:[])])
+  }
   return {
     revoke(){
       try{storage.removeItem(key)}

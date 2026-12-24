@@ -1,4 +1,5 @@
 import {openAIUsage,geminiUsage,normalizeUsage} from './token-usage.mjs'
+import {activityScope} from './activity-scope.mjs'
 import {retrieve,release} from './background.mjs'
 import {endpoint,modelNames,geminiNames,efforts} from './api.mjs'
 import {maxPhotos} from './web/photo-limits.mjs'
@@ -104,6 +105,7 @@ export async function streamChat(request,key,input,{signal,append,background,onU
   const managed=provider==='vip',gemini=provider==='gemini'
   const body=managed?{ticket:key,action:'chat',input}:chatPayload(input,gemini)
   const recover=background&&!managed&&!gemini
+  const log=recover?activityScope():undefined
   if(recover)Object.assign(body,{background:true,store:true})
   const url=managed?'/oauth/member':gemini?
     'https://generativelanguage.googleapis.com/v1beta/models/'+input.model+':streamGenerateContent?alt=sse':endpoint
@@ -126,7 +128,7 @@ export async function streamChat(request,key,input,{signal,append,background,onU
     }
   }catch(error){
     if(!id||signal.aborted)throw error
-    const reply=await retrieve(request,key,id,signal,capture)
+    const reply=await retrieve(request,key,id,signal,capture,log)
     tokens=openAIUsage(reply.usage)??tokens
     signal.throwIfAborted()
     const complete=reply.output?.flatMap(item=>item.content||[])
@@ -134,7 +136,7 @@ export async function streamChat(request,key,input,{signal,append,background,onU
     if(!complete||!complete.startsWith(partial))throw Error(interrupted)
     if(complete.length>partial.length)append(complete.slice(partial.length))
   }finally{
-    if(id)void release(request,key,id,signal.aborted)
+    if(id)void release(request,key,id,signal.aborted,log)
     if(tokens)onUsage?.(tokens)
   }
 }

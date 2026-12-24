@@ -73,6 +73,7 @@
     <a class="link" href="https://weopendoers.org/everyday-ai/meet-menumoir/" target="_blank" rel="noopener noreferrer">Meet Menumoir</a>
     <a class="link" href="./privacy.html" target="_blank" rel="noopener noreferrer">Privacy and data use</a>
   </div>
+  <div class="source-links"><!--CURRENT_SOURCE--></div>
 </section>
 <header></header>
 <section id="journal" hidden><div id="message" role="status"></div><div id="budgetNotice" hidden><span role="status"></span> <button type="button" class="link">Dismiss</button></div><div id="archiveWarning" role="status" hidden></div><div id="conflicts"></div></section>
@@ -140,44 +141,105 @@
     </section>
     <section id="privacyPanel" class="device-panel" data-category="journal" data-title="Privacy &amp; Security" data-symbol="ShieldCheck" hidden>
       <h3>Privacy Center</h3>
+      <details class="source-review">
+        <summary>Source &amp; privacy changes<i data-icon="ChevronDown"></i></summary>
+        <p>Compare the code saved here with the latest version. GitHub links open outside the app.</p>
+        <div class="source-links"><!--CURRENT_SOURCE--></div>
+        <div data-privacy-tools="offlineSettings backups"></div>
+        <a class="link" href="./privacy.html#verify" target="_blank" rel="noopener noreferrer">Privacy history, signatures &amp; limits ↗</a>
+      </details>
+      <section aria-label="Maximum Privacy">
+        <label class="trust"><input type="checkbox" id="maximumPrivacy" aria-describedby="maximumScope maximumStatus"> Maximum Privacy</label>
+        <p id="maximumStatus" role="status"></p>
+        <p id="maximumScope">Keep this journal in this browser. Disconnect active AI keys and start with AI off. You can add a personal key for this tab and review each paid request directly to OpenAI or Gemini.</p>
+        <details>
+          <summary>What changes and what stays</summary>
+          <p>No VIP, background processing, paid repair, automatic Yummary, key sync, new photo cache entries or saved chats. Only manual app update checks are allowed for all journals here. A queued update may be canceled. Your browser still manages the service worker.</p>
+          <p>Earlier Drive files, synced keys, saved chats and cached photos remain subject to their usual retention. Google recovery is unchanged. Review Recovery key before disconnecting if you previously enabled it.</p>
+          <p>AI usage and any enabled local activity log remain in this browser. Keep an encrypted backup and your recovery key offline. Turning this off does not restore earlier approvals.</p>
+        </details>
+        <div id="maximumResumeBox" hidden>
+          <p>Choose what to resume. Each change disconnects active AI keys and clears automatic AI approval.</p>
+          <div><label class="trust"><input type="checkbox" id="maximumResume"> Resume previous Chat history settings</label></div>
+          <div><label class="trust"><input type="checkbox" id="maximumPhotos"> Resume previous photo cache settings</label></div>
+          <div><label class="trust"><input type="checkbox" id="maximumKeys"> Allow API key sync when connected to Drive</label></div>
+        </div>
+        <p role="alert" id="maximumError"></p>
+      </section>
       <details id="dataRoutes">
         <summary>Where your data goes<i data-icon="ChevronDown"></i></summary>
-        <p>Current settings for this journal. This panel reads saved settings locally.</p>
+        <p>This journal in this browser. These local checks show configured routes without contacting a provider.</p>
         <dl id="routeList"></dl>
+        <h3>Who can access what?</h3>
+        <details>
+          <summary>This device &amp; Google Drive<i data-icon="ChevronDown"></i></summary>
+          <dl id="storageRoutes"></dl>
+          <p>People who can unlock this journal can read its contents. Browser code and extensions can see data and keys in use. Your device handles biometric checks.</p>
+          <p>Drive can see file names, sizes and dates. Sync stores encrypted journal files, backups and eligible chats. Hidden app data can include earlier journals, file references, separate encrypted API keys and recovery settings.</p>
+          <p>Google access covers files created or opened with Menumoir (drive.file) and hidden app data (drive.appdata). With legacy Google recovery on, signing in can unlock the synced journal and keys.</p>
+          <div data-privacy-tools="yourData photoSettings"></div>
+        </details>
         <details>
           <summary>AI providers &amp; credentials<i data-icon="ChevronDown"></i></summary>
           <dl id="providerRoutes"></dl>
           <p>Personal requests and your key go directly to OpenAI or Google Gemini. VIP requests pass through OpenDoers to OpenAI using a managed key. Provider retention rules apply even to temporary chats.</p>
           <p>Meal updates can include notes, previous estimates and selected photos. Targets use the goal you review. For manual and automatic Yummary reports, the AI provider receives your saved goal, daily targets and nutrient statistics. Depending on the period, it also receives meal names, food labels or earlier summaries.</p>
           <p>Review Chat context before sending. Previous turns can include photos even after switching providers. Choose No context to omit journal data and prior turns.</p>
-          <p>Lock journal or reload to forget tab keys. Remove synced keys in AI settings and revoke compromised keys at the provider. Older Drive revisions may remain.</p>
-        </details>
-        <details>
-          <summary>Google Drive &amp; recovery<i data-icon="ChevronDown"></i></summary>
-          <p>Drive access covers files created or opened with Menumoir (drive.file) and hidden app data (drive.appdata). Google can see file names, sizes and dates. The Menumoir folder holds encrypted journals, backups and separately synced chats.</p>
-          <p>Hidden app data can include file references, earlier journals, encrypted API keys and recovery settings. With recovery on, Drive holds a wrapped journal key. OpenDoers supplies the account-specific key to unwrap it after Google sign-in.</p>
-          <p>To retire legacy Google recovery, replace your key under Recovery key while synced with Drive. Backups and older revisions can still work with earlier credentials. Revoke app access in Google to end authorization.</p>
+          <p>Key status describes loaded keys. A different encrypted key or earlier revision may still exist in Drive. Manual only pauses AI features. A confirmed API test can still send a sample.</p>
+          <div data-privacy-tools="aiSettings featureSettings repairSettings processingSettings"></div>
         </details>
         <details>
           <summary>What OpenDoers can access<i data-icon="ChevronDown"></i></summary>
           <p>Hosting can reveal your IP address and request times. The hosted sign-in service handles Google codes and tokens that allow access to app files. It does not normally read your journal. With recovery enabled, someone controlling that service with access to those files could decrypt the journal.</p>
-          <p>Membership checks use your Drive identity and email. The service keeps account and invitation hashes for membership. VIP requests expose submitted content and replies to the service.</p>
-          <p>For Drive journals, the app sends a hashed period identifier to Menumoir before both manual and automatic AI requests for Yummary. The service stores a combined account and period hash and the reservation time. An existing reservation blocks another automatic request for that period. A manual retry is possible after five minutes and may cost extra.</p>
-          <p>Personal AI calls bypass OpenDoers. The app decrypts your journal here. Code delivered by the host, future updates and browser extensions could read unlocked data and keys in use.</p>
-        </details>
-        <details>
-          <summary>Retention &amp; deletion<i data-icon="ChevronDown"></i></summary>
-          <p>Edits and deletions remain in encrypted revision history. Pausing sync or revoking access leaves Drive copies in place. Remove copies separately from each browser, Drive, Trash, hidden app data and downloads.</p>
-          <p>Original photos stay out of the journal. Compressed caches are local. Clear them in Photo cache. Leftover photos skip the cache. Temporary chats and their photos stay in memory. Saved text can describe photos. Chat history stays out of journal exports. Older encrypted chats can remain on offline devices and in Drive revisions.</p>
-          <p>Anyone with readable JSON or CSV can read it. Store recovery keys or passphrases separately from backups before clearing browser data.</p>
+          <p>Each authenticated membership request asks Google for your Drive account ID and email again. This includes status checks, invitations, VIP requests and report reservations. The Pages service checks administrator access and sends an account hash and admin flag to the Worker. VIP requests expose submitted content and replies to the service.</p>
+          <p>For Drive journals, the app sends a hashed period identifier to Menumoir before both manual and automatic AI requests for Yummary. This applies even with your own API key. The reservation excludes the key and journal content. Cloudflare D1 stores a combined account and period hash and the reservation time. An existing reservation blocks another automatic request for that period. A manual retry is possible after five minutes and may cost extra.</p>
+          <p>Personal AI prompts go directly to the provider. Code delivered by the host, including future updates, could read unlocked data and keys in use.</p>
+          <div data-privacy-tools="offlineSettings"></div>
+          <p>Review the source and privacy changes below before switching versions.</p>
         </details>
         <a class="link" href="./privacy.html" target="_blank" rel="noopener noreferrer">Privacy and data use ↗</a>
       </details>
+      <details id="retentionCenter">
+        <summary>Retention &amp; deletion<i data-icon="ChevronDown"></i></summary>
+        <p>Open a control to review what it changes. If a change fails, keep your backup, check storage or reconnect and check the result before retrying.</p>
+        <details>
+          <summary>Photos, chats &amp; activity<i data-icon="ChevronDown"></i></summary>
+          <p><strong>Photos.</strong> Clear photo cache removes compressed images for this journal in this browser. Original files, text descriptions and photos already sent to a provider stay separate.</p>
+          <p><strong>Chats.</strong> Choose Don’t save and confirm to clear saved conversations. For one conversation, use the Chat sidebar. Deletions sync when chat sync is on. Deleted IDs, older Drive revisions, chat exports and offline copies can remain.</p>
+          <p><strong>Activity.</strong> Turn recording off to stop new entries. Clear activity removes this journal’s local log. AI usage records, including temporary chat usage, stay in encrypted journal history.</p>
+          <div data-privacy-tools="photoSettings privacyChats activityPanel usageSettings"></div>
+        </details>
+        <details>
+          <summary>Keys &amp; account access<i data-icon="ChevronDown"></i></summary>
+          <p>Save edits first. Lock journal or reload to forget tab API keys. Synced keys can load again. Choose the provider and remove its synced key while connected to Drive. Older revisions and other devices can retain copies. Revoke exposed keys at the provider.</p>
+          <p>Replace the recovery key while synced to retire legacy Google recovery on current files. Earlier backups may still open with old credentials. Logging out removes saved access here. It leaves the journal, Google sign-in and system passkey in place.</p>
+          <div data-privacy-tools="aiSettings"></div>
+        </details>
+        <details>
+          <summary>Journal, Drive &amp; downloads<i data-icon="ChevronDown"></i></summary>
+          <p>Deleting a meal hides it from active views. Encrypted history keeps earlier versions. Save and test separate journal and chat backups before removing copies. Keep recovery keys separately.</p>
+          <ol>
+            <li>Sync changes, then stop sync on every device to prevent another upload.</li>
+            <li>Review the Menumoir folder, Backups, Trash and hidden app data in Drive. Revoking Google access leaves files in place.</li>
+            <li>Remove unwanted downloads and other copies separately. Anyone can read JSON and CSV exports.</li>
+            <li>Clear site data only after checking every journal here. It can erase all local journals and unsynced work in this browser.</li>
+          </ol>
+          <div data-privacy-tools="yourData backups"></div>
+        </details>
+        <details>
+          <summary>AI services &amp; membership<i data-icon="ChevronDown"></i></summary>
+          <p>Turning off background processing affects future requests. For stored personal OpenAI responses, the app tries to request deletion using the response ID in memory. Closing the tab, network loss or a failed request can prevent cleanup. Even an acknowledgment cannot establish erasure of logs or backups.</p>
+          <p>Cloudflare D1 holds invitation and account hashes, redemption times and hashed Yummary reservations with timestamps. These records have no automatic expiry in the app. Clearing Drive or browser data leaves them in place.</p>
+          <p>For provider records, contact the provider. For membership records, <a href="https://weopendoers.org/contact/" target="_blank" rel="noopener noreferrer">contact OpenDoers</a> without sending journal entries or keys. This browser cannot verify remote erasure.</p>
+          <div data-privacy-tools="processingSettings"></div>
+        </details>
+      </details>
       <details id="activityPanel">
-        <summary>Local activity <span id="activityState"></span><i data-icon="ChevronDown"></i></summary>
+        <summary>Data activity <span id="activityState"></span><i data-icon="ChevronDown"></i></summary>
         <label class="trust"><input type="checkbox" id="activityEnabled" aria-describedby="activityScope"> Keep an activity log</label>
         <p id="activityScope">Up to 50 events for this journal, encrypted in this browser only. Never synced or exported. Turning this off keeps earlier events. Changing the journal key clears them.</p>
-        <p>Includes unlocks, completed Drive checks, backup and download actions, and AI requests including temporary chats. Entries contain only the time, action, route and photo or context indicators. Clearing activity leaves AI usage records intact. Requests do not confirm delivery or billing.</p>
+        <p>See when and why data moves, who receives it and the last known result. Includes unlocks, Drive and membership checks, report reservations, transfers, updates and AI requests including temporary chats. VIP requests also check your Google account ID and email.</p>
+        <p>Only while unlocked. Sign-in, closing the tab or switching accounts can leave gaps. A request does not prove delivery or billing. A deletion acknowledgment does not guarantee removal from all provider records. Clearing this list leaves AI usage records intact.</p>
         <div class="activity-actions">
           <p id="activityFeedback" role="status"></p>
           <button type="button" id="clearActivity" class="link">Clear activity</button>
@@ -191,6 +253,8 @@
         <button type="button" class="link wide" id="disableDevice" hidden>Turn off Face ID</button>
       </section>
       <section>
+        <label class="trust"><input id="endAway" type="checkbox" aria-describedby="endAwayHint"> End session when away</label>
+        <p id="endAwayHint">Uses Lock journal, even without Face ID. Clears session keys and discards unsaved edits and temporary chats. Pending saves finish first. If the browser pauses, locking can wait until you return. With this off, Face ID auto-lock covers the screen and keeps the session in memory.</p>
         <div id="autoLock" hidden>
           <label for="lockDelay">Auto-lock (minutes)</label>
           <input id="lockDelay" type="number" inputmode="numeric" min="0" step="1" required disabled aria-describedby="delayHint">
@@ -208,6 +272,18 @@
       <p id="securityStatus" class="hint" role="status"></p>
     </section>
     <section id="backups" data-category="journal" data-title="Backups &amp; export" data-symbol="Download" hidden>
+      <details id="portable"><summary>Move to another account<i data-icon="ChevronDown"></i></summary>
+        <p class="hint">One encrypted file holds journal history, goals, nutrients, Yummary, journal settings and saved chats. Photos, keys, device access and private activity logs stay out.</p>
+        <p>1. Sync and close other devices. Keep your original key or passphrase separate from the file.</p>
+        <div id="portableSource"></div>
+        <p>2. Switch Google account or open another journal. Unlock it or create a new recovery key. Back up existing data first.</p>
+        <div id="portableSwitch"></div>
+        <p>3. Return here in the destination. Review the file using the original key, then merge. The original stays intact.</p>
+        <div id="portableTarget"></div>
+        <input type="file" id="portableFile" hidden>
+        <p class="hint" id="portableStatus" role="status"></p>
+        <p class="hint">To go back, switch to the original account or lock and choose the previous saved journal.</p>
+      </details>
       <h3>Encrypted backups</h3>
       <p class="hint">Save your journal without chats. Import merges an .enc file using its original recovery key or passphrase.</p>
       <div class="row"><button type="button" id="download" class="outline"><i data-icon="Download"></i> Export encrypted backup</button>
@@ -383,7 +459,7 @@
 </dialog>
 <dialog id="screenLock" class="device-panel" aria-labelledby="screenTitle">
   <h2 id="screenTitle"><i data-icon="ShieldCheck"></i> Journal locked</h2>
-  <p>Use Face ID to return to your journal.</p>
+  <p id="resumeHint">Use Face ID to return to your journal.</p>
   <button type="button" id="resumeDevice" class="primary wide">Unlock with Face ID</button>
   <button type="button" id="resumePass" class="link wide">Use recovery key or passphrase</button>
   <form id="resumeForm" hidden>
@@ -439,10 +515,22 @@
         <button type="button" class="outline" id="checkUpdate">Check for updates</button>
         <button type="button" class="outline" id="verifyUpdate">Verify saved files</button>
       </div>
+      <details>
+        <summary>Verify release signature</summary>
+        <p>Choose two files for the current release. The check runs on this device without uploading or saving either file.</p>
+        <p>Get the <a href="https://github.com/weopendoers/menumoir/attestations" target="_blank" rel="noreferrer">GitHub attestation</a> for the source commit below. The <a href="./checksums.txt" download>host’s checksum list</a> may be for a newer build.</p>
+        <code id="attestCommit"></code>
+        <label for="attestProof">GitHub bundle (.sigstore.json)</label>
+        <input id="attestProof" type="file" accept=".json,application/json">
+        <label for="attestList">checksums.txt</label>
+        <input id="attestList" type="file" accept=".txt,text/plain">
+        <p>This checks the workflow signature and current offline files. A compromised site could replace this checker. For an independent check, use the <a href="https://github.com/weopendoers/menumoir/blob/main/docs/verify-in-app.md" target="_blank" rel="noreferrer">verification guide</a>.</p>
+        <button type="button" class="outline" id="attestUpdate">Verify signature and files</button>
+      </details>
       <p id="updateResult" role="status" tabindex="-1"></p>
       <div id="updateDetails"></div>
       <details><summary>What these checks cover</summary>
-        <p>Checks compare saved app files with SHA-256 hashes from this host. The browser can replace the service worker, and first visits load code from the host. A compromised host can also replace hashes. These controls cannot verify the server or freeze its services.</p>
+        <p>“Verify saved files” compares saved app files with SHA-256 hashes from this host. The browser can replace the service worker, and first visits load code from the host. A compromised host can also replace hashes. These controls cannot verify the server or freeze its services.</p>
         <p>Both entry links share this choice within one browser storage area. Private browsing, another installation or clearing site data can reset it. Save a backup before changing devices.</p>
       </details>
     </section>
@@ -451,6 +539,10 @@
       <p>On Android or desktop, choose Install app or Add to Home Screen in the browser menu.</p>
       <p>Install before starting your journal. An installed app may have separate storage. Sync or export before moving between browsers.</p>
       <button type="button" class="primary" id="installAction" hidden>Install app</button>
+    </div>
+    <div class="source-links">
+      <!--CURRENT_SOURCE-->
+      <a href="./privacy.html#verify" target="_blank" rel="noopener noreferrer">Privacy history, signatures &amp; limits ↗</a>
     </div>
   </div>
 </dialog>

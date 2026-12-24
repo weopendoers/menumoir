@@ -17,6 +17,15 @@ function sourceCommit(){
 }
 const commit=sourceCommit()
 
+// Embed the same revision as release.txt, even for offline and script-free pages.
+export function sourceLinks(sha){
+  const link=(ref,label)=>'<a href="https://github.com/weopendoers/menumoir/tree/'+ref+
+    '" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">'+label+'</a>'
+  const current=typeof sha==='string'&&/^[a-f0-9]{40}$/.test(sha)?
+    link(sha,'Current source · '+sha.slice(0,8)):'<span>Current source unavailable</span>'
+  return current+link('main','Latest source on GitHub')
+}
+
 const file=name=>readFileSync(new URL(name,import.meta.url),'utf8')
 export const policy="default-src 'none'; base-uri 'none'; form-action 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self' https://www.googleapis.com https://api.openai.com https://generativelanguage.googleapis.com; manifest-src 'self'; worker-src 'self'"
 const adjust=s=>s.replaceAll('/icons.svg#','#').replaceAll('/opendoers.svg','./opendoers.svg').replaceAll('/harvest.svg','./harvest.svg')
@@ -40,9 +49,11 @@ export function bundle(clientId=process.env.GOOGLE_CLIENT_ID||'',customize){
     files[f]=readFileSync(new URL('assets/'+f,import.meta.url))
   files['notices.txt']=[file('assets/lucide-license.txt'),file('assets/DM-Sans-LICENSE.txt'),file('assets/marked-license.txt')].join('\n')
   if(customize)customize(files)
+  const source=customize?null:commit
+  for(const name of ['index.html','privacy.html'])
+    files[name]=files[name].replaceAll('<!--CURRENT_SOURCE-->',sourceLinks(source))
   files['vip/index.html']=files['index.html'].replace('<head>','<head><base href="/">').replace("base-uri 'none'","base-uri 'self'")
   const worker=file('src/sw.js')
-  const source=customize?null:commit
   const hash=createHash('sha256').update(worker).update(source||'').update(JSON.stringify(notes))
   for(const [key,data] of Object.entries(files))hash.update(key).update(data)
   const version=hash.digest('hex').slice(0,20)

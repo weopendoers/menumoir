@@ -1,4 +1,5 @@
 import {openAIUsage,usageLabel} from './token-usage.mjs'
+import {activityScope} from './activity-scope.mjs'
 import {retrieve,release} from './background.mjs'
 import {streamChat} from './chat-stream.mjs'
 import {endpoint,requestBody,estimate,validateKey} from './api.mjs'
@@ -13,7 +14,7 @@ export function openAI(request=fetch,{backgroundByDefault=false,backgroundSettin
   const chat=(input,options)=>streamChat(request,key,input,{...options,background:useRecovery()&&!options.temporary},'openai')
   async function run(input,{useBackground=useRecovery(),onUsage,onDispatch}={}){
     if(!key)throw Error('Add a dedicated project key under Settings → AI.')
-    const payload=requestBody(input),credential=key
+    const payload=requestBody(input),credential=key,log=useBackground?activityScope():undefined
     if(useBackground)Object.assign(payload,{background:true,store:true})
     let response
     try{
@@ -27,8 +28,8 @@ export function openAI(request=fetch,{backgroundByDefault=false,backgroundSettin
     if(payload.background&&body&&response.ok){
       const {id}=body
       try{
-        if(['queued','in_progress'].includes(body.status))body=await retrieve(request,credential,id,undefined,onUsage)
-      }finally{void release(request,credential,id)}
+        if(['queued','in_progress'].includes(body.status))body=await retrieve(request,credential,id,undefined,onUsage,log)
+      }finally{void release(request,credential,id,false,log)}
     }
     const tokens=openAIUsage(body?.usage)
     if(tokens)onUsage?.(tokens)
