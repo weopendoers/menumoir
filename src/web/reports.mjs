@@ -132,6 +132,14 @@ export function reportCanRefresh(report,stale){
   return Boolean(stale||missing||(report.kind!=='daily'&&!analysis?.foodProfile)||!analysis?.brief||!analysis.riskAnalysis?.length||hasMealLabels(analysis))
 }
 
+export function reportPeriod({kind,from}){
+  const period=periods(from).find(period=>period[0]===kind&&period[1]===from)
+  if(period){
+    const [kind,from,to,due]=period
+    return {kind,from,to,due}
+  }
+}
+
 export function dueReportPeriods(state,scheduleTime,startTime) {
   const [date,time]=scheduleTime.split('T')
   const cutoff=time.slice(0,5)<startTime?addDays(date,-1):date
@@ -152,6 +160,7 @@ export function buildHealthReports(state,now,scheduleTime,startTime,replacement)
   if(replacement&&!reportKinds.includes(replacement.kind))throw Error('This report is available in Archive only.')
   const pending=replacement?new Map([[replacement.kind+'/'+replacement.from,replacement]]):
     dueReportPeriods(state,scheduleTime,startTime)
+  if(!replacement)for(const [id,period] of state.refreshPeriods??[])pending.set(id,period)
   if(!pending.size)return {}
   const meals=new Map()
   for(const row of state.entries){

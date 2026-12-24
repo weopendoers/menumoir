@@ -46,7 +46,7 @@ test('report navigation shows the selected period and keeps food profiles out of
   assert.match(yummaryView(await select('annual')),/Yearly overview/)
   assert.match(yummaryView({kind:'weekly'}),/No weekly summary yet/)
 })
-test('edits invalidate weekly cards, mark the archive stale and suppress outdated AI profile text',async()=>{
+test('edits refresh local totals, invalidate weekly cards and preserve outdated reports in Archive',async()=>{
   const {select,api}=await fixture()
   const month=await select('monthly')
   const {entries:rows,foods}=await api('guide-entries')
@@ -59,12 +59,19 @@ test('edits invalidate weekly cards, mark the archive stale and suppress outdate
   assert.equal(next.profile.foods[0].days,1)
   assert.equal(next.profile.recognizedMeals,1)
   assert.equal((await api('guide-entries')).foods[0].logs[0].local.slice(0,10),'2024-02-12')
-  assert.match(yummaryView(await select('weekly','2024-02-05'),true),/No current AI food cards/)
+  const week=await select('weekly','2024-02-05')
+  assert(week.stale)
+  assert.match(yummaryView(week,true),/No current AI food cards/)
+  assert.doesNotMatch(yummaryView(week,true),/Eggs and milk appeared together/)
   assert.equal(month.profile.foods[0].days,3)
-  assert(next.stale)
-  next.report.analysis={foodRevision:'',foodProfile:'Stale <script>'}
-  assert.doesNotMatch(yummaryView(next,true),/Stale/)
-  assert.match(yummaryView({...month,report:next.report,outdatedFoods:false,stale:false},true),/Stale &#60;script&#62;/)
+  assert.equal(next.stale,false)
+  assert.equal(next.report.meals,2)
+  const earlier=await api('health-reports?kind=monthly&from=2024-02-01&version=1')
+  assert(earlier.stale)
+  assert.equal(earlier.report.meals,3)
+  const report={...earlier.report,analysis:{foodRevision:'',foodProfile:'Stale <script>'}}
+  assert.doesNotMatch(yummaryView({...next,report,stale:earlier.stale},true),/Stale/)
+  assert.match(yummaryView({...month,report,outdatedFoods:false,stale:false},true),/Stale &#60;script&#62;/)
 })
 test('both guides and report views ship in the offline bundle',()=>{
   const files=bundle()

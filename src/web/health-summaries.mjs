@@ -24,10 +24,11 @@ export function summaryCards(summaries,day=today()){
     <p>Each daily summary covers the previous day’s logged meals. Check back after the scheduled run.</p>
     <a class="link review-reports" href="${globalThis.location?.pathname||'/'}#daily">Go to Overview${icon('ChevronRight',16)}</a>
   </section>`
-  return summaries.map(({report,stale})=>`<section class="card">
-    <h2>${icon('CalendarRange')}${report.kind==='daily'&&report.from!==addDays(day,-1)?'Latest daily summary':summaryTitles[report.kind]}</h2>
-    ${stale?staleNotice:''}${reportContent(report)}
-  </section>`).join('')
+  return summaries.map(summary=>{
+    const {report}=summary
+    const heading=report.kind==='daily'&&report.from!==addDays(day,-1)?'Latest daily summary':summaryTitles[report.kind]
+    return `<section class="card"><h2>${icon('CalendarRange')}${heading}</h2>${reportVersions(summary)}</section>`
+  }).join('')
 }
 
 const previousLabels={daily:'day',weekly:'week',monthly:'month',quarterly:'quarter','half-year':'half-year',annual:'year'}
@@ -86,7 +87,14 @@ function localHighlights({kind,findings,pendingMeals,goalTip,coverageGap,loggedD
     <h3>Suggestions</h3><ul>${tips.map(tip=>`<li>${esc(tip)}</li>`).join('')}</ul>`
 }
 
-export function reportContent(report,showOverview=true){
+function nutrientAmounts(coverage,label){
+  if(!coverage?.length)return ''
+  return `<details>${reportSummary(label)}
+    <ul>${coverage.map(({key,average,known,complete})=>`<li>${nutrients[key].name} · ${num(average)} ${nutrients[key].unit}
+      over ${known} ${known===1?'day':'days'} with values · ${complete} complete</li>`).join('')}</ul></details>`
+}
+
+export function reportContent(report,showOverview=true,live=false){
   if(!report)return '<p>No summary for this period yet. Summaries appear after the scheduled time when the period has logged meals.</p>'
   const {kind,from,to,loggedDays,calendarDays,meals,first,last,loggedFoods,coverageGap,generatedAt,targetSnapshot,analysis,model,effort,coverage,pendingMeals}=report
   const daily=kind==='daily'
@@ -119,15 +127,14 @@ export function reportContent(report,showOverview=true){
       ${first?`<p class="foot">${esc(timing)}</p>`:''}
       ${pendingMeals?`<p class="foot">${pendingMeals} ${pendingMeals===1?'meal still needs':'meals still need'} an estimate.</p>`:''}
       ${coverageGap?'<p class="foot">Some nutrient values are missing from the logged meals.</p>':''}
-      ${coverage?.length?`<details>${reportSummary('Logged nutrient averages')}
-        <ul>${coverage.map(({key,average,known,complete})=>`<li>${nutrients[key].name} · ${num(average)} ${nutrients[key].unit}
-          over ${known} ${known===1?'day':'days'} with values · ${complete} complete</li>`).join('')}</ul></details>`:''}
+      ${nutrientAmounts(coverage,'Logged nutrient averages')}
       </article>`
   }
   return `<article class="health-report">
     <p class="report-period">${period} · ${daily?`${meals} logged ${meals===1?'meal':'meals'}`:`${loggedDays} of ${calendarDays} days logged`}</p>
-    <p class="foot">${report.localRules?'Latest input edit':'Generated'} ${esc(timestampLabel(generatedAt))} · Archived rules-based version</p>
+    <p class="foot">${live?'Calculated from the current journal':`${report.localRules?'Latest input edit':'Generated'} ${esc(timestampLabel(generatedAt))} · Saved local version`}</p>
     ${targetReview}
+    ${nutrientAmounts(coverage,daily?'Logged nutrient totals':'Logged nutrient averages')}
     ${comparisonView(report)}
     ${loggedDays?`<h3>Eating pattern</h3>
     <p>${daily?`Logged ${first===last?'at '+first:'between '+first+' and '+last}.`:
@@ -135,8 +142,21 @@ export function reportContent(report,showOverview=true){
       ${foodPattern?`Food descriptions mentioned ${esc(foodPattern)}.`:''}</p>
     ${localHighlights(report)}
     ${coverageGap?'<p class="foot">Some nutrient values are missing. Treat shortfalls as prompts to check the log and look for repeated patterns.</p>':''}`:
-      '<p>All logged meals in this period have been removed.</p>'}
+      '<p>No logged meals are included in this period.</p>'}
   </article>`
+}
+
+function reportVersions({report,stale,localReport,liveLocal,reportConflicts},archive=false,showOverview=true){
+  if(!localReport)return (stale?staleNotice:'')+reportContent(report,showOverview)
+  const latest=`<section class="report-version"><h3>Latest local statistics</h3>
+    ${reportConflicts?'<p class="foot">Meals with unresolved edits are excluded. Resolve them to save a new local version.</p>':''}
+    ${reportContent(localReport,showOverview,liveLocal)}</section>`
+  if(report.analysis)return `<div class="report-versions">
+    <p class="report-stale">Meal records for this period or its comparison changed after the AI analysis was generated.</p>
+    ${latest}<details class="report-version">${reportSummary('Saved AI analysis and data at generation')}${reportContent(report)}</details></div>`
+  if(archive)return `<div class="report-versions">${staleNotice}
+    <section class="report-version"><h3>Earlier local version</h3>${reportContent(report)}</section>${latest}</div>`
+  return latest
 }
 
 export function openReports({api,modal,selected}) {
@@ -173,7 +193,7 @@ export function openReports({api,modal,selected}) {
     try{
       const data=await api('health-reports?'+new URLSearchParams({kind:kind.value,...filters}))
       if(!panel.isConnected||request!==revision)return
-      const {dates,months,month:selectedMonth,report,versions,stale,canRefresh,job,pendingCount=0,lastHealthReportAt}=data
+      const {dates,months,month:selectedMonth,report,versions,canRefresh,job,pendingCount=0,lastHealthReportAt}=data
       const selected=data.from??report?.from
       const last=lastHealthReportAt?'Last AI summary '+timestampLabel(lastHealthReportAt)+'.':''
       runStatus.textContent=[last,pendingCount?pendingCount+' '+(pendingCount===1?'summary':'summaries')+' pending.':''].filter(Boolean).join(' ')
@@ -181,9 +201,9 @@ export function openReports({api,modal,selected}) {
         <p>${esc([job.message,quotaTiming(job.nextAt,job.resetUnknown)].filter(Boolean).join(' '))}</p>
         ${kind.value!=='half-year'&&job.canRetry?'<button type="button" class="outline" id="retry-report">Retry summary</button>':''}</div>`:''
       const refresh=!job&&kind.value!=='half-year'&&canRefresh
-      const button=refresh?`<button type="button" class="outline" id="revise-report">${report.analysis?'Update with AI':'Generate with AI'}</button>`:''
-      const body=queue+(stale?staleNotice:'')+(data.outdatedFoods?foodNotice:'')+
-        button+(!report&&job?'':reportContent(report))+'<p class="report-error" role="alert"></p>'
+      const button=refresh?`<button type="button" class="outline" id="revise-report">${(data.hasAI??!!report.analysis)?'Update with AI':'Generate with AI'}</button>`:''
+      const body=queue+(data.outdatedFoods?foodNotice:'')+
+        button+(!report&&job?'':reportVersions(data,true))+'<p class="report-error" role="alert"></p>'
       const markup=JSON.stringify([dates,months,selectedMonth,selected,versions,filters.version,body])
       if(markup!==lastMarkup){
         lastMarkup=markup
@@ -237,7 +257,8 @@ function periodTitle({kind,from,to}){
   return fmt(from)+(to.startsWith(year)?'':', '+year)+' – '+fmt(to)+', '+to.slice(0,4)
 }
 
-export function yummaryView({kind,report,older,newer,stale,profile,outdatedFoods},showProfile=false,sourceKey){
+export function yummaryView(selection,showProfile=false,sourceKey){
+  const {kind,report,older,newer,stale,profile,outdatedFoods}=selection
   const choice=(key,value,label,active)=>`<button type="button" class="${active?'active':''}" data-${key}="${value}" aria-pressed="${active}">${label}</button>`
   const periods=`<div class="seg report-periods" role="group" aria-label="Report period">
     ${reportKinds.map(k=>choice('report-kind',k,reportLabels[k],kind===k)).join('')}</div>`
@@ -251,13 +272,13 @@ export function yummaryView({kind,report,older,newer,stale,profile,outdatedFoods
     <strong aria-live="polite">${periodTitle(report)}</strong>${arrow(newer,'Next','ChevronRight')}</div>`
   if(kind==='daily')return periods+navigation+`<section class="card">
     <h2>${icon('CalendarRange')}${report.from===addDays(today(),-1)?'Yesterday':'Daily summary'}</h2>
-    ${stale?staleNotice:''}${reportContent(report)}</section>`
-  const note=stale?staleNotice+'<p>Edited weeks are excluded from food counts. Update them in Archive to restore their AI cards.</p>':''
+    ${reportVersions(selection)}</section>`
+  const note=stale&&showProfile?staleNotice+'<p>Edited weeks are excluded from food counts. Update them in Archive to restore their AI cards.</p>':''
   const {loggedDays,meals,foods}=profile
   const overview=!stale&&report.analysis?.overview
   const current=kind==='weekly'?report.analysis?.foodCards?.length:report.analysis?.foodRevision!==undefined
   const display=showProfile?profileView(profile,stale||outdatedFoods||!current?null:report.analysis,sourceKey):
-    `<section class="card">${reportContent(report,false)}</section>`
+    `<section class="card">${reportVersions(selection,false,false)}</section>`
   return periods+navigation+`<section class="report-overview">
     <h2>${icon('Yummary')}${reportLabels[kind]} overview</h2>
     ${note}${outdatedFoods?foodNotice:''}${overview?'<p>'+esc(overview)+'</p>':''}

@@ -28,6 +28,25 @@ export function sourceIndex(entries){
   }
 }
 
+// A deleted or moved meal no longer appears in the active stamp for its old
+// date. Include those edits in local snapshot identity and publication time.
+export function removalIndex(events){
+  const mealDates=new Map(),removals=new Map()
+  for(const {rev,value,parents} of events){
+    const local=value?.local?.slice(0,10)
+    if(local)mealDates.set(rev,local)
+    for(const parent of parents){
+      const day=mealDates.get(parent)
+      // Concurrent departures of the same revision have one effect on its
+      // original date. Pick the same source regardless of delivery order.
+      if(day&&day!==local&&(!removals.has(parent)||rev<removals.get(parent).version)){
+        removals.set(parent,{local:day,version:rev})
+      }
+    }
+  }
+  return sourceIndex(removals.values())
+}
+
 // Two offline writers must agree on the whole immutable revision, including
 // its timestamp. A rules-based snapshot is dated by its latest input edit.
 // AI versions and imported history retain their actual publication times.
@@ -44,12 +63,12 @@ export async function reportEvents(history,reports){
       result.push(change([],crypto.randomUUID(),{type:'setting',kind:'report',data}))
       continue
     }
-    const inputs=data.stamp.split(',').filter(Boolean)
-    if(source)inputs.push(source.rev)
+    const inputs=new Set([data.stamp,data.removedStamp].filter(Boolean).flatMap(value=>value.split(',')))
+    if(source)inputs.add(source.rev)
     const targets=settings.findLast(e=>JSON.stringify(e.value.data)===JSON.stringify(data.targetSnapshot))
-    if(targets)inputs.push(targets.rev)
-    const edited=inputs.map(rev=>edits.get(rev)).sort().at(-1)
-    const local={...data,generatedAt:edited,sourceRevision:inputs.length,localRules:1}
+    if(targets)inputs.add(targets.rev)
+    const edited=[...inputs].map(rev=>edits.get(rev)).sort().at(-1)??data.due+'T00:00:00.000Z'
+    const local={...data,generatedAt:edited,sourceRevision:inputs.size,localRules:1}
     const hash=await fingerprint(['Menumoir local report',local])
     result.push({id:uuid(hash.slice(0,32)),rev:uuid(hash.slice(32)),parents:[],edited,
       value:{type:'setting',kind:'report',data:local}})

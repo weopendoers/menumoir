@@ -3,7 +3,7 @@ import {validGuidanceMode} from './meal-guidance.mjs'
 import {mealKey,newestMealFirst,searchMeals} from './meal-search.mjs'
 import {mealReferences,maxReferences} from './meal-references.mjs'
 import {usableSetting} from './journal-settings.mjs'
-import {reportEvents,sourceIndex} from './report-archive.mjs'
+import {removalIndex,reportEvents,sourceIndex} from './report-archive.mjs'
 import {foodIndex,guideData,foodRevision,validWeek} from './food-cards.mjs'
 import {autoApproved} from './privacy-summary.mjs'
 import {foodProfile} from './web/food-profile.mjs'
@@ -16,7 +16,7 @@ import {trendRange} from './web/trend-window.mjs'
 import {charts,periodDetail} from './web/charts.mjs'
 import {today,zone} from './web/ui.mjs'
 import {clock,resolveTime} from './web/time.mjs'
-import {buildHealthReports,analyzeHealthReport,reportKinds,reportCanRefresh} from './web/reports.mjs'
+import {buildHealthReports,analyzeHealthReport,reportKinds,reportPeriod,reportCanRefresh} from './web/reports.mjs'
 
 const date=e=>e.local.slice(0,10)
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b)
@@ -64,11 +64,14 @@ export function view(events){
   return {entries:entries.sort(newestMealFirst),reports,values,current,conflicts,unusable}
 }
 export function journal({history,save,sync,status,analyze,model,scheduleRoutes,scheduleSaved,connectedModels=()=>({...modelNames,...geminiNames}),reserve=async()=>true,checkBudget=()=>{},deferReports=()=>false}){
-  let previous,cache,index,checked,archiveWarning=''
+  let previous,cache,index,removals,checked,archiveWarning=''
   let profileCache
   function read(){
     const events=history()
-    if(events!==previous){profileCache=null;cache=view(events);previous=events;index=sourceIndex(cache.entries);checked=null;archiveWarning=''}
+    if(events!==previous){
+      profileCache=null;cache=view(events);previous=events;index=sourceIndex(cache.entries);removals=removalIndex(events)
+      checked=null;archiveWarning=''
+    }
     return cache
   }
   const defaults={model:model()||defaultModel,effort:defaultEffort}
@@ -225,18 +228,37 @@ export function journal({history,save,sync,status,analyze,model,scheduleRoutes,s
         return isStale(snapshot.entries,week,(_,r)=>stampAtRead(r))
       })
   }
-  function archive(entries,reports,goals,goalNote,schedule,replace){
+  const currentLocal=r=>!r.analysis&&!r.importedMeals&&r.stamp===index(r)&&(r.removedStamp??'')===removals(r)
+  function localReports(entries,goals,goalNote,schedule,{healthReports,refreshPeriods,replace}={}){
     const now=new Date()
     const local=clock(schedule.zone,now).local
+    return Object.values(buildHealthReports({entries,goals,goalNote,healthReports,refreshPeriods,revision:revision()},
+      now,local,schedule.time,replace)).map(r=>({...r,stamp:index(r)}))
+  }
+  function archive(entries,reports,goals,goalNote,schedule){
+    const local=clock(schedule.zone).local
     const window=local.slice(0,10)+(local.slice(11,16)<schedule.time?'before':'after')
-    if(!replace&&checked===window)return []
-    const healthReports=Object.fromEntries(reports.map(r=>[r.kind+'/'+r.from,r]))
-    const result=buildHealthReports({entries,goals,goalNote,healthReports,revision:revision()},now,local,schedule.time,replace)
-    if(!replace&&!Object.keys(result).length)checked=window
-    return Object.values(result).map(r=>({...r,stamp:stamp(entries,r)}))
+    if(checked===window)return []
+    const healthReports=Object.fromEntries(reports.map(r=>[periodId(r),r]))
+    const current=new Set(reports.filter(currentLocal).map(periodId))
+    const refreshPeriods=new Map()
+    for(const [id,report] of Object.entries(healthReports)){
+      if(current.has(id)||!reportKinds.includes(report.kind))continue
+      const period=reportPeriod(report)
+      if(period)refreshPeriods.set(id,period)
+    }
+    const result=localReports(entries,goals,goalNote,schedule,{healthReports,refreshPeriods}).map(report=>{
+      const removedStamp=removals(report)
+      return removedStamp?{...report,removedStamp}:report
+    })
+    if(!result.length)checked=window
+    return result
   }
   async function saveReports(reports){
-    await save(await reportEvents(history(),reports))
+    const token=session,events=history()
+    const changes=await reportEvents(events,reports)
+    check(token===session&&events===history())
+    await save(changes)
   }
   function automatic(){
     const schedule=scheduleNow()
@@ -252,7 +274,7 @@ export function journal({history,save,sync,status,analyze,model,scheduleRoutes,s
     if(read().unusable.size)throw Error('Review incompatible records before generating Yummary.')
     if(conflicts.size)throw Error('Resolve journal conflicts before generating Yummary.')
     if(automaticRun&&(!autoApproved(schedule)||!automatic().reports.some(r=>periodId(r)===id)))return
-    const [updated]=archive(entries,reports,values.goals||{},values.goal||'',schedule,report)
+    const [updated]=localReports(entries,values.goals||{},values.goal||'',schedule,{replace:report})
     if(!updated.meals)throw Error('No meals remain in this period.')
     const {model,effort}=schedule
     validateModel(model,effort)
@@ -339,22 +361,45 @@ export function journal({history,save,sync,status,analyze,model,scheduleRoutes,s
       'Some saved items cannot be used ('+[...unusable].join(', ')+'). They remain in your journal. New summaries paused. Export an encrypted backup before reviewing these items.':''
     const stale=r=>isStale(entries,r,stamp)
     const versionsOf=kind=>reports.filter(r=>r.kind===kind).sort((a,b)=>b.from.localeCompare(a.from))
+    function periodVersions(list,from){
+      const versions=list.filter(r=>r.from===from)
+      const current=versions.find(currentLocal)
+      if(!current)return versions
+      // Clock skew or a deletion can leave an older input with a later date.
+      const analyses=versions.filter(r=>r.analysis)
+      return [...analyses,current,...versions.filter(r=>!r.analysis&&r!==current)]
+    }
+    async function reportStatus(report,versions){
+      if(!report)return {stale:false}
+      const removed=report.localRules&&!report.importedMeals&&(report.removedStamp??'')!==removals(report)
+      const changed=removed||await stale(report)
+      if(!reportKinds.includes(report.kind))return {stale:changed}
+      // Legacy transfers fingerprint this period only. Their stored baseline
+      // can still show whether the comparison changed after generation.
+      const checkComparison=report.importedMeals&&report.previous
+      if(!changed&&!checkComparison)return {stale:false}
+      const saved=versions.find(currentLocal)
+      const localReport=saved??localReports(entries,goals,goalNote,schedule,{replace:report})[0]
+      if(!changed&&same(report.previous,localReport.previous))return {stale:false}
+      return {stale:true,localReport,liveLocal:!saved,reportConflicts:!!conflicts.size}
+    }
+    const mayArchive=!warning&&!archiveWarning&&!deferReports()&&!conflicts.size
+    if(mayArchive&&(name==='state'||name==='health-reports'&&!data)){
+      const pending=archive(entries,reports,goals,goalNote,schedule)
+      if(pending.length){
+        try{await saveReports(pending)}
+        catch(error){
+          archiveWarning='Local summaries could not be archived. '+error.message+' Reopen to retry.'
+        }
+        if(!archiveWarning)return api(path)
+      }
+    }
     switch(name){
       case 'status':{
-        const due=!warning&&!archiveWarning&&!deferReports()&&!conflicts.size&&archive(entries,reports,goals,goalNote,schedule).length
+        const due=mayArchive&&archive(entries,reports,goals,goalNote,schedule).length
         return {revision:due?-1:revision(),sync:status(),reportModels:models()}
       }
       case 'state':{
-        if(!warning&&!archiveWarning&&!deferReports()&&!conflicts.size){
-          const pending=archive(entries,reports,goals,goalNote,schedule)
-          if(pending.length){
-            try{await saveReports(pending)}
-            catch(error){
-              archiveWarning='Local summaries could not be archived. '+error.message+' Reopen to retry.'
-            }
-            if(!archiveWarning)return api(path)
-          }
-        }
         const sync=status()
         const result={archiveWarning:archiveWarning||warning,revision:revision(),sync,goals,goalNote,owner:!sync.sample,isLocal:true,
           reportSchedule:schedule,reportRoutes:scheduleRoutes?.(),reportDefaults:photo,reportModels:models(),reportEfforts:efforts,
@@ -371,14 +416,20 @@ export function journal({history,save,sync,status,analyze,model,scheduleRoutes,s
           case 'summaries':{
             const kind=p.get('kind')
             if(!kind){
-              result.summaries=await Promise.all(reportKinds.map(k=>versionsOf(k)[0]).filter(Boolean).map(async report=>({report,stale:await stale(report)})))
+              result.summaries=(await Promise.all(reportKinds.map(async kind=>{
+                const list=versionsOf(kind)
+                const versions=periodVersions(list,list[0]?.from)
+                const report=versions[0]
+                if(report)return {report,...await reportStatus(report,versions)}
+              }))).filter(Boolean)
               break
             }
             const list=reportKinds.includes(kind)?versionsOf(kind):[]
             const dates=unique(list.map(r=>r.from))
-            const report=list.find(r=>r.from===from)||list[0]
-            const i=dates.indexOf(report?.from)
-            const selected={kind,report,older:dates[i+1],newer:dates[i-1],stale:await stale(report)}
+            const i=dates.includes(from)?dates.indexOf(from):0
+            const versions=periodVersions(list,dates[i])
+            const report=versions[0]
+            const selected={kind,report,older:dates[i+1],newer:dates[i-1],...await reportStatus(report,versions)}
             if(report&&kind!=='daily'){
               const cards=await foods()
               if(profileCache?.report!==report)profileCache={report,profile:foodProfile(entries,report,cards)}
@@ -473,18 +524,20 @@ export function journal({history,save,sync,status,analyze,model,scheduleRoutes,s
         const selected=data?.from||from
         const month=selected?.slice(0,7)||p.get('month')||months[0]
         const dates=unique(list.filter(r=>r.from.startsWith(month)).map(r=>r.from))
-        const versions=list.filter(r=>r.from===(selected||dates[0]))
+        const versions=periodVersions(list,selected||dates[0])
         const report=versions[Number(p.get('version'))]||versions[0]
         if(data&&report){
           const run=await prepare(report,false)
           await run()
           return {ok:true}
         }
-        const changed=await stale(report)
+        const reportState=await reportStatus(report,versions)
         const outdatedFoods=report?.analysis?.foodRevision!==undefined&&
           report.analysis.foodRevision!==foodRevision(await foods(),report)
-        return {dates,months,month,report,from:report?.from,versions:versions.map(r=>r.generatedAt),stale:changed,
-          outdatedFoods,versionKinds:versions.map(r=>r.analysis?'AI':'Local'),canRefresh:reportCanRefresh(report,changed||outdatedFoods)}
+        return {dates,months,month,report,from:report?.from,versions:versions.map(r=>r.generatedAt),...reportState,
+          outdatedFoods,versionKinds:versions.map(r=>r.analysis?'AI':'Local'),
+          hasAI:versions.some(r=>r.analysis),canRefresh:!conflicts.size&&!unusable.size&&
+            Boolean((reportState.localReport??report)?.meals)&&reportCanRefresh(report,reportState.stale||outdatedFoods)}
       }
       default:throw Error('Unknown journal action.')
     }
@@ -500,7 +553,8 @@ export function journal({history,save,sync,status,analyze,model,scheduleRoutes,s
     if(path==='sync')return sync()
     // A slow estimate or report must not delay local saves either. Only the
     // final report commit writes history, through the same queue as edits.
-    if(['photo','suggest-targets','health-reports'].includes(path.split('?')[0]))return api(path,data)
+    const name=path.split('?')[0]
+    if(['photo','suggest-targets'].includes(name)||name==='health-reports'&&data)return api(path,data)
     return serial(()=>api(path,data))
   }
   function resolveConflict(list,item){
