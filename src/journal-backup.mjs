@@ -1,6 +1,18 @@
 import {mergeHistory,openJournalFile,restoredFollowUps,seal} from './core.mjs'
 import {view} from './journal.mjs'
 import {checkEnvelope} from './api.mjs'
+import {favoriteMealSource} from './meal-favorites.mjs'
+
+export function journalDeletionCount(history,revisions=history){
+  const metadata=new Set(),mealIds=new Set()
+  for(const row of history){
+    const {id,value}=row
+    if(value?.amounts)mealIds.add(id)
+    if(value?.kind==='schedule'&&
+      (value.data.overview||value.data.trends||value.data.usageV1||value.data.budgetV1||favoriteMealSource(row)))metadata.add(id)
+  }
+  return revisions.filter(({id,value})=>value===null&&(!metadata.has(id)||mealIds.has(id))).length
+}
 
 // Never hand out a local block index as a portable backup.
 export async function exportBackup(snapshot,events,keys){
@@ -21,7 +33,11 @@ export async function planRestore(events,file,pass){
   if(!added&&!enriched)return {added,next:events,message:'All revisions are already in this journal.'}
   const {unusable,conflicts}=view(next)
   const lines=[]
-  if(added)lines.push('Merge '+added+' new revisions, including edits and deletions?')
+  if(added){
+    const removed=journalDeletionCount(next,next.slice(events.length))
+    const deletions=removed?' ('+removed+(removed===1?' deletion':' deletions')+')':''
+    lines.push('Merge '+added+' new revisions'+deletions+'?')
+  }
   if(enriched)lines.push('Restores missing follow-up details and any saved manual protections in '+enriched+' existing '+(enriched===1?'revision.':'revisions.'))
   if(conflicts.size)lines.push('Conflicting records after import: '+conflicts.size+'. Review them before relying on totals.')
   if(unusable.size)lines.push('Incompatible items ('+[...unusable].join(', ')+') will remain in history. New summaries will pause.')

@@ -58,3 +58,40 @@ export function searchMeals(entries,params,picker=false){
     before:params.get('before'),exclude:params.get('exclude')})
   return picker?pickerPage(results,q,Number(params.get('offset'))):logPage(results)
 }
+
+// entries are already ordered newest first. Equal day counts retain that
+// order, and identical copies on one local day contribute just once.
+export function frequentMeals(entries,from,to){
+  const groups=new Map()
+  for(const meal of matches(entries,{from,to,picker:true})){
+    const key=mealKey(meal),day=meal.local.slice(0,10)
+    if(!groups.has(key))groups.set(key,{meal,days:0,last:null})
+    const group=groups.get(key)
+    if(group.last!==day){
+      group.days++
+      group.last=day
+    }
+  }
+  return Array.from(groups.values()).filter(group=>group.days>=2)
+    .sort((a,b)=>b.days-a.days).map(({meal,days})=>({...meal,days}))
+}
+
+export function reusePage(entries,params,mode,favorites,frequent){
+  const starred=meal=>favorites.byVariant.has(mealKey(meal))
+  if(mode==='recent'){
+    const page=searchMeals(entries,params,true)
+    return {...page,entries:page.entries.map(e=>({...e,favorite:starred(e)}))}
+  }
+  const offset=Number(params.get('offset'))
+  if(!Number.isSafeInteger(offset)||offset<0)throw Error('Check the meal search page.')
+  const q=(params.get('q')||'').trim().toLowerCase()
+  const foods=mode==='favorites'?favorites.foods:frequent
+  const page=[]
+  let skipped=0
+  for(const meal of matches(foods,{q})){
+    if(skipped++<offset)continue
+    if(page.length===10)return {entries:page,more:true}
+    page.push({...meal,favorite:starred(meal)})
+  }
+  return {entries:page,more:false}
+}

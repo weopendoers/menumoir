@@ -1,6 +1,7 @@
 import {overviewState,overviewChanges,trendState,trendChanges} from './overview.mjs'
 import {validGuidanceMode} from './meal-guidance.mjs'
-import {mealKey,newestMealFirst,searchMeals} from './meal-search.mjs'
+import {favoriteMeals,starMeal,unstarMeals} from './meal-favorites.mjs'
+import {frequentMeals,mealKey,newestMealFirst,reusePage,searchMeals} from './meal-search.mjs'
 import {mealReferences,maxReferences} from './meal-references.mjs'
 import {usableSetting} from './journal-settings.mjs'
 import {removalIndex,reportEvents,sourceIndex} from './report-archive.mjs'
@@ -14,7 +15,7 @@ import {defaultModel,defaultEffort,modelNames,geminiNames,providerFor,efforts} f
 import {choices,change} from './core.mjs'
 import {trendRange} from './web/trend-window.mjs'
 import {charts,periodDetail} from './web/charts.mjs'
-import {today,zone} from './web/ui.mjs'
+import {addDays,today,zone} from './web/ui.mjs'
 import {clock,resolveTime} from './web/time.mjs'
 import {buildHealthReports,analyzeHealthReport,reportKinds,reportPeriod,reportCanRefresh} from './web/reports.mjs'
 
@@ -65,10 +66,12 @@ export function view(events){
 }
 export function journal({history,save,sync,status,analyze,model,scheduleRoutes,scheduleSaved,connectedModels=()=>({...modelNames,...geminiNames}),reserve=async()=>true,checkBudget=()=>{},deferReports=()=>false}){
   let previous,cache,index,removals,checked,archiveWarning=''
+  let pickerFavorites,pickerFrequent,frequentEnd
   let profileCache
   function read(){
     const events=history()
     if(events!==previous){
+      pickerFavorites=pickerFrequent=null
       profileCache=null;cache=view(events);previous=events;index=sourceIndex(cache.entries);removals=removalIndex(events)
       checked=null;archiveWarning=''
     }
@@ -446,7 +449,32 @@ export function journal({history,save,sync,status,analyze,model,scheduleRoutes,s
       }
       case 'guide-entries':return {...guideData(entries,await foods()),revision:revision()}
       case 'log':return searchMeals(entries,p)
-      case 'meal-search':return structuredClone(searchMeals(entries,p,true))
+      case 'meal-search':{
+        const mode=p.get('mode')
+        if(!mode)return structuredClone(searchMeals(entries,p,true))
+        if(!['recent','favorites','frequent'].includes(mode))throw Error('Choose a meal list.')
+        pickerFavorites??=favoriteMeals(history(),entries)
+        if(mode==='frequent'){
+          const end=today()
+          if(!pickerFrequent||frequentEnd!==end){
+            pickerFrequent=frequentMeals(entries,addDays(end,-29),end)
+            frequentEnd=end
+          }
+        }
+        return structuredClone(reusePage(entries,p,mode,pickerFavorites,pickerFrequent))
+      }
+      case 'meal-repeat':
+      case 'meal-favorite':{
+        const meal=entries.find(entry=>entry.id===data.id)
+        check(meal&&!meal.needsEstimate&&meal.version===data.version)
+        if(name==='meal-repeat')return structuredClone(meal)
+        if(typeof data.favorite!=='boolean')throw Error('Choose a favorite state.')
+        pickerFavorites??=favoriteMeals(history(),entries)
+        const stars=pickerFavorites.byVariant.get(mealKey(meal))
+        if(data.favorite&&!stars)await save(starMeal(meal.id))
+        if(!data.favorite&&stars)await save(unstarMeals(stars))
+        return
+      }
       case 'period':return {detail:periodDetail(entries,from,to,metric)}
       case 'draft-entry':return draftEntry(data)
       case 'entry':
@@ -567,6 +595,6 @@ export function journal({history,save,sync,status,analyze,model,scheduleRoutes,s
     })
   }
   return {modelSettings,featureModel,featureConfig,setModel,mealMode,setMealMode,scheduleNow,scheduleRevision,automatic,autoChoice,prepareAuto:report=>prepare(report,true),
-    release:()=>{session++;inFlight.clear();profileCache=previous=cache=index=checked=null;archiveWarning=''},api:request,resolveConflict,readDraft,writeDraft:(...args)=>serial(()=>writeDraft(...args)),
+    release:()=>{session++;inFlight.clear();pickerFrequent=pickerFavorites=null;profileCache=previous=cache=index=checked=null;archiveWarning=''},api:request,resolveConflict,readDraft,writeDraft:(...args)=>serial(()=>writeDraft(...args)),
     clearDraft:draft=>serial(()=>clearDraft(draft)),serial,working:()=>pending>0}
 }

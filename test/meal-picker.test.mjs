@@ -7,7 +7,8 @@ const copy={...bowl,id:'copy'}
 const other={...bowl,id:'two',name:'Granola'}
 const tick=()=>new Promise(resolve=>setImmediate(resolve))
 function picker(){
-  const input={value:'',focus(){}},more={},list={
+  const dialog={open:true}
+  const input={value:'',focus(){},setAttribute(){}},more={},list={
     html:'',buttons:[],replaceChildren(){this.html='';this.buttons=[]},
     insertAdjacentHTML(_,text){
       this.html+=text
@@ -17,12 +18,15 @@ function picker(){
           setAttribute(key,value){this[key]=value},getAttribute(key){return this[key]}})
       }
     },
-    querySelectorAll:()=>list.buttons
+    querySelectorAll:()=>list.buttons,contains:()=>false
   }
   const elements={input,'.pick-more':more,'.pick-list':list,'.pick-count':{},'.pick-selected':{},'.pick-status':{},
     '.ib':{focus(){}},'.primary':{}}
-  return {isConnected:true,querySelector:key=>elements[key],input,list,more,
-    addEventListener(_,fn){this.choose=pick=>fn({target:{closest:()=>({dataset:{pick}})}})}}
+  const modes=['recent','favorites','frequent'].map(mode=>({dataset:{mode},setAttribute(){},focus(){}}))
+  const star={focus(){},outerHTML:''}
+  return {isConnected:true,closest:()=>dialog,dialog,ownerDocument:{},querySelectorAll:()=>modes,querySelector:key=>elements[key]??
+    (key.startsWith('[data-star=')?star:modes.find(b=>key==='[data-mode="'+b.dataset.mode+'"]')),input,list,more,star,
+    addEventListener(_,fn){this.click=dataset=>fn({target:{closest:()=>({dataset,focus(){}})}});this.choose=pick=>this.click({pick})}}
 }
 
 test('log again filters stale pages and opens only the chosen row, escaping meal text',async t=>{
@@ -45,7 +49,30 @@ test('log again filters stale pages and opens only the chosen row, escaping meal
   requests[2].resolve({entries:[other],more:false})
   await loaded
   root.choose('1')
+  root.choose('1')
+  assert.equal(requests.length,4)
+  assert.equal(requests[3].path,'meal-repeat')
+  assert.deepEqual(choices,[])
+  requests[3].resolve(other)
+  await tick()
   assert.deepEqual(choices,[other])
+})
+
+test('changing lists or closing the dialog cancels a pending repeat',async()=>{
+  const root=picker(),pending=[],choices=[]
+  const api=path=>path.startsWith('meal-search?')?Promise.resolve({entries:[bowl]}):
+    new Promise(resolve=>pending.push(resolve))
+  logAgain(root,api,meal=>choices.push(meal))
+  await tick()
+  root.choose('0')
+  root.click({mode:'favorites'})
+  pending.shift()(bowl)
+  await tick()
+  root.choose('0')
+  root.dialog.open=false
+  pending.shift()(bowl)
+  await tick()
+  assert.deepEqual(choices,[])
 })
 
 test('reference picker cancels edits, toggles matching copies, honors three slots and preserves selection order',async t=>{
@@ -62,6 +89,8 @@ test('reference picker cancels edits, toggles matching copies, honors three slot
   open.onclick()
   await tick()
   assert.match(calls[0],/exclude=current/)
+  assert.doesNotMatch(calls[0],/mode=/)
+  assert.doesNotMatch(panel.list.html,/data-star/)
   const marks=()=>panel.list.buttons.map(button=>Boolean(button.mark.innerHTML))
   assert.deepEqual(marks(),[true,false,false,false])
   assert.doesNotMatch(panel.list.html,/<span class="pick-check"><svg/)
@@ -79,4 +108,42 @@ test('reference picker cancels edits, toggles matching copies, honors three slot
   panel.querySelector('.primary').onclick()
   assert.deepEqual(changed[0].map(meal=>meal.name),['Kiwi','Granola','Peach'])
   assert.match(root.innerHTML,/#1.*Kiwi.*#2.*Granola.*#3.*Peach/s)
+})
+
+test('stars never choose a meal, filtered searches retain the query and stale sources cannot open',async()=>{
+  const root=picker(),calls=[],choices=[]
+  let favorite=false,changed=false
+  const api=async(path,data)=>{
+    calls.push([path,data])
+    if(path.startsWith('meal-search?')){
+      const p=new URLSearchParams(path.split('?')[1])
+      return {entries:p.get('mode')==='favorites'&&!favorite?[]:[{...bowl,favorite,version:'seen'}]}
+    }
+    if(path==='meal-favorite'){favorite=data.favorite;return}
+    if(path==='meal-repeat'&&changed)throw Object.assign(Error('changed'),{status:409})
+    assert.fail(path)
+  }
+  logAgain(root,api,meal=>choices.push(meal))
+  await tick()
+  assert.match(root.innerHTML,/Recent.*Favorites.*Frequent/s)
+  root.click({star:'0'})
+  await tick()
+  assert.equal(favorite,true)
+  assert.match(root.star.outerHTML,/aria-pressed="true"/)
+  root.input.value='oats'
+  root.click({mode:'favorites'})
+  await tick()
+  assert.match(calls.at(-1)[0],/q=oats.*mode=favorites/)
+  root.click({star:'0'})
+  await tick()
+  assert.equal(favorite,false)
+  assert.match(root.querySelector('.pick-status').textContent,/Removed.*No matching favorites/)
+  root.click({mode:'frequent'})
+  await tick()
+  assert.match(root.querySelector('.pick-status').textContent,/last 30 days/)
+  changed=true
+  root.choose('0')
+  await tick()
+  assert.match(root.querySelector('.pick-status').textContent,/meal changed/)
+  assert.deepEqual(choices,[])
 })

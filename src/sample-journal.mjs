@@ -1,5 +1,6 @@
 // Invented examples for interface testing. These figures are not a food database.
 import {addDays,today} from './web/ui.mjs'
+import {starMeal} from './meal-favorites.mjs'
 import {combine} from './core.mjs'
 import {journal,idOf,view} from './journal.mjs'
 
@@ -59,6 +60,7 @@ export function sampleJournal(day=today()){
   }
   rows.push({id:idOf('goal'),rev:'30000000-0000-4000-8000-000000000001',
     parents:[],edited:rows[0].edited,value:{type:'setting',kind:'goal',data:demoGoal}})
+  rows.push(...starMeal(rows.findLast(row=>row.value.name==='Blueberry oats').id))
   let events=combine([],rows)
   const store=journal({
     history:()=>events,

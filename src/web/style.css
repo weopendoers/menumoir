@@ -515,13 +515,18 @@ dialog:has(.meal-guidance) :focus,dialog:has(.meal-context) :focus{scroll-margin
 .meal-picker .search input{padding:10px;font-size:16px}
 .meal-picker .search:focus-within{outline:2px solid var(--green);outline-offset:1px}
 .meal-picker .search input:focus{outline:none}
+.meal-picker .pick-modes{display:flex;flex-wrap:wrap;gap:4px;margin:0 0 10px}
+.meal-picker .pick-modes button{min-height:44px;flex:1;padding:5px 8px;border-radius:10px;color:var(--green)}
+.meal-picker .pick-modes [aria-pressed=true]{background:var(--mint);font-weight:650}
+.meal-picker .pick-row:has([data-star]){grid-template-columns:minmax(0,1fr) 44px 44px}
+.meal-picker [data-star]{font-size:23px;min-height:44px;line-height:1}
 .pick-status{margin:16px 2px 8px;font-weight:500}
 .pick-list:not(:empty),.meal-references{background:white;border:1px solid #dce5d9;border-radius:14px}
 .pick-row{display:grid;grid-template-columns:minmax(0,1fr) 44px}
 .pick-row:first-child{border-radius:14px 14px 0 0}
 .pick-row:last-child{border-radius:0 0 14px 14px}
 .pick-row:only-child{border-radius:14px}
-.pick-row:has([aria-pressed=true]){background:#edf5e8}
+.pick-row:has([data-pick][aria-pressed=true]){background:#edf5e8}
 .pick-row+.pick-row,.reference-item{border-top:1px solid var(--line)}
 .pick-row>button{border-radius:12px;color:var(--green)}
 @media(hover:hover){
