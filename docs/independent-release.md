@@ -8,7 +8,7 @@ Use a clean Git checkout of a commit you trust, Git and Node.js 24.13.0 on macOS
 node scripts/independent-release.mjs
 ```
 
-Open the exact loopback address printed in the terminal in a dedicated browser profile on this computer. Check **Personal copy & offline** for the source commit. Choose **This browser only**, save your recovery key separately and try a fictional meal by hand. Reload and verify it before relying on the copy.
+Open the exact loopback address printed in the terminal in a dedicated browser profile on this computer. Check **Personal copy & offline** for the source commit. Choose **This browser only**, set a fictional journal passphrase and try a fictional meal by hand. Reload and verify it before relying on the copy.
 
 The command builds from a fresh checkout of local Git objects. It saves a single file under `build/`, checks every byte and starts the host. It refuses to replace a different file. Keep that file and its SHA-256 separately from your data. Stop with Ctrl+C. To reopen the same version later, run `node` with the saved file path. For example, while still at the same commit, run
 

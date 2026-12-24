@@ -1,7 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {derive,change,seal} from '../src/core.mjs'
-import {generateRecoveryKey} from '../src/recovery-key.mjs'
 import {openLocal,saveLocal} from '../src/local-journal.mjs'
 import {exportBackup,planRestore} from '../src/journal-backup.mjs'
 import {view} from '../src/journal.mjs'
@@ -36,7 +35,7 @@ test('preview detects conflicts and deletions before an isolated restore with di
 })
 
 test('a fresh browser journal can preview and verify a backup with its original passphrase',async()=>{
-  const newPass=generateRecoveryKey()
+  const newPass='Fixture birch bamboo bridge'
   const keys=await derive(newPass)
   let saved=''
   const storage={getItem:()=>saved,setItem:(_,value)=>{saved=value}}

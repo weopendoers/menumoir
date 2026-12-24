@@ -304,7 +304,7 @@ export function drive(request=fetch,renew){
     return {...remote,history:access.history,enabled:!!record.recovery}
   }
   async function protect({account,anchor,currentPass,oldProof,recover,newPass,proof,keys,check}){
-    if(proof||!newPass)throw Error('Use a new recovery key. Google recovery enrollment is closed.')
+    if(proof||!newPass)throw Error('Use a new passphrase. Google recovery enrollment is closed.')
     const {info,file,record,etag}=await identify(account,anchor)
     if(!anchor||record&&record.salt!==keys.salt)throw Error('Reconnect and unlock with the latest recovery key or passphrase.')
     if((oldProof||recover)&&!record?.recovery)throw Error('Google recovery was not enabled for this journal.')
@@ -326,7 +326,7 @@ export function drive(request=fetch,renew){
       await finish(changes,access,check)
       await inspect(access.keys,anchor)
     }catch{
-      throw Error('Update interrupted. Keep both keys and all site data. Lock, reconnect Drive and try the new recovery key first. If the change did not reach Drive, use the previous unlock method.')
+      throw Error('Update interrupted. Keep both unlock credentials and all site data. Lock, reconnect Drive and try the new passphrase first. If the change did not reach Drive, use the previous unlock method.')
     }
     return access.keys
   }

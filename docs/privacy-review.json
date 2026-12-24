@@ -1,52 +1,100 @@
 {
   "evidence": {
-    "base": "d4fcf0360074456866e479ca868d0bf08943e8ce",
-    "digest": "6ea6096bb0eb5dd8ee8747af6bd0f83abbaf799d675bb1e4df5da079cd5bd517",
+    "base": "d08779edb8c04fa6baa83c6a3a56b701806876c0",
+    "digest": "dbb7fbf768b3c1eeffb62cc804afcdf345aa7c4f6bdcd7e0c5fee962db9381af",
     "changes": [
       {
-        "path": "build.mjs",
+        "path": "src/app.mjs",
         "change": "modified",
         "categories": [
           "permissions",
+          "encryption",
           "storage",
-          "defaults",
-          "release"
+          "aiPromptsAndFields",
+          "defaults"
         ]
       },
       {
-        "path": "src/demo.html",
+        "path": "src/drive.mjs",
         "change": "modified",
         "categories": [
+          "permissions",
+          "encryption",
+          "storage"
+        ]
+      },
+      {
+        "path": "src/index.html",
+        "change": "modified",
+        "categories": [
+          "permissions",
+          "encryption",
           "storage",
-          "dependencies"
+          "defaults",
+          "costs"
+        ]
+      },
+      {
+        "path": "src/journal-passphrase.mjs",
+        "change": "added",
+        "categories": [
+          "encryption",
+          "storage",
+          "defaults"
+        ]
+      },
+      {
+        "path": "src/privacy.html",
+        "change": "modified",
+        "categories": [
+          "permissions",
+          "encryption",
+          "storage",
+          "defaults"
+        ]
+      },
+      {
+        "path": "src/protection.mjs",
+        "change": "modified",
+        "categories": [
+          "encryption"
+        ]
+      },
+      {
+        "path": "src/recovery-key.mjs",
+        "change": "removed",
+        "categories": [
+          "encryption",
+          "storage",
+          "defaults"
         ]
       },
       {
         "path": "src/release-notes.json",
         "change": "modified",
         "categories": [
+          "encryption",
           "storage",
           "costs",
           "release"
         ]
       },
       {
-        "path": "src/sample.mjs",
+        "path": "src/ui.css",
         "change": "modified",
         "categories": [
-          "storage",
-          "defaults",
-          "dependencies"
+          "defaults"
         ]
       }
     ]
   },
   "disclosure": {
-    "costs": "Exploring fictional meals uses no provider credits or VIP quota. The host serves public sample assets on the existing Menumoir origin.",
-    "defaults": "The sample now opens the published release by default. Installed journals keep their selected releases and existing update choices.",
-    "dependencies": "The build copies the shared sample module graph to separate static URLs. It adds no package, external service or runtime dependency.",
-    "permissions": "Menumoir keeps the existing content security policy and sign-in scopes. The sample asks for no permissions, credentials or consent.",
-    "release": "The new public sample assets are covered by the build checksums. They are served from the deployed release outside the offline journal manifest.",
-    "storage": "Sample entries, edits and drafts stay in page memory and reset on reload. Their asset requests no longer read the selected offline app cache."
+    "aiPromptsAndFields": "Journal setup still opens the existing optional AI setup after creation. The form changes do not alter any prompts, request fields, recipients or AI consent.",
+    "costs": "Creating, unlocking or changing the passphrase makes no paid request. Existing provider prices and membership quota rules remain in effect.",
+    "defaults": "New journals and restore destinations use a passphrase the user enters twice. The same form lets existing users intentionally replace a recovery key or passphrase, with a minimum of 16 characters after trimming for validation.",
+    "encryption": "The browser uses the exact entered passphrase with the existing v1 key derivation and encryption. Earlier credentials can open existing journals and backups. Read-back checks, interrupted-rotation recovery and the verified Face ID device path are preserved. User-chosen passphrases vary in strength, so the form recommends unrelated words or password-manager generation.",
+    "permissions": "Drive remains optional and requests the same Google scopes. Only earlier Google recovery enrollments can use legacy recovery. A successful passphrase change retires that recovery option for the current synced files.",
+    "release": "The release notes explain passphrase setup, earlier credential support and backup access. The app update stays compatible with the existing journal format.",
+    "storage": "The passphrase form uses local input fields and clears them on success, cancel and page exit. The app derives the journal key in the browser and does not send the passphrase to Google, OpenDoers or AI providers. Existing local and Drive snapshot locations and retention remain in effect."
   }
 }

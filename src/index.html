@@ -59,9 +59,9 @@
       <button type="button" class="link" id="usePass">Use recovery key or passphrase</button>
     </div>
     <div id="secretFields"><label for="password">Recovery key or passphrase</label>
-    <input id="password" type="password" autocomplete="current-password" minlength="6" placeholder="At least 6 characters">
-    <p class="hint" id="passHint">Enter your saved recovery key exactly, including hyphens, or use your existing journal passphrase.</p></div>
-    <p class="hint" id="createHint" hidden>Save a recovery key to unlock your journal. Then connect your AI provider or start logging manually.</p>
+    <input id="password" name="passphrase" type="password" autocomplete="current-password" autocapitalize="none" spellcheck="false" minlength="6" aria-describedby="passHint">
+    <p class="hint" id="passHint">Enter your saved recovery key exactly, including hyphens, or use your journal passphrase.</p></div>
+    <p class="hint" id="createHint" hidden>Set a passphrase to unlock your journal. Then connect your AI provider or start logging manually.</p>
     <button type="button" class="link" id="recover" hidden>Unlock with Google (legacy)</button>
     <p role="alert" class="error"></p>
     <button id="open" disabled class="primary wide">Open journal <i data-icon="ArrowRight"></i></button>
@@ -165,8 +165,8 @@
         <details>
           <summary>What changes and what stays</summary>
           <p>No VIP, background processing, paid repair, automatic Yummary, key sync, new photo cache entries or saved chats. Only manual app update checks are allowed for all journals here. A queued update may be canceled. Your browser still manages the service worker.</p>
-          <p>Earlier Drive files, synced keys, saved chats and cached photos remain subject to their usual retention. Google recovery is unchanged. Review Recovery key before disconnecting if you previously enabled it.</p>
-          <p>AI usage and any enabled local activity log remain in this browser. Keep an encrypted backup and your recovery key offline. Turning this off does not restore earlier approvals.</p>
+          <p>Earlier Drive files, synced keys, saved chats and cached photos remain subject to their usual retention. Google recovery is unchanged. To retire legacy Google recovery, use Change passphrase before disconnecting.</p>
+          <p>AI usage and any enabled local activity log remain in this browser. Keep an encrypted backup and its passphrase or recovery key separately. Turning this off does not restore earlier approvals.</p>
         </details>
         <div id="maximumResumeBox" hidden>
           <p>Choose what to resume. Each change disconnects active AI keys and clears automatic AI approval.</p>
@@ -222,12 +222,12 @@
         <details>
           <summary>Keys &amp; account access<i data-icon="ChevronDown"></i></summary>
           <p>Save edits first. Lock journal or reload to forget tab API keys. Synced keys can load again. Choose the provider and remove its synced key while connected to Drive. Older revisions and other devices can retain copies. Revoke exposed keys at the provider.</p>
-          <p>Replace the recovery key while synced to retire legacy Google recovery on current files. Earlier backups may still open with old credentials. Logging out removes saved access here. It leaves the journal, Google sign-in and system passkey in place.</p>
+          <p>Change your journal passphrase while synced to retire legacy Google recovery on current files. Earlier backups may still open with old credentials. Logging out removes saved access here. It leaves the journal, Google sign-in and system passkey in place.</p>
           <div data-privacy-tools="aiSettings"></div>
         </details>
         <details>
           <summary>Journal, Drive &amp; downloads<i data-icon="ChevronDown"></i></summary>
-          <p>Deleting a meal hides it from active views. Encrypted history keeps earlier versions. Save and test separate journal and chat backups before removing copies. Keep recovery keys separately.</p>
+          <p>Deleting a meal hides it from active views. Encrypted history keeps earlier versions. Save and test separate journal and chat backups before removing copies. Keep passphrases or recovery keys separate from backup files.</p>
           <ol>
             <li>Sync changes, then stop sync on every device to prevent another upload.</li>
             <li>Review the Menumoir folder, Backups, Trash and hidden app data in Drive. Revoking Google access leaves files in place.</li>
@@ -276,7 +276,7 @@
       <p class="error" role="alert"></p>
       <div class="privacy-links">
         <button type="button" id="privacyChats" aria-haspopup="dialog"><i data-icon="ListFilter"></i>Chat history<i data-icon="ChevronRight"></i></button>
-        <button type="button" id="security" aria-haspopup="dialog"><i data-icon="KeyRound"></i>Recovery key<i data-icon="ChevronRight"></i></button>
+        <button type="button" id="security" aria-haspopup="dialog"><i data-icon="KeyRound"></i>Change passphrase<i data-icon="ChevronRight"></i></button>
       </div>
       <p id="privacyError" class="error" role="alert"></p>
       <p id="securityStatus" class="hint" role="status"></p>
@@ -287,7 +287,7 @@
         <p class="hint">One encrypted file holds journal history, goals, nutrients, Yummary, journal settings and saved chats. Photos, keys, device access and private activity logs stay out.</p>
         <p>1. Sync and close other devices. Keep your original key or passphrase separate from the file.</p>
         <div id="portableSource"></div>
-        <p>2. Switch Google account or open another journal. Unlock it or create a new recovery key. Back up existing data first.</p>
+        <p>2. Switch Google account or open another journal. Unlock it or set a new journal passphrase. Back up existing data first.</p>
         <div id="portableSwitch"></div>
         <p>3. Return here in the destination. Review the file using the original key, then merge. The original stays intact.</p>
         <div id="portableTarget"></div>
@@ -490,31 +490,21 @@
 </dialog>
 <dialog id="protect" aria-labelledby="protectionTitle">
   <form id="protection">
-    <div class="caption"><h2 id="protectionTitle">Recovery key</h2><button type="button" class="outline" data-close>Cancel</button></div>
+    <div class="caption"><h2 id="protectionTitle">Journal passphrase</h2><button type="button" class="outline" data-close>Cancel</button></div>
     <p id="protectionInfo" class="hint"></p>
-    <p id="legacyNote" class="hint" hidden>Google recovery is still on. Replacing the key turns it off for current files. Cancel to keep your current settings.</p>
-    <p id="rotationNote" class="hint" hidden>Sync and back up all devices first. Close old versions. Old backups still need their original key or passphrase. Set up device verification again after the change.</p>
-    <div id="saveCopy">
-      <p>Save all eight groups, including the hyphens, offline. Keep the key separate from your encrypted backup file.</p>
-      <code id="generatedKey" dir="ltr"></code>
-      <button type="button" id="selectKey" class="outline">Select key</button>
-      <p class="hint">If you copy it, your clipboard may sync across devices. Clear it afterward.</p>
-      <p class="hint">Anyone with this key and a file can read it. If you lose the key and device access, Google and OpenDoers can’t recover the journal.</p>
-      <label class="trust"><input type="checkbox" id="offlineCopy"> I saved a separate offline copy.</label>
+    <p id="legacyNote" class="hint" hidden>Saving a new passphrase turns off Google recovery for current files.</p>
+    <p id="rotationNote" class="hint" hidden>Sync and back up your devices first. Old backups still need their original passphrase or recovery key. Set up Face ID again after the change.</p>
+    <div id="currentBox" hidden>
+      <label for="currentPass">Current passphrase or recovery key</label>
+      <input id="currentPass" name="currentPassphrase" type="password" autocomplete="current-password" autocapitalize="none" spellcheck="false">
     </div>
-    <div id="checkCopy" hidden>
-      <label for="repeatPass">Enter the new key from your saved copy</label>
-      <input type="password" id="repeatPass" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="groupHint groupCount">
-      <p class="hint" id="groupHint">Paste the full key, including hyphens, or type eight groups of eight characters. Menumoir adds hyphens as you type.</p>
-      <p id="groupCount" role="status"></p>
-      <button type="button" id="recheckKey" class="link">Show key again</button>
-      <div id="currentBox">
-        <label for="currentPass">Current recovery key or passphrase</label>
-        <input type="password" id="currentPass" autocomplete="current-password">
-      </div>
-    </div>
+    <label for="newPass">New passphrase</label>
+    <input id="newPass" name="passphrase" type="password" autocomplete="new-password" autocapitalize="none" spellcheck="false" aria-describedby="passphraseHint" required>
+    <p class="hint" id="passphraseHint">Use 16 or more characters. Choose several unrelated words or let your password manager generate it. Save your passphrase somewhere safe. Menumoir can’t reset it.</p>
+    <label for="repeatPass">Confirm passphrase</label>
+    <input id="repeatPass" name="confirmPassphrase" type="password" autocomplete="new-password" autocapitalize="none" spellcheck="false" required>
     <p class="error" role="alert"></p>
-    <button type="submit" id="protectNext" class="primary wide">Hide key and verify</button>
+    <button type="submit" id="protectNext" class="primary wide">Create journal</button>
   </form>
 </dialog>
 <dialog id="install" aria-labelledby="installTitle">
