@@ -232,9 +232,11 @@ export function usagePanel(panel,{records,budget,saveBudget}){
       dirty=false
       refresh()
       status.textContent='Budget saved.'
+      status.scrollIntoView({block:'nearest'})
     }catch(err){
       status.textContent=''
       error.textContent=err.message
+      error.scrollIntoView({block:'nearest'})
     }finally{for(const control of budgetFields)control.disabled=false}
   }
   refresh()

@@ -1,11 +1,11 @@
 import {modelNames,geminiNames} from '../api.mjs'
 import {autoApproved,autoDisclosure} from '../privacy-summary.mjs'
 import {reportKinds} from './reports.mjs'
-import {esc,zone} from './ui.mjs'
+import {esc,zone,icon} from './ui.mjs'
 
 const labels={food:'Food logging',chat:'Chat',targets:'Target suggestions'}
-const cadence={daily:'Yesterday’s meals',weekly:'Monday · previous week',monthly:'1st · previous month',
-  quarterly:'Jan, Apr, Jul and Oct 1 · previous quarter',annual:'Jan 1 · previous year'}
+const cadence={daily:'Yesterday’s meals',weekly:'Mondays',monthly:'First day of the month',
+  quarterly:'Jan 1, Apr 1, Jul 1 and Oct 1',annual:'January 1'}
 const title=s=>s[0].toUpperCase()+s.slice(1)
 const names={...modelNames,...geminiNames}
 const modelName=id=>Object.hasOwn(names,id)?names[id]:id
@@ -16,13 +16,13 @@ const option=(id,label,selected)=>`<option value="${esc(id)}"${selected?' select
 export function modelFields(label,{models,efforts,defaults},choice,inherit=true){
   const {model,effort}=choice||defaults
   const connected=models.includes(model)
-  return `<div class="pair ai-model">
+  return `<div class="ai-model">
     <label>${esc(label)}<select data-model>
       ${inherit?option('','Use defaults',!choice):''}
       ${choice&&!connected?option(model,modelName(model)+' · unavailable',true):''}
       ${models.map(id=>option(id,modelName(id),choice&&id===model)).join('')}
     </select></label>
-    <label>Reasoning effort<select data-effort>
+    <label class="ai-effort"${choice?'':' hidden'}>Reasoning effort<select data-effort aria-label="${esc(label)} reasoning effort">
       ${[...new Set([...efforts,effort])].map(id=>option(id,title(id),id===effort)).join('')}
     </select></label>
   </div>`
@@ -30,6 +30,7 @@ export function modelFields(label,{models,efforts,defaults},choice,inherit=true)
 export function bindModel(root,{models,defaults},choice){
   const model=root.querySelector('[data-model]'),effort=root.querySelector('[data-effort]')
   const update=()=>{
+    effort.closest('label').hidden=!model.value
     effort.disabled=!models.includes(model.value)
     if(!model.value)effort.value=defaults.effort
     else if(effort.disabled)effort.value=choice.effort
@@ -44,25 +45,37 @@ export function scheduleFields(previous,config,scope){
   const approved=autoApproved(previous)
   const review=previous.autoAI&&!approved
   const zones=[...new Set([tz,zone(),'UTC',...Intl.supportedValuesOf('timeZone')])]
-  return `<p class="hint">Local summaries are prepared after the start time while your journal is open. You can always request an AI summary manually.</p>
-    <div class="pair">
+  return `<p class="hint schedule-intro">Local summaries run after the start time while your journal is open. You can also request AI reports manually.</p>
+    <div class="schedule-time">
       <label>Start time<input data-time type="time" value="${esc(time)}"></label>
-      <label>Time zone<input data-zone list="${scope}-zones" value="${esc(tz)}"></label>
+      <label>Time zone<input data-zone list="${scope}-zones" value="${esc(tz)}" spellcheck="false" autocapitalize="off"></label>
       <datalist id="${scope}-zones">${zones.map(z=>'<option>'+esc(z)+'</option>').join('')}</datalist>
     </div>
     ${modelFields('Yummary model',config,previous,false)}
-    ${config.models.includes(previous.model)?'':'<p class="hint">The saved model is unavailable. Choose a connected model or reconnect in Settings → AI. Local summaries still work.</p>'}
-    <label class="trust"><input type="checkbox" data-auto aria-describedby="${scope}-disclosure" ${approved?'checked':''}> Auto-generate AI summaries</label>
+    ${config.models.includes(previous.model)?'':'<p class="hint">This model is unavailable. Choose a connected model or reconnect in Settings → AI. Local summaries still work.</p>'}
+    <label class="trust auto-choice"><input type="checkbox" data-auto aria-describedby="${scope}-disclosure" ${approved?'checked':''}> Auto-generate AI summaries</label>
     <fieldset class="ai-periods"><legend>Automatic reports</legend>
       ${reportKinds.map(kind=>`<label class="trust"><input type="checkbox" value="${kind}" ${periods.includes(kind)?'checked':''}>
-        <span>${title(kind)}<small>${cadence[kind]}</small></span></label>`).join('')}
+        <span>${title(kind)}</span><small>${cadence[kind]}</small></label>`).join('')}
     </fieldset>
-    <p class="hint" id="${scope}-disclosure">${review?'Weekly reports now include meal names. Check the box to resume automatic AI. ':''}${esc(autoDisclosure)} New or re-enabled periods cover the last seven days.</p>`
+    <div class="ai-disclosure" id="${scope}-disclosure">
+      ${review?'<p class="hint">Weekly reports now include meal names. Check the box to resume automatic AI.</p>':''}
+      <p class="hint" data-cost>Automatic requests use API credits or VIP quota.</p>
+      <div data-sharing>
+        <p class="hint">Reports cover the previous period. New or re-enabled schedules can catch up on the last seven days.</p>
+        <strong>Data sharing &amp; cost</strong>
+        <p class="hint">${esc(autoDisclosure)}</p>
+      </div>
+    </div>`
 }
 export function bindSchedule(root,previous,config){
   const master=root.querySelector('[data-auto]'),periods=root.querySelector('.ai-periods')
   const selected=bindModel(root,config,previous)
-  master.onchange=()=>{periods.disabled=!master.checked}
+  master.onchange=()=>{
+    periods.disabled=periods.hidden=!master.checked
+    root.querySelector('[data-sharing]').hidden=!master.checked
+    root.querySelector('[data-cost]').hidden=master.checked
+  }
   master.onchange()
   return ()=>({
     time:root.querySelector('[data-time]').value,zone:root.querySelector('[data-zone]').value.trim(),
@@ -73,26 +86,50 @@ export function bindSchedule(root,previous,config){
 export function featurePanel(panel,{store,changed}){
   let config=store.featureConfig(),schedule=config.schedule,busy=false
   const {defaults,overrides,models}=config
-  panel.innerHTML=`<fieldset class="ai-section" data-on-demand><legend>On demand</legend>
-    <p class="hint">Defaults · ${esc(modelLabel(defaults))}${models.includes(defaults.model)?'':' · unavailable'}. Choose a model to override these settings for one feature. Requests can use API credits or VIP quota.</p>
+  panel.innerHTML=`<div class="feature-nav"><div class="feature-switch" role="group" aria-label="AI features">
+    <button type="button" aria-pressed="true" aria-controls="onDemandModels">On demand</button>
+    <button type="button" aria-pressed="false" aria-controls="yummarySchedule">Yummary</button>
+  </div></div>
+  <fieldset id="onDemandModels" class="ai-section" data-on-demand aria-label="On demand">
+    <div class="ai-defaults">${icon('Sparkles',20)}<div>Default model<strong>${esc(modelLabel(defaults))}${models.includes(defaults.model)?'':' · unavailable'}</strong></div></div>
+    <p class="hint">Select a model to set its reasoning effort for that feature. Each request can use API credits or VIP quota.</p>
     ${Object.entries(labels).map(([key,label])=>`<div data-feature="${key}">${modelFields(label,config,overrides[key])}</div>`).join('')}
-    <p class="hint">Food logging includes estimates and follow-ups. Manual entries always work. You can also change the model in Chat.</p>
+    <p class="hint">Food logging includes estimates and follow-ups. You can still log manually or change models in Chat.</p>
     <button type="button" class="primary">Save model choices</button>
     <p class="hint" role="status"></p><p class="error" role="alert"></p>
   </fieldset>
-  <fieldset class="ai-section report-settings" data-schedule><legend>Yummary schedule</legend>
+  <fieldset id="yummarySchedule" class="ai-section report-settings" data-schedule aria-label="Yummary schedule" hidden>
     ${scheduleFields(schedule,config,'feature')}
     <button type="button" class="primary">Save schedule</button>
     <p class="hint" role="status"></p><p class="error" role="alert"></p>
   </fieldset>`
   const onDemand=panel.querySelector('[data-on-demand]'),reports=panel.querySelector('[data-schedule]')
+  const sections=[onDemand,reports]
+  const switches=Array.from(panel.querySelectorAll('.feature-switch button'))
+  switches.forEach((button,index)=>{
+    button.onclick=()=>{
+      if(busy||!sections[index].hidden)return
+      for(const [i,section] of sections.entries()){
+        section.hidden=i!==index
+        switches[i].setAttribute('aria-pressed',String(i===index))
+      }
+      panel.parentElement.scrollTop=0
+    }
+  })
   const readers=Object.keys(labels).map(key=>[key,bindModel(onDemand.querySelector('[data-feature='+key+']'),config,overrides[key])])
   const modelsNow=()=>Object.fromEntries(readers.map(([key,read])=>[key,read()]))
   const scheduleNow=bindSchedule(reports,schedule,config)
   function section(root,read,save){
     const button=root.querySelector('button'),status=root.querySelector('[role=status]'),error=root.querySelector('[role=alert]')
     let before=JSON.stringify(read())
+    const edited=()=>JSON.stringify(read())!==before
+    const toggle=switches[sections.indexOf(root)]
     root.oninput=()=>{status.textContent=error.textContent=''}
+    function showEdits(){
+      if(edited())toggle.setAttribute('aria-description','Unsaved changes')
+      else toggle.removeAttribute('aria-description')
+    }
+    root.onchange=showEdits
     button.onclick=async()=>{
       if(busy)return
       const values=read()
@@ -102,14 +139,17 @@ export function featurePanel(panel,{store,changed}){
       try{
         await save(values)
         before=JSON.stringify(values)
+        showEdits()
         status.textContent='Saved.'
+        status.scrollIntoView({block:'nearest'})
         changed?.()
       }catch(e){
         status.textContent=''
         error.textContent=e.message
+        error.scrollIntoView({block:'nearest'})
       }finally{busy=onDemand.disabled=reports.disabled=false}
     }
-    return ()=>JSON.stringify(read())!==before
+    return edited
   }
   const modelsChanged=section(onDemand,modelsNow,async overrides=>{
     config=await store.api('ai-features',{previous:config,overrides})

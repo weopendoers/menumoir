@@ -70,10 +70,10 @@ test('personal budget accepts fractional dollars, validates decimals and can be 
 })
 
 test('usage refresh preserves draft settings and retries a failed save against the original budget',async()=>{
-  const fields=new Map()
+  const fields=new Map(),shown=[]
   const find=key=>{
     if(key.endsWith(':focus'))return null
-    if(!fields.has(key))fields.set(key,{setAttribute(){},focus(){}})
+    if(!fields.has(key))fields.set(key,{setAttribute(){},focus(){},scrollIntoView(){shown.push(key)}})
     return fields.get(key)
   }
   const boxes=[50,80,100].map(value=>({value}))
@@ -105,6 +105,7 @@ test('usage refresh preserves draft settings and retries a failed save against t
   assert.equal(save.disabled,false)
   assert.equal(amount.value,'12.50')
   await save.onclick()
+  assert.deepEqual(shown,['.usage-budget [role=alert]','.usage-budget [role=status]'])
   assert.deepEqual(current,{limit:12.5,alerts:[80,100],action:'all'})
   assert.match(find('[data-spending]').innerHTML,/\$12\.50/)
   const month=today().slice(0,7)

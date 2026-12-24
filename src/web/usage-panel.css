@@ -16,11 +16,13 @@
 #usageSettings .usage-budget{margin:12px 0;border-block:1px solid var(--line)}
 #usageSettings .usage-budget summary{font-size:15px;font-weight:600;color:var(--green);border-top:0}
 #usageSettings .usage-budget[open]{padding-bottom:14px}
-#usageSettings fieldset{padding:0;margin:12px 0 0;border:0;display:flex;flex-wrap:wrap;column-gap:20px;min-width:0}
-#usageSettings legend{padding:0;font-weight:600;font-size:13px}
-#usageSettings fieldset .trust{margin:0}
+#usageSettings fieldset{padding:0;margin:16px 0 0;border:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;min-width:0}
+#usageSettings legend{padding:0 0 6px;font-weight:600;font-size:14px}
+#usageSettings fieldset .trust{justify-content:center;gap:6px;margin:0;border-radius:11px;border:1px solid var(--line);font-weight:500}
+#usageSettings fieldset .trust:has(:checked){background:var(--dialog-bg);border-color:#ccdcca}
 #usageSettings .usage-budget .usage-line{justify-content:flex-start;gap:12px;margin-top:12px}
-#usageSettings .usage-budget [role=status]{color:var(--green)}
+#usageSettings .usage-budget [role=status]{color:var(--green);font-weight:600}
+#usageSettings .usage-budget [role=alert]{color:#9e3d20;margin-top:8px}
 #usageSettings [role=alert]:empty{display:none}
 #usageSettings .usage-scope{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--dialog-bg);border-radius:14px;padding:4px}
 #usageSettings .usage-scope button{border-radius:10px;font-weight:600}

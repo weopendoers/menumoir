@@ -35,7 +35,6 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
 
 .sync-actions{flex-wrap:wrap;gap:14px 20px}
 #options .row{margin-top:8px}
-#options #checkBox:not([hidden]){margin-bottom:12px}
 #options .hint:empty,#welcome .hint:empty{display:none}
 #sync.local{color:var(--green)}
 
@@ -46,7 +45,6 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
 .goal-preview{max-height:25vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
 #driveReport button{margin-top:9px}
 #driveProof{font-weight:600}
-#options .pair{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}
 #options select{min-width:0}
 #options #apiKey{font-size:16px}
 #options .hint{line-height:1.5}
@@ -60,7 +58,7 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
 @media(max-width:1060px){#sync span{display:none}.tools{gap:8px}}
 @media(min-width:781px) and (max-width:925px){nav a svg{display:none}.wrap{column-gap:6px}nav a{padding-inline:5px}}
 @media(max-width:480px){.suggested-row{grid-template-columns:1fr 105px}}
-@media(max-width:380px){.tools{gap:5px}.wrap .brand{--name:93px}.suggested-row label{font-size:13px}#options .pair{display:block}}
+@media(max-width:380px){.tools{gap:5px}.wrap .brand{--name:93px}.suggested-row label{font-size:13px}}
 
 #switchHome,#previousHome,#switchAccount{margin:10px auto 0;padding:9px 12px;font-weight:600}
 #settingsStatus,#linkStatus,#accountLabel{overflow-wrap:anywhere}
@@ -179,46 +177,75 @@ html.covered{overflow:hidden}
 /* Keep the category index and detail scroll positions independent. */
 .tools [data-do=settings],#sync{min-width:44px;height:44px;border:0}
 .tools [data-do=settings] svg{width:22px;height:22px;color:var(--green)}
-#options{width:min(900px,95vw);height:min(654px,92dvh);max-height:92dvh;padding:0;overflow:hidden;box-shadow:0 18px 65px #173c3124}
+#options{width:min(900px,95vw);height:min(806px,92dvh);max-height:92dvh;padding:0;overflow:hidden;box-shadow:0 18px 65px #173c3124}
 #preferences,.settings-head{display:grid}
 #preferences{--rail:310px;grid-template-columns:var(--rail) minmax(0,1fr);height:100%;grid-template-rows:auto minmax(0,1fr);background:var(--bg)}
 .settings-head{grid-column:1/-1;grid-template-columns:var(--rail) minmax(0,1fr) auto;align-items:center;padding-right:18px;background:white;border-bottom:1px solid var(--line)}
 .settings-head h2{padding:22px 26px;font-size:21px;line-height:1.25;letter-spacing:-.6px}
 .settings-head h2:first-child,#settingsIndex{background:var(--dialog-bg);border-right:1px solid var(--line)}
 #settingsBody>section:focus{outline:none}
-.settings-head .ib{width:44px;height:44px}
+.settings-head .ib{width:44px;height:44px;outline-offset:-3px}
 #settingsBack{display:none}
-#settingsIndex,#settingsBody{padding:22px 18px 24px;overflow:auto;overscroll-behavior:contain;scroll-padding:12px;overflow-wrap:anywhere}
+#settingsIndex,#settingsBody{padding:22px 18px 24px;overflow:auto;min-width:0;min-height:0;overscroll-behavior:contain;scroll-padding:12px;overflow-wrap:anywhere}
+#settingsIndex{container-type:inline-size}
 #settingsIndex h3{font-size:13px;color:var(--muted);font-weight:550;margin:22px 5px 7px}
 #settingsIndex h3:first-child{margin-top:0}
 .setting-group{background:white;border:1px solid var(--line);border-radius:16px;overflow:hidden}
-.setting-group button{position:relative;width:100%;min-height:56px;gap:10px;padding:10px 12px;text-align:left;font-size:14px;line-height:1.3;font-weight:550}
-.setting-group button+button::before{content:"";position:absolute;inset:0 0 auto 40px;height:1px;background:var(--line)}
+.setting-group button{display:grid;align-items:center;grid-template-columns:20px minmax(0,1fr) fit-content(38%) 14px;position:relative;width:100%;min-height:56px;gap:10px;padding:10px 12px;text-align:left;font-size:14px;line-height:1.3;font-weight:550}
+.setting-group button+button::before{content:"";position:absolute;inset:0 0 auto var(--indent,42px);height:1px;background:var(--line)}
 .setting-group button:focus-visible{outline-offset:-3px}
 .setting-group button:hover{background:#f4f8f2}
 .setting-group button[aria-current]{background:var(--mint);color:var(--green)}
 .setting-group .icon:first-child{color:var(--green)}
-.setting-group small{margin-left:auto;font-weight:400;text-align:right;font-size:12px;max-width:41%}
+.setting-group small{font-weight:400;text-align:right;font-size:12px;color:var(--muted)}
 #options .setting-group .icon:last-child{width:14px;color:var(--muted)}
 #settingsIndex .link{min-height:44px;font-size:14px;gap:6px;padding:0 4px}
 #adminSettings,.session-actions{margin-top:12px}
 #logout{color:#a34926}
-#settingsBody{background:white;padding:24px 28px 32px}
+#settingsBody{container-type:inline-size;background:white;padding:24px 28px 32px}
 #settingsBody>section{width:100%}
-#settingsBody>section>h3:first-child,#yourData>label:first-child,#aiSettings>label:first-of-type{margin-top:0}
+#settingsBody>section>h3:first-child,#options #settingsBody>section>label:first-child,#aiSettings>label:first-of-type,
+#offlineSettings #instructions p:first-child{margin-top:0}
+#options #settingsBody label:not(.trust){font-size:14px}
+#settingsBody p{line-height:1.5}
+#settingsBody p:not(.hint){font-size:14px}
+#settingsBody :is(select,input:not([type=checkbox],[type=radio],[type=file])){min-height:46px;min-width:0;max-width:100%;font-size:16px;font-weight:400}
+#settingsBody select{display:block;appearance:none;background-color:var(--bg);padding-inline:12px 36px;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2352695c' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-position:right 12px center}
+@media(forced-colors:active){#settingsBody select{appearance:auto;background-image:none;padding-inline:10px}}
+#settingsBody :is(input,select,button):disabled{cursor:default}
+#settingsBody button:focus-visible,#settingsBody summary:focus-visible{outline-offset:-3px}
+#settingsBody .link{font-weight:600}
+#settingsBody :is(.outline,.primary){font-size:14px;min-height:46px;padding:11px 16px}
+#settingsBody :is(.hint,.error)[role=status]:empty{display:none}
 #settingsBody .hint,#settingsBody .link,#settingsBody .trust{font-size:14px}
 #settingsBody .hint{line-height:1.55}
 #settingsBody .error:not(:empty){background:#fff1e6;border-radius:12px;padding:12px;line-height:1.45}
 #settingsBody>.error:not(:empty){position:sticky;top:0;z-index:2;margin:0 0 12px}
 #settingsBody select,#settingsBody button,#settingsBody summary{min-height:44px}
-#settingsBody select{background-color:var(--bg)}
-#settingsBody .trust{min-height:36px}
+#settingsBody .trust{min-height:44px;line-height:1.45}
 #settingsBody .trust input{accent-color:var(--green)}
 #driveReport{margin:20px 0}
 #switchAccount{margin:4px 0;padding-left:0}
 #applyStorage,#clearPhotos,#connectKey{margin-top:14px}
 #applyStorage,#connectKey{width:100%}
-#settingsBody #aiStatus{color:var(--green)}
+#settingsBody :is(#aiStatus,#installStatus,#mealModeStatus,#checkResult){color:var(--green);font-weight:600}
+#options #modelSettings label{margin-top:0}
+#modelSettings .pair{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);align-items:end;gap:12px}
+#settingsBody #checkResult:not(:empty){margin-top:10px}
+#settingsBody #modelSettings{padding-top:16px}
+#options #checkBox:not([hidden]){margin-bottom:10px}
+#settingsBody #foodModel{margin-top:20px;border-top:1px solid var(--line);padding-top:16px;color:var(--ink);font-weight:600}
+#settingsBody #foodChoice{justify-content:flex-start}
+#settingsBody #photoUsage{margin:18px 0 0;padding-top:16px;border-top:1px solid var(--line);font-weight:600}
+#settingsBody #photoSettings .trust+.hint{margin-top:0}
+#settingsBody #photoSettings .trust+.hint,#settingsBody #privacyPanel .trust+p{padding-left:27px}
+#settingsBody #photoSettings .trust~.trust{margin-top:14px;border-top:1px solid var(--line);padding-top:10px}
+#settingsBody #photoSettings .trust~.trust+.hint{margin-bottom:16px}
+#options #keyBox .trust{margin-top:2px}
+#settingsBody #processingSettings .trust{font-size:15px}
+#settingsBody #processingStatus:not(:empty){background:var(--dialog-bg);border-radius:12px;padding:10px 12px;margin:8px 0 14px}
 #settingsBody #forget{color:#9e3d20}
 #setupIntro{margin:0 0 18px;padding-bottom:6px}
 #setupIntro p{color:inherit;font-size:14px;line-height:1.5}
@@ -229,9 +256,25 @@ html.covered{overflow:hidden}
 #dataRoutes dl{background:var(--dialog-bg)}
 #dataRoutes .link{display:flex}
 #privacyPanel .error:empty{display:none}
-#backups>.row{margin-block:20px}
-#photoSettings .trust:first-child{margin-top:0}
-#photoSettings .trust~.trust{margin-top:20px}
+#backups .row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0}
+#backups>.row{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
+#backups #transfer .outline{display:flex;width:100%;margin-top:10px}
+#backups #readable .outline{padding-inline:8px}
+#backups #driveBackup{margin-top:0}
+#backups summary{font-size:15px;color:var(--green);font-weight:600}
+@container (max-width:439px){
+  #modelSettings .pair,#backups>.row{grid-template-columns:minmax(0,1fr)}
+  #settingsBody :is(#linkSettings,#testKey,#forget,#clearPhotos,#installAction,.usage-budget .primary){width:100%}
+}
+@container (max-width:305px){
+  .setting-group button{grid-template-columns:20px minmax(0,1fr) 14px;row-gap:2px}
+  .setting-group button .icon{grid-row:1/3}
+  .setting-group button .icon:last-child{grid-column:3}
+  .setting-group button span,.setting-group button small{grid-column:2}
+  .setting-group button small{text-align:left}
+  .setting-group button small:empty{display:none}
+  .setting-group button span:has(+small:empty){grid-row:1/3}
+}
 @media(max-width:780px){
   #options{width:100%;max-width:100%;max-height:100dvh;height:100dvh;margin:0;border:0;border-radius:0;padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left)}
   #preferences{display:flex;flex-direction:column;background:var(--dialog-bg)}
@@ -242,16 +285,17 @@ html.covered{overflow:hidden}
   #settingsBody{padding-top:20px}
   #settingsClose{margin-left:auto}
   #options.detail .settings-head{background:white;border-bottom:1px solid var(--line)}
-  #options.detail #settingsTitle{font-size:19px;padding:0}
+  #options.detail #settingsTitle{font-size:clamp(16px,4.9vw,19px);padding:0;min-width:0;overflow-wrap:anywhere}
+  .settings-head .ib{flex:none}
   #options.detail #settingsBack{display:flex}
   #options.detail #settingsIndex,#options.detail .settings-head h2:first-child,#options:not(.detail) :is(#settingsBody,#settingsTitle){display:none}
-  .setting-group button{font-size:15px;padding-inline:15px;gap:12px}
+  .setting-group button{--indent:47px;font-size:15px;padding-inline:15px;column-gap:12px}
   .setting-group small{font-size:13px}
   #options .setting-group .icon:first-child{width:20px;height:20px}
 }
 @media(min-width:365px) and (max-width:780px){#sync span{display:inline}}
 @media(max-width:365px){
-  .setting-group button{padding-inline:10px;gap:7px;font-size:14px}
+  .setting-group button{--indent:37px;padding-inline:10px;column-gap:7px;font-size:14px}
   .setting-group small{font-size:12px}
   #settingsIndex,#settingsBody{padding-inline:14px}
 }
