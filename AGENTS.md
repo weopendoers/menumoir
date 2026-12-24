@@ -4,6 +4,10 @@ Start with the [README](README.md) and [setup guide](docs/setup.md). Use English
 
 Use Node 24.13+ on the 24 line. Run `npm test`, `npm run build` and `(cd dist && shasum -a 256 -c checksums.txt)` in order. Add regression tests for changed behavior. Check affected UI on phones and desktop, including keyboard access and failures. Exercise both entry routes after auth or offline cache changes. Code publication does not authorize deployment.
 
+## Version releases
+
+Use the [versioning rules](docs/versioning.md) for each release. Increment the internal sequence separately and keep published notes immutable. Show public versions in the app and user-facing release records. Preserve exact build identifiers for verification and rollback.
+
 ## Keep the product overview current
 
 Review the [English product overview](docs/product-overview.md) whenever you add, change or remove a user-facing feature. Update affected descriptions, examples, navigation, AI behavior, data sharing, costs and limitations in the same change. Check nutrient names and units against [the app's nutrient list](src/web/nutrients.mjs). Verify links and keep the overview linked from the README.
