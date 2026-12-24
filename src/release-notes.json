@@ -110,6 +110,14 @@
       "changes": "Try Chat, preview meal photos, explore Settings and review the Yummary schedule. The Sample button replaces the banner and opens reset and exit controls.",
       "privacy": "In the sample, drafts and photos stay in page memory. Reload to reset. Sending, AI analysis, account access, backups and sync stay off.",
       "cost": "The sample makes no AI requests and uses no credits or VIP quota."
+    },
+    {
+      "version": 16,
+      "displayVersion": "1.4",
+      "title": "Daily targets in Trends",
+      "changes": "Compare intake with your current target or daily reference. Teal marks “At least” and orange marks “At most”. Ranges show both lines. Change your targets in Goal.",
+      "privacy": "Charts use the meals and targets already in your journal. The comparison runs on your device and shares no additional data.",
+      "cost": "Viewing target lines makes no AI requests and uses no credits."
     }
   ]
 }

@@ -363,7 +363,7 @@ export function journal({history,save,sync,status,analyze,model,scheduleRoutes,s
             result.entries=entries.filter(e=>date(e)===day)
             result.overview=overviewState(history())
             break
-          case 'trends':result.chart=charts(entries,day,Number(p.get('range')||7),metric);break
+          case 'trends':result.chart=charts(entries,day,Number(p.get('range')||7),metric,goals);break
           case 'summaries':{
             const kind=p.get('kind')
             if(!kind){

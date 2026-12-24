@@ -264,7 +264,7 @@ function goalPage(){
       <p class="foot">AI summaries use the full saved goal. Leave out details you do not want to send.</p>
       <p role="alert"></p><div class="actions"><button type="submit" class="primary">${icon('Check')}Save goal</button><span role="status"></span></div>
     </form></section>
-    <section class="card goal-card"><h2>${icon('Target')}Daily targets</h2><p>Set the amounts, ranges and limits used in Overview and the daily review.</p>
+    <section class="card goal-card"><h2>${icon('Target')}Daily targets</h2><p>Set the amounts, ranges and limits used in Overview, Trends and the daily review.</p>
     ${btn('suggest','Suggest daily targets','Sparkles','primary')}
     ${btn('goals','Edit daily targets','Settings2','outline')}
     ${btn('report-schedule','Yummary schedule','Clock3','link report-schedule')}</section></div>`

@@ -33,6 +33,12 @@ On phones, **More nutrients** appears above **Meal timeline**. Collapse it to re
 
 The layout travels with the encrypted journal, including Drive sync and encrypted backups. Browser-only journals stay local. After independent offline edits, open **Customize** to choose which layout to keep and save it. The open or closed state lasts for the current session. Layout choices do not change meal data, calculations or AI requests.
 
+## Compare intake with a daily target
+
+In **Trends**, select a nutrient under **Daily intake**. The dashed line shows your current target from **Goal** across the whole chart, even for dates before you set it. Clear the target to see the daily reference if one exists. Weekly and monthly bars show daily averages, so the line stays at the same daily amount.
+
+Teal means **At least**, as for fiber. Orange means **At most**, as for sodium. A range shows both lines. Calories use **Aim for** and trans fat uses **Aim near**. Meal count, meal timing and nutrients without a target or reference have no line.
+
 ## What a meal can tell you
 
 Enter values manually or request an AI estimate from text, photos or both. You can save a pending entry and fill it in later. **Follow up** lets you add food or correct an estimate before or after saving. Review the differences, undo the last update or continue with another question. **Reanalyze** starts over and clears the prior follow-ups when you save.

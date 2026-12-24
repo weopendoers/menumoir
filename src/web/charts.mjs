@@ -75,7 +75,22 @@ export function periodDetail(entries,start,end,key){
     }).join('')
 }
 
-export function charts(entries,end,range,key){
+// Energy and other two-sided or flexible amounts have no minimum or maximum.
+function dailyGuides(key,value){
+  if(value==null||!Object.hasOwn(N,key))return []
+  const {limit,kind,group}=N[key]
+  const lower=amount=>({amount,tone:'minimum',label:'At least'})
+  const upper=amount=>({amount,tone:'maximum',label:'At most'})
+  if(Array.isArray(value))return [lower(value[0]),upper(value[1])]
+  if(limit)return [upper(value)]
+  if(kind==='minimize')return [{amount:value,tone:'maximum',label:'Aim near'}]
+  if(key==='protein'||key==='fiber'||group==='Minerals'||group==='Vitamins and choline')return [lower(value)]
+  return [{amount:value,tone:'neutral',label:kind==='flexible'?'Flexible':'Aim for'}]
+}
+
+const guideNumber=value=>value.toLocaleString('en-US',{maximumSignificantDigits:15})
+
+export function charts(entries,end,range,key,goals={}){
   const data=trendData(entries,end,range,key)
   const {days,recorded,known,items,unit}=data
   const complete=known.filter(day=>day.complete).length
@@ -83,16 +98,37 @@ export function charts(entries,end,range,key){
   const count=recorded.reduce((sum,i)=>sum+i.rows.length,0)
   const metric=metricFor(key)
   const average=mean(known),high=known.length?peak(known):null
-  const top=peak(items)
+  const guides=dailyGuides(key,goals[key]??metric.reference)
+  const legend=guides.length?`<div class="daily-guide">
+    <span>${goals[key]!=null?'Current target':'Daily reference'}</span>
+    ${guides.map(({amount,tone,label})=>`<strong class="${tone}">${label} ${guideNumber(amount)} ${metric.unit}</strong>`).join('')}
+  </div>`:''
+  const top=Math.max(peak(items),...guides.map(g=>g.amount))
   const step=Math.pow(10,Math.floor(Math.log10(top||1)))
-  const max=Math.ceil(top/step||1)*step
+  const rounded=Math.ceil(top/step||1)*step
+  const max=Number.isFinite(rounded)&&rounded>0?rounded:top
+  const lines=guides.map(({amount,tone})=>
+    `<i class="guide-line ${tone}" aria-hidden="true" style="bottom:${amount/max*100}%"></i>`).join('')
+  // Reserve a label height plus padding above nearby lines in the 180px plot.
+  function barLabel(value){
+    if(days>7)return ''
+    let bottom=value/max
+    for(const {amount} of guides){
+      const line=amount/max
+      if(line>bottom&&(line-bottom)*180<24)bottom=line
+    }
+    const full=num(value)
+    const compact=value.toLocaleString('en-US',{maximumSignificantDigits:4,useGrouping:false})
+    const label=full.length<=5?full:`<span>${full}</span><span>${compact}</span>`
+    return `<b style="bottom:${bottom*100}%">${label}</b>`
+  }
   const labels=items.map(({from},i)=>{
     const text=days<=7?dayName(from)+'<br>'+short(from):days<=210?short(from):
       days>3650?from.slice(0,4):monthFormat.format(new Date(from)).replace(' ', ' ’')
     return `<span${days<=7?' style="justify-self:center"':''}>${days<=7||i%Math.ceil(items.length/6)===0?text:''}</span>`
   }).join('')
   const graph=(timing=false)=>{
-    const ticks=timing?['00:00','06:00','12:00','18:00','24:00']:[max,max*.75,max*.5,max*.25,0].map(num)
+    const ticks=timing?['00:00','06:00','12:00','18:00','24:00']:[max,max*.75,max*.5,max*.25,0].map(max<1?guideNumber:num)
     const columns=items.map(({from,to,chunk,value,filled})=>{
       const single=from===to
       const target=single?`data-day="${from}"`:`data-period="${from},${to}"`
@@ -115,12 +151,12 @@ export function charts(entries,end,range,key){
           return `<i class="dot" style="top:${mins/14.4}%;left:${x}%;transform:translate(-50%,-50%)" title="${esc(e.local.replace('T',' ').slice(0,16)+' '+e.name)}"></i>`
         }).join('')
       }else if(value!=null){
-        marks=`<i class="column${partial?' partial':''}" style="height:${100*value/max}%">${days<=7?'<b>'+num(value)+'</b>':''}</i>`
+        marks=`<i class="column${partial?' partial':''}" style="height:${value/max*100}%"></i>${barLabel(value)}`
       }
       return `<button ${target} title="${esc(caption)}" aria-label="${esc(caption)}">${marks}</button>`
     }).join('')
     return `<div class="plot" style="--days:${items.length||1}"><div class="scale">${ticks.map(t=>'<span>'+t+'</span>').join('')}</div>
-      <div class="columns">${columns}</div><div class="ticks">${labels}</div>
+      <div class="columns">${columns}${timing?'':lines}</div><div class="ticks">${labels}</div>
       ${!(timing?recorded:known).length?'<span class="noData">' + (timing?'No meals logged':'No data for this metric') + '</span>':''}</div>`
   }
   return `<div class="heading"><div><h1>Trends</h1><small>${days?dateFormat.formatRange(new Date(data.start),new Date(data.end)):'No history yet'}</small></div>
@@ -128,7 +164,10 @@ export function charts(entries,end,range,key){
     <section class="card chart"><div class="caption"><h2>${icon('ChartColumn')}${key==='count'?'Meal count':'Daily intake'}</h2>
     <select id="metric" aria-label="Metric"><option value="count" ${key==='count'?'selected':''}>Meal count</option>${groupOptions(key)}</select></div>
     <div class="stats"><div>Daily average<b>${num(average)} <small>${unitFor(metric,average)}</small></b></div><div>Daily high<b>${num(high)} <small>${unitFor(metric,high)}</small></b></div><div>Days logged<b>${recorded.length} <small>/ ${num(days)}</small></b></div></div>
-    ${key==='count'?'<p class="coverage">Average uses logged days.</p>':`<p class="coverage">Average uses ${plural(known.length,'day')} with values · ${complete} complete with no pending estimates. ${complete<known.length?'Striped bars include partial totals.':''}</p>`}
+    <div class="chart-notes">
+      ${key==='count'?'<p class="coverage">Average uses logged days.</p>':`<p class="coverage">Average uses ${plural(known.length,'day')} with values · ${complete} complete with no pending estimates. ${complete<known.length?'Striped bars include partial totals.':''}</p>`}
+      ${legend}
+    </div>
     ${graph()}<p>${unit==='day'?'':'Each bar shows the daily average for '+(unit.endsWith('s')?unit:'one '+unit)+'. '}Select a column for details.</p></section>
     <section class="card chart"><div class="caption"><h2>${icon('Clock3')}Meal timing</h2><span>${plural(recorded.length,'day')} · ${plural(count,'meal')}</span></div>
     <p>${density?'Darker marks indicate more meals in the same local hour within each period.':'Each dot marks a meal in local time.'}${count?' Average of '+plural(count/recorded.length,'meal')+' per logged day.':''}</p>
