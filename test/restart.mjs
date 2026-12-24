@@ -95,7 +95,13 @@ createServer(async(req,res)=>{
     const id=profiles.find(p=>grant.code===p||grant.ticket==='mock-'+p)
     if(!id)return res.writeHead(401).end()
     if(grant.ticket)console.log('Renewed fixture',++renewals)
-    return json({token:'test-only-'+id,seconds:3600,ticket:'mock-'+id,recovery:grant.legacyRecovery?btoa('x'.repeat(32)):undefined})
+    const recovery=grant.recoveryOnly||grant.googleRecovery
+    const proof=btoa(String(profiles.indexOf(id)+1).repeat(32))
+    const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('Menumoir Drive fixture-'+id))
+    const account=Array.from(new Uint8Array(hash),byte=>byte.toString(16).padStart(2,'0')).join('')
+    return json({token:'test-only-'+id,seconds:3600,ticket:grant.recoveryOnly?undefined:'mock-'+id,
+      recovery:grant.legacyRecovery?btoa('x'.repeat(32)):undefined,
+      journalRecovery:recovery?proof:undefined,recoveryAccount:recovery?account:undefined})
   }
   const profile=profiles.find(p=>req.headers.authorization==='Bearer test-only-'+p)
   const entries=stores.get(profile)

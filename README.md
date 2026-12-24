@@ -8,7 +8,7 @@ Keep a food journal on your phone or computer. Review an AI estimate from a phot
 
 [Open Menumoir](https://menumoir.weopendoers.org/) · [Try sample meals](https://menumoir.weopendoers.org/demo) · [Privacy and data use](https://menumoir.weopendoers.org/privacy) · [About the project](https://weopendoers.org/everyday-ai/meet-menumoir/)
 
-Menumoir is an installable web app maintained by [OpenDoers](https://weopendoers.org/). This repository contains the browser app, optional Google Drive sync, hosting functions, invitation service and synthetic tests. You can use the journal without an AI key or a Google account.
+Menumoir is an installable web app maintained by [OpenDoers](https://weopendoers.org/). This repository contains the browser app, optional Google Drive sync, hosting functions, invitation service and synthetic tests. New journals need a Google account for passphrase recovery. You can log meals without an AI key or Drive sync.
 
 ## Run locally
 
@@ -21,7 +21,7 @@ node server.mjs
 
 `npm run verify` runs the synthetic tests, builds the app and checks the generated manifest with `shasum` on macOS or Linux. CI runs this command on pull requests and pushes to `main` without secrets or deployment access. A separate [production job](docs/setup.md#approved-github-releases) waits for approval after checks pass on `main`. A passing run has zero failed tests and all listed files pass checksum verification.
 
-Open [the local app](http://127.0.0.1:47931/). Choose **This browser only**, set a fictional journal passphrase and skip AI setup. Use fictional data while testing. Stop the server with Ctrl+C.
+Open [the local app](http://127.0.0.1:47931/) to explore the sample. For journal setup and recovery, run `node test/restart.mjs` and open [the isolated rehearsal](http://127.0.0.1:47945/). Use a simulated Google account and fictional journal data. Stop either server with Ctrl+C.
 
 To keep one version under your control, [pin an offline copy](docs/portability.md#pin-a-local-copy). [Community review](docs/setup.md#community-review) explains how to reproduce a build from a Git commit and test recovery with fictional records.
 
@@ -41,7 +41,7 @@ Overview shows a dash for an unrecorded nutrient and `0` for a recorded zero. If
 - **Restore a local backup** on the welcome screen starts a new journal in this browser. Set a passphrase for it and use the backup’s original passphrase or recovery key to review the merge.
 - **Export encrypted backup** saves your revision history. **Import backup** merges it using the recovery key or passphrase in effect when the backup was made. **Export readable data** downloads plaintext JSON or CSV. Keep those files private. Synced provider credentials stay in separate private app storage.
 - **Export encrypted chats** downloads saved conversations separately. **Import chats** previews the merge and any deletions. [Local recovery](docs/portability.md) explains how to verify both backups and read them without a hosted account.
-- **Set up passphrase** creates an encrypted journal protected by a passphrase you choose. Use at least 6 characters and save it separately from encrypted backups. Use the same passphrase to unlock this journal on a new device. **Face ID** can protect a local copy on supported devices.
+- **Set up passphrase** creates an encrypted journal protected by a passphrase you choose. Google recovery uses private app data and is required even when you keep the journal in this browser. Use at least 6 characters and save it separately from encrypted backups. Use the same passphrase to unlock this journal on a new device. **Face ID** can protect a local copy on supported devices.
 
 The browser can log meals and display local charts offline after installation. Sync, sign-in and AI require a connection. A closed app cannot guarantee scheduled work. Estimates vary with lighting, portions and ingredients. Review them before saving. The journal does not retain photos. Selected photos or text go to the chosen provider when you request an estimate. You can include up to three past meals as references, sharing their names, notes, nutrient amounts and manual field markers. Search and Log again run locally. Provider charges may apply.
 
@@ -78,7 +78,7 @@ Start with the [Privacy Center](docs/privacy-center.md) for access, retention, d
 
 Open the gear in the header for **Settings**. On phones, choose a category and use Back to return to the list. On larger screens, choose a category on the left. The sync indicator opens **Storage & sync** directly. Choose **Backups & export** for imports, downloads and transfers. A date there indicates the last Drive backup verified here. Choose **Privacy & Security** for device protection, passphrase changes and chat history. In **Privacy Center**, expand **Where your data goes** to check device access, the last known recovery setting, journal and chat sync, photo retention, AI destinations and loaded keys. The panel uses saved settings without contacting a provider. **Data activity** is off by default. Enable it to keep up to 50 encrypted events for this journal here. [Activity storage and checks](STORAGE.md#local-activity) explains what is recorded and what clearing removes. **Chat history** here changes retention and sync without listing conversation titles. Open Chat to manage individual conversations.
 
-Existing passphrases and recovery keys still work. To change your credential, sync every device, export a backup and close other clients. Choose **Settings → Privacy & Security → Change passphrase**. Enter your current passphrase or recovery key when asked, then enter and confirm the new passphrase. A previously opted-in Drive journal also offers **Unlock with Google (legacy)** after reconnecting. Saving a new passphrase turns off Google recovery for current files. Keep earlier credentials for older backups. [Changing your passphrase and recovering files](STORAGE.md#recovery-keys)
+Existing passphrases and recovery keys still work. Open **Settings → Privacy & Security → Set up Google recovery** to enroll an older journal while you can still unlock it. To reset a forgotten passphrase, choose **Forgot passphrase? Reset with Google** on the unlock screen and use the linked Google account. For a browser-only journal, use the original browser with its data intact. **Change passphrase** also verifies Google recovery. Keep earlier credentials for older backups. [Changing your passphrase and recovering files](STORAGE.md#recovery-keys)
 
 Open **Settings → Privacy & Security → Set up Face ID**. Confirm the recovery key or passphrase once, create a passkey and verify it. A compatible platform authenticator and WebAuthn PRF support are required. If setup fails, the previous setting remains in effect. A browser that was already trusted will still open automatically.
 
@@ -89,7 +89,7 @@ Open **Settings → Privacy & Security → Set up Face ID**. Confirm the recover
 - **Turn off Face ID** needs the current recovery key or passphrase and fresh verification with the enrolled passkey. It removes the stored device key. Menumoir cannot delete the passkey from your password manager.
 - **Log out** removes the saved journal key and Drive session. A local credential identifier and verifier remain. After logout or rotation, use **Restore Face ID** with the current recovery key or passphrase and original passkey.
 
-Each browser profile enrolls separately, even if a password manager syncs passkeys. Face ID protects only the local copy of the key. Drive journals and backups keep their existing encryption. On another device, connect the same Google account and unlock with the passphrase, a previously generated recovery key or previously enabled Google recovery. Set up Face ID separately there. Browser-only journals require a backup transfer or Drive sync.
+Each browser profile enrolls separately, even if a password manager syncs passkeys. Face ID protects only the local copy of the key. Drive journals and backups keep their existing encryption. On another device, connect the same Google account and unlock with the passphrase, a previously generated recovery key or enrolled Google recovery. Set up Face ID separately there. Browser-only journals require a backup transfer or Drive sync.
 
 Run `node --test test/passkey.test.mjs test/cloud.test.mjs` for mocked credentials, failure paths, offline edits and cross-device synchronization. Before release, test real passkeys on supported devices with fictional journals, including cancellation, offline reopening, backgrounding and both entry routes.
 

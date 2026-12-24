@@ -1,5 +1,6 @@
 import {activityScope} from './activity-scope.mjs'
 const key='menumoir-oauth-v2'
+const appDataScope='https://www.googleapis.com/auth/drive.appdata'
 const sites=['https://menumoir-pwa-preview.pages.dev','https://menumoir.weopendoers.org']
 export const sameTab=()=>sites.includes(location.origin)
 // Consume before the journal router sees a fragment. No OAuth credentials are cached.
@@ -17,8 +18,10 @@ export async function begin(clientId,context){
   const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier))
   const challenge=btoa(String.fromCharCode(...new Uint8Array(digest))).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'')
   sessionStorage.setItem(key,JSON.stringify({state,verifier,context,relay,vip:location.pathname==='/vip/',until:Date.now()+600000,view:location.hash}))
-  const query=new URLSearchParams({client_id:clientId,redirect_uri:(relay?sites[0]:location.origin)+'/oauth-return',scope:'https://www.googleapis.com/auth/drive.appdata https://www.googleapis.com/auth/drive.file',
-    response_type:'code',access_type:'offline',prompt:'select_account consent',include_granted_scopes:'false',
+  const recoveryOnly=context?.recoveryOnly===true
+  const scope=recoveryOnly?appDataScope:appDataScope+' https://www.googleapis.com/auth/drive.file'
+  const query=new URLSearchParams({client_id:clientId,redirect_uri:(relay?sites[0]:location.origin)+'/oauth-return',scope,
+    response_type:'code',access_type:recoveryOnly?'online':'offline',prompt:'select_account consent',include_granted_scopes:'false',
     state,code_challenge:challenge,code_challenge_method:'S256'})
   location.assign('https://accounts.google.com/o/oauth2/v2/auth?'+query)
 }
@@ -48,10 +51,16 @@ export async function exchange(payload,send=fetch){
 async function requestGrant(payload,send){
   const response=await send('/oauth/session',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'omit',
     cache:'no-store',redirect:'error',body:JSON.stringify(payload),signal:AbortSignal.timeout(22000)})
-  if(response.status===403)throw Object.assign(Error('Reconnect Google Drive and allow both Menumoir files and private app data.'),{revoked:true})
+  if(response.status===403)throw Object.assign(Error(payload.recoveryOnly?
+    'Sign in again and allow Menumoir to save recovery information in private Google app data.':
+    'Reconnect Google Drive and allow both Menumoir files and private app data.'),{revoked:true})
   if(response.status===401)throw Object.assign(Error('Google sign-in expired. Reconnect Google Drive.'),{revoked:true})
   if(!response.ok)throw Error('Google sign-in temporarily unavailable. Try again when connected.')
   const grant=await response.json()
-  if(!grant.token||!grant.ticket||grant.seconds<60)throw Error('Could not renew Google Drive access.')
+  if(!grant.token||!Number.isFinite(grant.seconds)||grant.seconds<60||!payload.recoveryOnly&&!grant.ticket)
+    throw Error('Could not verify Google access.')
+  if((payload.recoveryOnly||payload.googleRecovery)&&
+    (!/^[A-Za-z0-9+/]{43}=$/.test(grant.journalRecovery)||!/^[a-f0-9]{64}$/.test(grant.recoveryAccount)))
+    throw Error('Google recovery could not be verified. Sign in again.')
   return grant
 }

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import {drive} from '../src/drive.mjs'
 import {scheduleConsent} from '../src/ai-privacy.mjs'
 import {openAI} from '../src/openai.mjs'
-import {derive,change,summary} from '../src/core.mjs'
+import {derive,material,importMaterial,change,summary} from '../src/core.mjs'
 
 const local='2026-12-19T09:15'
 const meal={name:'Synthetic oats',local,zone:'UTC',amounts:{kcal:185},notes:'Fictional',source:'manual'}
@@ -60,6 +60,65 @@ function mock(beforePatch){
   const client=()=>{const api=drive(request);api.authorize('testing',3600);return api}
   return {files,client,sessions,fail:n=>{fail=n}}
 }
+
+test('Google recovery retains only encrypted key material in private app data',async()=>{
+  const m=mock(),localOnly=m.client(),current=await material(pass)
+  const proof=btoa('x'.repeat(32)),otherProof=btoa('y'.repeat(32))
+  assert.equal(await localOnly.recoveryCopy(current.salt,proof),null)
+  await localOnly.saveRecovery(current,proof,check)
+  await localOnly.saveRecovery(current,proof,check)
+  const files=[...m.files.values()]
+  assert.equal(files.length,1)
+  assert.deepEqual(files[0].parents,['appDataFolder'])
+  assert(!files[0].contents.includes(current.raw)&&!files[0].contents.includes(proof))
+  const copy=await localOnly.recoveryCopy(current.salt,proof)
+  assert.deepEqual(copy,current)
+  await assert.rejects(localOnly.recoveryCopy(current.salt,otherProof))
+  await assert.rejects(localOnly.saveRecovery({...current,raw:otherProof},proof,check),/does not match/)
+  const {saveLocal,openLocal}=await import('../src/local-journal.mjs')
+  const events=[change([],food,meal)],oldKeys=await importMaterial(current)
+  let snapshot=''
+  const storage={getItem:()=>snapshot,setItem:(_,value)=>{snapshot=value}}
+  await saveLocal({slot:'local fixture',snapshot,storage,keys:oldKeys,events})
+  const opened=await openLocal(snapshot,await importMaterial(copy))
+  assert.deepEqual(opened.events,events)
+  const nextPass='Fictional local replacement'
+  const next=await material(nextPass)
+  await localOnly.saveRecovery(next,proof,check)
+  await saveLocal({slot:'local fixture',snapshot,storage,keys:await importMaterial(next),prior:oldKeys,events})
+  await assert.rejects(openLocal(snapshot,pass))
+  assert.deepEqual((await openLocal(snapshot,nextPass)).events,events)
+  assert.deepEqual(await localOnly.recoveryCopy(next.salt,proof),next)
+})
+
+test('a synced journal recovers and can reset again after an interrupted passphrase change',async()=>{
+  const m=mock(),client=m.client(),A=initial(),proof=btoa('x'.repeat(32))
+  const current=await material(pass,A.keys.salt)
+  await client.saveRecovery(current,proof,check)
+  A.events.push(change([],food,meal))
+  Object.assign(A,await client.sync(A))
+  const account=(await client.account()).id,anchor=A.anchor
+  const recover=async api=>{
+    const salt=await api.recoverySalt(account,anchor)
+    const recoveryMaterial=await api.recoveryCopy(salt,proof)
+    return {...await api.unlock({account,anchor,recoveryMaterial,check}),recoveryMaterial}
+  }
+  const reopened=await recover(m.client())
+  assert.deepEqual(reopened.events,A.events)
+  const nextPass='Fictional Drive replacement',nextMaterial=await material(nextPass)
+  await client.saveRecovery(nextMaterial,proof,check)
+  const replica=m.files.get(anchor)
+  replica.rejectWrite=true
+  await assert.rejects(client.protect({account,anchor,keys:reopened.keys,recoveryMaterial:reopened.recoveryMaterial,
+    nextMaterial,newPass:nextPass,check}),/interrupted/)
+  replica.rejectWrite=false
+  const finished=await recover(m.client())
+  assert.equal(finished.keys.salt,nextMaterial.salt)
+  assert.deepEqual(finished.events,A.events)
+  assert.deepEqual((await client.inspect(nextPass,anchor)).events,A.events)
+  await assert.rejects(client.inspect(pass,anchor))
+  assert.deepEqual(finished.recoveryMaterial,nextMaterial)
+})
 
 test('an intervening write to this replica is preserved and merged after a stale upload fails',async()=>{
   const {seal}=await import('../src/core.mjs')
