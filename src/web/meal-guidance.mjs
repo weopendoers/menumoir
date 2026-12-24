@@ -1,6 +1,9 @@
 import {applyUpdate} from '../meal-follow-up.mjs'
+import {nutrients as N} from './nutrients.mjs'
 import {esc,icon,num} from './ui.mjs'
 
+const macros=['protein','carbs','fat']
+const amount=(key,value)=>Number.isFinite(value)?num(value)+' '+N[key].unit:'—'
 const portions=[25,50,75,150,200]
 export function scalePortion(entry,percent){
   if(!portions.includes(percent))throw Error('Choose a listed portion.')
@@ -39,7 +42,8 @@ export function answerText(questions,button){
 
 export function guidanceView({name,nutrients,questions=[],assumptions=[]}){
   return `<section class="meal-guidance">
-    <div class="meal-total"><strong>${esc(name)}</strong><b>${num(nutrients.kcal)} kcal</b></div>
+    <div class="meal-total"><strong>${esc(name)}</strong><b>${amount('kcal',nutrients.kcal)}</b></div>
+    <dl class="meal-macros">${macros.map(key=>`<div><dt>${N[key].name}</dt><dd data-macro="${key}">${amount(key,nutrients[key])}</dd></div>`).join('')}</dl>
     <details class="meal-portion">
       <summary>Adjust whole portion ${icon('ChevronDown',16)}</summary>
       <p>Scale all estimated nutrients together on this device. Manual values stay fixed. For just one ingredient, use Follow up.</p>
@@ -66,7 +70,10 @@ export function bindGuidance(entry,analyzeMeal){
   form.addEventListener('input',event=>{
     const field=event.target
     if(field.name==='name')panel.querySelector('.meal-total strong').textContent=field.value
-    if(field.name==='n.kcal')panel.querySelector('.meal-total b').textContent=num(field.value===''?null:field.valueAsNumber)+' kcal'
+    if(!field.name?.startsWith('n.'))return
+    const key=field.name.slice(2)
+    if(macros.includes(key))panel.querySelector('[data-macro="'+key+'"]').textContent=amount(key,field.valueAsNumber)
+    if(key==='kcal')panel.querySelector('.meal-total b').textContent=amount(key,field.valueAsNumber)
   })
   panel.onclick=event=>{
     const button=event.target.closest('button')

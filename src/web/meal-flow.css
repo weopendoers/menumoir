@@ -1,0 +1,56 @@
+/* Keep alternate entry routes visible while the AI composer is on screen. */
+.meal-alternatives,
+.estimate-settings {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.meal-alternatives { margin: 0 0 14px; }
+.meal-alternatives > button { flex: 1 1 auto; }
+#meal-log-picker { margin-bottom: 16px; }
+#meal-log-picker > h3:first-child { display: none; }
+
+.upload .estimate-availability {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: white;
+  text-align: left;
+}
+.estimate-availability p { flex: 1 1 16rem; line-height: 1.45; }
+.upload .meal-photos { grid-template-columns: minmax(0, 1fr); }
+.upload .estimate-extras { width: 100%; text-align: left; }
+.estimate-extras .meal-leftovers { margin: 8px 0; min-height: 44px; }
+.estimate-settings { width: 100%; justify-content: space-between; }
+.meal-alternatives > button,
+.estimate-availability button,
+.upload .actions .link,
+.upload .estimate-extras summary,
+.upload [data-do="resume-draft"],
+.upload #scan-settings,
+.photo-list button { min-height: 44px; }
+
+.meal-macros {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0 0 8px;
+}
+.meal-macros div { padding: 8px; background: white; border-radius: 10px; }
+.meal-macros dt { font-size: 13px; color: var(--muted); }
+.meal-macros dd { margin: 4px 0 0; font-weight: 600; overflow-wrap: anywhere; }
+.meal-editor :is(summary, .link, .outline, .danger, .meal-assumptions button) { min-height: 44px; }
+.meal-editor .footer { flex-wrap: wrap; gap: 8px 12px; }
+.meal-editor .footer button { min-height: 44px; padding-inline: 12px; justify-content: center; }
+.meal-editor .footer .danger,
+.meal-editor .footer .link { border: 1px solid var(--line); border-radius: 12px; }
+@media (max-width: 385px) {
+  .meal-editor .footer { gap: 6px; }
+  .meal-editor .footer button { padding-inline: 9px; }
+}

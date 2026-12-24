@@ -16,18 +16,26 @@ const inputs=(html)=>[...html.matchAll(/<(input|textarea)\b([^>]*)(?:>([^<]*)<\/
       setSelectionRange(){},scrollIntoView(){}}
   })
 
-function fixture(t,{entries=[],estimate,save,photos}={}){
+function fixture(t,{entries=[],estimate,save,photos,sample=false,aiEnabled=()=>true,preferences,
+  readDraft=()=>null,writeDraft,clearDraft,online=()=>true}={}){
   const requests=[],prompts=[]
   const doc=new EventTarget()
   class Element extends EventTarget{
     isConnected=true
     disabled=false
     dataset={}
+    children=[]
+    set innerHTML(html){
+      this.html=html
+      this.children=Array.from(html.matchAll(/<li>/g),()=>({prepend(){}}))
+    }
+    get innerHTML(){return this.html}
     focus(){doc.activeElement=this}
     setAttribute(){}
     insertAdjacentHTML(){}
     replaceChildren(){}
     scrollIntoView(){}
+    remove(){this.isConnected=false}
   }
   function formOf(html){
     const elements=inputs(html).map(field=>Object.assign(new Element(),field))
@@ -39,7 +47,8 @@ function fixture(t,{entries=[],estimate,save,photos}={}){
       if(selector==='#back-entry'&&!html.includes('id="back-entry"'))return null
       if(selector==='#save-draft'&&!html.includes('id="save-draft"'))return null
       if(selector==='#save-pending'&&!html.includes('id="save-pending"'))return null
-      if(selector==='#discard-draft'||selector==='.meal-question + button')return null
+      if(selector==='#discard-draft'&&!html.includes('id="discard-draft"'))return null
+      if(selector==='.meal-question + button')return null
       if(!parts.has(selector)){
         const part=new Element()
         part.querySelector=()=>new Element()
@@ -71,13 +80,27 @@ function fixture(t,{entries=[],estimate,save,photos}={}){
       this.form=html.includes('<form')?formOf(html):null
       if(this.form)this.form.insertAdjacentHTML=(_where,content)=>{this.html+=content}
     }
+    get innerHTML(){return this.html}
     querySelector(selector){
+      if(selector==='form.upload'||selector==='.upload')return this.html.includes('class="upload"')?this.form:null
       if(selector==='form')return this.form
       if(selector===':scope > .meal-picker')return null
       if(selector==='[name=name], [name=description]')return this.form?.elements.name||this.form?.elements.description
-      const attr=selector.slice(1,-1).replace(/=(.+)$/,'="$1"')
+      const attr=selector.startsWith('#')?'id="'+selector.slice(1)+'"':selector.slice(1,-1).replace(/=(.+)$/,'="$1"')
       if(!this.html?.includes(attr))return null
-      if(!this.buttons.has(selector))this.buttons.set(selector,new Element())
+      if(!this.buttons.has(selector)){
+        const part=new Element()
+        part.hidden=this.html.includes(attr+' class="meal-picker" hidden')
+        part.setAttribute=(key,value)=>{part[key]=String(value)}
+        if(selector==='#meal-log-picker'){
+          const children=new Map()
+          part.querySelector=key=>{
+            if(!children.has(key))children.set(key,Object.assign(new Element(),{value:'',querySelectorAll:()=>[]}))
+            return children.get(key)
+          }
+        }
+        this.buttons.set(selector,part)
+      }
       return this.buttons.get(selector)
     }
   }
@@ -87,7 +110,7 @@ function fixture(t,{entries=[],estimate,save,photos}={}){
   const history={pushState(_state,_title,url){location.hash=new URL(url,'https://example.test').hash}}
   doc.body={append(node){prompts.push(node)}}
   doc.createElement=()=>new Dialog()
-  const elements={main:new Element(),header:new Element(),dialog,'#archiveWarning':new Element(),'#toast':new Element()}
+  const elements={'#options':new Element(),main:new Element(),header:new Element(),dialog,'#archiveWarning':new Element(),'#toast':new Element()}
   doc.querySelector=selector=>elements[selector]||
     (selector==='dialog form'?dialog.form:selector.startsWith('[data-do=')?dialog.querySelector(selector):null)
   const globals={document:doc,window,location,history,scrollTo(){},FormData:class extends FormData{
@@ -108,15 +131,19 @@ function fixture(t,{entries=[],estimate,save,photos}={}){
   })
   t.mock.method(globalThis,'setInterval',()=>0)
   t.mock.method(globalThis,'setTimeout',()=>0)
+  Object.defineProperty(navigator,'onLine',{get:online,configurable:true})
+  t.after(()=>delete navigator.onLine)
   const resume=mount({api:async(path,data)=>{
     requests.push({path,data})
     if(path.startsWith('state?'))return {goals:{},overview:{layout:defaultLayout,conflicts:[]},entries,chart:'',
-      sync:{state:'local',sample:true,message:'Saved'}}
+      sync:{state:'local',sample,message:'Saved'}}
     if(path==='status')return {sync:{state:'local',message:'Saved'}}
+    if(path.startsWith('meal-search?'))return {entries,more:false}
+    if(path==='draft-entry')return data.entry?entries.find(e=>e.id===data.entry.id):null
     if(path==='photo')return estimate(data)
     if(path==='entry')return save?save(data):data
     assert.fail('Unexpected request '+path)
-  },featureModel:()=>({model:'synthetic'}),readDraft:()=>null,photos})
+  },featureModel:()=>({model:'synthetic',effort:'low'}),readDraft,photos,aiEnabled,preferences,writeDraft,clearDraft})
   function click(dataset){
     const event=new Event('click')
     Object.defineProperty(event,'target',{value:{closest:()=>({dataset})}})
@@ -306,4 +333,151 @@ test('a late photo lookup retains edits the user made while it was pending',asyn
   assert.equal(f.prompt(),undefined)
   assert.equal(f.dialog.form.elements.notes.value,'\nCorrected while photos load')
   assert.equal(f.leavePage(),true)
+})
+
+test('log food starts with the AI composer and keeps a local Log again shortcut',async t=>{
+  const f=fixture(t,{entries:[saved]})
+  await f.resume()
+  f.click({do:'add'})
+  assert.match(f.dialog.innerHTML,/Log food[\s\S]*Log again[\s\S]*Enter manually[\s\S]*Describe your meal/)
+  assert.match(f.dialog.innerHTML,/References and leftovers/)
+  assert.equal(f.requests.some(({path})=>path.startsWith('meal-search?')),false)
+
+  const composer=f.dialog.form
+  composer.elements.description.value='Fictional cereal'
+  composer.elements.description.oninput()
+  const picker=f.dialog.querySelector('#meal-log-picker')
+  const toggle=f.dialog.querySelector('#meal-reuse')
+  assert.equal(picker.hidden,true)
+  toggle.onclick()
+  await flush()
+  assert.equal(toggle['aria-expanded'],'true')
+  assert.equal(picker.hidden,false)
+  toggle.onclick()
+  assert.equal(picker.hidden,true)
+  toggle.onclick()
+  assert.equal(f.requests.filter(({path})=>path.startsWith('meal-search?')).length,1)
+  assert.equal(composer.elements.description.value,'Fictional cereal')
+
+  f.click({do:'manual'})
+  f.prompt().querySelector('[autofocus]').onclick()
+  assert.equal(f.dialog.form,composer)
+  assert.equal(composer.elements.description.value,'Fictional cereal')
+  assert.equal(f.requests.some(({path})=>path==='photo'),false)
+})
+
+test('AI settings and offline reconnect leave the composer mounted and never start a request',async t=>{
+  let connected=false, online=true
+  const opened=[]
+  const f=fixture(t,{aiEnabled:()=>connected,online:()=>online,preferences:section=>opened.push(section)})
+  await f.resume()
+  f.click({do:'add'})
+  const form=f.dialog.form
+  const submit=form.querySelector('[type=submit]')
+  const message=form.querySelector('.estimate-availability p')
+  assert.match(message.textContent,/Set up AI/)
+  assert.equal(submit.hidden,true)
+  form.elements.description.value='Fictional apple'
+  form.elements.description.oninput()
+  await form.onsubmit({preventDefault(){}})
+  form.querySelector('#connect-meal').onclick()
+  assert.deepEqual(opened,['aiSettings'])
+
+  connected=true
+  f.doc.querySelector('#options').dispatchEvent(new Event('close'))
+  assert.equal(submit.hidden,false)
+  assert.equal(submit.disabled,false)
+  online=false
+  f.window.dispatchEvent(new Event('offline'))
+  assert.match(message.textContent,/offline/)
+  assert.equal(submit.hidden,true)
+  assert.equal(form.querySelector('#connect-meal').hidden,true)
+  await form.onsubmit({preventDefault(){}})
+  online=true
+  f.window.dispatchEvent(new Event('online'))
+  assert.equal(submit.hidden,false)
+  assert.equal(f.dialog.form,form)
+  assert.equal(form.elements.description.value,'Fictional apple')
+  assert.equal(f.requests.some(({path})=>path==='photo'),false)
+})
+
+test('the sample can review and save a photo-only pending entry without AI',async t=>{
+  const f=fixture(t,{sample:true})
+  await f.resume()
+  f.click({do:'add'})
+  const composer=f.dialog.form
+  const pending=composer.querySelector('#save-pending')
+  assert.match(composer.querySelector('.estimate-availability p').textContent,/sample/)
+  assert.equal(composer.querySelector('[type=submit]').hidden,true)
+  assert.equal(composer.querySelector('#connect-meal').hidden,true)
+  assert.equal(pending.disabled,true)
+
+  const input=composer.querySelector('input[type=file]')
+  input.files=[new File(['fictional bytes'],'sample.jpg',{type:'image/jpeg'})]
+  input.onchange()
+  assert.equal(pending.disabled,false)
+  pending.onclick()
+  assert.match(f.dialog.innerHTML,/Review pending entry/)
+  assert.equal((f.dialog.innerHTML.match(/Save as pending/g)||[]).length,1)
+  assert.equal(f.dialog.form.elements.name.value,'Meal photo')
+  await f.dialog.form.onsubmit({preventDefault(){}})
+  const saves=f.requests.filter(({path})=>path==='entry')
+  assert.equal(saves.length,1)
+  assert.equal(saves[0].data.needsEstimate,true)
+  assert.equal(f.requests.some(({path})=>path==='photo'),false)
+})
+
+test('saving a text draft allows close and resume without an AI request',async t=>{
+  let draft
+  const f=fixture(t,{aiEnabled:()=>false,readDraft:()=>draft,
+    writeDraft:(text,time)=>draft={text,time,revision:'synthetic'},
+    clearDraft:()=>{draft=null}})
+  await f.resume()
+  f.click({do:'add'})
+  const form=f.dialog.form
+  form.elements.description.value='Fictional oatmeal'
+  form.elements.description.oninput()
+  await form.querySelector('#save-draft').onclick()
+  assert.match(form.querySelector('.photo-count').textContent,/Text draft saved/)
+  assert.equal(f.leavePage(),false)
+  f.click({do:'close'})
+  f.click({do:'add'})
+  assert.match(f.dialog.innerHTML,/Resume meal draft/)
+  f.click({do:'resume-draft'})
+  await flush()
+  assert.equal(f.dialog.form.elements.description.value,'Fictional oatmeal')
+  await f.dialog.form.querySelector('#discard-draft').onclick()
+  assert.equal(draft,null)
+  assert.equal(f.dialog.form.elements.description.value,'Fictional oatmeal')
+  assert.equal(f.leavePage(),true)
+  assert.equal(f.requests.some(({path})=>path==='photo'),false)
+})
+
+test('failed estimate keeps text and only sends again after Retry estimate',async t=>{
+  let attempts=0
+  const f=fixture(t,{estimate:()=>{
+    if(!attempts++)throw Error('Test provider did not respond')
+    return {name:'Fictional rice',notes:'Estimated serving',nutrients:{kcal:125,protein:0,carbs:28}}
+  }})
+  await f.resume()
+  f.click({do:'add'})
+  const form=f.dialog.form
+  form.elements.description.value='Half a bowl of fictional rice'
+  form.elements.description.oninput()
+  await form.onsubmit({preventDefault(){}})
+  assert.match(form.querySelector('[role=alert]').textContent,/did not respond/)
+  assert.equal(form.querySelector('[type=submit]').textContent,'Retry estimate')
+  assert.equal(form.querySelector('#save-pending').hidden,false)
+  f.window.dispatchEvent(new Event('online'))
+  assert.match(form.querySelector('[role=alert]').textContent,/did not respond/)
+  assert.equal(attempts,1)
+
+  await form.onsubmit({preventDefault(){}})
+  const requests=f.requests.filter(({path})=>path==='photo')
+  assert.equal(requests.length,2)
+  assert.equal(requests[0].data.get('description'),requests[1].data.get('description'))
+  assert.match(f.dialog.innerHTML,/Review text estimate/)
+  assert.match(f.dialog.innerHTML,/data-macro="protein">0 g/)
+  assert.match(f.dialog.innerHTML,/data-macro="fat">—/)
+  assert.equal(f.requests.some(({path})=>path==='entry'),false)
 })

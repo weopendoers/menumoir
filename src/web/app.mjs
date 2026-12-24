@@ -506,16 +506,25 @@ function timestamp(date){
   const east=-now.getTimezoneOffset()
   return {local:(date||today())+local(now).slice(10),zone:zone(),offset:(east<0?'-':'+')+String(Math.floor(Math.abs(east)/60)).padStart(2,'0')+':'+String(Math.abs(east)%60).padStart(2,'0')}
 }
-function openLogChoices(){
-  modal('Log food',`<div class="entry-choices">
-    ${btn('photo','Estimate from text or photos','Sparkles','primary')}
-    ${readDraft()?btn('resume-draft','Resume meal draft','Pencil','outline'):''}
+function logOptions(){
+  return `<div class="meal-alternatives">
+    <button type="button" class="outline" id="meal-reuse" aria-expanded="false" aria-controls="meal-log-picker">${icon('Copy')}Log again</button>
     ${btn('manual','Enter manually','Pencil','outline')}
-    </div><section class="meal-picker"></section>`)
-  logAgain(dialog.querySelector('.meal-picker'),api,entry=>{
-    editor({...entry,...timestamp(page==='daily'?day:today()),id:null,version:0,followUp:undefined})
-    dialog.querySelector('[name=name]').focus({preventScroll:true})
-  })
+  </div><section id="meal-log-picker" class="meal-picker" hidden></section>`
+}
+function mountLogPicker(){
+  const toggle=dialog.querySelector('#meal-reuse'),picker=dialog.querySelector('#meal-log-picker')
+  let mounted=false
+  toggle.onclick=()=>{
+    picker.hidden=!picker.hidden
+    toggle.setAttribute('aria-expanded',String(!picker.hidden))
+    if(picker.hidden||mounted)return
+    logAgain(picker,api,entry=>meal.leave(()=>{
+      editor({...entry,...timestamp(page==='daily'?day:today()),id:null,version:0,followUp:undefined})
+      dialog.querySelector('[name=name]').focus({preventScroll:true})
+    }))
+    mounted=true
+  }
 }
 dialog.addEventListener('close',()=>{
   if(dialog.open)return
@@ -529,8 +538,8 @@ function editor(e={},session){
   const canFollow=!pending
   const canEstimate=review||edit&&(pending||e.source==='photo'||e.source==='text')
   const editEstimate=review&&!e.previous&&!pending
-  modal(e.previous?'Review changes':edit?'Edit entry':pending?'Save pending estimate':e.source==='photo'?'Review photo estimate':e.source==='text'?'Review text estimate':'Log food',`
-    <form>
+  modal(e.previous?'Review changes':edit?'Edit entry':pending?'Review pending entry':e.source==='photo'?'Review photo estimate':e.source==='text'?'Review text estimate':'Log food',`
+    <form class="meal-editor">
     ${e.previous?`<section class="meal-update"><strong>${esc(e.followUp.turns.at(-1).change)}</strong>
       <div id="meal-diff" aria-live="polite">${changeView(e.previous.nutrients,e.nutrients)}</div>
       ${btn('undo-update','Undo follow-up','ArrowLeft','link')}</section>`:''}
@@ -538,19 +547,19 @@ function editor(e={},session){
     ${canFollow&&['photo','text'].includes(e.source)?guidanceView(e):''}
     <div class="meal-actions">
       ${canFollow?btn('follow-up','Follow up','Sparkles','photoOption'):''}
-      ${canEstimate?btn('estimate-entry',pending?'Estimate this entry':editEstimate?'Edit':'Reanalyze',pending?'Sparkles':editEstimate?'Pencil':'RefreshCw','photoOption'):''}
+      ${canEstimate?btn('estimate-entry',pending?'Estimate this entry':editEstimate?'Edit description':'Reanalyze',pending?'Sparkles':editEstimate?'Pencil':'RefreshCw','photoOption'):''}
     </div>
     ${historyView(e.followUp)}
     ${e.usage?'<p class="foot">'+esc(e.usage)+'</p>':''}${pending?'<p class="foot">Unknown nutrients can be filled in later. Keep the original meal time.</p>':''}<label>Food<input name="name" placeholder="Salmon and avocado bowl" value="${esc(e.name)}" required maxlength="200"></label>
+    <details${edit||e.source==='photo'||e.source==='text'?' open':''}><summary>Nutrients ${icon('ChevronDown',16)}</summary>
+    <p class="foot">Leave unknown values blank.</p>${fields(e.nutrients||{})}</details>
+    <label>Ingredients and notes<textarea name="notes" maxlength="4000" rows="2" placeholder="Portions, sauces, cooking method…">${esc(e.notes)}</textarea></label>
     <div class="pair"><label>Local date and time<span class="native-field"><input type="datetime-local" name="local" value="${esc(t.local)}" step="1" required></span></label>
     </div>
     <details><summary>Time zone ${icon('ChevronDown',16)}</summary>
     <label>Time zone<input name="zone" required list="zones" value="${esc(t.zone)}"></label>
     </details>
     <datalist id="zones">${[...new Set([zone(),'UTC',...Intl.supportedValuesOf('timeZone')])].map(z=>'<option>'+esc(z)+'</option>').join('')}</datalist>
-    <label>Ingredients and notes<textarea name="notes" maxlength="4000" rows="2" placeholder="Portions, sauces, cooking method…">${esc(e.notes)}</textarea></label>
-    <details${edit||e.source==='photo'||e.source==='text'?' open':''}><summary>Nutrients ${icon('ChevronDown',16)}</summary>
-    <p class="foot">Leave unknown values blank.</p>${fields(e.nutrients||{})}</details>
     ${edit&&pending?`<label class="pending-option"><input type="checkbox" name="needsEstimate" ${e.pendingSelection===false?'':'checked'}> Still needs an estimate</label>`:''}</form>`)
   const form=$('dialog form'),follow=$('[data-do=follow-up]'),estimate=$('[data-do=estimate-entry]')
   form.elements.notes.value=e.notes??''
@@ -631,15 +640,14 @@ function editor(e={},session){
       return
     }
     photoDialog({files,time,description:review?.description??descriptionOf(current,files.length>0),draft:e.draft,
-      entry:current,overrides,pendingId:id,flow})
-    if(!files.length&&e.source==='photo')$('dialog [role=status]').textContent='No photo available on this device. Use the description or add photos.'
+      entry:current,overrides,pendingId:id,flow:{...flow,photoUnavailable:!files.length&&e.source==='photo'}})
   }
   if(estimate)estimate.onclick=()=>analyzeMeal(false)
   if(follow)follow.onclick=()=>analyzeMeal(true)
   if(edit){
     $('[data-do=remove]').onclick=async event=>{
       const b=event.currentTarget
-      if(!b.dataset.confirm){b.dataset.confirm='yes';b.textContent='Confirm?';return}
+      if(!b.dataset.confirm){b.dataset.confirm='yes';b.textContent='Delete entry?';return}
       meal.leave(async()=>{
         try{
           deleting=true;form.inert=true;b.disabled=true;b.textContent='Deleting…'
@@ -652,7 +660,7 @@ function editor(e={},session){
           if(visible&&unlocked){toast(message);await refresh(true)}
         }catch(err){
           if(!form.isConnected)return
-          form.inert=false;b.disabled=false;b.textContent='Confirm?';form.querySelector(':scope > [role=alert]').textContent=err.message
+          form.inert=false;b.disabled=false;b.textContent='Delete entry?';form.querySelector(':scope > [role=alert]').textContent=err.message
         }finally{deleting=false}
       })
     }
@@ -661,6 +669,9 @@ function editor(e={},session){
   }
 }
 const photoDialog=estimateDialog({api,featureModel,dialog,modal,meal,toast,writeDraft,clearDraft,
+  availability:()=>state?.sync.sample?'sample':navigator.onLine===false?'offline':aiEnabled('food')?'ready':'disconnected',
+  connect:()=>preferences('aiSettings'),logOptions,mountLogPicker,
+  resumeDraft:()=>readDraft()?btn('resume-draft','Resume meal draft','Pencil','link'):'',
   editor:(entry,estimated)=>editor(entry,estimated?{unsaved:true}:undefined),
   keyHint:'Add or remove a key under Settings → AI.',
   draftMessage:()=>state.sync.sample?'Text draft saved until you reload.':'Text draft saved in the encrypted journal.',
@@ -677,6 +688,7 @@ function go(view){
     scrollTo(0,0)
   })
 }
+const openLog=()=>meal.leave(()=>photoDialog({logging:true}))
 const actions={
   customize:()=>state.overview.incompatible?toast('Update Menumoir to edit your layout.'):
     customize({overview:state.overview,modal,dialog,api,refresh,toast}),
@@ -689,24 +701,26 @@ const actions={
     $('[data-do=toggle-more]').setAttribute('aria-expanded',String(moreOpen))
   },
   suggest:()=>suggestTargets({api,modal,dialog,aiEnabled,preferences,refresh,toast}),
-  add:openLogChoices,manual:()=>editor(),photo:()=>photoDialog(),close:()=>meal.leave(closeMeal),goals:settings,
+  add:openLog,photo:openLog,manual:()=>meal.leave(()=>editor()),close:()=>meal.leave(closeMeal),goals:settings,
   prev:()=>{trendEnd=day=addDays(day,-1);return refresh(true)},next:()=>{trendEnd=day=addDays(day,1);return refresh(true)},today:()=>{trendEnd=day=today();return refresh(true)},
   'resume-draft':async()=>{
     const draft=readDraft()
     if(draft){
-      const choices=dialog.querySelector('.entry-choices')
+      const composer=dialog.querySelector('.upload')
       let entry
       try{entry=await api('draft-entry',draft)}
       catch(error){
-        if(!dialog.open||!choices?.isConnected)return
+        if(!dialog.open||!composer?.isConnected)return
         if(error.status!==409)throw error
-        if(confirm('This meal or draft changed. Discard the saved draft and reopen the meal?'))await clearDraft(draft)
-        if(choices.isConnected)dialog.close()
+        if(confirm('This meal or draft changed. Clear the outdated text draft?')){
+          await clearDraft(draft)
+          composer.querySelector('[data-do=resume-draft]')?.remove()
+        }
         return
       }
-      if(!dialog.open||!choices?.isConnected)return
+      if(!dialog.open||!composer?.isConnected)return
       const time=draft.time?.local?draft.time:null
-      photoDialog({time,description:draft.text,draft,entry})
+      meal.leave(()=>photoDialog({time,description:draft.text,draft,entry,logging:!entry}))
     }
   },
   more:()=>{if($('#results')?.getAttribute('aria-busy')!=='true'&&logBefore)return loadLog(logBefore)},

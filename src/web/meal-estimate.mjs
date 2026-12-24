@@ -53,9 +53,21 @@ export async function photoJpeg(file,edge=1600){
   if(jpeg.size>maxJpegBytes)throw Error('A converted photo is larger than 4 MB. Choose a smaller image.')
   return jpeg
 }
-export function estimateDialog({api,featureModel,dialog,modal,editor,meal,toast,writeDraft,clearDraft,keyHint,draftMessage,timestamp}){
+export function estimateDialog({api,featureModel,dialog,modal,editor,meal,toast,writeDraft,clearDraft,keyHint,draftMessage,timestamp,
+  availability,connect,logOptions,mountLogPicker,resumeDraft}){
+// Recheck the mounted form when connectivity or settings change. The form owns its input.
+let watchingConnection=false
+function watchConnection(){
+  if(watchingConnection)return
+  watchingConnection=true
+  const recheck=()=>dialog.querySelector('form.upload')?.dispatchEvent(new Event('mealavailability'))
+  window.addEventListener('online',recheck)
+  window.addEventListener('offline',recheck)
+  document.querySelector('#options')?.addEventListener('close',recheck)
+}
+
 function photoDialog({files=[],time=null,description='',draft=null,entry=null,overrides={},
-  pendingId=entry?.id??crypto.randomUUID(),follow=null,references=entry?.references||[],flow={}}={}){
+  pendingId=entry?.id??crypto.randomUUID(),follow=null,references=entry?.references||[],flow={},logging=false}={}){
   files=[...files]
   const showEntry=flow.editor||editor
   const priorEntry=flow.priorEntry||entry
@@ -64,39 +76,51 @@ function photoDialog({files=[],time=null,description='',draft=null,entry=null,ov
   let savedDescription=flow.savedDescription??(follow?'':description.trim())
   let {failed=false,clarified}=flow
   let estimating=false,savingDraft=false
-  const estimateModel=featureModel('food')
+  watchConnection()
   const fixed=entry?.followUp?.fixed||[]
-  modal(follow?'Follow up':'Estimate a meal',`
+  modal(follow?'Follow up':logging?'Log food':'Estimate a meal',`
+  ${logging?logOptions():''}
   ${follow?`<div class="meal-context"><strong>${esc(entry.name)}</strong> · ${num(entry.nutrients.kcal)} kcal
     <p>${esc(entry.notes)}</p>${historyView(entry.followUp)}</div>`:''}
   <form class="upload">
+  <div class="estimate-availability" hidden><p role="status"></p>
+    <button type="button" class="primary" id="connect-meal">Connect AI</button></div>
+  ${logging&&!draft?resumeDraft():''}
   <p class="meal-question" role="status" tabindex="-1"></p>
-  <label class="meal-description">${follow?'What changed?':'Meal description'}<textarea name="description" rows="3" maxlength="${maxMealDescription}" placeholder="${follow?'I also had an egg, or I only ate half the rice…':'What did you eat? Include amounts, sauces, or what you left.'}">${esc(description)}</textarea></label>
+  <label class="meal-description">${follow?'What changed?':'Describe your meal'}<textarea name="description" rows="3" maxlength="${maxMealDescription}" placeholder="${follow?'I also had an egg, or I only ate half the rice…':'Example: a bowl of oats with banana and a spoon of peanut butter'}">${esc(description)}</textarea></label>
   ${follow&&entry.questions?.length?`<div class="meal-prompts">${questionList(entry.questions)}</div>`:''}
   <div class="meal-chips meal-photos">
     <label class="outline">${icon('Camera',17)}Choose photos<input type="file" accept="image/*" multiple aria-label="Choose photos"></label>
-    <label class="outline">${icon('ImagePlus',17)}Add leftovers<input name="after" type="file" accept="image/*" multiple aria-label="Add leftover photos"></label>
   </div>
-  <p class="photo-hint">Add up to ${maxPhotos} photos, meal first. Leftover photos aren’t cached.</p>
   <ul class="photo-list" aria-label="Selected photos" hidden></ul>
-  <section class="meal-references"></section>
   ${follow?`
     ${follow.files.length?`<label class="meal-check"><input type="checkbox" name="previousPhotos" ${follow.include?'checked':''}>Include earlier photos (${follow.files.length}) for context</label>`:''}
     ${fixed.length?`<label class="meal-check"><input type="checkbox" name="protect" ${follow.protect===false?'':'checked'}>Keep manual values on corrections (${fixed.map(k=>N[k].name).join(', ')}). Additions still increase totals.</label>`:''}
     `:''}
   <div class="estimate-notice">
     ${!follow&&entry?.followUp?.turns?.length?'<p>Saving a new estimate clears earlier follow-ups.</p>':''}
-    <p>${follow?'AI receives this meal, recent follow-ups and selected photos.':'AI receives your description and selected photos.'} Review before saving.</p>
-    <p class="hint">${esc(modelLabel(estimateModel))}</p>
+    <p class="meal-sharing">${follow?'AI receives this meal, recent follow-ups and selected photos.':'AI receives your description and selected photos.'} API credits or quota may apply.</p>
   </div>
-  <p role="status" aria-live="polite"></p><p role="alert" hidden></p>
-  <div class="actions"><button type="submit" class="primary" disabled>${icon('Sparkles')}${follow?'Update estimate':'Analyze'}</button>
-  ${follow?'':'<button type="button" class="outline" id="save-draft">Save text draft</button>'}
-  ${entry?'<button type="button" class="link" id="back-entry">Back to entry</button>':
-    '<button type="button" class="outline" id="save-pending" hidden>Save as pending</button>'}
-  ${draft&&!follow?'<button type="button" class="link" id="discard-draft">Clear saved draft</button>':''}
-  <button type="button" class="link" id="scan-settings">${icon('Settings2')}Analysis settings</button></div></form>`)
+  <p class="photo-count" role="status" aria-live="polite"></p><p role="alert" hidden></p>
+  <div class="actions">
+    <button type="submit" class="primary" disabled>${icon('Sparkles')}${follow?'Update estimate':'Estimate nutrients'}</button>
+    ${entry?'<button type="button" class="outline" id="back-entry">Back to entry</button>':
+    '<button type="button" class="outline" id="save-pending" hidden>Review pending entry</button>'}
+    ${follow?'':'<button type="button" class="link" id="save-draft" hidden>Save text draft</button>'}
+    ${follow?'':`<button type="button" class="link" id="discard-draft" ${draft?'':'hidden'}>Clear saved draft</button>`}
+  </div>
+  <details class="estimate-extras" ${files.some(file=>leftovers.has(file))||references.length?'open':''}>
+    <summary><span>References and leftovers</span>${icon('ChevronDown',16)}</summary>
+    <section class="meal-references"></section>
+    <label class="outline meal-leftovers">${icon('ImagePlus',17)}Add leftovers<input name="after" type="file" accept="image/*" multiple aria-label="Add leftover photos"></label>
+    <p class="foot">Select up to ${maxPhotos} photos in total. Leftover photos stay out of the photo cache.</p>
+  </details>
+  <div class="estimate-settings" hidden>
+    <p class="hint meal-model"></p>
+    <button type="button" class="link" id="scan-settings">${icon('Settings2')}Analysis settings</button>
+  </div></form>`)
   const form=$('dialog form')
+  if(logging)mountLogPicker()
   const input=form.querySelector('input[type=file]')
   const notes=form.elements.description
   notes.value=description
@@ -122,21 +146,50 @@ function photoDialog({files=[],time=null,description='',draft=null,entry=null,ov
     if(form.elements.protect)form.elements.protect.onchange=()=>{follow.protect=form.elements.protect.checked}
   }
   const analyze=form.querySelector('[type=submit]')
+  if(failed&&!clarified)analyze.textContent=follow?'Retry update':'Retry estimate'
   const settingsButton=form.querySelector('#scan-settings')
+  const availabilityBox=form.querySelector('.estimate-availability')
+  const connectionMessage=form.querySelector('.estimate-availability p')
+  const connectButton=form.querySelector('#connect-meal')
+  connectButton.onclick=()=>connect()
+  const sharing=form.querySelector('.meal-sharing')
+  const settings=form.querySelector('.estimate-settings')
+  const model=form.querySelector('.meal-model')
   const saveDraft=form.querySelector('#save-draft')
   const savePending=form.querySelector('#save-pending')
   const backEntry=form.querySelector('#back-entry')
+  const discard=form.querySelector('#discard-draft')
   if(backEntry)backEntry.onclick=()=>meal.leave(()=>showEntry({...priorEntry,draft,references}),{check:hasNewInput})
   if(savePending)savePending.onclick=()=>{
+    if(savingDraft||estimating||savePending.disabled)return
     const text=notes.value.trim()
-    showEntry({...(time??timestamp()),id:pendingId,draft,
-      photoDraft:{files:photoGroups(files).before,description:text},name:text.split(/[.!?\n]/)[0].slice(0,120),notes:text,needsEstimate:true},true)
+    const before=photoGroups(files).before
+    const name=text.split(/[.!?\n]/)[0].trim().slice(0,120)||(before.length?'Meal photo':'Pending meal')
+    showEntry({...(time??timestamp()),id:pendingId,draft,references,name,notes:text,needsEstimate:true,
+      photoDraft:{files:before,description:text}},true)
   }
   const list=form.querySelector('ul')
-  const status=form.querySelector('[aria-live]')
+  const status=form.querySelector('.photo-count')
   const alert=form.querySelector('[role=alert]')
   const showError=message=>{alert.textContent=message;alert.hidden=!message}
-  const update=(photosChanged=true)=>{
+  const renderAvailability=()=>{
+    const state=availability(),ready=state==='ready'
+    availabilityBox.hidden=ready
+    connectButton.hidden=state!=='disconnected'
+    const message=state==='sample'?'AI estimates are off in the sample.':
+      state==='offline'?'You’re offline. Reconnect to estimate this meal.':
+      state==='disconnected'?'Set up AI to estimate nutrients from text or photos.':''
+    const fallback=entry?'You can return to the entry to edit nutrients.':
+      state==='sample'?'Try a pending entry or log a past meal. Sample edits last until reload.':
+      'You can save a text draft or log a pending entry.'
+    const detail=ready?'':message+' '+fallback
+    if(connectionMessage.textContent!==detail)connectionMessage.textContent=detail
+    sharing.hidden=settings.hidden=!ready
+    if(ready)model.textContent=modelLabel(featureModel('food'))
+    analyze.hidden=!ready
+    return ready
+  }
+  const update=(photosChanged=true,preserveFeedback=false)=>{
     const {before,after}=photoGroups(files)
     if(photosChanged)list.innerHTML=files.map((file,index)=>`<li><span>${leftovers.has(file)?'After':after.length?'Before':'Meal'} · ${esc(file.name)}</span><button type="button" class="link" data-index="${index}" aria-label="Remove ${esc(file.name)}">Remove</button></li>`).join('')
     if(photosChanged)for(const [i,file] of files.entries()){
@@ -148,18 +201,31 @@ function photoDialog({files=[],time=null,description='',draft=null,entry=null,ov
     }
     list.hidden=!files.length
     const missingCorrection=entry?.assumptions?.some(item=>notes.value.trim()==='Correction to “'+item+'” —')
-    analyze.disabled=!files.length&&(missingCorrection||!notes.value.trim()&&!(follow&&references.length))
-    if(saveDraft)saveDraft.disabled=!notes.value.trim()
-    if(savePending)savePending.hidden=!failed||(!notes.value.trim()&&!before.length)
-    status.textContent=files.length?`${files.length} of ${maxPhotos} photos selected`:''
+    const ready=renderAvailability()
+    analyze.disabled=!ready||!files.length&&(missingCorrection||!notes.value.trim()&&!(follow&&references.length))
+    if(saveDraft){
+      saveDraft.hidden=!notes.value.trim()&&!draft
+      saveDraft.disabled=!notes.value.trim()
+    }
+    if(discard)discard.hidden=!draft
+    if(savePending){
+      savePending.hidden=ready&&!failed
+      savePending.disabled=!notes.value.trim()&&!before.length
+      savePending.className=ready?'outline':'primary'
+    }
+    if(!preserveFeedback)status.textContent=files.length?`${files.length} of ${maxPhotos} photos selected`:
+      flow.photoUnavailable?'No meal photo is available here. Use the description or choose a photo.':''
     const tooMany=follow?.include&&files.length+follow.files.length>maxPhotos
     const missingBefore=files.length&&!before.length&&!follow?.include
     const sameEvidence=clarified&&clarified.refs===referenceIds()&&clarified.text===notes.value.trim()&&clarified.include===follow?.include&&
       clarified.files.length===files.length&&files.every((file,i)=>file===clarified.files[i])
     if(tooMany||missingBefore||sameEvidence)analyze.disabled=true
-    showError(tooMany?'Choose up to eight photos in total or uncheck earlier photos.':
+    if(!preserveFeedback)showError(tooMany?'Choose up to eight photos in total or uncheck earlier photos.':
       missingBefore?'Choose a before photo or include earlier meal photos to compare leftovers.':'')
   }
+  form.addEventListener('mealavailability',()=>{
+    if(!savingDraft&&!estimating)update(false,true)
+  })
   referenceControl(form.querySelector('.meal-references'),{dialog,api,exclude:entry?.id,references,
     change(next){
       const changed=references.some((entry,i)=>entry.id!==next[i]?.id&&notes.value.includes('#'+(i+1)))
@@ -168,6 +234,7 @@ function photoDialog({files=[],time=null,description='',draft=null,entry=null,ov
       if(changed)showError('Check the reference numbers in your description before sending.')
     }})
   update()
+  if(clarified)form.querySelector('.meal-question').textContent=clarified.question
   notes.oninput=()=>{
     if(notes.value.trim())time??=timestamp()
     update(false)
@@ -199,53 +266,62 @@ function photoDialog({files=[],time=null,description='',draft=null,entry=null,ov
     const next=list.querySelectorAll('button')[index]||input
     next.focus()
   }
-  const discard=form.querySelector('#discard-draft')
   if(discard)discard.onclick=async()=>{
     if(savingDraft)return
     savingDraft=true
-    discard.disabled=true
+    for(const field of form.elements)field.disabled=true
     try{
       await clearDraft(draft)
       draft=null
       savedDescription=''
-      discard.remove()
-      status.textContent='Saved draft cleared.'
+      if(form.isConnected){
+        showError('')
+        status.textContent='Saved draft cleared.'
+      }
     }catch(error){
-      discard.disabled=false
-      showError(error.message)
-    }finally{savingDraft=false}
+      if(form.isConnected)showError(error.message)
+    }finally{
+      savingDraft=false
+      if(form.isConnected){
+        for(const field of form.elements)field.disabled=false
+        update(false,true)
+        notes.focus({preventScroll:true})
+      }
+    }
   }
   if(saveDraft)saveDraft.onclick=async()=>{
-    if(savingDraft)return
+    if(savingDraft||estimating||saveDraft.disabled)return
     savingDraft=true
     const description=notes.value.trim()
     try{
       for(const field of form.elements)field.disabled=true
       draft=await writeDraft(description,time??timestamp(),draft,entry?.version?entry:null)
       savedDescription=description
+      if(!form.isConnected)return
+      form.querySelector('[data-do=resume-draft]')?.remove()
       showError('')
       status.textContent=draftMessage()
     }catch(error){
-      showError(error.status===409?'A saved draft already exists or changed. Resume it before saving again.':error.message)
+      if(form.isConnected)showError(error.status===409?'A saved draft already exists or changed. Resume it before saving again.':error.message)
     }finally{
       savingDraft=false
-      const message=alert.textContent||status.textContent
-      const error=!alert.hidden
-      for(const field of form.elements)field.disabled=false
-      update(false)
-      if(error)showError(message)
-      else status.textContent=message
+      if(form.isConnected){
+        for(const field of form.elements)field.disabled=false
+        update(false,true)
+      }
     }
   }
   settingsButton.onclick=()=>{
-    if(savingDraft)return
+    if(savingDraft||estimating)return
     const description=notes.value
-    photoSettings(()=>photoDialog({files,time,description,draft,entry,overrides,pendingId,follow,references,
+    photoSettings(()=>photoDialog({files,time,description,draft,entry,overrides,pendingId,follow,references,logging,
       flow:{...flow,initial,savedDescription,failed,clarified}}),watch)
   }
   form.onsubmit=async event=>{
     event.preventDefault()
-    if(estimating||analyze.disabled||savingDraft)return
+    if(estimating||savingDraft)return
+    update(false)
+    if(analyze.disabled)return
     estimating=true
     for(const control of form.elements)control.disabled=true
     showError('')
@@ -254,7 +330,6 @@ function photoDialog({files=[],time=null,description='',draft=null,entry=null,ov
     let sending=false
     try{
       const upload=new FormData()
-      upload.append('settings',JSON.stringify(estimateModel))
       const description=notes.value.trim()
       if(references.length){
         upload.append('references',referenceIds())
@@ -273,16 +348,23 @@ function photoDialog({files=[],time=null,description='',draft=null,entry=null,ov
         if(!dialog.open||!form.isConnected)return
         upload.append('photos',jpeg,'food.jpg')
       }
+      if(availability()!=='ready'){
+        for(const control of form.elements)control.disabled=false
+        update(false)
+        return
+      }
+      upload.append('settings',JSON.stringify(featureModel('food')))
       sending=true
       const result=await api('photo',upload)
       if(dialog.open&&form.isConnected){
         if(result.mode==='clarify'){
           for(const control of form.elements)control.disabled=false
           failed=true
-          clarified={refs:referenceIds(),text:description,files:[...files],include:follow?.include}
+          clarified={refs:referenceIds(),text:description,files:[...files],include:follow?.include,
+            question:result.change+' Add details, photos or a reference and try again.'}
           update(false)
           const question=form.querySelector('.meal-question')
-          question.textContent=result.change+' Add details, photos or a reference and try again.'
+          question.textContent=clarified.question
           const prompt='AI asked “'+result.change+'”\n'
           if(description.length+prompt.length+1<maxMealDescription&&!description.includes(prompt.trim())){
             const answer=document.createElement('button')
@@ -335,14 +417,10 @@ function photoDialog({files=[],time=null,description='',draft=null,entry=null,ov
         return
       }
       failed=true
-      update()
-      showError(follow&&!navigator.onLine?'Offline. Reconnect to update this meal.':
-        sending?(err.message||'Could not reach meal analysis.'):'Could not prepare the update. Check the meal details and photos.')
-      if(savePending){
-        savePending.className='primary'
-        analyze.className='outline'
-        analyze.before(savePending)
-      }
+      analyze.textContent=follow?'Retry update':'Retry estimate'
+      update(false)
+      if(availability()!=='ready')return
+      showError(sending?(err.message||'Could not reach meal analysis.'):'Could not prepare the update. Check the meal details and photos.')
     }finally{estimating=false}
   }
 }
