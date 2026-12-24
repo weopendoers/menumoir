@@ -558,8 +558,7 @@ dialog:has(.meal-guidance) :focus,dialog:has(.meal-context) :focus{scroll-margin
 .meal-picker :focus{scroll-margin-block:10px 90px}
 .meal-picker .footer{z-index:1}
 .meal-references{width:100%;text-align:left}
-.reference-open{width:100%;font-weight:600;font-size:14px;min-height:46px;padding:10px 14px;gap:9px;border-radius:14px;color:var(--green)}
-.reference-open span{font-size:12px;margin-left:auto;background:var(--mint);border-radius:12px;padding:2px 9px}
+.reference-open span{font-size:12px;background:var(--mint);border-radius:12px;padding:2px 6px}
 .reference-item{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;padding:9px 6px 9px 14px}
 .reference-item strong{font-size:13px;color:var(--green)}
 .meal-references p{margin:0 14px;padding:10px 0;line-height:1.5;border-top:1px solid var(--line)}
@@ -569,19 +568,13 @@ dialog>.upload{padding-top:0;gap:12px}
 .upload .meal-photos label{min-height:44px;padding:8px 4px}
 .upload .photo-hint{text-align:left;width:100%;line-height:1.5;margin-top:-5px}
 .estimate-notice{width:100%;text-align:left}
-.estimate-notice p{line-height:1.5}
-.estimate-notice .hint{margin-top:6px;font-weight:500;color:var(--green)}
 .upload .actions{width:100%;gap:8px}
-.upload .actions .link{flex:1 0 auto}
 .upload .actions .primary,.upload .actions .outline{flex:1 1 40%;min-height:46px;font-size:14px;padding:10px}
-.upload .actions .link{min-height:36px}
 @media(max-width:385px){
   .entry-choices>button{font-size:13px;padding-inline:10px}
-  .meal-photos svg,.reference-open>svg:first-child{display:none}
-  .reference-open{font-size:13px}
+  .meal-photos svg{display:none}
   .pick-row [data-pick]{gap:8px;padding-left:10px}
   .pick-text small{font-size:12px;column-gap:6px}
-  .reference-open{padding-inline:10px;gap:6px}
 }
 
 /* Trends date navigation */

@@ -85,7 +85,9 @@ test('reference picker cancels edits, toggles matching copies, honors three slot
     return {entries:[copy,other,{...bowl,id:'3',name:'Kiwi'},{...bowl,id:'4',name:'Peach'}]}
   }
   const root={querySelector:()=>open,querySelectorAll:()=>[]}
-  referenceControl(root,{dialog,api,exclude:'current',references:[bowl],change:next=>changed.push(next)})
+  referenceControl(root,{toggle:open,dialog,api,exclude:'current',references:[bowl],change:next=>changed.push(next)})
+  assert.match(open.innerHTML,/References<span>1\/3/)
+  assert.equal(root.hidden,false)
   open.onclick()
   await tick()
   assert.match(calls[0],/exclude=current/)
@@ -106,6 +108,7 @@ test('reference picker cancels edits, toggles matching copies, honors three slot
   for(const i of ['2','1','3','0'])panel.choose(i)
   assert.deepEqual(marks(),[false,true,true,true])
   panel.querySelector('.primary').onclick()
+  assert.match(open.innerHTML,/References<span>3\/3/)
   assert.deepEqual(changed[0].map(meal=>meal.name),['Kiwi','Granola','Peach'])
   assert.match(root.innerHTML,/#1.*Kiwi.*#2.*Granola.*#3.*Peach/s)
 })

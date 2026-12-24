@@ -336,14 +336,41 @@ test('a late photo lookup retains edits the user made while it was pending',asyn
   assert.equal(f.leavePage(),true)
 })
 
+test('the sharing reminder and both meal tools follow Estimate nutrients without submitting',async t=>{
+  const f=fixture(t)
+  await f.resume()
+  f.click({do:'add'})
+  assert.doesNotMatch(f.dialog.innerHTML,/References and leftovers|<details class="estimate-extras"/)
+  const actions=f.dialog.innerHTML.split('Estimate nutrients</button>')[1].split('Save text draft')[0]
+  assert.match(actions.split('<div class="estimate-extras">')[0],
+    /AI sees text and photos\. It can be wrong\. <span>API credits or quota may apply\./)
+  const extras=actions.match(/<div class="estimate-extras">([\s\S]*?)<\/div>/)[1]
+  assert.deepEqual([...extras.matchAll(/<button type="button" class="outline ([^"]+)"/g)].map(m=>m[1]),
+    ['reference-open','meal-leftovers'])
+  assert.match(extras,/Leftovers<\/button>/)
+  assert.equal(f.requests.some(({path})=>path.startsWith('meal-search?')),false)
+
+  const composer=f.dialog.form
+  assert.match(composer.querySelector('.reference-open').innerHTML,/References/)
+  assert.equal(composer.querySelector('.meal-references').hidden,true)
+  let opened=0
+  composer.elements.after.click=()=>opened++
+  composer.querySelector('.meal-leftovers').onclick()
+  assert.equal(opened,1)
+  assert.equal(f.requests.some(({path})=>path==='photo'),false)
+  composer.elements.after.files=[new File(['sample'],'left.jpg',{type:'image/jpeg'})]
+  composer.elements.after.onchange()
+  assert.match(composer.querySelector('[role=alert]').textContent,/before photo/)
+  assert.equal(composer.querySelector('[type=submit]').disabled,true)
+  assert.equal(f.requests.some(({path})=>path==='photo'),false)
+})
+
 test('log food starts with the AI composer and keeps a local Log again shortcut',async t=>{
   const f=fixture(t,{entries:[saved]})
   await f.resume()
   f.click({do:'add'})
   assert.match(f.dialog.innerHTML,/Log food[\s\S]*Log again[\s\S]*Enter manually[\s\S]*Describe your meal/)
-  assert.match(f.dialog.innerHTML,/References and leftovers/)
   assert.equal(f.requests.some(({path})=>path.startsWith('meal-search?')),false)
-
   const composer=f.dialog.form
   composer.elements.description.value='Fictional cereal'
   composer.elements.description.oninput()
@@ -414,10 +441,12 @@ test('the sample can review and save a photo-only pending entry without AI',asyn
   assert.equal(composer.querySelector('[type=submit]').hidden,true)
   assert.equal(composer.querySelector('#connect-meal').hidden,true)
   assert.equal(pending.disabled,true)
+  assert.equal(composer.querySelector('#leftover-hint').hidden,true)
 
   const input=composer.querySelector('input[type=file]')
   input.files=[new File(['fictional bytes'],'sample.jpg',{type:'image/jpeg'})]
   input.onchange()
+  assert.equal(composer.querySelector('#leftover-hint').hidden,false)
   assert.equal(pending.disabled,false)
   pending.onclick()
   assert.match(f.dialog.innerHTML,/Review pending entry/)

@@ -73,7 +73,7 @@ Open **Log food → Log again** to reuse a food or meal. Pick a row, adjust the 
 
 Favorite links travel with encrypted journal history, including Drive sync if enabled. They stay out of readable exports and AI requests. The sample keeps changes in memory until reload.
 
-For a similar meal, choose **References and leftovers → Reference past meals** during an estimate, **Follow up** or **Reanalyze**. Pick up to three and choose **Done**. Refer to them in selection order, for example “Chicken like #1 and half the rice in #2.” Check the numbers after removing or replacing a meal. Add text or a photo for a new estimate or reanalysis. A follow-up can use just the selected references to reconsider the current portion.
+For a similar meal, choose **References** below **Estimate nutrients**. During **Follow up**, look below **Update estimate**. The same buttons are available when you choose **Reanalyze**. Pick up to three and choose **Done**. Refer to them in selection order, for example “Chicken like #1 and half the rice in #2.” Check the numbers after removing or replacing a meal. Add text or a photo for a new estimate or reanalysis. A follow-up can use just the selected references to reconsider the current portion.
 
 **Recent** and the reference picker start with the five most recent distinct meal names. Long names are shortened to one line, with the time and calories underneath. Expand a row for the full name, notes and nutrient values. **Show more** includes older variations. Search the whole journal by name, ingredients in notes or date. Results appear ten at a time, newest meal first. Repeated copies with identical names, notes and nutrient amounts appear once. Pending meals, unresolved conflicts and the entry being analyzed are excluded. **Food log** keeps every logged occurrence. All three searches run locally.
 
@@ -87,7 +87,7 @@ Expand **Assumptions & uncertainty** to check estimates and select an assumption
 
 **Adjust whole portion** scales the current estimated amounts to 25%, 50%, 75%, 150% or 200% on this device. Marked manual values stay fixed. A missing amount stays unknown. Review or undo before saving. If you ate all the chicken and half the rice, use **Follow up** to describe that difference.
 
-To compare photos, add the original plate under **Choose photos** and the same plate after eating under **References and leftovers → Add leftovers**. In a follow-up you can check **Include earlier photos** for the original plate. Up to eight photos total are allowed. AI estimates the amount eaten and can miss hidden food or shared portions. Confirm the result before saving. Leftover photos are excluded from the browser cache, so select them again for a new comparison.
+To compare photos, add the original plate under **Choose photos** and the same plate after eating under **Leftovers** next to **References**. In a follow-up you can check **Include earlier photos** for the original plate. Up to eight photos total are allowed. AI estimates the amount eaten and can miss hidden food or shared portions. Confirm the result before saving. Leftover photos are excluded from the browser cache, so select them again for a new comparison.
 
 For a new estimate, reanalysis or follow-up, Menumoir asks AI to consider **all 44 measures** and estimate as many as the evidence supports. Measurements and label values take priority. For other values, the model can use typical food composition, portions and preparation.
 

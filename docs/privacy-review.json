@@ -1,183 +1,29 @@
 {
   "evidence": {
-    "base": "71a129d4295cdb61a65d8a666a6018e60a8e9a9d",
-    "digest": "961d541318c100febd3c311947e977f6af8f2aebd92bfbc3638887d770de11be",
+    "base": "002cbdb8550b220bdf112e2d91faa0aa9362b1e1",
+    "digest": "9154a9a0d4abd5b835ae8e22d1b1a8bd9384295b8c9fb7c2e7ab7f283950264a",
     "changes": [
-      {
-        "path": "build.mjs",
-        "change": "modified",
-        "categories": [
-          "costs",
-          "release"
-        ]
-      },
-      {
-        "path": "src/app.mjs",
-        "change": "modified",
-        "categories": [
-          "encryption",
-          "storage",
-          "aiPromptsAndFields",
-          "defaults"
-        ]
-      },
-      {
-        "path": "src/index.html",
-        "change": "modified",
-        "categories": [
-          "encryption",
-          "storage",
-          "aiPromptsAndFields",
-          "defaults",
-          "costs"
-        ]
-      },
-      {
-        "path": "src/journal-backup.mjs",
-        "change": "modified",
-        "categories": [
-          "storage",
-          "costs"
-        ]
-      },
-      {
-        "path": "src/journal.mjs",
-        "change": "modified",
-        "categories": [
-          "storage",
-          "defaults"
-        ]
-      },
-      {
-        "path": "src/meal-favorites.mjs",
-        "change": "added",
-        "categories": [
-          "encryption",
-          "aiPromptsAndFields",
-          "costs"
-        ]
-      },
-      {
-        "path": "src/meal-search.mjs",
-        "change": "modified",
-        "categories": [
-          "aiPromptsAndFields",
-          "defaults"
-        ]
-      },
-      {
-        "path": "src/portable.mjs",
-        "change": "modified",
-        "categories": [
-          "storage",
-          "costs"
-        ]
-      },
       {
         "path": "src/privacy.html",
         "change": "modified",
         "categories": [
-          "encryption",
-          "storage",
-          "aiPromptsAndFields",
           "defaults",
           "costs"
-        ]
-      },
-      {
-        "path": "src/recovery-key.mjs",
-        "change": "modified",
-        "categories": [
-          "encryption",
-          "defaults"
         ]
       },
       {
         "path": "src/release-notes.json",
         "change": "modified",
         "categories": [
-          "encryption",
           "storage",
           "costs",
           "release"
         ]
       },
       {
-        "path": "src/review-settings.mjs",
-        "change": "modified",
-        "categories": [
-          "defaults"
-        ]
-      },
-      {
-        "path": "src/sample-journal.mjs",
-        "change": "modified",
-        "categories": [
-          "storage"
-        ]
-      },
-      {
-        "path": "src/sample-settings.mjs",
-        "change": "modified",
-        "categories": [
-          "defaults",
-          "costs"
-        ]
-      },
-      {
-        "path": "src/ui.css",
-        "change": "modified",
-        "categories": [
-          "defaults"
-        ]
-      },
-      {
-        "path": "src/web/app.mjs",
-        "change": "modified",
-        "categories": [
-          "permissions",
-          "storage",
-          "aiPromptsAndFields",
-          "defaults",
-          "costs"
-        ]
-      },
-      {
-        "path": "src/web/charts.mjs",
-        "change": "modified",
-        "categories": [
-          "defaults"
-        ]
-      },
-      {
-        "path": "src/web/food-log-day.mjs",
-        "change": "added",
-        "categories": [
-          "other"
-        ]
-      },
-      {
-        "path": "src/web/health-summaries.mjs",
-        "change": "modified",
-        "categories": [
-          "storage",
-          "aiPromptsAndFields",
-          "defaults",
-          "costs"
-        ]
-      },
-      {
-        "path": "src/web/interaction.css",
-        "change": "added",
-        "categories": [
-          "storage"
-        ]
-      },
-      {
         "path": "src/web/meal-estimate.mjs",
         "change": "modified",
         "categories": [
-          "encryption",
           "storage",
           "aiPromptsAndFields",
           "defaults",
@@ -186,67 +32,17 @@
       },
       {
         "path": "src/web/meal-flow.css",
-        "change": "added",
-        "categories": [
-          "aiPromptsAndFields",
-          "defaults"
-        ]
-      },
-      {
-        "path": "src/web/meal-guidance.mjs",
         "change": "modified",
         "categories": [
-          "aiPromptsAndFields"
+          "aiPromptsAndFields",
+          "costs"
         ]
       },
       {
         "path": "src/web/meal-picker.mjs",
         "change": "modified",
         "categories": [
-          "storage",
-          "aiPromptsAndFields",
-          "defaults",
-          "costs"
-        ]
-      },
-      {
-        "path": "src/web/nutrient-display.mjs",
-        "change": "added",
-        "categories": [
-          "other"
-        ]
-      },
-      {
-        "path": "src/web/nutrient-progress.css",
-        "change": "added",
-        "categories": [
-          "defaults"
-        ]
-      },
-      {
-        "path": "src/web/nutrient-progress.mjs",
-        "change": "added",
-        "categories": [
-          "defaults"
-        ]
-      },
-      {
-        "path": "src/web/overview.mjs",
-        "change": "modified",
-        "categories": [
-          "permissions",
-          "defaults"
-        ]
-      },
-      {
-        "path": "src/web/save-feedback.mjs",
-        "change": "added",
-        "categories": [
-          "permissions",
-          "storage",
-          "aiPromptsAndFields",
-          "defaults",
-          "costs"
+          "aiPromptsAndFields"
         ]
       },
       {
@@ -255,31 +51,14 @@
         "categories": [
           "defaults"
         ]
-      },
-      {
-        "path": "src/web/ui.mjs",
-        "change": "modified",
-        "categories": [
-          "defaults"
-        ]
-      },
-      {
-        "path": "src/web/yummary.css",
-        "change": "modified",
-        "categories": [
-          "other"
-        ]
       }
     ]
   },
   "disclosure": {
-    "aiPromptsAndFields": "Log food opens the description and photo controls directly. Estimates and corrections still require a deliberate send with the current sharing preferences. No favorite markers or frequency counts are added to model input.",
-    "costs": "Estimates and follow-ups still use the selected provider or VIP quota. Repeating a meal, viewing nutrient coverage, ranking recent meals and saving a favorite require no model call. No pricing or quota changes.",
-    "defaults": "Overview keeps nutrient progress ahead of the timeline on small screens. Log food opens the AI composer with manual entry and reuse shortcuts. No model is contacted by default and existing review preferences remain in force.",
-    "encryption": "Favorites use the current journal encryption and revision format. The new recovery key progress indicator leaves full-key verification, key derivation and backup authentication unchanged.",
-    "other": "The food log labels partial and filtered totals. Trends and Yummary distinguish missing values, recorded zeros and incomplete days. Save feedback identifies storage status separately from a failed view refresh.",
-    "permissions": "The welcome screen links to local backup recovery. This flow creates a browser-only journal and requires the original backup key for import. No new scopes, recipients, storage grants or service endpoints.",
-    "release": "Version 1.8 ships the same public source to the standard and VIP interfaces. The existing release workflow, production approval, manifest signing and rollback process are unchanged.",
-    "storage": "Favorites link to existing entries in encrypted revision history, including encrypted backups, supported transfers and optional Drive sync. Clearing a star keeps prior revisions. Frequent meals are computed locally. Readable exports omit favorite markers."
+    "aiPromptsAndFields": "References opens the existing local meal picker and Leftovers opens the existing file chooser. Neither button submits the form. Model inputs, photo grouping, reference details and review choices are unchanged.",
+    "costs": "The new reminder says AI can be wrong and that provider credits or quota may apply. Selection is local. The explicit estimate and follow-up actions still use the configured provider under the existing rates.",
+    "defaults": "Both meal tools are visible below the estimate and its reminder without expanding a disclosure. The current model and settings remain visible. No photos or references are selected automatically.",
+    "release": "Version 1.8.1 updates the shared meal form and documentation for standard and VIP users. Existing production targets, release workflow and compatibility requirements are unchanged.",
+    "storage": "The photo limit and cache note appear when photos are selected. Leftover photos remain excluded from the reusable photo cache. No new storage, retention or synchronization behavior."
   }
 }

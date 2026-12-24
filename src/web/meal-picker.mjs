@@ -257,16 +257,17 @@ function pickReferences(dialog,api,exclude,references,apply){
   panel.querySelector('.ib').focus({preventScroll:true})
 }
 
-export function referenceControl(root,{dialog,api,exclude,references,change}){
+export function referenceControl(root,{toggle,dialog,api,exclude,references,change}){
   function paint(){
-    root.innerHTML=`<button class="reference-open" type="button">${icon('NotebookText',18)}Reference past meals <span>${references.length}/${maxReferences}</span>${icon('ChevronRight',16)}</button>
-      ${references.map((entry,i)=>`<div class="reference-item"><strong>#${i+1}</strong>${summary(entry)}
+    const count=references.length?`<span>${references.length}/${maxReferences}</span>`:''
+    toggle.innerHTML=icon('NotebookText',17)+'References'+count
+    root.hidden=!references.length
+    root.innerHTML=`${references.map((entry,i)=>`<div class="reference-item"><strong>#${i+1}</strong>${summary(entry)}
         <button type="button" class="ib" aria-label="Remove #${i+1} ${esc(entry.name)}" data-remove-ref="${i}">${icon('X',16)}</button></div>`).join('')}
       ${references.length?'<p>Refer to meals by number, like “half of #1”. AI receives names, notes, nutrients and manual field markers. No reference photos.</p>':''}`
-    root.querySelector('.reference-open').onclick=()=>pickReferences(dialog,api,exclude,references,update)
     for(const button of root.querySelectorAll('[data-remove-ref]'))button.onclick=()=>{
       update(references.filter((_,i)=>i!==Number(button.dataset.removeRef)))
-      root.querySelector('.reference-open').focus()
+      toggle.focus()
     }
   }
   function update(next){
@@ -274,5 +275,6 @@ export function referenceControl(root,{dialog,api,exclude,references,change}){
     paint()
     change(next)
   }
+  toggle.onclick=()=>pickReferences(dialog,api,exclude,references,update)
   paint()
 }

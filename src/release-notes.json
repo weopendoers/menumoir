@@ -150,6 +150,14 @@
       "changes": "Describe a meal or add photos directly in Log food. Star meals and find frequent choices under Log again. Review pending entries when AI is unavailable. See how much you recorded toward each target, which totals are partial and how many days support a comparison. Find backup recovery on the welcome screen and check your progress when entering a new key.",
       "privacy": "Favorite links are part of your encrypted journal, including backups and optional Drive sync. Frequent meals are calculated locally. AI requests exclude stars and frequency counts. Recovery still requires the full key. Sharing choices are unchanged.",
       "cost": "Repeating meals, checking progress and reviewing local reports use no AI credits. AI estimates and follow-ups can still use provider credits or VIP quota."
+    },
+    {
+      "version": 21,
+      "displayVersion": "1.8.1",
+      "title": "Choose past meals and leftover photos directly",
+      "changes": "Use the References and Leftovers buttons below Estimate nutrients to choose past meals or add photos of what was left. Both buttons are also available during follow-ups. A shorter reminder flags possible AI mistakes before you send.",
+      "privacy": "Selecting a reference or photo does not send it to AI. The existing sharing controls and photo cache rules still apply.",
+      "cost": "Selecting references and leftover photos is free. Sending an estimate or follow-up can use provider credits or VIP quota."
     }
   ]
 }

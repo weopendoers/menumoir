@@ -1,6 +1,5 @@
 /* Keep alternate entry routes visible while the AI composer is on screen. */
-.meal-alternatives,
-.estimate-settings {
+.meal-alternatives {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -25,15 +24,41 @@
 }
 .estimate-availability p { flex: 1 1 16rem; line-height: 1.45; }
 .upload .meal-photos { grid-template-columns: minmax(0, 1fr); }
-.upload .estimate-extras { width: 100%; text-align: left; }
-.estimate-extras .meal-leftovers { margin: 8px 0; min-height: 44px; }
-.estimate-settings { width: 100%; justify-content: space-between; }
+.upload .actions { align-items: stretch; margin-top: 0; }
+.meal-sharing, .upload .photo-hint { font-size: 13px; line-height: 1.5; color: #516358; }
+.meal-sharing { flex-basis: 100%; text-align: center; }
+@media (max-width: 600px) {
+  .meal-sharing span { display: block; }
+}
+@media (max-width: 365px) {
+  .meal-sharing, .upload .photo-hint { font-size: 12px; }
+  .meal-alternatives { gap: 8px; }
+  .meal-alternatives .outline { padding-inline: 6px; }
+  .meal-alternatives svg { display: none; }
+}
+.estimate-extras {
+  display: grid;
+  width: 100%;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.estimate-extras .outline { min-height: 44px; gap: 6px; padding: 8px 4px; }
+.meal-tools { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 24px; width: 100%; }
+.meal-tools:not(:has(button:not([hidden]))) { display: none; }
+.meal-tools .meal-model { flex-basis: 100%; text-align: center; overflow-wrap: anywhere; }
+@media (max-width: 430px) {
+  .upload .actions:has(#back-entry) .primary svg { display: none; }
+  .upload .actions:has(#back-entry) button { padding-inline: 4px; font-size: 13px; }
+}
+@media (max-width: 385px) {
+  .reference-open:has(span) svg { display: none; }
+  .meal-tools { column-gap: 12px; }
+  .meal-tools .link { font-size: 13px; }
+}
 .meal-alternatives > button,
 .estimate-availability button,
-.upload .actions .link,
-.upload .estimate-extras summary,
+.meal-tools .link,
 .upload [data-do="resume-draft"],
-.upload #scan-settings,
 .photo-list button { min-height: 44px; }
 
 .meal-macros {

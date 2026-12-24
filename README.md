@@ -60,7 +60,7 @@ Choose **Settings → AI → Meal guidance**. Quick skips optional questions. Ba
 For example, describe a bowl of oats. **Assumptions & uncertainty** may show an assumed serving size. Choose an assumption to correct it, pick a suggested answer or add a label photo. Review the text and photos before requesting an update. **Skip** hides the questions. **Save entry** saves the current estimate without another request. If AI cannot identify the food, add details or save the new meal as pending.
 
 - **Adjust whole portion** scales the current estimate locally. Choose 50% for half of every item. Check the changes and undo if needed. Manual fields stay fixed and unknowns stay blank.
-- **Choose photos** adds before photos or other references. **References and leftovers → Add leftovers** adds after photos. Submit both in one request or opt into sending earlier photos in a follow-up. Include the same plate and a similar angle. Leftover photos stay out of the local cache. Add them again for a fresh comparison.
+- **Choose photos** adds before photos or other references. **Leftovers** below **Estimate nutrients** adds after photos. The adjacent **References** button opens past meals. Submit both in one request or opt into sending earlier photos in a follow-up. Include the same plate and a similar angle. Leftover photos stay out of the local cache. Add them again for a fresh comparison.
 
 ### Follow up on a meal
 

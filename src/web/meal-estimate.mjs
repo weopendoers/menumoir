@@ -97,27 +97,28 @@ function photoDialog({files=[],time=null,description='',draft=null,entry=null,ov
     ${follow.files.length?`<label class="meal-check"><input type="checkbox" name="previousPhotos" ${follow.include?'checked':''}>Include earlier photos (${follow.files.length}) for context</label>`:''}
     ${fixed.length?`<label class="meal-check"><input type="checkbox" name="protect" ${follow.protect===false?'':'checked'}>Keep manual values on corrections (${fixed.map(k=>N[k].name).join(', ')}). Additions still increase totals.</label>`:''}
     `:''}
-  <div class="estimate-notice">
-    ${!follow&&entry?.followUp?.turns?.length?'<p>Saving a new estimate clears earlier follow-ups.</p>':''}
-    <p class="meal-sharing">${follow?'AI receives this meal, recent follow-ups and selected photos.':'AI receives your description and selected photos.'} API credits or quota may apply.</p>
-  </div>
+  ${!follow&&entry?.followUp?.turns?.length?'<p class="estimate-notice">Saving a new estimate clears earlier follow-ups.</p>':''}
   <p class="photo-count" role="status" aria-live="polite"></p><p role="alert" hidden></p>
   <div class="actions">
-    <button type="submit" class="primary" disabled>${icon('Sparkles')}${follow?'Update estimate':'Estimate nutrients'}</button>
+    <button type="submit" class="primary" aria-describedby="estimate-sharing" disabled>${icon('Sparkles')}${follow?'Update estimate':'Estimate nutrients'}</button>
     ${entry?'<button type="button" class="outline" id="back-entry">Back to entry</button>':
     '<button type="button" class="outline" id="save-pending" hidden>Review pending entry</button>'}
-    ${follow?'':'<button type="button" class="link" id="save-draft" hidden>Save text draft</button>'}
-    ${follow?'':`<button type="button" class="link" id="discard-draft" ${draft?'':'hidden'}>Clear saved draft</button>`}
+    <p id="estimate-sharing" class="meal-sharing">${follow?
+      'AI sees this meal, replies and photos. <span>AI can err. Credits or quota may apply.</span>':
+      'AI sees text and photos. It can be wrong. <span>API credits or quota may apply.</span>'}</p>
   </div>
-  <details class="estimate-extras" ${files.some(file=>leftovers.has(file))||references.length?'open':''}>
-    <summary><span>References and leftovers</span>${icon('ChevronDown',16)}</summary>
-    <section class="meal-references"></section>
-    <label class="outline meal-leftovers">${icon('ImagePlus',17)}Add leftovers<input name="after" type="file" accept="image/*" multiple aria-label="Add leftover photos"></label>
-    <p class="foot">Select up to ${maxPhotos} photos in total. Leftover photos stay out of the photo cache.</p>
-  </details>
-  <div class="estimate-settings" hidden>
-    <p class="hint meal-model"></p>
-    <button type="button" class="link" id="scan-settings">${icon('Settings2')}Analysis settings</button>
+  <div class="estimate-extras">
+    <button type="button" class="outline reference-open" title="Reference past meals"></button>
+    <button type="button" class="outline meal-leftovers" title="Add leftover photos" aria-describedby="leftover-hint">${icon('ImagePlus',17)}Leftovers</button>
+    <input name="after" type="file" accept="image/*" multiple hidden>
+  </div>
+  <p id="leftover-hint" class="photo-hint" hidden>Up to ${maxPhotos} photos total. Leftover photos aren’t cached.</p>
+  <section class="meal-references" hidden></section>
+  <div class="meal-tools">
+    ${follow?'':`<button type="button" class="link" id="save-draft" hidden>Save text draft</button>
+    <button type="button" class="link" id="discard-draft" ${draft?'':'hidden'}>Clear saved draft</button>`}
+    <button type="button" class="link" id="scan-settings" hidden>${icon('Settings2')}Analysis settings</button>
+    <p class="hint meal-model" hidden></p>
   </div></form>`)
   const form=$('dialog form')
   if(logging)mountLogPicker()
@@ -158,7 +159,6 @@ function photoDialog({files=[],time=null,description='',draft=null,entry=null,ov
     connect()
   }
   const sharing=form.querySelector('.meal-sharing')
-  const settings=form.querySelector('.estimate-settings')
   const model=form.querySelector('.meal-model')
   const saveDraft=form.querySelector('#save-draft')
   const savePending=form.querySelector('#save-pending')
@@ -189,7 +189,7 @@ function photoDialog({files=[],time=null,description='',draft=null,entry=null,ov
       'You can save a text draft or log a pending entry.'
     const detail=ready?'':message+' '+fallback
     if(connectionMessage.textContent!==detail)connectionMessage.textContent=detail
-    sharing.hidden=settings.hidden=!ready
+    sharing.hidden=settingsButton.hidden=model.hidden=!ready
     if(ready)model.textContent=modelLabel(featureModel('food'))
     analyze.hidden=!ready
     return ready
@@ -205,6 +205,7 @@ function photoDialog({files=[],time=null,description='',draft=null,entry=null,ov
       list.children[i].prepend(image)
     }
     list.hidden=!files.length
+    form.querySelector('#leftover-hint').hidden=!files.length
     const missingCorrection=entry?.assumptions?.some(item=>notes.value.trim()==='Correction to “'+item+'” —')
     const ready=renderAvailability()
     analyze.disabled=!ready||!files.length&&(missingCorrection||!notes.value.trim()&&!(follow&&references.length))
@@ -231,7 +232,9 @@ function photoDialog({files=[],time=null,description='',draft=null,entry=null,ov
   form.addEventListener('mealavailability',()=>{
     if(!savingDraft&&!estimating)update(false,true)
   })
-  referenceControl(form.querySelector('.meal-references'),{dialog,api,exclude:entry?.id,references,
+  form.querySelector('.meal-leftovers').onclick=()=>form.elements.after.click()
+  referenceControl(form.querySelector('.meal-references'),{
+    toggle:form.querySelector('.reference-open'),dialog,api,exclude:entry?.id,references,
     change(next){
       const changed=references.some((entry,i)=>entry.id!==next[i]?.id&&notes.value.includes('#'+(i+1)))
       references=next
