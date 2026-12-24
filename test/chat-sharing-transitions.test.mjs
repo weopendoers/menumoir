@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import test from 'node:test'
 import {runInNewContext} from 'node:vm'
+import {bundle} from '../build.mjs'
 import {defaultModel} from '../src/api.mjs'
 import {prepareSend} from '../src/ai-review.mjs'
 import {defaults,noContext} from '../src/chat-context.mjs'
@@ -27,6 +28,17 @@ const journal={values:{goal:'Saved goal marker',goals:{protein:80}},entries:[
 const oldChat={id:'saved',title:'Fictional conversation',choice:noContext(),turns:[{
   id:'before',text:'Earlier question marker',answer:'Earlier response marker',at:15
 }]}
+
+test('both storage panels use the fixed-width settings checkbox for the hidden chat choice',()=>{
+  const files=bundle('')
+  for(const page of ['index.html','vip/index.html']){
+    assert.match(files[page],/<div id="driveChatMigration" hidden>\s*<label class="trust"><input id="driveChatSync" type="checkbox"/,
+      'The hidden migration row should use the shared settings checkbox style.')
+  }
+  const checkbox=files['style.css'].match(/\.trust input\[type=checkbox\]\{([^}]+)\}/)?.[1]??''
+  assert.match(checkbox,/\bwidth:\d+px/)
+  assert.match(checkbox,/\bflex:none/)
+})
 
 function element(){
   const nodes=new Map(),children=[],classes=new Set(),attrs=new Map()

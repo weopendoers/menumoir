@@ -113,8 +113,6 @@ main:has(>.chat){padding-top:22px;padding-bottom:16px}
 .chat-sharing-actions{flex-wrap:wrap}
 .chat-sharing-actions button{min-height:44px}
 #driveChatMigration{margin-block:12px}
-#driveChatMigration label{display:flex;align-items:start;gap:9px}
-#driveChatMigration input{flex:none}
 .chat-dialog .context-defaults{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 12px;border-top:1px solid var(--line);margin-top:10px;padding-top:8px}
 .chat-dialog .context-defaults :is(label,button){margin:0;min-height:36px;font-size:13px}
 .chat-status,.chat-error{text-align:center;font-size:12px;line-height:1.5}
