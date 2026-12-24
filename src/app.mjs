@@ -19,7 +19,8 @@ import {setupInstall} from './install.mjs'
 import {reloadReason,trackRequests} from './reload-guard.mjs'
 import {verifyDevice} from './passkey.mjs'
 import {readAIPrivacy,checkAIPrivacy,saveAIPrivacy,scheduleConsent} from './ai-privacy.mjs'
-import {dataRoutes,cacheLocation,chatLocation,autoApproved,autoDisclosure} from './privacy-summary.mjs'
+import {renderRoutes,privacyShortcuts} from './transparency.mjs'
+import {dataRoutes,autoApproved,autoDisclosure} from './privacy-summary.mjs'
 import {usageMeter,budgetChanges,BudgetError} from './usage.mjs'
 import {usagePanel} from './web/usage-panel.mjs'
 import {featurePanel,modelLabel} from './web/ai-features.mjs'
@@ -1021,37 +1022,22 @@ function showDataRoutes(){
   const providers={}
   for(const [id,client] of Object.entries(clients)){
     const api=apiFor(id)
-    providers[id]={ready:api.ready(),vip:!!api.managed,key:client.ready(),synced:synced.has(id)}
+    providers[id]={ready:api.ready(),vip:!!api.managed,key:client.ready(),synced:synced.has(id),
+      syncUnknown:synced.has(id)&&!syncedRevision}
   }
   const model=chat.model()??store.featureModel('chat').model
   const rows=dataRoutes({drive,state,synced:state==='synced',linked:cloud.available(),renewal:!!cloud.grant()?.ticket,
-    trusted:remembered,protectedKey:faceIDReady(deviceRecord,keys),
+    member:membership()?.state,trusted:remembered,protectedKey:faceIDReady(deviceRecord,keys),
     recovery:metadata?.id===account?metadata.checkedRecovery??metadata.protection?.enabled:undefined,
     providers,primary:providerFor(store.featureModel('food').model),targets:providerFor(store.featureModel('targets').model),
     chat:model&&providerFor(model),
     schedule:{...schedule,provider:providerFor(schedule.model),review:!scheduleAllowed(schedule)},...aiPrivacy})
-  const list=$('routeList'),aiList=$('providerRoutes')
-  list.replaceChildren()
-  aiList.replaceChildren()
-  function row(label,value,target=list){
-    const text=node('dd',value)
-    target.append(node('dt',label),text)
-    return text
-  }
-  row(...rows[0])
-  // Each async update owns just its original node, even after switching journals.
-  const cache=row('Photo cache','Checking…'),history=row('Chat history','Checking…')
-  void photos().inspect().catch(()=>null).then(value=>cache.textContent=cacheLocation(value))
-  void chat.privacy().catch(()=>null).then(value=>history.textContent=chatLocation(value,drive))
-  const overview=['Device access','Google recovery','Drive services','AI requests','API keys','Estimates','Chat']
-  for(const [label,value] of rows.slice(1)){
-    row(label,value,overview.includes(label)?list:aiList)
-  }
+  void renderRoutes(rows,drive,()=>photos().inspect(),()=>chat.privacy())
 }
 const settings=settingsNavigation({
   icon,
   enter(id){
-    if(id==='privacyPanel'){privacy.show();void activity.refresh()}
+    if(id==='privacyPanel'){privacy.show();$('dataRoutes').open=true;void activity.refresh()}
     if(id==='aiSettings')loadAISettings()
     if(id==='guidanceSettings'){
       $('mealModeStatus').textContent=''
@@ -1090,6 +1076,7 @@ const settings=settingsNavigation({
     return true
   }
 })
+privacyShortcuts(settings.go)
 function reloadBlocker(){
   return reloadReason(document,{
     busy,writing:store.working(),syncing:background.running(),ai:autoRunning||manualAI.running(),

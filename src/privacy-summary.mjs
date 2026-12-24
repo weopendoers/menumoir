@@ -4,10 +4,10 @@ export const autoApproved=schedule=>schedule.autoAI===true&&schedule.dailyFoods=
 export const autoDisclosure='Saving an enabled schedule authorizes automatic requests without individual previews. App updates do not grant consent. The scheduled provider receives your full goal, daily targets, current and previous nutrient statistics and shorter summaries. Daily reports include meal names and categories. Weekly reports send a limited list of meal names with days and counts to create Food Profile and My foods in one request. Longer reports use AI food labels and counts. Notes and photos are excluded. Each request can use API credits or VIP quota. Longer requests can cost more. If you enable AI response repair, each report can use up to two extra paid requests. Drive journals also reserve a hashed period through Menumoir.'
 
 // Only describe settings and routes. Never put content, identifiers or key values in the panel.
-export function dataRoutes({drive,synced,state,linked,renewal,recovery,trusted,protectedKey,manual,providers,primary,targets=primary,chat,schedule,background,repair}){
+export function dataRoutes({drive,synced,state,linked,renewal,member,recovery,trusted,protectedKey,manual,providers,primary,targets=primary,chat,schedule,background,repair}){
   const rows=[]
   const syncStatus={offline:'offline',syncing:'in progress',failed:'failed',blocked:'blocked by another tab'}
-  const status=synced?'complete':linked===false?'paused · reconnect to sync':syncStatus[state]||'pending'
+  const status=state==='blocked'?syncStatus.blocked:linked===false?'paused · reconnect to sync':synced?'complete':syncStatus[state]||'pending'
   rows.push(['Journal',drive?'Encrypted in this browser. Google Drive sync '+status+'.':
     'Encrypted in this browser. Switching off sync leaves earlier Drive copies in place.'])
   rows.push(['Device access',protectedKey?'Face ID or system verification protects the saved key. Your recovery key or passphrase also works.':
@@ -23,13 +23,17 @@ export function dataRoutes({drive,synced,state,linked,renewal,recovery,trusted,p
   const keys=[]
   for(const id of Object.keys(names)){
     const p=providers[id]||{}
-    if(p.key)keys.push(names[id]+(p.synced?' · encrypted copy in Drive':' · this tab only'))
+    if(p.key)keys.push(names[id]+(p.syncUnknown?' · loaded here, Drive copy unverified':
+      p.synced?' · encrypted copy in Drive':' · this tab only'))
     if(p.vip)keys.push('VIP · managed by OpenDoers')
   }
   const enabled=!manual&&Object.values(providers).some(p=>p.ready)
   if(enabled){
+    rows.push(['AI requests',Object.keys(names).filter(id=>providers[id]?.ready).map(route).join(' · ')])
     rows.push(['Estimates',destination(primary)],['Target suggestions',destination(targets)],['Chat',destination(chat)])
-    const reports=schedule.autoAI===false?'Off':!autoApproved(schedule)?'Ask before sending meal names':schedule.review?'Review before sending':destination(schedule.provider)
+    const reports=schedule.autoAI===false?'Off':!autoApproved(schedule)?'Ask before sending meal names':
+      !providers[schedule.provider]?.ready?'Not connected':schedule.review?'Review required before automatic requests can resume':
+      destination(schedule.provider)
     rows.push(['Manual Yummary',destination(schedule.provider)],['Auto Yummary',reports])
     rows.push(['Response repair',repair===true?
       'Local + AI · The same provider can reformat a reply and retry the original request once, including any photos. Applies to meals, targets and Yummary.':'Local only · No extra requests.'])
@@ -41,13 +45,16 @@ export function dataRoutes({drive,synced,state,linked,renewal,recovery,trusted,p
   rows.push(['API keys',keys.join('\n')||'No personal key loaded'])
   if(drive||linked)rows.push(['Drive services',!linked?'Reconnect to check authorization.':
     (drive?'Connected':'Connected · journal sync off')+(renewal?' · renewable session.':' · short-lived session.')])
+  rows.push(['Membership',!linked||!member?'Not checked for this connection':
+    member.unavailable?'Check unavailable · Reconnect Drive to retry.':
+    member.active?'VIP member at last check':'No VIP membership at last check'])
   rows.push(['AI usage','Request metadata, including temporary chat usage, goes into the encrypted journal, backups and readable JSON.'+
     (drive?' It syncs with Drive.':'')+' No message text or photos in the usage log. Hosting and AI services may keep operational logs.'])
   return rows
 }
 
 export function cacheLocation(cache){
-  if(!cache)return 'Could not check this browser’s photo settings.'
+  if(typeof cache?.meal!=='boolean'||typeof cache.chat!=='boolean')return 'Could not check this browser’s photo settings.'
   if(!cache.meal&&!cache.chat)return 'Both caches are off.'
   return 'Encrypted here. Meals '+(cache.meal?'up to 24 hours, 10 meals or 20 MB':'off')+' · Chat '+(cache.chat?'up to 30 days or 50 MB':'off')+'.'
 }
@@ -55,7 +62,7 @@ export function cacheLocation(cache){
 export function chatLocation(settings,drive){
   if(!settings)return 'Could not check chat settings.'
   if(settings.limit===0)return 'Saving is off.'
-  if(settings.limit!=='all'&&!Number.isSafeInteger(settings.limit))return 'Could not check chat settings.'
+  if(settings.limit!=='all'&&(!Number.isSafeInteger(settings.limit)||settings.limit<1))return 'Could not check chat settings.'
   const limit=settings.limit==='all'?'All chats':'Latest '+settings.limit
   return limit+' · encrypted in this browser'+(drive&&!settings.local?' · Drive sync enabled separately.':'.')
 }

@@ -143,28 +143,34 @@
       <h3>Privacy Center</h3>
       <details id="dataRoutes">
         <summary>Where your data goes<i data-icon="ChevronDown"></i></summary>
-        <p>Current settings for this journal. This panel reads saved settings locally.</p>
+        <p>This journal in this browser. These local checks show configured routes without contacting a provider.</p>
         <dl id="routeList"></dl>
+        <h3>Who can access what?</h3>
+        <details>
+          <summary>This device &amp; Google Drive<i data-icon="ChevronDown"></i></summary>
+          <dl id="storageRoutes"></dl>
+          <p>People who can unlock this journal can read its contents. Browser code and extensions can see data and keys in use. Your device handles biometric checks.</p>
+          <p>Drive can see file names, sizes and dates. Sync stores encrypted journal files, backups and eligible chats. Hidden app data can include earlier journals, file references, separate encrypted API keys and recovery settings.</p>
+          <p>Google access covers files created or opened with Menumoir (drive.file) and hidden app data (drive.appdata). With legacy Google recovery on, signing in can unlock the synced journal and keys.</p>
+          <div data-privacy-tools="yourData photoSettings"></div>
+        </details>
         <details>
           <summary>AI providers &amp; credentials<i data-icon="ChevronDown"></i></summary>
           <dl id="providerRoutes"></dl>
           <p>Personal requests and your key go directly to OpenAI or Google Gemini. VIP requests pass through OpenDoers to OpenAI using a managed key. Provider retention rules apply even to temporary chats.</p>
           <p>Meal updates can include notes, previous estimates and selected photos. Targets use the goal you review. For manual and automatic Yummary reports, the AI provider receives your saved goal, daily targets and nutrient statistics. Depending on the period, it also receives meal names, food labels or earlier summaries.</p>
           <p>Review Chat context before sending. Previous turns can include photos even after switching providers. Choose No context to omit journal data and prior turns.</p>
-          <p>Lock journal or reload to forget tab keys. Remove synced keys in AI settings and revoke compromised keys at the provider. Older Drive revisions may remain.</p>
-        </details>
-        <details>
-          <summary>Google Drive &amp; recovery<i data-icon="ChevronDown"></i></summary>
-          <p>Drive access covers files created or opened with Menumoir (drive.file) and hidden app data (drive.appdata). Google can see file names, sizes and dates. The Menumoir folder holds encrypted journals, backups and separately synced chats.</p>
-          <p>Hidden app data can include file references, earlier journals, encrypted API keys and recovery settings. With recovery on, Drive holds a wrapped journal key. OpenDoers supplies the account-specific key to unwrap it after Google sign-in.</p>
-          <p>To retire legacy Google recovery, replace your key under Recovery key while synced with Drive. Backups and older revisions can still work with earlier credentials. Revoke app access in Google to end authorization.</p>
+          <p>Key status describes loaded keys. A different encrypted key or earlier revision may still exist in Drive. Manual only pauses AI features. A confirmed API test can still send a sample.</p>
+          <div data-privacy-tools="aiSettings featureSettings repairSettings processingSettings"></div>
         </details>
         <details>
           <summary>What OpenDoers can access<i data-icon="ChevronDown"></i></summary>
           <p>Hosting can reveal your IP address and request times. The hosted sign-in service handles Google codes and tokens that allow access to app files. It does not normally read your journal. With recovery enabled, someone controlling that service with access to those files could decrypt the journal.</p>
-          <p>Membership checks use your Drive identity and email. The service keeps account and invitation hashes for membership. VIP requests expose submitted content and replies to the service.</p>
-          <p>For Drive journals, the app sends a hashed period identifier to Menumoir before both manual and automatic AI requests for Yummary. The service stores a combined account and period hash and the reservation time. An existing reservation blocks another automatic request for that period. A manual retry is possible after five minutes and may cost extra.</p>
-          <p>Personal AI calls bypass OpenDoers. The app decrypts your journal here. Code delivered by the host, future updates and browser extensions could read unlocked data and keys in use.</p>
+          <p>Each authenticated membership request asks Google for your Drive account ID and email again. This includes status checks, invitations, VIP requests and report reservations. The Pages service checks administrator access and sends an account hash and admin flag to the Worker. VIP requests expose submitted content and replies to the service.</p>
+          <p>For Drive journals, the app sends a hashed period identifier to Menumoir before both manual and automatic AI requests for Yummary. This applies even with your own API key. The reservation excludes the key and journal content. Cloudflare D1 stores a combined account and period hash and the reservation time. An existing reservation blocks another automatic request for that period. A manual retry is possible after five minutes and may cost extra.</p>
+          <p>Personal AI prompts go directly to the provider. Code delivered by the host, including future updates, could read unlocked data and keys in use.</p>
+          <div data-privacy-tools="offlineSettings"></div>
+          <p>Review the source and privacy changes below before switching versions.</p>
         </details>
         <details>
           <summary>Retention &amp; deletion<i data-icon="ChevronDown"></i></summary>

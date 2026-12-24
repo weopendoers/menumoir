@@ -195,7 +195,10 @@ html.covered body>:not(#screenLock),html.covered body>:not(#screenLock) *{visibi
 html.covered dialog:not(#screenLock)::backdrop{background:transparent}
 html.covered{overflow:hidden}
 
-#dataRoutes summary,#activityPanel summary{color:var(--green);font-size:15px;font-weight:600;gap:8px}
+#dataRoutes summary,#activityPanel summary,.source-review summary{color:var(--green);font-size:15px;font-weight:600;gap:8px}
+#privacyPanel [data-privacy-tools]{display:flex;flex-wrap:wrap;gap:0 16px}
+#privacyPanel [data-privacy-tools] button{min-height:44px;width:auto;max-width:100%;text-align:left;padding:6px 0}
+#privacyPanel #routeList{background:var(--mint);margin-bottom:16px}
 #dataRoutes dl{margin:12px 0 4px;font-size:14px;line-height:1.45;background:white;border-radius:14px;padding:4px 14px}
 #dataRoutes dt{font-weight:600;padding-top:9px}
 #dataRoutes dd{margin:2px 0 0;color:#4d6055;white-space:pre-line;padding-bottom:9px}
