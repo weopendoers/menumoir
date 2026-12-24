@@ -30,8 +30,8 @@ test('report disclosures use native summaries with a single decorative chevron i
     analysis:{...analysis,brief:{highlights:['Example <highlight>']}}}
   for(const html of [yummaryView({kind:'daily',report}),reportContent(report)]){
     const rows=[...html.matchAll(/<details[^>]*>\s*<summary>([^<]+)(.*?)<\/summary>/g)]
-    assert.deepEqual(rows.map(row=>row[1]),['Daily targets at generation','Compare with previous day',
-      'Short version','Local nutrient review','Logged nutrient averages'])
+    assert.deepEqual(rows.map(row=>row[1]),['Compare with previous day','Local nutrient review',
+      'Logged nutrient totals','Short version','Daily targets at generation'])
     for(const [,,marker] of rows){
       assert.match(marker,/^<svg [^>]*aria-hidden="true"><use href="\/icons.svg#ChevronDown"\/><\/svg>$/)
     }
@@ -43,7 +43,7 @@ test('report disclosures use native summaries with a single decorative chevron i
 test('archived flags without meal amounts work and pending days suppress shortfalls',()=>{
   const findings=daily.findings.map(flag=>({...flag,mealValue:undefined,partial:true}))
   const html=reportContent({...daily,findings,analysis,pendingMeals:1})
-  assert.match(html,/at least 2,500 mg/)
+  assert.match(html,/2,500 mg, above the limit \(2,300 mg\)\. Partial total\./)
   assert.match(html,/Top logged source · &#60;Example soup&#62;\./)
   assert.doesNotMatch(html,/below the reference|undefined|NaN/)
 })

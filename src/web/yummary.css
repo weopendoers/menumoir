@@ -63,3 +63,13 @@ button.food-bar:hover,.food-line button:hover,.food-links button:hover{color:var
  .guide-pair .guide-entry svg{display:none}
  .report-overview dt{font-size:11px}
 }
+
+.health-report li>small{display:block;color:var(--muted);font-size:13px}
+.health-report .report-coverage{color:var(--ink);border-left:3px solid #c48751;padding-left:10px}
+
+.nutrient-reading{min-width:0}
+.nutrient-reading .nutrient-change{margin:0 0 5px;color:var(--ink);font-weight:600}
+.nutrient-reading .link{min-height:44px;text-align:left}
+.nutrient-reading .link svg{flex:none}
+.chart .stats>div{min-width:0;overflow-wrap:anywhere}
+.chart .stats>div>small{font-size:12px}

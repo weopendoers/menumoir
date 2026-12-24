@@ -1,5 +1,6 @@
 import {nutrients as N} from './nutrients.mjs'
-import {icon,num,addDays,short,esc,total,completeNutrient,groupOptions,groupByDay,dayName} from './ui.mjs'
+import {icon,num,addDays,short,monthDay,esc,total,completeNutrient,groupOptions,groupByDay,dayName} from './ui.mjs'
+import {recordedAmount,dayCountLabel,loggedCoverage} from './nutrient-display.mjs'
 import {trendHeading,windowStart} from './trend-window.mjs'
 
 const span=(a,b)=>(Date.parse(b)-Date.parse(a))/86400000+1
@@ -68,13 +69,14 @@ export function periodDetail(entries,start,end,key){
   const metric=metricFor(key)
   const days=daysWithEntries(entries,key).filter(d=>d.date>=start&&d.date<=end)
   if(!days.length)return '<p>No meals logged for this period.</p>'
-  return `<p>${metric.name} and meal times by local date. Totals include only recorded values.</p>`+
+  const basis=key==='count'?'':' Partial totals can increase when estimates or missing values are added.'
+  return `<p>${metric.name} and meal times by local date.${basis}</p>`+
     days.map(({date,rows,value,complete})=>{
       const times=rows.map(row=>row.local.slice(11,16)).sort()
       return `<button class="entry" data-day="${date}">
         <span class="time">${short(date)}<small>${date.slice(0,4)}</small></span>
         <span class="detail"><b>${dayName(date)} · ${plural(times.length,'meal')}</b><small>${times.join(' · ')}</small></span>
-        <span class="amount">${num(value)} <small>${unitFor(metric,value)}${value!=null&&!complete?' · Partial':''}</small></span>${icon('ChevronRight',16)}</button>`
+        <span class="amount">${esc(recordedAmount(value,metric.unit))}${value==null?'':' <small>'+unitFor(metric,value)+(complete?'':' · Partial')+'</small>'}</span>${icon('ChevronRight',16)}</button>`
     }).join('')
 }
 
@@ -111,9 +113,34 @@ export function charts(entries,end,range,metric,goals={},trends={layout:['kcal']
     </div>`
 }
 
+function nutrientReading(recorded,known,complete,metric){
+  if(!recorded.length)return '<p class="coverage">Log a meal to see recorded amounts in this window.</p>'
+  const partial=known.length-complete.length
+  const coverage=`<p class="coverage">Average uses ${dayCountLabel(known.length)} with values. Logged days · ${loggedCoverage(recorded.length,known.length,complete.length)}. A day counts as complete when every logged meal has a value for this nutrient and no estimate is pending.${partial?' Striped bars include partial totals.':''}</p>`
+  const latest=complete.at(-1)
+  const prior=complete.at(-2)
+  let change=''
+  if(prior){
+    const before=esc(recordedAmount(prior.value,metric.unit)),after=esc(recordedAmount(latest.value,metric.unit))
+    const date=prior.date.slice(0,4)===latest.date.slice(0,4)?short:value=>value
+    change=before===after?`Latest complete days · ${after} ${metric.unit} on both ${date(prior.date)} and ${date(latest.date)}.`:
+      `Latest complete days · ${before} ${metric.unit} on ${date(prior.date)} → ${after} ${metric.unit} on ${date(latest.date)}.`
+  }
+  const gap=recorded.findLast(day=>!day.complete)
+  const review=gap||latest
+  const action=review?reviewDayLink(review.date,metric.name,!!gap):''
+  return `<div class="nutrient-reading">${change?'<p class="nutrient-change">'+change+'</p>':''}${coverage}${action}</div>`
+}
+
+function reviewDayLink(date,nutrient,incomplete){
+  const label=incomplete?'Review incomplete entries':'See logged meals'
+  const day=monthDay(date)+', '+date.slice(0,4)
+  return `<button type="button" class="link" data-day="${date}" aria-label="${label} on ${day} for ${nutrient}">${label} on ${day}${icon('ChevronRight',14)}</button>`
+}
+
 function chartCards(data,range,key,goals,multi,last){
   const {days,recorded,known,items}=data
-  const complete=known.filter(day=>day.complete).length
+  const complete=known.filter(day=>day.complete)
   const density=days>90
   const count=recorded.reduce((sum,i)=>sum+i.rows.length,0)
   const metric=metricFor(key)
@@ -137,9 +164,9 @@ function chartCards(data,range,key,goals,multi,last){
       const line=amount/max
       if(line>bottom&&(line-bottom)*180<24)bottom=line
     }
-    const full=num(value)
-    const compact=value.toLocaleString('en-US',{maximumSignificantDigits:4,useGrouping:false})
-    const label=full.length<=5?full:`<span>${full}</span><span>${compact}</span>`
+    const full=recordedAmount(value,metric.unit)
+    const compact=(metric.unit==='kcal'?Math.round(value):value).toLocaleString('en-US',{maximumSignificantDigits:4,useGrouping:false})
+    const label=full.length<=5?esc(full):`<span>${esc(full)}</span><span>${compact}</span>`
     return `<b style="bottom:${bottom*100}%">${label}</b>`
   }
   const labels=items.map(({from},i)=>{
@@ -155,7 +182,8 @@ function chartCards(data,range,key,goals,multi,last){
       const title=single?from:from+' – '+to
       const rows=timing?chunk.flatMap(d=>d.rows):[]
       const partial=chunk.some(day=>day.value!=null&&!day.complete)
-      let caption=title+' · '+(value==null?'No data':num(value)+' '+unitFor(metric,value)+(single?'':' per day over '+plural(filled,'day')))
+      const missing=chunk.length?'Unknown · no recorded '+metric.name.toLowerCase():'No data · no meals logged'
+      let caption=title+' · '+(value==null?missing:recordedAmount(value,metric.unit)+' '+unitFor(metric,value)+(single?'':' per day over '+plural(filled,'day')))
       if(partial)caption+=' · includes partial totals'
       if(timing)caption=title+' · '+(!rows.length?'No meals logged':single&&!density?rows.map(e=>e.local.slice(11,16)+' '+e.name).join(', '):plural(chunk.length,'day')+' · '+plural(rows.length,'meal'))
       let marks=''
@@ -182,11 +210,14 @@ function chartCards(data,range,key,goals,multi,last){
   }
   const picker=multi?'':`<select id="metric" aria-label="Metric"><option value="count" ${key==='count'?'selected':''}>Meal count</option>${groupOptions(key)}</select>`
   const title=multi||key==='count'?metric.name:'Daily intake'
+  const partial=complete.length<known.length
+  const highComplete=complete.some(day=>day.value===high)
+  const stat=(label,value,note)=>`<div>${label}<b>${esc(recordedAmount(value,metric.unit))} ${value==null?'':'<small>'+unitFor(metric,value)+'</small>'}</b>${note?'<small>'+note+'</small>':''}</div>`
   const card=`<section class="card chart" aria-label="${metric.name}" data-chart="${key}">
     <div class="caption"><h2>${icon('ChartColumn')}${title}</h2>${picker}${multi?legend:''}</div>
-    <div class="stats"><div>Daily average<b>${num(average)} <small>${unitFor(metric,average)}</small></b></div><div>Daily high<b>${num(high)} <small>${unitFor(metric,high)}</small></b></div><div>Days logged<b>${recorded.length} <small>/ ${num(days)}</small></b></div></div>
+    <div class="stats">${stat('Daily average',average,partial?'Includes partial totals':'')}${stat('Daily high',high,partial?(highComplete?'Complete logged total':'Partial total'):'')}<div>Days logged<b>${recorded.length} <small>/ ${num(days)}</small></b></div></div>
     <div class="chart-notes">
-      ${key==='count'?'<p class="coverage">Average uses logged days.</p>':`<p class="coverage">Average uses ${plural(known.length,'day')} with values · ${complete} complete with no pending estimates. ${complete<known.length?'Striped bars include partial totals.':''}</p>`}
+      ${key==='count'?'<p class="coverage">Average uses logged days.</p>':nutrientReading(recorded,known,complete,metric)}
       ${multi?'':legend}
     </div>
     ${graph()}</section>`
