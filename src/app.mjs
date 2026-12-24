@@ -44,7 +44,7 @@ import {photoCache} from './photo-cache.mjs'
 import {chatView} from './chat.mjs'
 import {rotateChats} from './chat-history.mjs'
 import {journal,view} from './journal.mjs'
-import {journalSync,syncRetries} from './journal-sync.mjs'
+import {journalSync,journalWatch,syncRetries} from './journal-sync.mjs'
 import {mealConflict} from './web/meal-conflict.mjs'
 import { material, importMaterial, seal, unseal, historyExtends, mergeHistory, change, summary } from './core.mjs'
 const $=id=>document.getElementById(id)
@@ -134,7 +134,7 @@ function restoreKeys({values,revision,marker}){
     const source=personalSources.get(id)
     if(values[id]){
       driveKeys.add(id)
-      if(!forgottenKeys.has(id)&&(!source||source.kind==='drive'&&(revision!==syncedRevision||marker!==source.record)))
+      if(!unreadableKeys.has(id)&&!forgottenKeys.has(id)&&(!source||source.kind==='drive'&&(revision!==syncedRevision||marker!==source.record)))
         setPersonal(id,values[id],{kind:'drive',record:marker})
     }else{
       driveKeys.delete(id)
@@ -1158,7 +1158,7 @@ function endSession(){
   location.replace(location.pathname)
 }
 $('logoutHome').onclick=$('logout').onclick=()=>task(keys?$('preferences'):$('login'),async()=>{
-  if(keys&&!confirm('Log out and remove the saved journal key and Drive connection from this browser? Your encrypted records stay here. Restoring Face ID requires your original passkey. Google stays signed in.'))return
+  if(keys&&!confirm('Log out and remove the saved journal key and Drive connection from this browser? Your encrypted records and any encrypted browser API keys stay here. Restoring Face ID requires your original passkey. Google stays signed in.'))return
   try{revokeSchedule()}catch{}
   localStorage.setItem(slot+':logout',crypto.randomUUID())
   localStorage.removeItem(slot+':grant')
@@ -2408,6 +2408,11 @@ const background=journalSync({
       check()
       return cloud.sync({events:snapshotEvents,keys,writer,anchor,check})
     }
+    // Fetch the independent key file alongside the journal. Apply it only
+    // after the account, session and merged journal have passed their checks.
+    check()
+    const credentials=!ai.managed&&!maximum().keysPaused?
+      driveCredentialSnapshot().then(credentials=>({credentials}),()=>({keyError:true})):null
     // Never wait for the local edit queue while holding the Drive lock.
     const merged=await (navigator.locks?navigator.locks.request(slot,run):run())
     check()
@@ -2415,10 +2420,7 @@ const background=journalSync({
       await checkMembership(cloud,metadata,firstSync&&viaInvite,guard)
       check()
     }
-    if(!ai.managed&&!maximum().keysPaused){
-      try{merged.credentials=await driveCredentialSnapshot()}
-      catch{merged.keyError=true}
-    }
+    if(credentials)Object.assign(merged,await credentials)
     check()
     if(!cloud.available())throw Error('Reconnect Google Drive.')
     return merged
@@ -2578,7 +2580,23 @@ function pull(){
 window.addEventListener('online',()=>{pull();void completeRecoveryRotation()})
 window.addEventListener('offline',()=>{refresh.sync(status());privacy.refreshSummary()})
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)void pull()})
-setInterval(()=>{if(!document.hidden)void pull()},120000)
+const probe=journalWatch({
+  current:()=>!document.hidden&&!busy&&connected&&!invalidated&&keys&&mode==='drive'&&
+    !protectedHere()&&!background.running()&&!retries.blocked()&&navigator.onLine?cloud:null,
+  changed:service=>service.journalChanged(verified?.count),
+  refresh:pull,
+  failed(error){
+    syncFailed(error)
+    refresh.sync(status())
+    displayProof()
+  }
+})
+let ticks=0
+setInterval(()=>{
+  if(document.hidden)return
+  if(++ticks%6===0)pull()
+  else void probe()
+},20000)
 try{
   const pending=returning()
   startScreen({skipTrust:!!pending,launch:!pending,continuation})

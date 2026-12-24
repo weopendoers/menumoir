@@ -5,6 +5,7 @@ export function listing(files,url){
   return [...files.values()].filter(f=>{
     const hidden=f.parents?.[0]==='appDataFolder'
     if(f.trashed||hidden!==(space==='appDataFolder'))return false
+    if(filter.includes("key='role' and value='journal'")&&f.appProperties?.role!=='journal')return false
     return hidden?filter.includes("name = '"+f.name+"'"):filter.includes("value='"+f.appProperties?.menumoir+"'")
   }).map(({contents,...meta})=>meta)
 }

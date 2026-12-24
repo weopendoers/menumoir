@@ -350,7 +350,7 @@
         <label class="trust"><input type="radio" name="keyStorage" id="sessionKey" value="session" checked> Use for this session only</label>
         <div id="deviceKeyBox" hidden>
           <label class="trust"><input type="radio" name="keyStorage" id="deviceKey" value="device" aria-describedby="deviceKeyHint"> Save encrypted in this browser</label>
-          <p class="hint" id="deviceKeyHint">Available after journal unlock, even while Drive sync is pending. This copy stays out of Drive and backups.</p>
+          <p class="hint" id="deviceKeyHint">Anyone who unlocks this journal here can use the key, even while Drive syncs. This copy stays out of Drive and backups.</p>
         </div>
         <div id="syncKeyBox" hidden>
           <label class="trust"><input type="radio" name="keyStorage" id="syncKey" value="drive" aria-describedby="syncKeyHint"> Encrypt and sync to my Google Drive</label>
