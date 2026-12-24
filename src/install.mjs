@@ -31,6 +31,6 @@ export function setupInstall(onStatus,reloadBlocker){
   }
   window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();pendingPrompt=event;update()})
   window.addEventListener('appinstalled',()=>{pendingPrompt=null;update()})
-  setupUpdates(report,()=>show(),reloadBlocker)
+  show.onManual=setupUpdates(report,()=>show(),reloadBlocker)
   return show
 }

@@ -1,5 +1,5 @@
 import {maximumState,checkMaximum,changeMaximum,guardPersonal,maximumSuffix,maximumNotice,pausedNotice,
-  changedNotice,manualUpdates,protectUpdates,protectSchedule} from './maximum-privacy.mjs'
+  changedNotice,protectUpdates,protectSchedule} from './maximum-privacy.mjs'
 import {reserveReport,periodId} from './automatic.mjs'
 import {folderLink} from './drive-folder.mjs'
 import {readableJournal} from './exports.mjs'
@@ -1111,7 +1111,7 @@ async function changeProtection(action){
     await task($('preferences'),async()=>{
       try{
         const apply=()=>changeMaximum({storage:localStorage,slot,action,previous,check,
-          manualOnly:()=>manualUpdates(updateService),
+          manualOnly:updatePrivacy.manualOnly,
           async makeLocal(){
             if(mode==='drive')await cache(events,keys,'local')
             if(mode!=='local'||JSON.parse(readCache()).mode!=='local')throw Error('Could not verify the local journal. Check Storage & sync.')
@@ -1236,6 +1236,7 @@ await updatePrivacy.verify()
 protectSchedule($('featureSettings'),protectedHere)
 protectSchedule(document.querySelector('main + dialog'),protectedHere)
 const install=setupInstall(value=>settings.status('offlineSettings',value),reloadBlocker)
+updatePrivacy.onManual=install.onManual
 $('skipAI').onclick=settings.close
 function settingsSummary(){
   const id=selectedAI(),api=apiFor(id)

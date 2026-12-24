@@ -332,4 +332,13 @@ export function setupUpdates(report,show,reloadBlocker=()=>''){
       if(registration.active&&!service.controller)report('Reopen','Save edits and reopen to use the installed version.')
     }).catch(()=>report('Unavailable','Offline access unavailable. Enable site storage and reload.'))
   }
+  // The worker notifies other windows only. Adopt the confirmed revision here
+  // without starting a poll. Queue a status refresh if another action is busy.
+  return function onManual(next){
+    if(!service.controller||next.mode!=='manual'||state&&next.revision<=state.revision)return
+    if(busy||next.current.build!==build)return run('status')
+    state=next
+    render()
+    $('checkUpdate').disabled=!!state.planned
+  }
 }

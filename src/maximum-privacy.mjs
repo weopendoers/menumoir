@@ -75,6 +75,7 @@ export async function manualUpdates(service,choice=requestChoice){
   const state=await choice(worker,'status')
   const next=state.mode==='manual'?state:await choice(worker,'mode',state,{mode:'manual'})
   if((service.controller&&service.controller!==worker)||next.mode!=='manual')throw Error('Manual update checks could not be verified. Try again.')
+  return next
 }
 
 export function protectUpdates(storage,root,select,service){
@@ -96,9 +97,14 @@ export function protectUpdates(storage,root,select,service){
       display()
     }
   },true)
+  const policy={display,verify,manualOnly}
+  async function manualOnly(){
+    const next=await manualUpdates(service)
+    if(next)policy.onManual?.(next)
+  }
   async function verify(){
     if(!display())return
-    try{await manualUpdates(service)}
+    try{await manualOnly()}
     catch{document.getElementById('updateResult').textContent='Could not verify manual update checks. Reopen online and check App updates.'}
   }
   window.addEventListener('storage',event=>{
@@ -108,7 +114,7 @@ export function protectUpdates(storage,root,select,service){
   service?.addEventListener('message',e=>{
     if(e.source===service.controller&&e.data?.type==='app-choice-changed')void verify()
   })
-  return {display,verify}
+  return policy
 }
 
 // Both schedule editors are created on demand. Keep their old schedule data

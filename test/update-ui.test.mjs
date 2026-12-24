@@ -4,6 +4,7 @@ import {bundle} from '../build.mjs'
 import {installation} from './update-worker.mjs'
 import {setupUpdates} from '../src/updates.mjs'
 import {setupInstall} from '../src/install.mjs'
+import {protectUpdates,changeMaximum} from '../src/maximum-privacy.mjs'
 
 function control(tag){
   return {tag,hidden:true,children:[],textContent:'',append(child){
@@ -90,6 +91,43 @@ test('update controls render verified notes, allow a skipped build to be selecte
   assert.match(get('updateResult').textContent,/Reconnect/)
   await get('verifyUpdate').onclick()
   assert.match(get('updateResult').textContent,/passed SHA-256/)
+})
+
+for(const initial of ['ask','automatic','manual'])test('Maximum Privacy updates this window from '+initial+' without polling',async t=>{
+  const site=bundle(''),app=installation(site)
+  await app.cycle()
+  if(initial!=='ask')await app.send('mode',await app.send(),{mode:initial})
+  if(initial==='automatic'){
+    app.release(bundle('123-demo.apps.googleusercontent.com'))
+    const checked=await app.send('check',await app.send())
+    await app.send('accept',checked,{hash:checked.pending.hash})
+    app.release(site)
+  }
+  const {get,install,ready,navigation}=view(t,app,site)
+  await ready
+  await new Promise(setImmediate) // Let the initial offline status check finish.
+  const slot='fictional',data=new Map()
+  const storage={get length(){return data.size},key:i=>[...data.keys()][i],getItem:k=>data.get(k)??null,
+    setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)}
+  const mode=get('updateMode')
+  mode.addEventListener=()=>{}
+  assert.equal(get('checkUpdate').disabled,initial==='automatic')
+  const policy=protectUpdates(storage,slot,mode,navigator.serviceWorker)
+  policy.onManual=install.onManual
+  const start=app.requests.length
+  navigator.onLine=true
+  await changeMaximum({storage,slot,action:'enable',manualOnly:policy.manualOnly,makeLocal(){},check(){}})
+  policy.display()
+  install(get('offlineSettings'))
+  assert.equal((await app.send()).mode,'manual')
+  assert.equal(mode.value,'manual')
+  assert.equal(app.requests.length,start)
+  assert.match(get('modeHint').textContent,/Only check for app releases when you ask/)
+  assert.equal(get('checkUpdate').disabled,false)
+  await get('checkUpdate').onclick()
+  assert.equal(get('updateResult').textContent,'You have the latest build.')
+  assert.deepEqual(app.requests.slice(start).map(r=>r.path),['release.txt'])
+  assert.deepEqual(navigation,[])
 })
 
 test('locking a journal keeps the saved installation mode when reopening Install & updates',async t=>{
