@@ -6,7 +6,7 @@ import {settingsNavigation} from '../src/settings.mjs'
 const files=bundle()
 const groups={
   yourData:['target','drivePass','driveFolder'],
-  privacyPanel:['dataRoutes','lockDelay','hidePreview','routeList'],
+  privacyPanel:['dataRoutes','lockDelay','hidePreview','routeList','providerRoutes','activityPanel','activityEnabled','activityList'],
   backups:['readable','transfer','backupStatus'],
   aiSettings:['provider','useBenefit','aiModel','aiEffort'],
   guidanceSettings:['mealMode','foodModel'],
@@ -19,7 +19,7 @@ const groups={
 }
 const actions={
   yourData:['linkSettings','switchAccount','verifyDrive','applyStorage'],
-  privacyPanel:['configureDevice','disableDevice','privacyChats','security'],
+  privacyPanel:['clearActivity','configureDevice','disableDevice','privacyChats','security'],
   backups:['download','import','driveBackup','downloadChats','importChats','exportJson','exportCsv','receive','receiveReports','chooseTransfer','replaceMeals'],
   aiSettings:['skipAI','connectKey','testKey','forget'],
   guidanceSettings:['foodChoice'],

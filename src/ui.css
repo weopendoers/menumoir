@@ -187,7 +187,7 @@ html.covered body>:not(#screenLock),html.covered body>:not(#screenLock) *{visibi
 html.covered dialog:not(#screenLock)::backdrop{background:transparent}
 html.covered{overflow:hidden}
 
-#dataRoutes summary{color:var(--green);font-size:15px;font-weight:600;gap:8px}
+#dataRoutes summary,#activityPanel summary{color:var(--green);font-size:15px;font-weight:600;gap:8px}
 #dataRoutes dl{margin:12px 0 4px;font-size:14px;line-height:1.45;background:white;border-radius:14px;padding:4px 14px}
 #dataRoutes dt{font-weight:600;padding-top:9px}
 #dataRoutes dd{margin:2px 0 0;color:#4d6055;white-space:pre-line;padding-bottom:9px}
@@ -278,7 +278,23 @@ html.covered{overflow:hidden}
 #settingsBody #skipAI{font-weight:600}
 #settingsBody #dataRoutes a{min-height:44px}
 #checkBox,#modelSettings{margin:18px 0 0;border-top:1px solid var(--line);padding-top:8px}
-#dataRoutes summary{border-top:0;padding-top:0}
+#dataRoutes>summary{border-top:0}
+#dataRoutes details:not([open]) summary svg{transform:none}
+#dataRoutes details summary{font-size:14px}
+#dataRoutes details[open]{padding-bottom:12px}
+#dataRoutes details dl{margin-top:0}
+#dataRoutes p,#activityPanel p{color:#4d6055}
+#activityState{margin-left:auto;font-size:13px;background:var(--mint);padding:2px 10px;border-radius:12px}
+#activityPanel .trust{min-height:44px}
+.activity-actions{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 12px}
+#activityPanel .activity-actions p{font-size:13px;flex:1 1 120px}
+#settingsBody #clearActivity{color:#9e3d20;font-size:14px}
+#activityList{margin:0;padding:0;list-style:none;background:var(--dialog-bg);border-radius:14px}
+#activityList:not(:empty){margin:4px 0 16px;padding:0 14px}
+#activityList li{padding:10px 0;font-weight:550;font-size:14px}
+#activityList li+li{border-top:1px solid var(--line)}
+#activityList time{display:block;color:#4d6055;font-weight:400;font-size:13px}
+#activityPanel:has(#activityList:empty)[open]{padding-bottom:10px}
 #dataRoutes dl{background:var(--dialog-bg)}
 #dataRoutes .link{display:flex}
 #privacyPanel .error:empty{display:none}

@@ -346,7 +346,7 @@ export function drive(request=fetch,renew){
       file.etag=cached.etag
       events=mergeHistory(events,opened.events)
     }
-    return {events,keys,files,layout}
+    return {events,keys,files,layout,recovery:!!record?.recovery}
   }
   async function sync({events,keys,pass,anchor,writer,check,expected}){
     const remote=await inspect(pass||keys,anchor)
@@ -381,7 +381,7 @@ export function drive(request=fetch,renew){
       for(const file of journals)await visible.remember(verified,file.id,check)
     }
     check()
-    return {events:merged,keys:key,anchor:anchor||journals[0].id,
+    return {events:merged,keys:key,anchor:anchor||journals[0].id,recovery:remote.recovery,
       verified:{name:journals[0].name,count:journals.length,folder:layout.root.id,folderName:layout.root.name,
         migrated:migrating,at:new Date().toISOString()}}
   }

@@ -108,7 +108,11 @@ Usage metadata starts with this release and stays in the encrypted journal, incl
 - **Reports.** AI reports share the full saved goal and nutrient statistics. Daily and weekly requests include meal names. Longer periods use food labels and counts. Reports exclude meal notes and photos.
 - **Chat.** By default, messages share your goal, daily targets, today's meals with notes and up to five prior exchanges, including available photos. Preview **Context** to choose entries, dates or nutrient totals. **No context** excludes journal data and earlier messages. A temporary chat skips saved history. [Chat controls](../CHAT.md) explain retention and encrypted sync.
 
-Check **Settings → Privacy & Security → Where your data goes** for your current choices. See [Privacy and data use](https://menumoir.weopendoers.org/privacy) for details.
+Open **Settings → Privacy & Security → Privacy Center**. Expand **Where your data goes** to check current routes, loaded keys, Drive permissions and what OpenDoers can access. For example, Google recovery can unlock your synced journal and keys through your Google account. It requires trusting the sign-in service. The panel shows the last known recovery setting or an unknown status until you reconnect and sync. Viewing it makes no test request.
+
+**Local activity** starts off. Turn on **Keep an activity log** to see the latest 50 unlocks, completed Drive checks, verified Drive backups, download requests and AI sends, including temporary chats. Entries show time, action and, for AI, provider route and photo or context indicators. A request can fail after it appears here. The journal key encrypts these entries in this browser only. They stay out of sync, exports and backups. Turn recording off to keep earlier entries, or choose **Clear activity** to remove them. Changing the journal key also clears the log. AI usage and cost records remain separate.
+
+See [Privacy and data use](https://menumoir.weopendoers.org/privacy) for details.
 
 ## Explore the project
 

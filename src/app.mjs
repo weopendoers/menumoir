@@ -23,6 +23,7 @@ import {usageMeter,budgetChanges,BudgetError} from './usage.mjs'
 import {usagePanel} from './web/usage-panel.mjs'
 import {featurePanel,modelLabel} from './web/ai-features.mjs'
 import {settingsNavigation} from './settings.mjs'
+import {activityPanel} from './privacy-activity.mjs'
 import {faceIDReady,privacyControls} from './privacy-controls.mjs'
 import {deviceKey} from './device.mjs'
 import {journalLimit,defaultModel,availableModels,providerFor,efforts} from './api.mjs'
@@ -115,13 +116,15 @@ let syncRequested=false,firstSync=false,syncError=''
 const retries=syncRetries(()=>void requestSync())
 let events=[],keys,mode='local',snapshot='',provider='none',sample=false,busy=false
 let trusted,verified,metadata,previousModel,previousMealMode,deviceRecord,passFallback=false,savedSalt
+const activity=activityPanel({storage:localStorage,session:()=>({slot,keys,valid:!sample&&!invalidated&&!!keys})})
 const privacy=privacyControls({
-  checkTab,summary:showDataRoutes,
+  checkTab,summary:showDataRoutes,resumed:()=>activity.record('unlock'),
   manageHistory:(visible,changed)=>chat.manageHistory(visible,changed),
   session:()=>({slot,keys,record:deviceRecord}),
   changed:record=>{
     deviceRecord=record
     remembered=true
+    privacy.refreshSummary()
     settingsSummary()
     void rememberDrive()
     try{localStorage.setItem(slot+':device-change',crypto.randomUUID())}catch{}
@@ -398,6 +401,7 @@ async function cache(next,newKeys=keys,target=mode,link=anchor,access){
   }
   const prior=keys
   events=next;keys=newKeys;mode=target;anchor=link
+  if(!sample&&savedSalt&&savedSalt!==keys.salt)activity.open(true)
   savedSalt=keys.salt
   if(deviceRecord&&deviceRecord.journalSalt!==newKeys.salt){
     remembered=false
@@ -552,6 +556,8 @@ async function openJournal(resuming=false,recover=false,validate){
   validate?.()
   if(rekeyed||!snapshot||target!==JSON.parse(snapshot).mode)await cache(state.events,state.keys,target,anchor,rekeyed?state:undefined)
   else {events=state.events;keys=state.keys;mode=target}
+  activity.open()
+  if(reopening||state.files?.length)activity.record(recover?'recover':'unlock')
   restoreAIPrivacy()
   localStorage.removeItem(slot+':logout')
   try{accounts.remember(slot)}catch{notify('This browser could not remember your last account.')}
@@ -621,6 +627,10 @@ async function securityDialog(recovered=false){
   if(drive&&(!connected||!anchor||!cloud.available()))throw Error('Sync this journal with Google Drive before changing protection.')
   const settings=drive?await cloud.protection(account,anchor):{}
   if(settings.salt&&settings.salt!==keys.salt)throw Error('Reconnect and enter the latest passphrase.')
+  if(drive){
+    metadata.checkedRecovery=settings.enabled
+    privacy.refreshSummary()
+  }
   protectionEnabled=!!settings.enabled
   $('protection').reset()
   $('protection').querySelector('.error').textContent=''
@@ -657,6 +667,7 @@ $('protection').onsubmit=e=>{
       next=await cloud.protect({account,anchor,currentPass,oldProof:viaGoogle?proof:null,newPass,
         proof:enabled?proof:null,keys,check:checkTab})
       metadata.protection={enabled,salt:next.salt}
+      metadata.checkedRecovery=enabled
     }else{
       if(!$('currentBox').hidden)await openLocal(snapshot,currentPass)
       next=await derive(newPass)
@@ -667,6 +678,7 @@ $('protection').onsubmit=e=>{
     $('protect').close()
     $('securityStatus').textContent=(newPass?'Passphrase updated. ':'')+(mode==='drive'?'Google recovery is '+(enabled?'on.':'off.'):'')
     privacy.show()
+    privacy.refreshSummary()
     settingsSummary()
     void showPhotoSettings()
     $('securityStatus').scrollIntoView({block:'nearest'})
@@ -744,6 +756,7 @@ async function refreshDevice(){
     deviceRecord=latest?.verifier?latest:null
     remembered=!!latest?.key||canUseDevice()
     privacy.refreshProtection()
+    privacy.refreshSummary()
     settingsSummary()
   }catch{notify('Could not check device settings. Lock and reopen this journal.')}
 }
@@ -762,6 +775,7 @@ function lock(){
   startScreen({skipTrust:true})
 }
 function resetJournal(keepGrant=false){
+  activity.close()
   privacy.reset()
   deviceRecord=null
   stopSync()
@@ -833,6 +847,9 @@ function syncFailed(error){
 }
 
 function recordProof(merged){
+  activity.record('sync')
+  if(merged.verified.migrated)activity.record('backup')
+  if(metadata?.id===account)metadata.checkedRecovery=merged.recovery
   verified={...merged.verified,anchor:merged.anchor}
   try{localStorage.setItem(proofSlot(),JSON.stringify(verified))}catch{}
 }
@@ -860,6 +877,7 @@ function requestSync(manual=false){
   syncError=''
   notify('Saved locally. Syncing with Google Drive…',true)
   const pending=background.request()
+  privacy.refreshSummary()
   refresh.sync(status())
   displayProof()
   return pending
@@ -992,14 +1010,18 @@ function showDataRoutes(){
     providers[id]={ready:api.ready(),vip:!!api.managed,key:client.ready(),synced:synced.has(id)}
   }
   const model=chat.model()??store.featureModel('chat').model
-  const rows=dataRoutes({drive,synced:state==='synced',providers,primary:providerFor(store.featureModel('food').model),targets:providerFor(store.featureModel('targets').model),
+  const rows=dataRoutes({drive,state,synced:state==='synced',linked:cloud.available(),renewal:!!cloud.grant()?.ticket,
+    trusted:remembered,protectedKey:faceIDReady(deviceRecord,keys),
+    recovery:metadata?.id===account?metadata.checkedRecovery??metadata.protection?.enabled:undefined,
+    providers,primary:providerFor(store.featureModel('food').model),targets:providerFor(store.featureModel('targets').model),
     chat:model&&providerFor(model),
     schedule:{...schedule,provider:providerFor(schedule.model)},...aiPrivacy})
-  const list=$('routeList')
+  const list=$('routeList'),aiList=$('providerRoutes')
   list.replaceChildren()
-  function row(label,value){
+  aiList.replaceChildren()
+  function row(label,value,target=list){
     const text=node('dd',value)
-    list.append(node('dt',label),text)
+    target.append(node('dt',label),text)
     return text
   }
   row(...rows[0])
@@ -1007,12 +1029,15 @@ function showDataRoutes(){
   const cache=row('Photo cache','Checking…'),history=row('Chat history','Checking…')
   void photos().inspect().catch(()=>null).then(value=>cache.textContent=cacheLocation(value))
   void chat.privacy().catch(()=>null).then(value=>history.textContent=chatLocation(value,drive))
-  for(const pair of rows.slice(1))row(...pair)
+  const overview=['Device access','Google recovery','Drive services','AI requests','API keys','Estimates','Chat']
+  for(const [label,value] of rows.slice(1)){
+    row(label,value,overview.includes(label)?list:aiList)
+  }
 }
 const settings=settingsNavigation({
   icon,
   enter(id){
-    if(id==='privacyPanel')privacy.show()
+    if(id==='privacyPanel'){privacy.show();void activity.refresh()}
     if(id==='aiSettings')loadAISettings()
     if(id==='guidanceSettings'){
       $('mealModeStatus').textContent=''
@@ -1033,7 +1058,7 @@ const settings=settingsNavigation({
     if(id==='yourData')loadStorage()
   },
   leave(id){
-    if(id==='privacyPanel')privacy.hide()
+    if(id==='privacyPanel'){privacy.hide();activity.hide()}
     if(id==='aiSettings')$('apiKey').value=''
     if(id==='featureSettings'){featureView=null;$(id).replaceChildren()}
     if(id==='usageSettings'){usageRefresh=null;$(id).replaceChildren()}
@@ -1324,7 +1349,9 @@ function downloadFile(data,type,extension){
   const link=document.createElement('a')
   link.href=URL.createObjectURL(new Blob([data],{type}))
   link.download='Menumoir-'+nowDay()+'.'+extension
-  link.click();setTimeout(()=>URL.revokeObjectURL(link.href),20000)
+  link.click()
+  activity.record(extension)
+  setTimeout(()=>URL.revokeObjectURL(link.href),20000)
 }
 $('download').onclick=()=>task($('preferences'),async()=>{
   if(!keys)throw Error('Unlock the journal first.')
@@ -1354,6 +1381,7 @@ $('driveBackup').onclick=()=>task($('preferences'),async()=>{
   try{
     await synchronize()
     const file=await cloud.backup(events,keys,anchor,checkTab)
+    activity.record('backup')
     const verifiedAt=new Date()
     $('backupStatus').textContent='Verified '+verifiedAt.toLocaleString()+' · Backups / '+file
     try{localStorage.setItem(slot+':drive-backup',String(verifiedAt.getTime()));settingsSummary()}catch{}
@@ -1501,6 +1529,7 @@ $('replaceMeals').onclick=()=>task($('preferences'),async()=>{
   $('replaceMeals').hidden=true
   $('receipt').textContent='Verifying encrypted backup…'
   const backup=await cloud.backupBeforeTransfer(events,keys,anchor,checkTab,!!plan.packet)
+  activity.record('backup')
   $('receipt').textContent='Backup verified. Checking the transfer on Drive…'
   // Write a single new replica. Older offline copies still merge safely.
   const result=await cloud.sync({events:plan.next,expected:events,keys,anchor,writer:crypto.randomUUID(),check:checkTab})
@@ -1513,8 +1542,7 @@ $('replaceMeals').onclick=()=>task($('preferences'),async()=>{
       throw Error('Yummary verification failed. Sync and review before retrying.')
   }else if(await digest(activeMeals(remote))!==plan.hash)throw Error('Drive verification failed. Sync and review before continuing.')
   await cache(remote)
-  verified={...result.verified,anchor}
-  try{localStorage.setItem(proofSlot(),JSON.stringify(verified))}catch{}
+  recordProof(result)
   displayProof()
   recipient=null
   $('recipient').textContent=''
@@ -1680,7 +1708,10 @@ const chat=chatView({
       check()
       return cloud.syncChats({...current,history,check})
     }
-    return navigator.locks?navigator.locks.request(slot,run):run()
+    const merged=await (navigator.locks?navigator.locks.request(slot,run):run())
+    check()
+    activity.record('chats')
+    return merged
   },
   read:()=>view(events),
   check:checkTab,

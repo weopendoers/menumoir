@@ -11,6 +11,18 @@
 - **Settings → Storage & sync** shows the encrypted size and warns at 80% of the 96 MiB journal limit. Quotas, memory, browser eviction and space needed during a save can limit storage earlier. The app keeps revision history. It does not compact it automatically.
 - Exports and Drive snapshots still use one complete encrypted v1 file. Large Drive writes use an upload session and readback verification. A sync retry inventories and merges the remote versions again. It never resumes an interrupted request blindly.
 
+## Local activity
+
+In **Settings → Privacy & Security → Local activity**, recording starts off for each journal in this browser. It is a convenience history. Closing the tab, losing storage access or concurrent writes can leave gaps. A logged AI dispatch or download cannot establish completion or cost.
+
+| Source and trigger | Destination and form | Retention and removal | Evidence |
+| --- | --- | --- | --- |
+| Successful unlock, completed journal or chat Drive check, verified Drive backup or requested download | The current browser journal's local storage, encrypted with its journal key and bound to the storage slot. Minute and action only. | Latest 50 events across all types. Clear activity or change the journal key to discard entries. | [App hooks](src/app.mjs), [activity store](src/privacy-activity.mjs) |
+| AI dispatch, including temporary chat | The same encrypted list adds feature, provider route and two flags for photos and context. No content, credentials, identifiers or raw errors. | Same limit. Turning off recording keeps earlier entries. Clearing has no effect on AI usage or provider retention. | [Isolation, clear and rotation tests](test/privacy-activity.test.mjs) |
+| Enable, disable or clear | The local on/off setting and random version marker stay outside the ciphertext. Changing the version invalidates queued writes. | Clearing while enabled keeps recording on. Clear while disabled to remove the setting too. | [Activity store](src/privacy-activity.mjs) |
+
+The log never enters journal revisions, synced chat history, Drive files, encrypted backups or readable exports. Run `node --test test/privacy-activity.test.mjs test/privacy-summary.test.mjs test/cloud.test.mjs` with synthetic data.
+
 ## Overview preferences
 
 Opening a journal without preferences uses defaults and adds no layout revisions. [Overview storage](src/overview.mjs) reserves a separate ID outside the meal and setting ID ranges. A changed layout adds two revisions in one atomic save. The first carries versioned metadata in a v1-compatible schedule object. The second immediately marks that ID inactive. This keeps older v1 readers from rejecting an unknown setting kind or applying the metadata as a schedule. Never persist either revision separately or prune the parent. The actual report schedule has a different ID and history.

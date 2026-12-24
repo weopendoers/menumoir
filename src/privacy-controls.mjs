@@ -28,7 +28,7 @@ export function lockDue(left,minutes,now){
 
 const $=id=>document.getElementById(id)
 const error=(panel,message='')=>panel.querySelector('.error').textContent=message
-export function privacyControls({session,changed,checkTab,summary,manageHistory}){
+export function privacyControls({session,changed,checkTab,summary,manageHistory,resumed}){
   const panel=$('privacyPanel'),setup=$('devicePanel'),screen=$('screenLock')
   let verifiedRecord,pending,left=null,timer,expiry,verifying=false
   const visible=()=>$('options').open&&!panel.hidden
@@ -58,7 +58,8 @@ export function privacyControls({session,changed,checkTab,summary,manageHistory}
   details.ontoggle=refreshSummary
   function hide(){
     details.open=false
-    $('routeList').replaceChildren()
+    for(const list of details.querySelectorAll('dl'))list.replaceChildren()
+    for(const group of details.querySelectorAll('details'))group.open=false
     $('privacyError').textContent=''
   }
   $('privacyChats').onclick=async()=>{
@@ -237,6 +238,7 @@ export function privacyControls({session,changed,checkTab,summary,manageHistory}
       left=null
       screen.close()
       cover(false)
+      resumed()
     }catch(e){error(screen,e.message)}
     finally{verifying=false;$('resumeSecret').value=''}
   }

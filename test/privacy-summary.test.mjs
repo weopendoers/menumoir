@@ -80,8 +80,23 @@ test('both app routes keep privacy controls offline and restrict network access'
     assert.match(files[name],/id="autoDisclosure"/)
     assert.match(files[name],/connect-src 'self' https:\/\/www.googleapis.com https:\/\/api.openai.com https:\/\/generativelanguage.googleapis.com;/)
   }
-  for(const name of ['ai-privacy.mjs','privacy-summary.mjs','privacy-controls.mjs']){
+  for(const name of ['ai-privacy.mjs','privacy-summary.mjs','privacy-controls.mjs','privacy-activity.mjs']){
     assert.ok(files['sw.js'].includes(name))
     assert.doesNotMatch(files[name],/\b(fetch|sendBeacon|XMLHttpRequest|WebSocket)\b/)
   }
+})
+
+test('privacy center distinguishes last verified recovery, device access and effective Drive routes',()=>{
+  assert.match(describe()['Google recovery'],/Unknown/)
+  assert.match(describe({recovery:true})['Google recovery'],/^On at last check/)
+  assert.match(describe({recovery:false})['Google recovery'],/^Off at last check/)
+  assert.match(describe({drive:false,recovery:true})['Google recovery'],/Unavailable/)
+  assert.match(describe({trusted:true})['Device access'],/Trusted/)
+  assert.match(describe({trusted:true,protectedKey:true})['Device access'],/Face ID/)
+  assert.match(describe({drive:false,linked:true})['Drive services'],/journal sync off/)
+  assert.match(describe({linked:true,renewal:true})['Drive services'],/renewable/)
+  assert.match(describe({linked:false,synced:false}).Journal,/reconnect/)
+  assert.match(describe({state:'offline',synced:false}).Journal,/offline/)
+  assert.equal(describe()['Manual Yummary'],'Direct to OpenAI')
+  assert.doesNotMatch(chatLocation({limit:'secret'},true),/secret/)
 })

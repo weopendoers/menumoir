@@ -140,11 +140,49 @@
       <button type="button" class="primary" id="applyStorage" hidden>Apply storage change</button>
     </section>
     <section id="privacyPanel" class="device-panel" data-category="journal" data-title="Privacy &amp; Security" data-symbol="ShieldCheck" hidden>
+      <h3>Privacy Center</h3>
       <details id="dataRoutes">
         <summary>Where your data goes<i data-icon="ChevronDown"></i></summary>
-        <p>Current settings for this journal. Unsaved changes are excluded.</p>
+        <p>Current settings for this journal. This panel reads saved settings locally.</p>
         <dl id="routeList"></dl>
+        <details>
+          <summary>AI providers &amp; credentials<i data-icon="ChevronDown"></i></summary>
+          <dl id="providerRoutes"></dl>
+          <p>Personal requests and your key go directly to OpenAI or Google Gemini. VIP requests pass through OpenDoers to OpenAI using a managed key. Provider retention rules apply even to temporary chats.</p>
+          <p>Meal updates can include notes, previous estimates and selected photos. Targets use the goal you review. Yummary uses your goal, nutrient statistics and, depending on the period, meal names, food labels or earlier summaries.</p>
+          <p>Review Chat context before sending. Previous turns can include photos even after switching providers. Choose No context to omit journal data and prior turns.</p>
+          <p>Lock journal or reload to forget tab keys. Remove synced keys in AI settings and revoke compromised keys at the provider. Older Drive revisions may remain.</p>
+        </details>
+        <details>
+          <summary>Google Drive &amp; recovery<i data-icon="ChevronDown"></i></summary>
+          <p>Drive access covers files created or opened with Menumoir (drive.file) and hidden app data (drive.appdata). Google can see file names, sizes and dates. The Menumoir folder holds encrypted journals, backups and separately synced chats.</p>
+          <p>Hidden app data can include file references, earlier journals, encrypted API keys and recovery settings. With recovery on, Drive holds a wrapped journal key. OpenDoers supplies the account-specific key to unwrap it after Google sign-in.</p>
+          <p>To turn recovery off, uncheck it and change your passphrase under Passphrase and recovery. Backups and older revisions can still work with earlier credentials. Revoke app access in Google to end authorization.</p>
+        </details>
+        <details>
+          <summary>What OpenDoers can access<i data-icon="ChevronDown"></i></summary>
+          <p>Hosting can reveal your IP address and request times. The hosted sign-in service handles Google codes and tokens that allow access to app files. It does not normally read your journal. With recovery enabled, someone controlling that service with access to those files could decrypt the journal.</p>
+          <p>Membership checks use your Drive identity and email. The service keeps account and invitation hashes for membership, and a hash and time for automatic Drive report reservations. VIP requests expose submitted content and replies to the service.</p>
+          <p>Personal AI calls bypass OpenDoers. The app decrypts your journal here. Code delivered by the host, future updates and browser extensions could read unlocked data and keys in use.</p>
+        </details>
+        <details>
+          <summary>Retention &amp; deletion<i data-icon="ChevronDown"></i></summary>
+          <p>Edits and deletions remain in encrypted revision history. Pausing sync or revoking access leaves Drive copies in place. Remove copies separately from each browser, Drive, Trash, hidden app data and downloads.</p>
+          <p>Original photos stay out of the journal. Compressed caches are local. Clear them in Photo cache. Leftover photos skip the cache. Temporary chats and their photos stay in memory. Saved text can describe photos. Chat history stays out of journal exports. Older encrypted chats can remain on offline devices and in Drive revisions.</p>
+          <p>Anyone with readable JSON or CSV can read it. Keep encrypted backups and their passphrases safe before clearing browser data.</p>
+        </details>
         <a class="link" href="./privacy.html" target="_blank" rel="noopener noreferrer">Privacy and data use ↗</a>
+      </details>
+      <details id="activityPanel">
+        <summary>Local activity <span id="activityState"></span><i data-icon="ChevronDown"></i></summary>
+        <label class="trust"><input type="checkbox" id="activityEnabled" aria-describedby="activityScope"> Keep an activity log</label>
+        <p id="activityScope">Up to 50 events for this journal, encrypted in this browser only. Never synced or exported. Turning this off keeps earlier events. Changing the journal key clears them.</p>
+        <p>Includes unlocks, completed Drive checks, backup and download actions, and AI requests including temporary chats. Entries contain only the time, action, route and photo or context indicators. Clearing activity leaves AI usage records intact. Requests do not confirm delivery or billing.</p>
+        <div class="activity-actions">
+          <p id="activityFeedback" role="status"></p>
+          <button type="button" id="clearActivity" class="link">Clear activity</button>
+        </div>
+        <ol id="activityList" aria-label="Recent activity"></ol>
       </details>
       <section>
         <h3>Face ID <span id="deviceState"></span></h3>

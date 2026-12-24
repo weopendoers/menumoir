@@ -178,11 +178,13 @@ test('optional account unlock, interrupted rotation, old device repair and recov
   const common={account,anchor:A.anchor,check}
   const proof=btoa('r'.repeat(32)),secret='fake-provider-value'
   await a.credentials(keys,{provider:'openai',key:secret})
+  assert.equal(A.recovery,false)
   assert.equal((await a.protection(account)).enabled,false)
   await assert.rejects(a.unlock({...common,proof}))
   await assert.rejects(a.protect({...common,keys,currentPass:'wrong-old',proof}))
   await a.protect({...common,keys,currentPass:pass,proof})
   assert.equal((await b.protection(account)).enabled,true)
+  assert.equal((await a.sync(A)).recovery,true)
   await assert.rejects(b.unlock({...common,account:'wrong',proof}))
   await assert.rejects(b.unlock({...common,proof:btoa('z'.repeat(32))}))
   const recovered=await b.unlock({...common,proof})
