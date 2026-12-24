@@ -6,9 +6,9 @@ import {installation,scope} from './update-worker.mjs'
 import {changes,requestChoice} from '../src/updates.mjs'
 
 const first=bundle('')
-function release(n,compatibility=1){
+function release(n,compatibility=1,variant=''){
   const site=bundle('',files=>{
-    files['app.mjs']+='\n// Version '+n
+    files['app.mjs']+='\n// Version '+n+variant
     files['index.html']=files['index.html'].replace('<title>','<title>Version '+n+' ')
   })
   const manifest=JSON.parse(site['release.txt'])
@@ -218,4 +218,88 @@ test('a manifest cannot claim the wrong build ID for a verified document',async(
   app.release({...second,'release.txt':JSON.stringify(manifest)})
   await assert.rejects(app.send('check',await app.send()),/verification failed/)
   assert.equal((await app.send()).current.hash,hashOf(first))
+})
+
+test('Automatic requires confirmation for different content under an installed or already offered number',async()=>{
+  for(const skipped of [false,true]){
+    const app=await setup()
+    let state=await app.send()
+    if(skipped){
+      state=await app.send('check',state)
+      state=await app.send('skip',state,{hash:state.pending.hash})
+    }
+    state=await app.send('mode',state,{mode:'automatic'})
+    const rebuilt=release(skipped?2:1,1,' modified')
+    if(skipped){
+      app.release(first)
+      state=await app.send('check',state)
+      assert(!state.pending)
+    }
+    app.release(rebuilt)
+    for(let attempt=0;attempt<2;attempt++){
+      app.boot()
+      await app.cycle()
+      state=await app.send('check',state)
+      assert.equal(state.pending.hash,hashOf(rebuilt))
+      assert(!state.planned)
+      assert.equal(await body(app,'vip/'),first['vip/index.html'])
+    }
+    await app.send('accept',state,{hash:state.pending.hash})
+    assert.equal(await body(app,''),rebuilt['index.html'])
+  }
+})
+
+test('Manual cancels a queued automatic switch and persists across subsequent worker installations',async()=>{
+  const app=await setup()
+  let state=await app.send('mode',await app.send(),{mode:'automatic'})
+  state=await app.send('check',state)
+  assert.equal(state.planned,'pending')
+  state=await app.send('mode',state,{mode:'manual'})
+  assert(!state.planned)
+  app.release(third)
+  app.requests.length=0
+  app.boot()
+  await app.cycle()
+  app.advance(86400000)
+  state=await app.send('poll',await app.send())
+  assert.equal(state.mode,'manual')
+  assert.equal(app.requests.length,0)
+  assert.equal(await body(app,''),first['index.html'])
+  assert.equal(await body(app,'vip/'),first['vip/index.html'])
+  state=await app.send('check',state)
+  assert(!state.planned)
+  assert.equal(state.pending.hash,hashOf(third))
+  await app.send('accept',state,{hash:state.pending.hash})
+  assert.equal(await body(app,'vip/'),third['vip/index.html'])
+  assert.equal((await app.send()).mode,'manual')
+})
+
+test('legacy queues without an exact approval cannot override Manual at launch',async()=>{
+  const app=await setup()
+  let state=await app.send('mode',await app.send(),{mode:'manual'})
+  state=await app.send('check',state)
+  const store=app.stores.get('menumoir-pwa:'+scope+':choices-v1')
+  store.set(scope+'.app-choice',{body:JSON.stringify({...state,planned:'pending'})})
+  app.boot()
+  await app.cycle()
+  assert.equal(await body(app,''),first['index.html'])
+  assert(!(await app.send()).planned)
+})
+
+test('a compatible higher release still activates automatically after all tabs close, even offline',async()=>{
+  const app=await setup()
+  let state=await app.send('mode',await app.send(),{mode:'automatic'})
+  state=await app.send('poll',state)
+  assert.equal(state.planned,'pending')
+  assert(!state.approved)
+  app.online(false)
+  app.windows.push('vip/')
+  assert.equal(await body(app,''),first['index.html'])
+  app.windows.length=0
+  app.boot()
+  await app.cycle()
+  assert.equal(await body(app,'vip/'),second['vip/index.html'])
+  state=await app.send()
+  assert.equal(state.mode,'automatic')
+  assert.equal(state.previous.hash,hashOf(first))
 })

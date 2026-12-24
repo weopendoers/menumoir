@@ -50,11 +50,21 @@ async function describe(manifest){
   const digest=await crypto.subtle.digest('SHA-256',bytes)
   return {...manifest,hash:Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('')}
 }
+// Keep one high-water mark even if the host withdraws a skipped download.
+// Two distinct manifests under one number require review until a newer release.
+function remember(state,release){
+  if(!release)return
+  const number=version(release)
+  if(!state.highest||number>state.highest.number)state.highest={number,hash:release.hash}
+  else if(number===state.highest.number&&state.highest.hash!==release.hash)state.highest.hash=null
+}
 async function read(){
   const response=await (await caches.open(catalog)).match(pointer)
   if(!response)return null
   const state=await response.json()
   if(!modes.includes(state.mode)||!state.current||!Array.isArray(state.skipped))fail('storage')
+  // Derive the marker from surviving releases for older installations.
+  if(!state.highest)for(const release of [state.current,state.previous,state.pending])remember(state,release)
   return state
 }
 async function save(state){
@@ -169,12 +179,21 @@ async function launch(event){
   const state=await read()
   if(!state.planned||!await alone(event))return state.current
   const next=state[state.planned]
+  // A legacy queue alone is not consent. Bind a deliberate choice to the
+  // exact manifest and recheck automatic eligibility at the point of use.
+  const eligible=state.planned==='pending'&&automatic(state)
+  if(!next||(!eligible&&state.approved!==next.hash)){
+    state.warning='Review this version again before switching.'
+    state.planned=state.approved=null
+    await save(state).catch(()=>{})
+    return state.current
+  }
   try{
-    if(!next||next.compatibility!==state.current.compatibility)fail('incompatible')
+    if(next.compatibility!==state.current.compatibility)fail('incompatible')
     await verify(next)
   }catch{
     state.warning='The selected version failed verification. Kept your current app.'
-    state.planned=null
+    state.planned=state.approved=null
     await save(state).catch(()=>{})
     return state.current
   }
@@ -183,7 +202,7 @@ async function launch(event){
     state.mode='manual'
     state.skipped=[...new Set([...state.skipped,previous.hash])]
   }
-  Object.assign(state,{current:next,previous,pending:null,planned:null,warning:'',later:0})
+  Object.assign(state,{current:next,previous,pending:null,planned:null,approved:null,warning:'',later:0})
   // A full disk must not strand a user at startup. The old pointer and
   // both caches remain valid if the single metadata write fails.
   try{await save(state)}catch{return previous}
@@ -216,7 +235,7 @@ function automatic(state){
   const {current,pending,previous,skipped,later,mode}=state
   return mode==='automatic'&&pending&&!skipped.includes(pending.hash)&&!(later>Date.now())&&
     pending.compatibility===current.compatibility&&version(pending)>version(current)&&
-    pending.hash!==previous?.hash
+    pending.hash===state.highest.hash&&pending.hash!==previous?.hash
 }
 async function check(state,explicit){
   if(state.planned||!explicit&&state.mode==='manual')return
@@ -229,6 +248,7 @@ async function check(state,explicit){
     else{
       try{await verify(candidate)}catch{await verify(candidate,true)}
     }
+    remember(state,candidate)
     state.pending=candidate
     // Never silently downgrade or cross a data format boundary.
     if(automatic(state))state.planned='pending'
@@ -251,10 +271,10 @@ async function command(data){
   try{
     if(action==='mode'&&modes.includes(mode)){
       state.mode=mode
-      if(state.planned==='pending'&&mode!=='automatic')state.planned=null
+      if(state.planned==='pending'&&mode!=='automatic')state.planned=state.approved=null
       if(!state.planned&&automatic(state)){await verify(state.pending);state.planned='pending'}
     }else if(action==='cancel'){
-      state.planned=null
+      state.planned=state.approved=null
       if(state.mode==='automatic')state.mode='ask'
     }else if(state.planned)fail('stale')
     else if(action==='check'||action==='poll'){
@@ -263,6 +283,7 @@ async function command(data){
     }else if(action==='rollback'&&state.previous&&state.previous.hash===hash){
       if(state.previous.compatibility!==state.current.compatibility)fail('incompatible')
       await verify(state.previous)
+      state.approved=hash
       state.planned='previous'
     }else if(state.pending&&hash===state.pending.hash){
       if(action==='later')state.later=Date.now()+86400000
@@ -270,6 +291,7 @@ async function command(data){
       else if(action==='accept'){
         if(state.pending.compatibility!==state.current.compatibility)fail('incompatible')
         await verify(state.pending)
+        state.approved=hash
         state.planned='pending'
         state.skipped=state.skipped.filter(value=>value!==hash)
       }else fail('invalid')

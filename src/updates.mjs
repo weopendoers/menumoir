@@ -90,8 +90,8 @@ export function setupUpdates(report,show){
     if(pending){
       const compatible=pending.compatibility===current.compatibility
       add(root,'h3',skip?'Skipped update':defer?'Reminder set for '+new Date(later).toLocaleString():'Changes since your version')
-      if(pending.history.at(-1).version<=current.history.at(-1).version)
-        add(root,'p','This is another build of the same or an earlier release. Review its details before switching.')
+      if((state.highest&&pending.hash!==state.highest.hash)||pending.history.at(-1).version<=current.history.at(-1).version)
+        add(root,'p','This release number was already seen with different files, or an earlier version is being offered. Review it before switching.')
       else if(!pending.history.some(item=>item.version===current.history.at(-1).version))
         add(root,'p','The available release history may be incomplete.')
       for(const item of changes(current,pending))note(root,item)
