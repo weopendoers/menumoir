@@ -28,13 +28,16 @@ export function lockDue(left,minutes,now){
 
 const $=id=>document.getElementById(id)
 const error=(panel,message='')=>panel.querySelector('.error').textContent=message
-export function privacyControls({session,changed,checkTab,summary,manageHistory,resumed}){
+export function privacyControls({session,changed,checkTab,summary,manageHistory,resumed,endWhenSafe}){
   const panel=$('privacyPanel'),setup=$('devicePanel'),screen=$('screenLock')
   let pending,left=null,timer,expiry,verifying=false
   const visible=()=>$('options').open&&!panel.hidden
   const setting=name=>session().slot+':'+name
   const preview=()=>localStorage.getItem(setting('preview'))!=='show'
   const delay=()=>lockMinutes(localStorage.getItem(setting('delay')))
+  const strict=()=>localStorage.getItem(setting('endAway'))==='yes'
+  let ending=false
+  function expires(record,keys){return strict()||faceIDReady(record,keys)}
   const prompt=foregroundPrompt(()=>!document.hidden&&document.hasFocus())
 
   function render(){
@@ -47,8 +50,9 @@ export function privacyControls({session,changed,checkTab,summary,manageHistory,
     $('configureDevice').hidden=ready
     $('configureDevice').textContent=active?'Restore Face ID':'Set up Face ID'
     $('disableDevice').hidden=!active
-    $('autoLock').hidden=$('lockDelay').disabled=!ready
-    if(ready)$('lockDelay').value=String(delay())
+    $('endAway').checked=strict()
+    $('autoLock').hidden=$('lockDelay').disabled=!expires(record,keys)
+    if(!minutes.disabled)minutes.value=String(delay())
     $('hidePreview').checked=preview()
   }
   const details=$('dataRoutes')
@@ -82,6 +86,14 @@ export function privacyControls({session,changed,checkTab,summary,manageHistory,
     catch{render();error(panel,'Could not save this setting. Check browser storage.')}
   }
   $('hidePreview').onchange=e=>save('preview',e.target.checked?'hide':'show')
+  $('endAway').onchange=e=>{
+    if(e.target.checked&&!confirm('End the session after time away? Unsaved edits and temporary chats will be discarded. Save your work before leaving.')){
+      e.target.checked=false
+      return
+    }
+    save('endAway',e.target.checked?'yes':'no')
+    render()
+  }
   const minutes=$('lockDelay')
   minutes.onkeydown=e=>{if(e.key==='Enter')minutes.blur()}
   minutes.onblur=()=>{
@@ -183,23 +195,43 @@ export function privacyControls({session,changed,checkTab,summary,manageHistory,
       screen.showModal()
     }
   }
+  // Browsers may suspend the timer. Recheck elapsed time before uncovering.
+  // Do not interrupt a local transaction, or permit an unlock during teardown.
+  function expire(){
+    if(!session().keys)return
+    clearTimeout(timer)
+    if(!ending&&!strict()){
+      if(faceIDReady(session().record,session().keys))mask()
+      return
+    }
+    prompt.cancel()
+    mask()
+    ending=true
+    $('resumeHint').hidden=$('resumeDevice').hidden=$('resumePass').hidden=$('resumeForm').hidden=true
+    error(screen,'Ending this session after pending work finishes…')
+    if(!endWhenSafe())timer=setTimeout(expire,500)
+  }
   function leave(){
     const {keys,record}=session()
     if(!keys)return
     $('resumeSecret').value=''
     if(setup.open&&!pending?.busy)setup.close()
-    if(preview())cover(true)
-    if(!faceIDReady(record,keys)||screen.open||left!==null)return
+    if(preview()||strict())cover(true)
+    if(!expires(record,keys)||screen.open||left!==null)return
     minutes.blur()
     left=Date.now()
     const wait=delay()*60000
     // Longer timeouts overflow browser timers. back() always checks elapsed time.
-    if(wait===0)mask()
-    else if(wait<=2147483647)timer=setTimeout(mask,wait)
+    if(wait===0)expire()
+    else if(wait<=2147483647)timer=setTimeout(expire,wait)
   }
   function back(){
     clearTimeout(timer)
     const {record,keys}=session()
+    if(ending||keys&&strict()&&lockDue(left,delay(),Date.now())){
+      expire()
+      return
+    }
     const expired=faceIDReady(record,keys)&&left!==null&&(screen.open||lockDue(left,delay(),Date.now()))
     left=null
     if(expired){
@@ -222,7 +254,7 @@ export function privacyControls({session,changed,checkTab,summary,manageHistory,
     $('resumeSecret').focus()
   }
   async function resume(pass){
-    if(verifying)return
+    if(verifying||ending)return
     prompt.cancel()
     verifying=true
     error(screen)
@@ -230,7 +262,7 @@ export function privacyControls({session,changed,checkTab,summary,manageHistory,
     try{
       if(pass!==undefined)await confirmPassphrase(pass,keys)
       else await verifyDevice(slot,record)
-      if(keys!==session().keys||record!==session().record||document.hidden)return
+      if(ending||keys!==session().keys||record!==session().record||document.hidden)return
       left=null
       screen.close()
       cover(false)
@@ -241,6 +273,8 @@ export function privacyControls({session,changed,checkTab,summary,manageHistory,
   $('resumeDevice').onclick=()=>resume()
   $('resumeForm').onsubmit=e=>{e.preventDefault();void resume($('resumeSecret').value)}
   function reset(){
+    ending=false
+    $('resumeHint').hidden=$('resumeDevice').hidden=false
     prompt.cancel()
     clearTimeout(timer)
     left=null
@@ -250,6 +284,7 @@ export function privacyControls({session,changed,checkTab,summary,manageHistory,
     cover(false)
   }
   function refreshProtection(){
+    if(ending)return
     if(setup.open)setup.close()
     if(visible())render()
     if(session().record)mask()

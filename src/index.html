@@ -191,6 +191,8 @@
         <button type="button" class="link wide" id="disableDevice" hidden>Turn off Face ID</button>
       </section>
       <section>
+        <label class="trust"><input id="endAway" type="checkbox" aria-describedby="endAwayHint"> End session when away</label>
+        <p id="endAwayHint">Uses Lock journal, even without Face ID. Clears session keys and discards unsaved edits and temporary chats. Pending saves finish first. If the browser pauses, locking can wait until you return. With this off, Face ID auto-lock covers the screen and keeps the session in memory.</p>
         <div id="autoLock" hidden>
           <label for="lockDelay">Auto-lock (minutes)</label>
           <input id="lockDelay" type="number" inputmode="numeric" min="0" step="1" required disabled aria-describedby="delayHint">
@@ -383,7 +385,7 @@
 </dialog>
 <dialog id="screenLock" class="device-panel" aria-labelledby="screenTitle">
   <h2 id="screenTitle"><i data-icon="ShieldCheck"></i> Journal locked</h2>
-  <p>Use Face ID to return to your journal.</p>
+  <p id="resumeHint">Use Face ID to return to your journal.</p>
   <button type="button" id="resumeDevice" class="primary wide">Unlock with Face ID</button>
   <button type="button" id="resumePass" class="link wide">Use recovery key or passphrase</button>
   <form id="resumeForm" hidden>

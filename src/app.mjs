@@ -126,6 +126,13 @@ let trusted,verified,metadata,previousModel,previousMealMode,deviceRecord,passFa
 const activity=activityPanel({storage:localStorage,session:()=>({slot,keys,valid:!sample&&!invalidated&&!!keys})})
 const privacy=privacyControls({
   checkTab,summary:showDataRoutes,resumed:()=>activity.record('unlock'),
+  endWhenSafe(){
+    if(busy||store.working())return false
+    for(const dialog of document.querySelectorAll('dialog[open]'))dialog.close()
+    lock()
+    refresh.reset()
+    return true
+  },
   manageHistory:(visible,changed)=>chat.manageHistory(visible,changed),
   session:()=>({slot,keys,record:deviceRecord}),
   changed:record=>{
@@ -486,7 +493,7 @@ function startScreen({skipTrust=false,selected=false,launch=false}={}){
         })
         return
       }
-      if(skipTrust||localStorage.getItem(slot+':logout')||$('password').value||record.salt!==savedSalt)return
+      if(skipTrust||localStorage.getItem(slot+':endAway')==='yes'||localStorage.getItem(slot+':logout')||$('password').value||record.salt!==savedSalt)return
       if(selected&&metadata?.protection?.salt&&metadata.protection.salt!==record.salt)return
       task($('login'),()=>resumeTrusted(record))
     }).catch(()=>{})
