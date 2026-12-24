@@ -6,7 +6,7 @@ import {defaultModel} from '../src/api.mjs'
 
 function fixture(){
   const data=new Map()
-  return {getItem:key=>data.get(key)??null,setItem:(key,value)=>data.set(key,value),data}
+  return {getItem:key=>data.get(key)??null,setItem:(key,value)=>data.set(key,value),removeItem:key=>data.delete(key),data}
 }
 const defaults={background:false,personal:true,manual:false,repair:false}
 const privateSettings={background:false,personal:true,manual:true,repair:false}
@@ -78,7 +78,6 @@ test('personal estimates and chat honor a saved opt-out after key removal and re
 test('automatic consent is scoped to the journal, schedule revision, storage, route, retention and repair',async()=>{
   const {scheduleConsent}=await import('../src/ai-privacy.mjs')
   const storage=fixture()
-  storage.removeItem=key=>storage.data.delete(key)
   const route={provider:'openai',background:false,repair:false,drive:true,notice:'Excluded marker'}
   const consent=scheduleConsent(storage,'one')
   assert(!consent.allows('r1',route))
@@ -87,8 +86,23 @@ test('automatic consent is scoped to the journal, schedule revision, storage, ro
   assert(!scheduleConsent(storage,'two').allows('r1',route))
   assert(!consent.allows('r2',route))
   assert.doesNotMatch([...storage.data.values()].join(''),/Excluded marker/)
-  for(const change of [{provider:'vip'},{provider:'gemini'},{background:true},{drive:false},{repair:true}])
+  for(const change of [{provider:'vip'},{provider:'gemini'},{background:true},{drive:false},{repair:true},{connection:'different tab'}])
     assert(!consent.allows('r1',{...route,...change}))
   consent.save('r1',null)
   assert(!consent.allows('r1',route))
+})
+
+test('switching an AI preference back never resurrects a schedule approval',async()=>{
+  const {scheduleConsent}=await import('../src/ai-privacy.mjs')
+  const storage=fixture(),consent=scheduleConsent(storage,'one')
+  const route={provider:'openai',background:false,repair:false,drive:true}
+  for(const update of [{personal:false},{manual:true},{repair:true},{background:true}]){
+    consent.save('r1',route)
+    const changed=saveAIPrivacy(storage,'one',defaults,{...defaults,...update})
+    saveAIPrivacy(storage,'one',changed,defaults)
+    assert(!consent.allows('r1',route))
+  }
+  consent.save('r1',route)
+  saveAIPrivacy(storage,'one',defaults,defaults)
+  assert(consent.allows('r1',route))
 })

@@ -54,6 +54,9 @@ let aiPrivacy,editingPrivacy
 const ai=openAI(fetch,{backgroundSetting:()=>aiPrivacy?.background??false})
 const clients={openai:ai,gemini:gemini()}
 const synced=new Set()
+const tabId=crypto.randomUUID()
+let syncedRevision
+const revokeSchedule=()=>scheduleConsent(localStorage,slot).revoke()
 const viaInvite=location.pathname==='/vip/'
 const membership=()=>cloud.available()&&metadata&&metadata.id===account?metadata.membership:null
 const activePlan=()=>mode==='drive'&&membership()?.state.active
@@ -75,13 +78,15 @@ function restoreAIPrivacy(){
 const editingAI=()=>$('provider').value
 const selectedAI=()=>providerFor(store.modelSettings().model)
 const connectedModels=()=>aiPrivacy?.manual||sample?{}:availableModels(apiFor('openai').ready(),apiFor('gemini').ready())
-function restoreKeys(values){
+function restoreKeys({values,revision}){
   if(ai.managed)return
+  syncedRevision=undefined
   for(const [id,client] of Object.entries(clients)){
     if(values[id]){
       if(!client.ready()||synced.has(id)){client.configure(values[id]);synced.add(id)}
     }else if(synced.delete(id))client.clear()
   }
+  syncedRevision=revision
   if(!aiPrivacy.manual)provider=apiFor(selectedAI()).ready()?selectedAI():'none'
   if($('options').open){
     if(!$('aiSettings').hidden&&!$('apiKey').value)keyInfo()
@@ -90,7 +95,7 @@ function restoreKeys(values){
   }
 }
 async function readKeys(){
-  if(!ai.managed&&mode==='drive'&&anchor&&cloud.available())restoreKeys(await cloud.credentials(keys))
+  if(!ai.managed&&mode==='drive'&&anchor&&cloud.available())restoreKeys(await cloud.credentialSnapshot(keys))
 }
 async function rememberDrive(){
   try{
@@ -396,6 +401,7 @@ function checkTab(){
 async function cache(next,newKeys=keys,target=mode,link=anchor,access){
   if(!sample){
     checkTab()
+    if(keys?mode!==target:snapshot&&JSON.parse(snapshot).mode!==target)revokeSchedule()
     const persist=async()=>{
       checkTab()
       snapshot=await saveLocal({slot,snapshot,storage:localStorage,events:next,keys:newKeys,
@@ -708,6 +714,7 @@ function endSession(){
 }
 $('logoutHome').onclick=$('logout').onclick=()=>task(keys?$('preferences'):$('login'),async()=>{
   if(keys&&!confirm('Log out and remove the saved journal key and Drive connection from this browser? Your encrypted records stay here. Restoring Face ID requires your original passkey. Google stays signed in.'))return
+  try{revokeSchedule()}catch{}
   localStorage.setItem(slot+':logout',crypto.randomUUID())
   localStorage.removeItem(slot+':grant')
   try{await deviceKey(slot,'delete')}
@@ -718,6 +725,8 @@ $('logoutHome').onclick=$('logout').onclick=()=>task(keys?$('preferences'):$('lo
 })
 window.addEventListener('storage',event=>{
   if(event.key===slot+':logout'&&event.newValue)endSession()
+  if(keys&&[slot+':ai-privacy',slot+':ai-schedule'].includes(event.key)&&$('autoNotice').open)
+    $('autoNotice').close('cancel')
   if(event.key===slot+':ai-privacy'&&keys){
     cancelReview()
     restoreAIPrivacy()
@@ -784,7 +793,7 @@ function resetJournal(keepGrant=false){
   clearTransfer()
   trusted=metadata=null
   remembered=false
-  forgetDrive(keepGrant);ai.clear();clients.gemini.clear();synced.clear();aiPrivacy=editingPrivacy=null;store.release();provider='none'
+  forgetDrive(keepGrant);ai.clear();clients.gemini.clear();synced.clear();syncedRevision=undefined;aiPrivacy=editingPrivacy=null;store.release();provider='none'
   $('lastUsage').textContent=$('checkResult').textContent=''
   keys=null;events=[];sample=connected=invalidated=false
   notify();mode='local';$('preferences').reset()
@@ -817,7 +826,7 @@ async function synchronize(pass){
   await rememberDrive()
   showConflicts()
   notify('Drive verified.',true)
-  try{await readKeys()}catch{notify('Journal synced. API keys could not sync. Try Sync now.')}
+  try{await readKeys()}catch{syncedRevision=undefined;notify('Journal synced. API keys could not sync. Try Sync now.')}
   displayProof()
   chat.sync()
   privacy.refreshSummary()
@@ -1171,6 +1180,7 @@ function keyInfo(){
 async function saveModel(){
   const model=$('aiModel').value,effort=$('aiEffort').value
   if(model&&apiFor(editingAI(),true)?.ready()&&(model!==previousModel.model||effort!==previousModel.effort)){
+    if(providerFor(model)!==providerFor(previousModel.model))revokeSchedule()
     await store.setModel({model,effort,previous:previousModel})
     previousModel=store.modelSettings()
   }
@@ -1180,12 +1190,12 @@ async function applyKey(remove){
   $('apiKey').value=''
   if(!api)return
   if(!remove)(id==='gemini'?gemini():openAI()).configure(value)
+  revokeSchedule()
   const sync=remove?synced.has(id):mode==='drive'&&$('syncKey').checked
   if(sync){
     if(mode!=='drive'||!cloud.available()||!anchor)throw Error('Connect and sync Drive before changing a synced key.')
     checkTab()
-    const values=await cloud.credentials(keys,{provider:id,key:remove?'':value})
-    restoreKeys(values)
+    restoreKeys(await cloud.credentialSnapshot(keys,{provider:id,key:remove?'':value}))
   }
   if(remove){api.clear();synced.delete(id)}
   else{
@@ -1202,6 +1212,7 @@ async function applyKey(remove){
 function changeKey(remove){
   if(ai.managed){
     if(remove&&confirm('Disconnect VIP? You will need your original private link.'))task($('preferences'),async()=>{
+      revokeSchedule()
       await ai.signOut()
       provider=$('provider').value='none'
       keyInfo()
@@ -1546,11 +1557,14 @@ function autoStatus(message){
   if(label){label.hidden=!message;label.textContent=message}
 }
 function scheduleRoutes(){
-  return Object.fromEntries(Object.keys(connectedModels()).map(model=>{
-    const api=apiFor(providerFor(model)),repair=aiPrivacy.repair
+  const routes={}
+  for(const model of Object.keys(connectedModels())){
+    const id=providerFor(model),api=apiFor(id),repair=aiPrivacy.repair
     const {provider,background}=delivery(model,api)
-    return [model,{provider,background,repair,drive:mode==='drive',notice:scheduleDisclosure(model,api,repair)}]
-  }))
+    const connection=api.managed?'vip':synced.has(id)?syncedRevision:tabId+':'+api.credentialVersion()
+    if(connection)routes[model]={provider,background,repair,connection,drive:mode==='drive',notice:scheduleDisclosure(model,api,repair)}
+  }
+  return routes
 }
 function scheduleAllowed(schedule){
   return autoApproved(schedule)&&scheduleConsent(localStorage,slot).allows(store.scheduleRevision(),scheduleRoutes()[schedule.model])
@@ -1593,7 +1607,7 @@ const background=journalSync({
       check()
     }
     if(!ai.managed){
-      try{merged.credentials=await cloud.credentials(keys)}
+      try{merged.credentials=await cloud.credentialSnapshot(keys)}
       catch{merged.keyError=true}
     }
     check()
@@ -1606,6 +1620,7 @@ const background=journalSync({
     recordProof(merged)
     await rememberDrive()
     checkTab()
+    if(merged.keyError)syncedRevision=undefined
     if(merged.credentials)restoreKeys(merged.credentials)
     showConflicts()
     firstSync=false

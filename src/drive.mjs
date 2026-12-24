@@ -164,16 +164,17 @@ export function drive(request=fetch,renew){
   // conflict text, journal exports, OAuth requests or nutrition prompts.
   const keyFile=name.replace(' v1.enc',' keys v1.enc')
   const purpose='Menumoir:credentials:v1'
-  async function credentials(keys,update){
+  const credentials=async(keys,update)=>(await credentialSnapshot(keys,update)).values
+  async function credentialSnapshot(keys,update){
     const files=await list(keyFile)
     if(files.length>1)throw Error('Multiple encrypted key files found. No keys were changed.')
     const file=files[0]
-    let values={},etag
+    let values={},etag,data
     if(file){
       if(Number(file.size)>16000)throw Error('Invalid encrypted key file.')
       const response=await call(base+idPath(file.id)+'?alt=media')
       etag=response.headers.get('etag')
-      const data=await response.text()
+      data=await response.text()
       checkEnvelope(data)
       const saved=await unseal(data,keys,purpose)
       for(const id of ['openai','gemini']){
@@ -184,9 +185,15 @@ export function drive(request=fetch,renew){
       if(!['openai','gemini'].includes(update.provider))throw Error('Unknown provider.')
       if(update.key)values[update.provider]=update.key
       else delete values[update.provider]
-      if(file||update.key)await write(file?.id,'keys',await seal(values,keys,purpose),keyFile,etag)
+      if(file||update.key){
+        data=await seal(values,keys,purpose)
+        await write(file?.id,'keys',data,keyFile,etag)
+      }
     }
-    return values
+    // Identify the encrypted file revision across reloads. Never fingerprint a
+    // plaintext key, and never send this identifier to the model or a relay.
+    const digest=data&&await crypto.subtle.digest('SHA-256',new TextEncoder().encode(data))
+    return {values,revision:digest&&btoa(String.fromCharCode(...new Uint8Array(digest)))}
   }
   const accessName=name.replace(' v1.enc',' access v1.json')
   async function accessFile(){
@@ -414,5 +421,5 @@ export function drive(request=fetch,renew){
     replicas.clear()
     return (await inspect(keys,anchor)).events
   }
-  return {syncChats,backup,backupBeforeTransfer,reread,protection,protect,unlock,active,available,ensure,credentials,authorize,disconnect,inspect,sync,describe,account,grant,resume}
+  return {syncChats,backup,backupBeforeTransfer,reread,protection,protect,unlock,active,available,ensure,credentials,credentialSnapshot,authorize,disconnect,inspect,sync,describe,account,grant,resume}
 }

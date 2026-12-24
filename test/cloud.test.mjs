@@ -3,6 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {drive} from '../src/drive.mjs'
 import {generateRecoveryKey} from '../src/recovery-key.mjs'
+import {scheduleConsent} from '../src/ai-privacy.mjs'
 import {openAI} from '../src/openai.mjs'
 import {derive,change,summary} from '../src/core.mjs'
 
@@ -649,4 +650,23 @@ test('encrypted Overview order syncs, concurrent edits survive offline and conve
   assert.deepEqual(overviewState(A.events).conflicts,[])
   assert.deepEqual(summary(A.events,'').meals[0].value,meal)
   for(const f of m.files.values())assert.doesNotMatch(f.contents,/overview|secondary|additional/)
+})
+
+test('automatic approval follows the encrypted key file across reloads but never a replacement or removal',async()=>{
+  const m=mock(),a=m.client(),b=m.client()
+  const key='sk-'+'q'.repeat(24)
+  const first=await a.credentialSnapshot(keys,{provider:'openai',key})
+  const items=new Map()
+  const consent=scheduleConsent({getItem:k=>items.get(k),setItem:(k,v)=>items.set(k,v)},'test')
+  const route=({revision})=>({provider:'openai',drive:true,background:false,repair:false,connection:revision})
+  consent.save('schedule',route(first))
+  assert(first.revision)
+  assert(![...items.values()].join('').includes(key))
+  assert(consent.allows('schedule',route(await b.credentialSnapshot(keys))))
+  for(const next of ['sk-'+'r'.repeat(24),'',key]){
+    await b.credentials(keys,{provider:'openai',key:next})
+    const changed=await a.credentialSnapshot(keys)
+    assert.equal(changed.values.openai,next||undefined)
+    assert(!consent.allows('schedule',route(changed)))
+  }
 })

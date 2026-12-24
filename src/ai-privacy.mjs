@@ -24,8 +24,11 @@ export function saveAIPrivacy(storage,slot,previous,{background,personal,manual,
   checkAIPrivacy(storage,slot,previous)
   const next={background,personal,manual,repair:repair===true}
   if(Object.keys(next).some(k=>next[k]!==previous[k])){
-    try{storage.setItem(slot+':ai-privacy',JSON.stringify({...next,explicit:true}))}
-    catch{throw Error('Could not save AI preferences. Check browser storage and try again.')}
+    try{
+      // Reverting a preference later must not reactivate the prior grant.
+      scheduleConsent(storage,slot).revoke()
+      storage.setItem(slot+':ai-privacy',JSON.stringify({...next,explicit:true}))
+    }catch{throw Error('Could not save AI preferences. Check browser storage and try again.')}
   }
   return next
 }
@@ -34,8 +37,13 @@ export function saveAIPrivacy(storage,slot,previous,{background,personal,manual,
 // connection. Keep only the opaque schedule revision and delivery choices.
 export function scheduleConsent(storage,slot){
   const key=slot+':ai-schedule'
-  const signature=(revision,{provider,background,repair,drive})=>JSON.stringify([revision,provider,background,repair,drive])
+  const signature=(revision,{provider,background,repair,drive,connection})=>
+    JSON.stringify([revision,provider,background,repair,drive,connection])
   return {
+    revoke(){
+      try{storage.removeItem(key)}
+      catch{throw Error('Could not clear automatic AI approval. Check browser storage.')}
+    },
     allows(revision,route){
       try{return !!revision&&!!route&&storage.getItem(key)===signature(revision,route)}
       catch{return false}
