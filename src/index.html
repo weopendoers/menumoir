@@ -252,6 +252,18 @@
       <p id="securityStatus" class="hint" role="status"></p>
     </section>
     <section id="backups" data-category="journal" data-title="Backups &amp; export" data-symbol="Download" hidden>
+      <details id="portable"><summary>Move to another account<i data-icon="ChevronDown"></i></summary>
+        <p class="hint">One encrypted file holds journal history, goals, nutrients, Yummary, journal settings and saved chats. Photos, keys, device access and private activity logs stay out.</p>
+        <p>1. Sync and close other devices. Keep your original key or passphrase separate from the file.</p>
+        <div id="portableSource"></div>
+        <p>2. Switch Google account or open another journal. Unlock it or create a new recovery key. Back up existing data first.</p>
+        <div id="portableSwitch"></div>
+        <p>3. Return here in the destination. Review the file using the original key, then merge. The original stays intact.</p>
+        <div id="portableTarget"></div>
+        <input type="file" id="portableFile" hidden>
+        <p class="hint" id="portableStatus" role="status"></p>
+        <p class="hint">To go back, switch to the original account or lock and choose the previous saved journal.</p>
+      </details>
       <h3>Encrypted backups</h3>
       <p class="hint">Save your journal without chats. Import merges an .enc file using its original recovery key or passphrase.</p>
       <div class="row"><button type="button" id="download" class="outline"><i data-icon="Download"></i> Export encrypted backup</button>

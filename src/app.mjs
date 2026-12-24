@@ -4,6 +4,7 @@ import {readableJournal} from './exports.mjs'
 import {planArchive} from './yummary-transfer.mjs'
 import {activeMeals,digest,receiver,replacement} from './transfer.mjs'
 import {checkMembership,manage} from './membership.mjs'
+import {exportPortable,planPortable,portableLimit} from './portable.mjs'
 import {exportBackup,planRestore} from './journal-backup.mjs'
 import {openLocal,saveLocal} from './local-journal.mjs'
 import {gemini} from './gemini.mjs'
@@ -415,14 +416,14 @@ function readCache(){return localStorage.getItem(slot)||''}
 function checkTab(){
   if(snapshot!==readCache()||invalidated)throw Error('Journal changed in another tab. Lock and reopen to continue.')
 }
-async function cache(next,newKeys=keys,target=mode,link=anchor,access){
+async function cache(next,newKeys=keys,target=mode,link=anchor,access,previous=events){
   if(!sample){
     checkTab()
     if(keys?mode!==target:snapshot&&JSON.parse(snapshot).mode!==target)revokeSchedule()
     const persist=async()=>{
       checkTab()
       snapshot=await saveLocal({slot,snapshot,storage:localStorage,events:next,keys:newKeys,
-        previous:events,prior:keys,access,check:checkTab,metadata:{mode:target,anchor:link,writer,account}})
+        previous,prior:keys,access,check:checkTab,metadata:{mode:target,anchor:link,writer,account}})
     }
     if(navigator.locks)await navigator.locks.request(slot+':storage',persist)
     else await persist()
@@ -1138,6 +1139,8 @@ function preferences(page,setup=false){
   $('securityStatus').textContent=''
   welcomeSetup=setup
   $('backupStatus').textContent=''
+  $('portableStatus').textContent=''
+  $('portable').open=false
   $('readable').open=false
   $('setupIntro').hidden=!welcomeSetup
   $('target').value=mode
@@ -1359,9 +1362,31 @@ function downloadFile(data,type,extension){
   link.href=URL.createObjectURL(new Blob([data],{type}))
   link.download='Menumoir-'+nowDay()+'.'+extension
   link.click()
-  activity.record(extension)
+  if(extension==='transfer.enc')activity.record('portableExport')
+  else activity.record(extension)
   setTimeout(()=>URL.revokeObjectURL(link.href),20000)
 }
+function transferAction(container,label,action){
+  const button=node('button',label,'outline wide')
+  button.type='button'
+  button.onclick=action
+  $(container).append(button)
+}
+transferAction('portableSource','Export transfer file',()=>task($('preferences'),async()=>{
+  if(!keys||sample)throw Error('Unlock your journal first.')
+  checkTab()
+  const status=$('portableStatus')
+  status.textContent='Preparing encrypted transfer…'
+  try{
+    const file=await exportPortable(events,keys,chat)
+    checkTab()
+    downloadFile(file,'application/octet-stream','transfer.enc')
+    status.textContent='Check Downloads for your .transfer.enc file before switching.'
+  }catch(error){status.textContent=error.message}
+}))
+if(clientId)transferAction('portableSwitch','Switch Google account',()=>$('switchAccount').click())
+else $('portableSwitch').textContent='Google Drive is unavailable on this site. You can transfer between browsers.'
+transferAction('portableTarget','Import transfer file',()=>$('portableFile').click())
 $('download').onclick=()=>task($('preferences'),async()=>{
   if(!keys)throw Error('Unlock the journal first.')
   const blob=await exportBackup(snapshot,events,keys)
@@ -1401,22 +1426,27 @@ $('driveBackup').onclick=()=>task($('preferences'),async()=>{
 }).finally(driveControls)
 $('import').onclick=()=>$('backup').click()
 $('importChats').onclick=()=>$('chatBackup').click()
-let restorePlan,restoringChats
-$('backup').onchange=$('chatBackup').onchange=e=>{
+let restorePlan,restoringChats,transferring
+$('backup').onchange=$('chatBackup').onchange=$('portableFile').onchange=e=>{
   if(!e.target.files.length)return
+  transferring=e.target===$('portableFile')
   restoringChats=e.target===$('chatBackup')
   $('restoreTitle').textContent=restoringChats?'Import encrypted chats':'Import encrypted backup'
+  if(transferring){
+    $('restoreTitle').textContent='Review account transfer'
+    $('portableStatus').textContent=''
+  }
   if(restoringChats)$('chatBackupStatus').textContent=''
   $('restoreFields').hidden=false
   $('restorePass').required=true
-  $('restoreSubmit').textContent='Review backup'
+  $('restoreSubmit').textContent=transferring?'Review transfer':'Review backup'
   $('restorePreview').textContent=$('restoreForm').querySelector('.error').textContent=''
   $('restore').showModal()
 }
 $('restore').oncancel=e=>{if(busy)e.preventDefault()}
 $('restore').onclose=()=>{
   restorePlan=undefined
-  $('chatBackup').value=$('backup').value=$('restorePass').value=$('restorePreview').textContent=''
+  $('portableFile').value=$('chatBackup').value=$('backup').value=$('restorePass').value=$('restorePreview').textContent=''
 }
 $('restoreForm').onsubmit=async e=>{
   e.preventDefault()
@@ -1424,11 +1454,23 @@ $('restoreForm').onsubmit=async e=>{
   await task($('restoreForm'),async()=>{
     checkTab()
     if(!restorePlan){
-      const file=$(restoringChats?'chatBackup':'backup').files[0]
+      const file=$(transferring?'portableFile':restoringChats?'chatBackup':'backup').files[0]
       const pass=$('restorePass').value
       $('restorePass').value=''
-      if(!file||file.size>journalLimit)throw Error('Choose a backup within the journal size limit.')
+      if(!file||file.size>(transferring?portableLimit:journalLimit))throw Error('Choose a backup within the journal size limit.')
       const data=await file.text()
+      if(transferring){
+        if(!keys||sample)throw Error('Unlock the destination first.')
+        const plan=await planPortable(events,keys,chat,data,pass)
+        checkTab()
+        restorePlan={...plan,before:snapshot,slot,keys}
+        const destination=mode==='drive'?'Google Drive · '+(metadata?.label||'saved account')+' (changes will sync)':'This browser only'
+        $('restorePass').required=false
+        $('restoreFields').hidden=true
+        $('restorePreview').textContent='Destination · '+destination+'\n'+plan.message
+        $('restoreSubmit').textContent=plan.changed?'Merge transfer':'Verify copies'
+        return
+      }
       const plan=restoringChats?await chat.review(data,pass):await planRestore(events,data,pass)
       checkTab()
       if(restoringChats?!plan.commit:!plan.added){
@@ -1444,6 +1486,30 @@ $('restoreForm').onsubmit=async e=>{
       return
     }
     if(restorePlan.before!==snapshot)throw Error('Journal changed. Cancel and review the backup again.')
+    if(transferring){
+      const plan=restorePlan
+      const check=()=>{
+        checkTab()
+        if(slot!==plan.slot||keys!==plan.keys||sample||autoRunning||manualAI.running())
+          throw Error('Destination changed or AI is busy. Cancel and review the file again.')
+      }
+      try{
+        await plan.commit({check,revoke:revokeSchedule,
+          save:async(next,enriched)=>{
+            await cache(next,keys,mode,anchor,undefined,enriched?[]:events)
+            connected=false
+          },
+          read:async()=>(await openLocal(readCache(),keys)).events})
+      }finally{
+        if(plan.before!==snapshot)showConflicts()
+      }
+      activity.record('portableImport')
+      $('portableStatus').textContent='Journal and chats verified in this browser. '+
+        (plan.changed?'Review conflicts and AI settings. ':'')+(mode==='drive'?'Check Drive sync before switching back.':'')
+      $('restore').close()
+      if(mode==='drive')void requestSync()
+      return
+    }
     if(restoringChats){
       await restorePlan.commit()
       $('chatBackupStatus').textContent='Chats merged. Check Chat history and review Context before sending.'

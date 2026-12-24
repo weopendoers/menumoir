@@ -32,8 +32,8 @@ export function chatView({profile,provider,read,check,drive=()=>false,syncHistor
       const {initial}=await historyStore(slot,keys)
       return {limit:initial.limit,local:browserOnly(initial)}
     },
-    backup:()=>current(false).backup(),
-    review:(file,pass)=>current(false).review(file,pass),
+    backup:options=>current(false).backup(options),
+    review:(file,pass,options)=>current(false).review(file,pass,options),
     manageHistory:(visible,changed)=>current().manageHistory(visible,changed),
     reset(){session?.dispose();session=encode=null}
   }
@@ -488,10 +488,10 @@ function createChat({slot,keys,cache},provider,read,check,photoJpeg,drive,syncHi
     check()
     if(disposed||!history||!store||busy()||editing())throw Error('Chat is busy or unavailable. Try again shortly.')
   }
-  async function backup(){
+  async function backup({allowEmpty=false}={}){
     await loaded
     ready()
-    if(!history.chats.length&&!history.deleted.length)throw Error('No saved chats or deletions to export.')
+    if(!allowEmpty&&!history.chats.length&&!history.deleted.length)throw Error('No saved chats or deletions to export.')
     const before=history
     const file=await exportChats(before,keys)
     if(!await store.current())throw Error('History changed in another tab. Reload before exporting.')
@@ -499,15 +499,15 @@ function createChat({slot,keys,cache},provider,read,check,photoJpeg,drive,syncHi
     if(before!==history)throw Error('Chats changed. Export again.')
     return file
   }
-  async function review(file,pass){
+  async function review(file,pass,{verify=false}={}){
     const imported=await readChats(file,pass)
     await loaded
     ready()
     const before=history,upload=drive()&&!local
     const {next,changed,message}=planChats(before,imported)
-    if(!changed)return {message}
+    if(!changed&&!verify)return {message}
     const size=(await exportChats(next,keys)).length
-    if(upload&&size>3500000)throw Error('Merged chats exceed the Drive limit. Pause chat sync first.')
+    if(changed&&upload&&size>3500000)throw Error('Merged chats exceed the Drive limit. Pause chat sync first.')
     function guard(){
       ready()
       if(syncing||before!==history||upload!==(drive()&&!local))
@@ -517,20 +517,38 @@ function createChat({slot,keys,cache},provider,read,check,photoJpeg,drive,syncHi
         throw Error('Finish or save your open chat draft before restoring chats.')
     }
     guard()
+    const ids=new Set(before.chats.map(c=>c.id))
+    const overlaps=imported.chats.filter(c=>ids.has(c.id)).length
+    const counts='Saved chats: '+imported.chats.length+' · matching IDs: '+overlaps+' · deletion markers: '+imported.deleted.length+'.\n'
+    const route=upload?'These changes and deletions will sync with Google Drive.':'Changes stay in this browser.'
+    async function checkHistory(){
+      guard()
+      if(!await store.current())throw Error('Chats changed. Reopen the journal before importing.')
+      guard()
+    }
+    async function verifyHistory(){
+      const {initial}=await historyStore(slot,keys)
+      const matches=changed?JSON.stringify(initial)===JSON.stringify({...next,deviceOnly:!upload}):
+        !planChats(mergeChats(initial),imported).changed
+      if(!matches||disposed||!await store.current())throw Error('Could not verify saved chats.')
+    }
     return {
-      message:message+'\n'+(upload?'These changes and deletions will sync with Google Drive.':'Changes stay in this browser.'),
+      changed,check:checkHistory,
+      message:(verify?counts:'')+message+(changed?'\n'+route:''),
       async commit(){
         guard()
+        if(!changed)return verifyHistory()
         saving=true
         refresh()
         try{
           // Preserve stamps and tombstones exactly. revise() is for local edits.
           await store.save({...next,deviceOnly:!upload})
-          if(disposed)return
+          if(disposed)throw Error('Reopen the journal and verify saved chats.')
           history=next
           local=!upload
           state('')
           refreshConversation(before,next)
+          if(verify)await verifyHistory()
           await purgeDeleted(next)
         }finally{saving=false;refresh()}
         void sync()
