@@ -206,3 +206,25 @@ test('a canceled manual report releases the in-flight guard without claiming the
   await request()
   assert.equal(claims,1)
 })
+
+test('remembering and restoring automatic review stay local and reject stale editor choices',async()=>{
+  const grants=[]
+  let route={provider:'openai',deviceRevision:'fictional revision',connection:'tab',remembered:false}
+  const a=fixture([],{scheduleRoutes:()=>({[first]:route}),scheduleSaved:(...args)=>grants.push(args)})
+  await a.autoChoice(true,a.scheduleNow(),route,true)
+  const revision=a.scheduleRevision()
+  assert.deepEqual(grants.at(-1),[revision,route,true])
+  const stale=route
+  route={...route,remembered:true}
+  await assert.rejects(a.schedule({route:stale,remember:true}),/changed/)
+  await a.schedule({route,remember:false})
+  assert.deepEqual(grants.at(-1),[revision,route,false])
+  assert.equal(a.history().length,1)
+  await a.schedule({route,time:'09:45'})
+  assert.notEqual(a.scheduleRevision(),revision)
+  assert.deepEqual(grants.at(-1),[a.scheduleRevision(),route,false])
+  assert.doesNotMatch(JSON.stringify(a.history()),/remember|deviceRevision|fictional revision/)
+  await a.autoChoice(false,a.scheduleNow(),route)
+  assert.equal(grants.at(-1)[1],null)
+  assert.equal(a.scheduleNow().autoAI,false)
+})

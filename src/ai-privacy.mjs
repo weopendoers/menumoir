@@ -51,23 +51,31 @@ export function saveAIPrivacy(storage,slot,previous,{background,personal,manual,
 // connection. Keep only the opaque schedule revision and delivery choices.
 export function scheduleConsent(storage,slot){
   const key=slot+':ai-schedule'
-  const signature=(revision,{provider,background,repair,drive,connection})=>{
+  const signature=(revision,{provider,background,repair,drive,connection,deviceRevision},remember=false)=>{
     const {enabled,epoch}=maximumState(storage,slot)
     if(enabled)throw Error(maximumNotice)
-    return JSON.stringify([revision,provider,background,repair,drive,connection,...(epoch?[epoch]:[])])
+    // An explicit opt-in replaces the ephemeral connection only for an
+    // encrypted browser key. Keep legacy, Drive and VIP signatures intact.
+    const scope=remember&&deviceRevision?'device:'+deviceRevision:connection
+    return JSON.stringify([revision,provider,background,repair,drive,scope,...(epoch?[epoch]:[])])
+  }
+  function remembered(revision,route){
+    try{return !!revision&&!!route?.deviceRevision&&storage.getItem(key)===signature(revision,route,true)}
+    catch{return false}
   }
   return {
+    remembered,
     revoke(){
       try{storage.removeItem(key)}
       catch{throw Error('Could not clear automatic AI approval. Check browser storage.')}
     },
     allows(revision,route){
-      try{return !!revision&&!!route&&storage.getItem(key)===signature(revision,route)}
+      try{return !!revision&&!!route&&(storage.getItem(key)===signature(revision,route)||remembered(revision,route))}
       catch{return false}
     },
-    save(revision,route){
+    save(revision,route,remember=false){
       try{
-        if(revision&&route)storage.setItem(key,signature(revision,route))
+        if(revision&&route)storage.setItem(key,signature(revision,route,remember===true))
         else storage.removeItem(key)
       }catch{throw Error('Schedule saved. Could not save approval in this browser. Review before automatic AI resumes.')}
     }

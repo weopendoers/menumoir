@@ -131,9 +131,9 @@ export function journal({history,save,sync,status,analyze,model,scheduleRoutes,s
     return {time:'06:00',zone:zone(),...modelSettings(),...saved,...(selectiveAI?{autoAI:true}:{})}
   }
   const scheduleRevision=()=>read().current.get(idOf('schedule'))?.rev
-  async function saveSchedule({time,zone,model,effort,previous,route,periods=previous.periods??reportKinds,autoAI}){
+  async function saveSchedule({time,zone,model,effort,previous,route,periods=previous.periods??reportKinds,autoAI,remember=false}){
     check(same(previous,scheduleNow()))
-    if(autoAI===true&&scheduleRoutes)check(same(route,scheduleRoutes()[model]))
+    if(autoAI===true&&scheduleRoutes)check(route&&same(route,scheduleRoutes()[model]))
     if(model!==previous.model||effort!==previous.effort)validateModel(model,effort)
     if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(time))throw Error('Enter a valid start time.')
     clock(zone)
@@ -142,6 +142,12 @@ export function journal({history,save,sync,status,analyze,model,scheduleRoutes,s
     const enabled=autoAI??previous.autoAI
     if(enabled&&!periods.length)throw Error('Select at least one period or turn off automatic AI.')
     const approved=autoAI===true||enabled===true&&autoApproved(previous)
+    // A browser-only consent change must not invalidate other devices.
+    if(autoAI===true&&autoApproved(previous)&&scheduleSaved&&time===previous.time&&zone===previous.zone&&
+        model===previous.model&&effort===previous.effort&&same(periods,previous.periods??reportKinds)){
+      scheduleSaved(scheduleRevision(),route,remember)
+      return
+    }
     const start=initialStart({zone})
     const periodStarts={}
     if(previous.autoAI&&enabled)for(const kind of periods){
@@ -156,17 +162,10 @@ export function journal({history,save,sync,status,analyze,model,scheduleRoutes,s
       autoFrom:previous.autoAI&&previous.autoFrom||start,quarterlyFrom:previous.autoAI&&previous.quarterlyFrom||start,
       ...(Object.keys(periodStarts).length?{periodStarts}:{}),
       dailyFoods:approved,foodProfile:approved,weeklyFoods:approved})
-    scheduleSaved?.(scheduleRevision(),autoAI===true?route:null)
+    scheduleSaved?.(scheduleRevision(),autoAI===true?route:null,remember)
   }
-  async function autoChoice(enabled,previous,route){
-    // Confirming an unchanged synced plan on this browser must not invalidate
-    // the other browser's consent by creating another schedule revision.
-    if(enabled&&autoApproved(previous)&&scheduleSaved){
-      check(same(previous,scheduleNow())&&same(route,scheduleRoutes()[previous.model]))
-      scheduleSaved(scheduleRevision(),route)
-      return
-    }
-    await saveSchedule({...previous,previous,autoAI:enabled,route})
+  async function autoChoice(enabled,previous,route,remember=false){
+    await saveSchedule({...previous,previous,autoAI:enabled,route,remember})
   }
   function validateModel(model,effort){
     if(!models().includes(model)||!efforts.includes(effort))throw Error('Choose a connected model and reasoning effort.')

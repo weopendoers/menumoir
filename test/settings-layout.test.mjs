@@ -27,7 +27,7 @@ function fixture(){
   get('[data-time]').value=config.schedule.time
   get('[data-zone]').value=config.schedule.zone
   get('.ai-periods').querySelectorAll=()=>[{value:'weekly'}]
-  return {querySelector:get,...control()}
+  return {querySelector:get,...control(),addEventListener(type,handler){this[type]=handler}}
 }
 
 test('model defaults hide the redundant effort selector while an override makes it editable',()=>{
@@ -60,7 +60,7 @@ test('periods and full disclosure appear together without losing the selection w
     assert.equal(get('.ai-periods').disabled,!enabled)
     assert.equal(get('[data-sharing]').hidden,!enabled)
     assert.equal(get('[data-cost]').hidden,enabled)
-    assert.deepEqual(read(),{...config.schedule,autoAI:enabled,periods:['weekly']})
+    assert.deepEqual(read(),{...config.schedule,autoAI:enabled,remember:false,periods:['weekly']})
   }
 })
 
@@ -134,5 +134,35 @@ test('the schedule review and the saved consent follow the selected model togeth
     model.onchange()
     assert.equal(get('[data-route]').textContent,routes[choice.model].notice)
     assert.deepEqual(read().route,routes[choice.model])
+  }
+})
+
+test('only enabled schedules with a browser key offer persistence and edits reset the choice',()=>{
+  for(const remembered of [false,true]){
+    const root=fixture(),get=root.querySelector
+    const master=get('[data-auto]'),remember=get('[data-remember-schedule]'),choice=get('[data-remember-choice]')
+    master.checked=true
+    const routes={[defaults.model]:{deviceRevision:'encrypted revision',remembered},[custom.model]:{connection:'session'}}
+    const read=bindSchedule(root,config.schedule,{...config,routes})
+    assert(!choice.hidden)
+    assert.equal(read().remember,remembered)
+    for(const field of ['[data-time]','[data-zone]','[data-effort]','[data-model]','weekly']){
+      remember.checked=true
+      root.input({target:remember})
+      assert(read().remember)
+      root.input({target:get(field)})
+      assert(!read().remember)
+    }
+    master.checked=false
+    master.onchange()
+    assert(choice.hidden)
+    master.checked=true
+    master.onchange()
+    assert(!choice.hidden)
+    const model=get('[data-model]')
+    model.value=custom.model
+    model.onchange()
+    assert(choice.hidden)
+    assert(!read().remember)
   }
 })

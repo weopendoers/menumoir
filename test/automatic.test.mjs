@@ -157,3 +157,30 @@ test('legacy keyword-based profiles do not authorize weekly names, even after a 
   await seed.autoChoice(false,seed.automatic().schedule)
   assert.equal(seed.automatic().reports.length,0)
 })
+
+test('remembered browser approvals do not replay a lost report or suppress a later request',async t=>{
+  const {scheduleConsent}=await import('../src/ai-privacy.mjs')
+  t.mock.timers.enable({apis:['Date'],now:Date.UTC(2026,11,25)})
+  const map=new Map(),slot='fixture'
+  const storage={getItem:key=>map.get(key)??null,setItem:(k,v)=>map.set(k,v)}
+  const route={provider:'openai',background:false,drive:false,repair:false,deviceRevision:'fixture',connection:'original'}
+  scheduleConsent(storage,slot).save('plan',route,true)
+  const report={kind:'daily',from:'2026-12-23'}
+  let attempts=0,accepted=0,saved=0
+  async function request(connection,lose=false,retry=false){
+    const consent=scheduleConsent(storage,slot)
+    const check=()=>assert(consent.allows('plan',{...route,connection}))
+    if(!await reserveReport(report,{slot,storage,check},retry))return
+    attempts++
+    accepted++
+    if(lose)throw Error('Lost reply')
+    saved++
+  }
+  const race=await Promise.allSettled([request('first',true),request('first',true),request('second',true)])
+  assert.deepEqual(race.filter(r=>r.status==='rejected').map(r=>r.reason.message),['Lost reply'])
+  t.mock.timers.tick(301000)
+  await request('reopened')
+  assert.deepEqual([attempts,accepted,saved],[1,1,0])
+  await request('reopened',false,true)
+  assert.deepEqual([attempts,accepted,saved],[2,2,1])
+})

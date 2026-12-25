@@ -262,6 +262,14 @@
       "changes": "When you start or recreate a journal, Menumoir reuses OpenDoers in My Drive. If Google needs your permission, choose the folder in a new tab. Create it in Drive only if it is missing. Menumoir no longer creates a second OpenDoers folder.",
       "privacy": "Google sends the selected folder ID and a one-time code to the Menumoir callback. Menumoir checks the account and records the parent ID on new journal folders. The same limited Drive permissions apply.",
       "cost": "Folder selection makes no AI requests and uses no VIP quota."
+    },
+    {
+      "version": 35,
+      "displayVersion": "1.16",
+      "title": "Remember automatic Yummary approval",
+      "changes": "With a key saved in this browser, turn on automatic AI and check “Don’t ask again in this browser” before saving. Clear it in Yummary → Schedule and save to review again after reopening.",
+      "privacy": "This choice starts off. Approval stays in this browser for this journal, schedule, encrypted key and delivery settings. Changes require a new review. Manual Yummary keeps its separate choice.",
+      "cost": "After reopening, approved reports and any enabled AI repairs can use API credits without another prompt. Budget controls and checks for duplicate reports still apply."
     }
   ]
 }

@@ -106,3 +106,41 @@ test('switching an AI preference back never resurrects a schedule approval',asyn
   saveAIPrivacy(storage,'one',defaults,defaults)
   assert(consent.allows('r1',route))
 })
+
+test('only an explicit opt-in follows an unchanged encrypted browser key across reloads',async()=>{
+  const {scheduleConsent}=await import('../src/ai-privacy.mjs')
+  const {localCredentials}=await import('../src/local-credentials.mjs')
+  const {derive}=await import('../src/core.mjs')
+  const {fingerprint}=await import('../src/yummary-transfer.mjs')
+  const storage=fixture(),keys=await derive('Fictional journal only')
+  const local=localCredentials(storage,'one'),value='fictional provider credential'
+  const record=await local.write('openai',keys,value,null,()=>{})
+  const route={provider:'openai',drive:false,background:false,repair:false,
+    connection:'first tab',deviceRevision:await fingerprint(record)}
+  const consent=scheduleConsent(storage,'one')
+  const reopened={...route,connection:'next tab',deviceRevision:await fingerprint(local.record('openai'))}
+  consent.save('r1',route)
+  assert(consent.allows('r1',route))
+  assert(!consent.allows('r1',reopened))
+  assert(!consent.remembered('r1',route))
+  consent.save('r1',route,true)
+  assert(scheduleConsent(storage,'one').allows('r1',reopened))
+  assert(consent.remembered('r1',reopened))
+  const saved=storage.getItem('one:ai-schedule')
+  for(const excluded of [value,record,route.connection])assert(!saved.includes(excluded))
+  assert(!scheduleConsent(storage,'two').allows('r1',reopened))
+  assert(!consent.allows('r2',reopened))
+  const replaced=await local.write('openai',keys,value,record,()=>{})
+  for(const change of [{deviceRevision:await fingerprint(replaced)},{deviceRevision:undefined},{provider:'gemini'},
+    {provider:'vip'},{drive:true},{repair:true},{background:true}])
+    assert(!consent.allows('r1',{...reopened,...change}))
+  consent.save('r1',reopened,false)
+  assert(!consent.allows('r1',route))
+  assert(consent.allows('r1',reopened))
+  assert(!consent.remembered('r1',reopened))
+  consent.revoke()
+  assert(!consent.allows('r1',reopened))
+  storage.setItem=()=>{throw Error('quota')}
+  assert.throws(()=>consent.save('r1',route,true),/Could not save approval/)
+  assert(!consent.allows('r1',route))
+})

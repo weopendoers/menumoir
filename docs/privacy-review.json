@@ -1,107 +1,45 @@
 {
   "evidence": {
-    "base": "8ee60002adbcad9f45b8553808090c4eac277d42",
-    "digest": "3cc85afe0e1016bc966f2832beace9f76ad0b072da3c7ea931a5f6839256a37a",
+    "base": "026b27401435cae9fc25946eb5bfd573c8aa08d2",
+    "digest": "ffd6ec24891170272c0ff4492eb0f57dd51ff1b7104e4eb52c8d82d20ad6dd76",
     "changes": [
       {
-        "path": "functions/oauth-return.js",
+        "path": "src/ai-privacy.mjs",
         "change": "modified",
         "categories": [
-          "network",
           "permissions",
           "encryption",
           "storage",
-          "defaults",
-          "dependencies"
-        ]
-      },
-      {
-        "path": "functions/oauth/session.js",
-        "change": "modified",
-        "categories": [
-          "network",
-          "permissions",
-          "storage",
-          "defaults",
-          "costs"
-        ],
-        "newHosts": [
-          "www.googleapis.com"
-        ]
-      },
-      {
-        "path": "scripts/pinned-build.mjs",
-        "change": "modified",
-        "categories": [
-          "permissions",
-          "release"
+          "aiPromptsAndFields",
+          "defaults"
         ]
       },
       {
         "path": "src/app.mjs",
         "change": "modified",
         "categories": [
-          "network",
-          "storage",
-          "aiPromptsAndFields",
-          "defaults",
-          "costs"
-        ]
-      },
-      {
-        "path": "src/choose-parent.mjs",
-        "change": "added",
-        "categories": [
-          "network",
           "permissions",
           "encryption",
           "storage",
           "aiPromptsAndFields",
           "defaults",
           "costs"
-        ],
-        "newHosts": [
-          "accounts.google.com",
-          "drive.google.com",
-          "menumoir.weopendoers.org",
-          "www.googleapis.com"
         ]
       },
       {
-        "path": "src/connect.html",
+        "path": "src/index.html",
         "change": "modified",
         "categories": [
-          "encryption",
-          "storage"
-        ]
-      },
-      {
-        "path": "src/drive-folder.mjs",
-        "change": "modified",
-        "categories": [
-          "permissions",
-          "storage",
-          "aiPromptsAndFields",
           "defaults"
         ]
       },
       {
-        "path": "src/drive.mjs",
+        "path": "src/journal.mjs",
         "change": "modified",
         "categories": [
-          "network",
-          "permissions",
           "storage",
           "defaults",
           "costs"
-        ]
-      },
-      {
-        "path": "src/journal-sync.mjs",
-        "change": "modified",
-        "categories": [
-          "storage",
-          "defaults"
         ]
       },
       {
@@ -110,15 +48,17 @@
         "categories": [
           "encryption",
           "storage",
-          "defaults"
+          "defaults",
+          "costs"
         ]
       },
       {
         "path": "src/release-notes.json",
         "change": "modified",
         "categories": [
-          "permissions",
+          "encryption",
           "storage",
+          "aiPromptsAndFields",
           "defaults",
           "costs",
           "release"
@@ -128,21 +68,29 @@
         "path": "src/ui.css",
         "change": "modified",
         "categories": [
-          "storage",
-          "defaults"
+          "other"
+        ]
+      },
+      {
+        "path": "src/web/ai-features.mjs",
+        "change": "modified",
+        "categories": [
+          "permissions",
+          "aiPromptsAndFields",
+          "defaults",
+          "costs"
         ]
       }
     ]
   },
   "disclosure": {
-    "aiPromptsAndFields": "The prompt asks the user for a Drive folder. Fields for the selection, folder lookup and OAuth exchange go to Google and the Menumoir host. They add no AI inputs, calls or provider instructions.",
-    "costs": "The extra authorization, identity check and folder verification use network data and Google API requests. They make no paid AI calls and consume no VIP quota.",
-    "defaults": "Drive sync remains optional. New and recreated journals reuse a visible private OpenDoers folder. If it is hidden, setup asks for selection and pauses on cancellation. Background attempts can wait for Sync now. The app no longer creates an outer folder on an empty search.",
-    "dependencies": "The picker depends on the Google Picker redirect flow, a browser tab with BroadcastChannel access to the same profile, and the existing Pages callback and session service. No external script or package is loaded into the journal.",
-    "encryption": "The selection uses a one-time state, a verifier and an S256 challenge. A short-lived grant verifies the Google account. Journal and backup encryption, passwords and encrypted key storage keep their existing formats.",
-    "network": "From an explicit button, accounts.google.com handles folder consent. A separate link opens drive.google.com. Google sends the selected ID and one-use code to the primary Menumoir callback. The session service exchanges the code with Google and returns the account identifier for comparison. Drive requests recheck the destination. No journal contents go through the callback.",
-    "permissions": "The separate picker requests only drive.file for items the user selects. The ordinary Drive session still needs drive.file and drive.appdata. Only a private owned top-level OpenDoers folder can become the destination. The user can cancel or decline access.",
-    "release": "Ship the callback, session service and web app together after verifying the Google Picker configuration and account handoff. Older cached versions can still create folders. The pinned offline edition omits the picker. No data format upgrade is needed.",
-    "storage": "An app-private property on each new Menumoir folder records its parent ID in Drive. Existing nested legacy journals retain their location. The temporary code and verifier stay out of persistent app storage. The selection expires after five minutes. The publisher and sibling folders remain outside account deletion."
+    "aiPromptsAndFields": "Only the timing of approval changes. The selected provider receives the same scheduled Yummary data and any enabled repair requests. Manual requests remain independent.",
+    "costs": "After an explicit opt-in, automatic reports and enabled repairs can spend API credits after reopening without another prompt. Existing budget checks and period reservations still apply.",
+    "defaults": "The checkbox starts off. Existing browser key approvals still expire with the connection. Changing the plan clears the checkbox and saving requires review of the selected settings.",
+    "encryption": "A SHA-256 digest of the encrypted browser key record identifies a saved key revision. The credential encryption, journal format and recovery mechanisms are unchanged.",
+    "other": "The additional CSS adjusts the size and spacing of the consent control and its explanation on both entry routes.",
+    "permissions": "The owner of an unlocked journal can extend automatic approval across openings for that schedule, key revision and delivery settings. Clear the checkbox and save to ask again after reopening. Maximum Privacy blocks automatic requests. No new browser or Google permissions are requested.",
+    "release": "Version 1.16 adds this option in the automatic prompt and both schedule editors. Older clients cannot use the extended approval. Release protections and deployment services are unchanged.",
+    "storage": "The existing local approval for this journal can use a saved key revision instead of a tab identifier. It excludes credentials and meal content. The choice stays out of synced schedules, exports and backups."
   }
 }

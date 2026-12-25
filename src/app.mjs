@@ -4,7 +4,7 @@ import {reserveReport,periodId} from './automatic.mjs'
 import {folderLink} from './drive-folder.mjs'
 import {chooseParent} from './choose-parent.mjs'
 import {readableJournal} from './exports.mjs'
-import {planArchive} from './yummary-transfer.mjs'
+import {fingerprint,planArchive} from './yummary-transfer.mjs'
 import {activeMeals,digest,receiver,replacement} from './transfer.mjs'
 import {checkMembership,manage} from './membership.mjs'
 import {exportPortable,planPortable,portableLimit} from './portable.mjs'
@@ -35,7 +35,7 @@ import {renderRoutes,privacyShortcuts} from './transparency.mjs'
 import {dataRoutes,autoApproved,autoDisclosure} from './privacy-summary.mjs'
 import {usageMeter,budgetChanges,BudgetError} from './usage.mjs'
 import {usagePanel} from './web/usage-panel.mjs'
-import {featurePanel,modelLabel} from './web/ai-features.mjs'
+import {featurePanel,modelLabel,rememberScheduleField} from './web/ai-features.mjs'
 import {settingsNavigation} from './settings.mjs'
 import {setupFeedback} from './feedback.mjs'
 import {activityPanel} from './privacy-activity.mjs'
@@ -173,8 +173,9 @@ async function restoreDeviceKeys(){
     if(!record)continue
     try{
       const value=await storage.read(id,current,record)
+      const revision=await fingerprint(record)
       checkTab()
-      if(keys===current&&storage.current(id,record))setPersonal(id,value,{kind:'device',record})
+      if(keys===current&&storage.current(id,record))setPersonal(id,value,{kind:'device',record,revision})
     }catch{unreadableKeys.add(id)}
   }
 }
@@ -2077,9 +2078,10 @@ function changeKey(action){
           if(keys!==current||protectedHere())throw Error('Journal privacy changed. Review your settings.')
         })
         const encrypted=await (navigator.locks?navigator.locks.request(slot+':storage',save):save())
+        const revision=await fingerprint(encrypted)
         checkTab()
         if(!storage.current(id,encrypted))throw Error('The key saved in this browser changed. Review it before continuing.')
-        setPersonal(id,value,{kind:'device',record:encrypted})
+        setPersonal(id,value,{kind:'device',record:encrypted,revision})
         unreadableKeys.delete(id)
       }else if(destination==='drive')await changeDriveKey(id,value)
       else setPersonal(id,value,{kind:'tab'})
@@ -2546,8 +2548,16 @@ function scheduleRoutes(){
   for(const model of Object.keys(connectedModels())){
     const id=providerFor(model),api=apiFor(id),repair=aiPrivacy.repair
     const {provider,background}=delivery(model,api)
-    const connection=api.managed?'vip':personalSources.get(id)?.kind==='drive'?syncedRevision:tabId+':'+api.credentialVersion()
-    if(connection)routes[model]={provider,background,repair,connection,drive:mode==='drive',notice:scheduleDisclosure(model,api,repair)}
+    const source=personalSources.get(id)
+    const connection=api.managed?'vip':source?.kind==='drive'?syncedRevision:tabId+':'+api.credentialVersion()
+    if(!connection)continue
+    const route={provider,background,repair,connection,drive:mode==='drive',notice:scheduleDisclosure(model,api,repair)}
+    if(!api.managed&&source?.kind==='device'){
+      if(!deviceCredentials().current(id,source.record))continue
+      route.deviceRevision=source.revision
+      route.remembered=scheduleConsent(localStorage,slot).remembered(store.scheduleRevision(),route)
+    }
+    routes[model]=route
   }
   return routes
 }
@@ -2570,9 +2580,9 @@ async function reserve(report,schedule,retry){
 }
 const meter=usageMeter({history:()=>events,save,serial:fn=>store.serial(fn),session:()=>autoSession,day:nowDay,warn:notify})
 const store=journal({history:()=>events,save,scheduleRoutes,
-  scheduleSaved(revision,route){
+  scheduleSaved(revision,route,remember){
     if(route)checkAIPrivacy(localStorage,slot,aiPrivacy)
-    scheduleConsent(localStorage,slot).save(revision,route)
+    scheduleConsent(localStorage,slot).save(revision,route,remember)
   },
   checkBudget:({model,automatic})=>meter.check({automatic,vip:!!apiFor(providerFor(model)).managed}),
   sync:()=>requestSync(true),status,model:()=>defaultModel,connectedModels,analyze,reserve,deferReports:()=>firstSync})
@@ -2654,7 +2664,11 @@ async function catchUp(session){
     const dialog=$('autoNotice')
     const route=scheduleRoutes()[schedule.model]
     if(!route)return
-    $('autoAccept').checked=false
+    const accept=$('autoAccept'),choice=$('autoRemember')
+    accept.checked=false
+    choice.innerHTML=route.deviceRevision?rememberScheduleField('due'):''
+    accept.onchange=()=>{choice.hidden=!accept.checked}
+    accept.onchange()
     $('autoInfo').textContent=reports.length+' due now · '+schedule.model+' · '+schedule.effort+' reasoning. '+
       (schedule.periods?.join(', ')||'Daily, weekly, monthly, quarterly and annual')+' · '+schedule.time+' '+schedule.zone+'. '+
       (schedule.autoAI?'Review this schedule and connection before resuming automatic AI in this browser.':
@@ -2666,8 +2680,9 @@ async function catchUp(session){
     await closed
     if(!current()||document.hidden||$('screenLock').open)return
     if(dialog.returnValue==='cancel'){nextCheck=Date.now()+60000;return}
-    const enabled=dialog.returnValue==='save'&&$('autoAccept').checked
-    await store.serial(()=>{if(current())return store.autoChoice(enabled,schedule,route)})
+    const enabled=dialog.returnValue==='save'&&accept.checked
+    const remember=enabled&&choice.querySelector('input')?.checked===true
+    await store.serial(()=>{if(current())return store.autoChoice(enabled,schedule,route,remember)})
     if(!enabled||!visible())return
   }
   for(const report of reports){

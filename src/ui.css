@@ -185,6 +185,8 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
 
 #autoStatus:not([hidden]){padding:10px 14px;background:#edf5ef;color:#225644;border-radius:12px;margin:0 0 16px}
 #autoNotice{max-width:min(420px,92vw)}
+#autoNotice label.trust,.report-settings [data-remember-choice] label.trust{min-height:44px;font-size:14px}
+#autoRemember .hint,.report-settings [data-remember-choice] .hint{margin:0 0 10px;padding-left:27px}
 #autoNotice .link{display:block;margin:12px auto 0}
 #autoNotice .hint,.report-settings .foot{font-size:.9rem;line-height:1.5}
 .report-settings label.trust,#autoNotice label.trust{display:flex;align-items:center;font-weight:600}

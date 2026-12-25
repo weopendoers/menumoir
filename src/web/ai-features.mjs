@@ -40,6 +40,11 @@ export function bindModel(root,{models,defaults},choice){
   return ()=>model.value?{model:model.value,effort:effort.value}:null
 }
 
+export function rememberScheduleField(scope){
+  return `<label class="trust"><input type="checkbox" data-remember-schedule aria-describedby="${scope}-remember-hint"> Don’t ask again in this browser</label>
+    <p class="hint" id="${scope}-remember-hint">After reopening, this schedule can use API credits with the same saved key. Uncheck in Yummary → Schedule to ask again.</p>`
+}
+
 export function scheduleFields(previous,config,scope){
   const {time,zone:tz,periods=reportKinds}=previous
   const approved=autoApproved(previous)
@@ -58,6 +63,7 @@ export function scheduleFields(previous,config,scope){
       ${reportKinds.map(kind=>`<label class="trust"><input type="checkbox" value="${kind}" ${periods.includes(kind)?'checked':''}>
         <span>${title(kind)}</span><small>${cadence[kind]}</small></label>`).join('')}
     </fieldset>
+    <div data-remember-choice hidden>${rememberScheduleField(scope)}</div>
     <div class="ai-disclosure" id="${scope}-disclosure">
       ${review?'<p class="hint">Weekly reports now include meal names. Check the box to resume automatic AI.</p>':''}
       <p class="hint" data-cost>Automatic requests use API credits or VIP quota.</p>
@@ -71,21 +77,34 @@ export function scheduleFields(previous,config,scope){
 }
 export function bindSchedule(root,previous,config){
   const master=root.querySelector('[data-auto]'),periods=root.querySelector('.ai-periods')
+  const remember=root.querySelector('[data-remember-schedule]'),choice=root.querySelector('[data-remember-choice]')
   const selected=bindModel(root,config,previous)
   const model=root.querySelector('[data-model]'),updateModel=model.onchange
   const route=()=>config.routes?.[model.value]
+  function showChoice(){
+    choice.hidden=!master.checked||!route()?.deviceRevision
+    if(choice.hidden)remember.checked=false
+  }
   function showRoute(){
+    showChoice()
     root.querySelector('[data-route]').textContent=route()?.notice||'Reconnect and review the destination before automatic requests can run.'
   }
   model.onchange=()=>{updateModel();showRoute()}
   showRoute()
+  remember.checked=!choice.hidden&&route().remembered===true
+  // A prior approval cannot silently follow edits to a different plan.
+  root.addEventListener('input',event=>{
+    if(event.target!==remember)remember.checked=false
+  })
   master.onchange=()=>{
+    showChoice()
     periods.disabled=periods.hidden=!master.checked
     root.querySelector('[data-sharing]').hidden=!master.checked
     root.querySelector('[data-cost]').hidden=master.checked
   }
   master.onchange()
   return ()=>({
+    remember:!choice.hidden&&remember.checked,
     time:root.querySelector('[data-time]').value,zone:root.querySelector('[data-zone]').value.trim(),
     ...selected(),...(route()?{route:route()}:{}),autoAI:master.checked,periods:[...periods.querySelectorAll(':checked')].map(input=>input.value),
   })
@@ -93,7 +112,7 @@ export function bindSchedule(root,previous,config){
 
 export function featurePanel(panel,{store,changed}){
   let config=store.featureConfig(),schedule=config.schedule,busy=false
-  const {defaults,overrides,models}=config
+  const {defaults,overrides,models,routes}=config
   panel.innerHTML=`<div class="feature-nav"><div class="feature-switch" role="group" aria-label="AI features">
     <button type="button" aria-pressed="true" aria-controls="onDemandModels">On demand</button>
     <button type="button" aria-pressed="false" aria-controls="yummarySchedule">Yummary</button>
@@ -165,6 +184,10 @@ export function featurePanel(panel,{store,changed}){
   const scheduleChanged=section(reports,scheduleNow,async values=>{
     const result=await store.api('report-schedule',{previous:schedule,...values})
     schedule=result.reportSchedule
+    // Keep the open editor's consent snapshot current after its own save.
+    for(const route of Object.values(routes??{})){
+      if(route.deviceRevision)route.remembered=values.remember&&route.deviceRevision===values.route.deviceRevision
+    }
   })
   return {canLeave:()=>!busy&&(!modelsChanged()&&!scheduleChanged()||confirm('Discard unsaved AI feature changes?'))}
 }
