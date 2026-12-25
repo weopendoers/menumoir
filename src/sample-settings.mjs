@@ -23,6 +23,20 @@ export function sampleSettings(store,chat){
   // Apply these restrictions before adding the interactive navigation and in-memory panels.
   for(const input of form.querySelectorAll('input[type=password],input[type=file]'))input.disabled=true
   for(const control of $('settingsBody').querySelectorAll('button,input[type=checkbox]'))control.onclick=unavailable
+  // On phones the settings index and detail pane are never visible together.
+  const feedback=$('appSettings').querySelector('[data-open-feedback]')
+  const status=document.createElement('div'),note=document.createElement('p')
+  status.setAttribute('role','status')
+  note.id='sampleFeedbackNote'
+  note.className='hint'
+  status.append(note)
+  $('appSettings').after(status)
+  feedback.removeAttribute('aria-haspopup')
+  feedback.setAttribute('aria-describedby',note.id)
+  feedback.onclick=()=>{
+    note.textContent='Feedback is unavailable in the sample. Exit the sample to send feedback from the welcome screen.'
+    note.scrollIntoView({block:'nearest'})
+  }
   $('logout').onclick=$('lockHere').onclick=()=>{
     $('lockNote').textContent='No account is open. To leave, close Settings and choose Sample → Exit sample.'
     $('lockNote').scrollIntoView({block:'nearest'})
@@ -100,7 +114,7 @@ export function sampleSettings(store,chat){
   $('provider').onchange()
   return id=>{
     guidance()
-    $('lockNote').textContent=$('mealModeStatus').textContent=''
+    note.textContent=$('lockNote').textContent=$('mealModeStatus').textContent=''
     settings.open(id)
   }
 }

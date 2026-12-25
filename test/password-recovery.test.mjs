@@ -165,3 +165,22 @@ test('version rotation keeps the last complete state on interruption and retires
   const redeemed=await f.send('redeem',{...proof,capability:token.data.capability})
   assert.deepEqual(redeemed.data.material,next)
 })
+
+test('enrollment cancellation is scoped, repeatable and leaves fresh attempts usable',async()=>{
+  const {owner,session,send}=await fixture()
+  const {raw,...details}=owner
+  assert.equal((await send('owner',details)).data.attempt,undefined)
+  const attempt=(await send('owner',{...details,session})).data.attempt
+  assert.ok(attempt)
+  for(const change of [{storage:'drive'},{proof:btoa('x'.repeat(32))},{account:'0'.repeat(64)},{attempt:attempt+'x'}]){
+    assert.equal((await send('cancel-enrollment',{...details,attempt,...change})).status,403)
+  }
+  for(let i=0;i<2;i++)assert.deepEqual((await send('cancel-enrollment',{...details,attempt})).data,{cancelled:true})
+  const save={...owner,session,revision:null,questions,attempt}
+  assert.equal((await send('save',save)).status,409)
+  const fresh=(await send('owner',{...details,session})).data.attempt
+  assert.notEqual(fresh,attempt)
+  assert.equal((await send('save',{...save,attempt:fresh})).status,200)
+  await send('cancel-enrollment',{...details,attempt})
+  assert.equal((await send('owner',details)).data.questions.length,questions.length)
+})

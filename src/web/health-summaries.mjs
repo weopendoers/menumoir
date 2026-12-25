@@ -7,30 +7,9 @@ import {nutrients} from './nutrients.mjs'
 
 export const reportLabels={daily:'Daily',weekly:'Weekly',monthly:'Monthly',quarterly:'Quarterly','half-year':'Half-year',annual:'Yearly'}
 const timestampLabel=value=>new Date(value).toLocaleString('en-US',{dateStyle:'medium',timeStyle:'short'})
-export const quotaTiming=(value,unknown=false)=>[
-  unknown?'OpenAI did not provide a reset time for every limit.':'',
-  value?'Next check after '+timestampLabel(value)+'.':'',
-].filter(Boolean).join(' ')
-const jobLabels={queued:'Queued in this tab.',running:'Menumoir is preparing this summary.',blocked:'Waiting for OpenAI.',
-  retrying:'Summary generation will retry.',paused:'Summary generation needs a manual retry.'}
 const dateLabel=date=>monthDay(date)+', '+date.slice(0,4)
-const summaryTitles={daily:'Yesterday',weekly:'Latest weekly summary',monthly:'Latest monthly summary',
-  quarterly:'Latest quarterly summary','half-year':'Latest half-year summary',annual:'Latest annual summary'}
 const foodNotice='<p class="report-stale">Weekly food cards changed. Update this report in Archive to refresh the AI interpretation.</p>'
 const staleNotice='<p class="report-stale">Meal records used in this report or its comparison have changed.</p>'
-
-export function summaryCards(summaries,day=today()){
-  if(!summaries.length)return `<section class="card">
-    <h2>${icon('Yummary')}No recent summaries</h2>
-    <p>Each daily summary covers the previous day’s logged meals. Check back after the scheduled run.</p>
-    <a class="link review-reports" href="${globalThis.location?.pathname||'/'}#daily">Go to Overview${icon('ChevronRight',16)}</a>
-  </section>`
-  return summaries.map(summary=>{
-    const {report}=summary
-    const heading=report.kind==='daily'&&report.from!==addDays(day,-1)?'Latest daily summary':summaryTitles[report.kind]
-    return `<section class="card"><h2>${icon('CalendarRange')}${heading}</h2>${reportVersions(summary)}</section>`
-  }).join('')
-}
 
 const previousLabels={daily:'day',weekly:'week',monthly:'month',quarterly:'quarter','half-year':'half-year',annual:'year'}
 const reportSummary=label=>`<summary>${esc(label)}${icon('ChevronDown',16)}</summary>`
@@ -129,7 +108,7 @@ function nutrientAmounts(coverage,daily,loggedDays,targets={}){
     }).join('')}</ul></details>`
 }
 
-export function reportContent(report,showOverview=true,live=false){
+export function reportContent(report,live=false){
   if(!report)return '<p>No summary for this period yet. Summaries appear after the scheduled time when the period has logged meals.</p>'
   const {kind,from,to,loggedDays,calendarDays,meals,first,last,loggedFoods,coverageGap,generatedAt,targetSnapshot,analysis,model,effort,coverage,pendingMeals}=report
   const daily=kind==='daily'
@@ -153,7 +132,7 @@ export function reportContent(report,showOverview=true,live=false){
     const list=items=>'<ul>'+items.map(text=>'<li>'+esc(text)+'</li>').join('')+'</ul>'
     return `<article class="health-report">${header}
       ${hasMealLabels(analysis)?'<p class="report-stale">This report names a meal type that the summary data cannot confirm. The count reflects journal entries only.</p>':''}
-      ${showOverview?'<h3>Overview</h3><p>'+esc(analysis.overview)+'</p>':''}
+      <h3>Overview</h3><p>${esc(analysis.overview)}</p>
       ${comparisonView(report)}
       ${analysis.nextSteps.length?'<h3>Suggestions</h3>'+list(analysis.nextSteps):''}
       <h3>Risk analysis</h3>
@@ -161,7 +140,7 @@ export function reportContent(report,showOverview=true,live=false){
       ${daily&&loggedDays?`<details>${reportSummary('Local nutrient review')}${localHighlights(report)}</details>`:''}
       ${amounts}
       ${analysis.patterns.length?'<h3>Patterns</h3>'+list(analysis.patterns):''}
-      ${showOverview&&analysis.foodProfile&&!daily?'<h3>Food profile</h3>'+
+      ${analysis.foodProfile&&!daily?'<h3>Food profile</h3>'+
         (!analysis.foodCards&&analysis.foodRevision===undefined?'<p class="foot">Earlier version based on keyword matches. Food names may be incorrect.</p>':'')+
         '<p>'+esc(analysis.foodProfile)+'</p>':''}
       ${briefView(report)}
@@ -182,11 +161,11 @@ export function reportContent(report,showOverview=true,live=false){
   </article>`
 }
 
-function reportVersions({report,stale,localReport,liveLocal,reportConflicts},archive=false,showOverview=true){
-  if(!localReport)return (stale?staleNotice:'')+reportContent(report,showOverview)
+function reportVersions({report,stale,localReport,liveLocal,reportConflicts},archive=false){
+  if(!localReport)return (stale?staleNotice:'')+reportContent(report)
   const latest=`<section class="report-version"><h3>Latest local statistics</h3>
     ${reportConflicts?'<p class="foot">Meals with unresolved edits are excluded. Resolve them to save a new local version.</p>':''}
-    ${reportContent(localReport,showOverview,liveLocal)}</section>`
+    ${reportContent(localReport,liveLocal)}</section>`
   if(report.analysis)return `<div class="report-versions">
     <p class="report-stale">Meal records for this period or its comparison changed after the AI analysis was generated.</p>
     ${latest}<details class="report-version">${reportSummary('Saved AI analysis and data at generation')}${reportContent(report)}</details></div>`
@@ -203,7 +182,6 @@ export function openReports({api,modal,selected}) {
       <label id="report-date" hidden>Period starting<select name="from"></select></label>
       <label id="report-version" hidden>Version<select name="version"></select></label>
     </div>
-    <p class="foot report-run-status"></p>
     <div class="report-body" aria-live="polite" aria-busy="true"></div>
     <button type="button" class="link report-schedule" data-do="report-schedule">Yummary schedule</button>
     </section>`)
@@ -213,64 +191,43 @@ export function openReports({api,modal,selected}) {
   const month=panel.querySelector('[name=month]')
   const version=panel.querySelector('[name=version]')
   const result=panel.querySelector('.report-body')
-  const runStatus=panel.querySelector('.report-run-status')
-  let revision=0,poll,lastMarkup
+  let revision=0
   function options(select,items,selected){
     select.replaceChildren(...items.map(([value,label])=>new Option(label,value,false,String(value)===String(selected))))
   }
-  async function load(filters={},silent=false){
-    clearTimeout(poll)
+  async function load(filters={}){
     const request=++revision
-    if(!silent){
-      result.setAttribute('aria-busy','true')
-      result.innerHTML='<p>Loading summary…</p>'
-      lastMarkup=null
-    }
+    result.setAttribute('aria-busy','true')
+    result.innerHTML='<p>Loading summary…</p>'
     try{
       const data=await api('health-reports?'+new URLSearchParams({kind:kind.value,...filters}))
       if(!panel.isConnected||request!==revision)return
-      const {dates,months,month:selectedMonth,report,versions,canRefresh,job,pendingCount=0,lastHealthReportAt}=data
+      const {dates,months,month:selectedMonth,report,versions,canRefresh}=data
       const selected=data.from??report?.from
-      const last=lastHealthReportAt?'Last AI summary '+timestampLabel(lastHealthReportAt)+'.':''
-      runStatus.textContent=[last,pendingCount?pendingCount+' '+(pendingCount===1?'summary':'summaries')+' pending.':''].filter(Boolean).join(' ')
-      const queue=job?`<div class="report-queue-status"><strong>${esc(jobLabels[job.state])}</strong>
-        <p>${esc([job.message,quotaTiming(job.nextAt,job.resetUnknown)].filter(Boolean).join(' '))}</p>
-        ${kind.value!=='half-year'&&job.canRetry?'<button type="button" class="outline" id="retry-report">Retry summary</button>':''}</div>`:''
-      const refresh=!job&&kind.value!=='half-year'&&canRefresh
+      const refresh=kind.value!=='half-year'&&canRefresh
       const button=refresh?`<button type="button" class="outline" id="revise-report">${(data.hasAI??!!report.analysis)?'Update with AI':'Generate with AI'}</button>`:''
-      const body=queue+(data.outdatedFoods?foodNotice:'')+
-        button+(!report&&job?'':reportVersions(data,true))+'<p class="report-error" role="alert"></p>'
-      const markup=JSON.stringify([dates,months,selectedMonth,selected,versions,filters.version,body])
-      if(markup!==lastMarkup){
-        lastMarkup=markup
-        month.closest('label').hidden=months.length<2
-        from.closest('label').hidden=!dates.length
-        version.closest('label').hidden=versions.length<2
-        options(month,months.map(value=>[value,new Date(value+'-01T12:00:00Z').toLocaleString('en-US',{month:'long',year:'numeric',timeZone:'UTC'})]),selectedMonth)
-        options(from,dates.map(day=>[day,dateLabel(day)]),selected)
-        options(version,versions.map((value,index)=>[index,(data.versionKinds?.[index]??(index===0?'Latest':'Archive'))+' · '+timestampLabel(value)]),filters.version??0)
-        result.innerHTML=body
-        const action=result.querySelector('#revise-report,#retry-report')
-        if(action)action.onclick=async()=>{
-          clearTimeout(poll)
-          action.disabled=true
-          try{
-            await api('health-reports',{kind:kind.value,from:selected,retry:action.id==='retry-report'})
-            if(panel.isConnected&&request===revision)await load({from:selected})
-          }catch(e){
-            if(panel.isConnected&&request===revision){
-              action.disabled=false
-              result.querySelector('.report-error').textContent=e.message
-            }
+      month.closest('label').hidden=months.length<2
+      from.closest('label').hidden=!dates.length
+      version.closest('label').hidden=versions.length<2
+      options(month,months.map(value=>[value,new Date(value+'-01T12:00:00Z').toLocaleString('en-US',{month:'long',year:'numeric',timeZone:'UTC'})]),selectedMonth)
+      options(from,dates.map(day=>[day,dateLabel(day)]),selected)
+      options(version,versions.map((value,index)=>[index,(data.versionKinds?.[index]??(index===0?'Latest':'Archive'))+' · '+timestampLabel(value)]),filters.version??0)
+      result.innerHTML=(data.outdatedFoods?foodNotice:'')+button+reportVersions(data,true)+'<p class="report-error" role="alert"></p>'
+      const action=result.querySelector('#revise-report')
+      if(action)action.onclick=async()=>{
+        action.disabled=true
+        try{
+          await api('health-reports',{kind:kind.value,from:selected})
+          if(panel.isConnected&&request===revision)await load({from:selected})
+        }catch(e){
+          if(panel.isConnected&&request===revision){
+            action.disabled=false
+            result.querySelector('.report-error').textContent=e.message
           }
         }
       }
-      const selectedFilters=selected?{from:selected,version:filters.version??0}:filters
-      if(job||pendingCount)poll=setTimeout(()=>{if(panel.isConnected)void load(selectedFilters,true)},10000)
     }catch(err){
-      if(!panel.isConnected||request!==revision)return
-      if(silent)poll=setTimeout(()=>{if(panel.isConnected)void load(filters,true)},15000)
-      else result.textContent=err.message
+      if(panel.isConnected&&request===revision)result.textContent=err.message
     }finally{
       if(request===revision)result.setAttribute('aria-busy','false')
     }

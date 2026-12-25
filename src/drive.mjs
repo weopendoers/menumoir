@@ -1,6 +1,5 @@
 import {chatPurpose,mergeChats} from './chat-merge.mjs'
 import {driveNames,visibleDrive} from './drive-folder.mjs'
-import {eraseDrive} from './drive-deletion.mjs'
 import {parseAccess,openAccess,accessFromMaterial,openReplica,prepareAccess} from './protection.mjs'
 import {material,importMaterial} from './core.mjs'
 import {followUpRevisionCount,historyExtends,mergeHistory,openJournalFile,sameHistory,seal,unseal} from './core.mjs'
@@ -89,10 +88,9 @@ function scopedDrive(request,renew,driveGeneration){
     }
     return renewing
   }
-  async function call(url,options={},retry=true,timeout=20000,pinned){
+  async function call(url,options={},retry=true,timeout=20000){
     const before=authorization
-    if(pinned)pinned.check()
-    else await ensure()
+    await ensure()
     if(before!==authorization)throw invalid()
     const bearer=token
     let response
@@ -101,20 +99,18 @@ function scopedDrive(request,renew,driveGeneration){
         signal:AbortSignal.timeout(timeout),headers:{...options.headers,Authorization:'Bearer '+bearer}})
     }catch{throw temporary('Drive could not be reached. Retry when online.')}
     if(before!==authorization||token!==bearer)throw invalid()
-    pinned?.check()
     if(response.status===401){
-      if(!pinned&&ticket&&renew&&retry){await ensure(true);return call(url,options,false,timeout)}
+      if(ticket&&renew&&retry){await ensure(true);return call(url,options,false,timeout)}
       disconnect();throw invalid()
     }
     if(response.status===403)throw Error('Drive access denied. Check the app permission and quota.')
     if(response.status===429)throw temporary('Drive rate limit reached. Try again later.')
     if([408,412].includes(response.status)||response.status>=500)
       throw temporary('Google Drive returned '+response.status+'. Retry sync.')
-    if(response.status===404&&pinned?.allowMissing)return response
     if(!response.ok)throw Error('Google Drive returned '+response.status+'. Retry sync.')
     return response
   }
-  async function query(spaces,filter,fields='id,name,version,size,mimeType,parents,shared,ownedByMe,appProperties',pinned){
+  async function query(spaces,filter,fields='id,name,version,size,mimeType,parents,shared,ownedByMe,appProperties'){
     const files=[]
     const tokens=new Set()
     let pageToken
@@ -123,7 +119,7 @@ function scopedDrive(request,renew,driveGeneration){
         fields:'nextPageToken,incompleteSearch,files('+fields+')',pageSize:'100'})
       if(filter)q.set('q',filter)
       if(pageToken)q.set('pageToken',pageToken)
-      const page=await (await call(base+'?'+q,{},true,20000,pinned)).json()
+      const page=await (await call(base+'?'+q)).json()
       if(!Array.isArray(page?.files)||page.files.some(file=>!file||typeof file!=='object')||page.incompleteSearch||
         page.nextPageToken!=null&&(typeof page.nextPageToken!=='string'||tokens.has(page.nextPageToken)))
         throw Error('Drive returned an incomplete journal list.')
@@ -167,42 +163,19 @@ function scopedDrive(request,renew,driveGeneration){
     const [layout,legacy]=await Promise.all([visible.scan(),list(name)])
     return {layout,files:[...layout.journals,...legacy]}
   }
-  async function verifyIdentity(pinned){
+  async function identity(){
     const before=authorization
-    const {user}=await (await call(about,{},true,20000,pinned)).json()
+    const {user}=await (await call(about)).json()
     if(typeof user?.permissionId!=='string'||!user.permissionId)throw Error('Google did not identify this account. Reconnect to continue.')
     const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('Menumoir Drive '+user.permissionId))
     const id=Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('')
     if(before!==authorization)throw invalid()
-    pinned?.check()
     return {id,label:user.emailAddress||'Account '+id.slice(0,6)}
   }
-  const identity=()=>verifyIdentity()
   async function account(){
     const info=await identity()
     const {files,layout}=await inventory()
     return {...info,visibleCount:layout.journals.length,files,name,count:files.length}
-  }
-  async function erase({account,check=()=>{}}){
-    const before=authorization
-    await ensure()
-    const bearer=token
-    const guard=()=>{
-      check()
-      if(before!==authorization||!active()||token!==bearer)throw invalid()
-    }
-    const pinned={check:guard}
-    const verifyAccount=async()=>{
-      const info=await verifyIdentity(pinned)
-      if(info.id!==account)throw Error('Reconnect the original Google account to delete this journal.')
-    }
-    const item=async(id,method)=>{
-      const url=base+idPath(id)+(method==='GET'?'?fields=id':'')
-      const response=await call(url,{method},false,20000,{...pinned,allowMissing:true})
-      return response.status!==404
-    }
-    return eraseDrive({query:space=>query(space,undefined,undefined,pinned),remove:id=>item(id,'DELETE'),
-      exists:id=>item(id,'GET'),verifyAccount,check:guard})
   }
   function grant(){
     return available()?{token,until:expires,...(ticket?{ticket}:{}),...(driveGeneration?{generation:driveGeneration}:{})}:null
@@ -211,10 +184,6 @@ function scopedDrive(request,renew,driveGeneration){
     // Revalidate remembered refresh grants before using a Drive bearer again.
     if(saved?.ticket&&renew)ticket=saved.ticket
     else if(saved?.token&&saved.until>Date.now()){token=saved.token;expires=saved.until;ticket=saved.ticket}
-  }
-  async function describe(){
-    const {layout}=await inventory()
-    return {name:layout.journals[0]?.name||'Journal.enc',count:layout.journals.length}
   }
   async function readVersion(id,filename){
     const response=await call(base+idPath(id)+'?alt=media',{},true,180000)
@@ -270,7 +239,6 @@ function scopedDrive(request,renew,driveGeneration){
   // One separately encrypted file for API keys. No secrets enter journal events,
   // conflict text, journal exports, OAuth requests or nutrition prompts.
   const purpose='Menumoir:credentials:v1'
-  const credentials=async(keys,update)=>(await credentialSnapshot(keys,update)).values
   async function credentialSnapshot(keys,update){
     const files=await list(keyFile)
     if(files.length>1)throw Error('Multiple encrypted key files found. No keys were changed.')
@@ -416,7 +384,7 @@ function scopedDrive(request,renew,driveGeneration){
     const changes=await plan(info,access)
     await finish(changes,{...access,record},check)
     const remote=await inspect(access.keys,anchor)
-    return {...remote,history:access.history,enabled:!!record.recovery}
+    return {...remote,history:access.history}
   }
   async function protect({account,anchor,currentPass,oldProof,recover,recoveryMaterial,nextMaterial,newPass,proof,keys,check}){
     if(proof||oldProof||recover||!newPass)throw Error('Use a new Password. Legacy Google recovery is unavailable.')
@@ -484,7 +452,7 @@ function scopedDrive(request,renew,driveGeneration){
     const visibleEvents=mergeHistory([],layout.journals.flatMap(f=>histories.get(f.id)))
     const legacy=files.slice(layout.journals.length)
     const events=legacy.length?mergeHistory(visibleEvents,legacy.flatMap(f=>histories.get(f.id))):visibleEvents
-    return {events,visibleEvents,histories,encryptedBytes,keys,files,layout,recovery:!!record?.recovery}
+    return {events,visibleEvents,histories,encryptedBytes,keys,files,layout}
   }
   async function sync({events,keys,pass,anchor,writer,check,expected}){
     const remote=await inspect(pass||keys,anchor)
@@ -553,7 +521,7 @@ function scopedDrive(request,renew,driveGeneration){
     check()
     if(existing)await visible.organize(layout,check)
     check()
-    return {events:merged,keys:key,anchor:anchor||journals[0].id,recovery:remote.recovery,
+    return {events:merged,keys:key,anchor:anchor||journals[0].id,
       verified:{name:journals[0].name,count:journals.length,folder:layout.root.id,folderName:layout.root.name,
         inOpenDoers:!!layout.parent,
         migrated:migrating,at:new Date().toISOString()}}
@@ -582,5 +550,5 @@ function scopedDrive(request,renew,driveGeneration){
     replicas.clear()
     return (await inspect(keys,anchor)).events
   }
-  return {journalChanged,syncChats,backup,backupBeforeTransfer,reread,protection,protect,unlock,recoverySalt,active,available,ensure,credentials,credentialSnapshot,authorize,disconnect,inspect,sync,describe,account,identity,erase,grant,resume}
+  return {journalChanged,syncChats,backup,backupBeforeTransfer,reread,protection,protect,unlock,recoverySalt,available,ensure,credentialSnapshot,authorize,disconnect,inspect,sync,account,grant,resume}
 }

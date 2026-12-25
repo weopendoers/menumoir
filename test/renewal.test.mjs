@@ -48,9 +48,9 @@ test('trusted restart after expiry refreshes once, recovers from transient error
     return {token:'new',seconds:3600}
   })
   api.resume(await takeGrant(storage,'test',{key}))
-  await assert.rejects(api.describe(),/offline/)
+  await assert.rejects(api.journalChanged(0),/offline/)
   assert(api.available())
-  await Promise.all([api.describe(),api.describe()])
+  await Promise.all([api.journalChanged(0),api.journalChanged(0)])
   assert.equal(calls,2)
   await assert.rejects(api.ensure(true),/revoked/)
   assert(!api.available())

@@ -196,10 +196,10 @@ for(const scenario of ['unchecked','checked with a new key','canceled','failed t
       $,get mode(){return f.mode},get anchor(){return f.anchor},keys,metadata:{id:'fixture-owner'},account:'',cloud:api,
       maximum:()=>({paused:historyPaused}),protectedHere:()=>false,driveControls(){},task:(_,run)=>run(),chat:f.view,
       loadStorage(){},showPhotoSettings(){},refresh:{sync(){}},status(){},
-      async prepareDriveMerge(){return {recoveryAccount:'fixture-owner'}},
-      async synchronize(pass){
+      async prepareDriveMerge(pass){return {expected:(await api.inspect(pass||keys)).events}},
+      async synchronize(pass,{expected}){
         if(fail)throw Error('Fictional journal write failed')
-        remote=await api.sync({...write,pass})
+        remote=await api.sync({...write,pass,expected})
         snapshot=await saveLocal({slot,snapshot,storage,events:remote.events,keys:remote.keys,
           metadata:{mode:'drive',anchor:remote.anchor}})
         await f.useDrive(remote)

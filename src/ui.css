@@ -100,7 +100,7 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
 @media(max-width:380px){.tools{gap:5px}.wrap .brand{--name:93px}}
 
 #switchHome,#previousHome,#switchAccount{margin:10px auto 0;padding:9px 12px;font-weight:600}
-#settingsStatus,#linkStatus,#accountLabel{overflow-wrap:anywhere}
+#settingsStatus,#linkStatus{overflow-wrap:anywhere}
 #updateBanner,#updateNotice{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px 12px;
   background:#e5f2e9;color:#16563c;text-align:center;padding:10px;font-weight:600;overflow-wrap:anywhere}
 #updateNotice{background:var(--green);color:white}

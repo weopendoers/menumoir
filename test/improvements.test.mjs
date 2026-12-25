@@ -31,16 +31,15 @@ test('default model and effort apply to all request types and goals exclude priv
 test('suggestions are drafts, allow selection, preserve unrelated targets and refuse stale edits',async()=>{
   let events=[]
   const reply={key:'fiber',value:28,reason:'Example.'}
-  const api=journal({history:()=>events,model:()=>null,save:changes=>{events=combine(events,changes)},status:()=>({}),analyze:input=>{
+  const {api,modelSettings,setModel,featureModel}=journal({history:()=>events,model:()=>null,save:changes=>{events=combine(events,changes)},status:()=>({}),analyze:input=>{
     assert.deepEqual(input,{targets:true,model:'gpt-6.3-astra',effort:'high',goal:'More fiber'})
     return {note:'Draft',targets:[reply]}
-  }}).api
-  const {settings:old}=await api('photo-settings')
-  await api('photo-settings',{previous:old,model:'gpt-6.3-astra',effort:'high'})
+  }})
+  await setModel({previous:modelSettings(),model:'gpt-6.3-astra',effort:'high'})
   assert.equal((await api('state')).reportSchedule.effort,'high')
   await api('goals',{changes:{protein:65},expected:{protein:null}})
   const before=events.length
-  const {settings}=await api('photo-settings')
+  const settings=featureModel('targets')
   const draft=await api('suggest-targets',{goal:'More fiber',settings})
   assert.equal(draft.targets[0].value,28)
   assert.equal(events.length,before)
@@ -62,7 +61,7 @@ test('meal and schedule pickers follow connected providers and never reroute a s
     save:changes=>{events=combine(events,changes)},status:()=>({})})
   for(const [openai,google,expected] of [[false,false,{}],[true,false,modelNames],[true,true,{...modelNames,...geminiNames}],[false,true,geminiNames]]){
     connected=availableModels(openai,google)
-    assert.deepEqual((await api('photo-settings')).models,Object.keys(expected))
+    assert.deepEqual((await api('ai-features')).models,Object.keys(expected))
     assert.deepEqual((await api('state')).reportModels,Object.keys(expected))
     assert.deepEqual((await api('status')).reportModels,Object.keys(expected))
   }
@@ -70,8 +69,9 @@ test('meal and schedule pickers follow connected providers and never reroute a s
   await api('report-schedule',{...previous,model:'gemini-3.8-flash',previous})
   const saved=(await api('state')).reportSchedule
   connected=availableModels(true,false)
-  const {settings}=await api('photo-settings')
-  await assert.rejects(api('photo-settings',{previous:settings,model:saved.model,effort:'low'}),/connected/)
+  const config=await api('ai-features')
+  await assert.rejects(api('ai-features',{previous:config,overrides:{food:{model:saved.model,effort:'low'}}}),/connected/)
+  assert.deepEqual(await api('ai-features'),config)
   await assert.rejects(api('report-schedule',{...saved,model:'gemini-3.5-flash-lite',previous:saved}),/connected/)
   await api('report-schedule',{...saved,time:'07:00',previous:saved})
   const updated=(await api('state')).reportSchedule

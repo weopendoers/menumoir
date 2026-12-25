@@ -26,6 +26,8 @@ Run `node test/local-first-preview.mjs --self-test` to rehearse returning to a j
 
 The tests use synthetic records and mocked providers. A passing run has zero failures. Check [cloud tests](../test/cloud.test.mjs) for recovery, Password rotation, isolated API keys and multi-device behavior. [Export tests](../test/exports.test.mjs) check Unicode, CSV escaping and omission of drafts. A successful model call should return editable quantities and require review. Live service responses and availability can vary.
 
+For a local target review with no external provider, run `MENUMOIR_QA=1 PORT=47933 node server.mjs` on a fresh local port. Open [the sandbox](http://127.0.0.1:47933/sandbox/) or its [second entry](http://127.0.0.1:47933/sandbox/vip/). Both links redirect to the separate loopback port printed at startup. If an old sandbox worker intercepts the link, open the printed URL directly. The port can change on restart. Look for the simulated API banner. The two paths share a disposable browser journal separate from the normal preview. Use only invented data and a placeholder made of `sk-` followed by 32 lowercase x characters. The sandbox simulates OpenAI daily targets and blocks other requests, Google login and worker installation. The separate `/qa/` rehearsal can contact real services.
+
 ## Storage behavior
 
 Each writing installation can maintain a snapshot and a bounded changes file. Keep all journal files together when recovering from Drive. The browser merges immutable revisions and excludes unresolved conflicts from totals. The encrypted journal limit is 96 MiB. Browser eviction, quotas and memory can limit storage earlier. Keep offline backups and follow the [upgrade and recovery instructions](../STORAGE.md).

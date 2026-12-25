@@ -403,8 +403,7 @@ export function journal({history,save,sync,status,analyze,model,scheduleRoutes,s
         return {revision:due?-1:revision(),sync:status(),reportModels:models()}
       }
       case 'state':{
-        const sync=status()
-        const result={archiveWarning:archiveWarning||warning,revision:revision(),sync,goals,goalNote,owner:!sync.sample,isLocal:true,
+        const result={archiveWarning:archiveWarning||warning,revision:revision(),sync:status(),goals,goalNote,
           reportSchedule:schedule,reportRoutes:scheduleRoutes?.(),reportDefaults:photo,reportModels:models(),reportEfforts:efforts,
           hasSummaryArchive:reports.length>0}
         switch(p.get('view')){
@@ -417,17 +416,9 @@ export function journal({history,save,sync,status,analyze,model,scheduleRoutes,s
             result.chart=charts(entries,day,trendRange(p.get('range')||'7'),p.get('metric'),goals,result.trends)
             break
           case 'summaries':{
-            const kind=p.get('kind')
-            if(!kind){
-              result.summaries=(await Promise.all(reportKinds.map(async kind=>{
-                const list=versionsOf(kind)
-                const versions=periodVersions(list,list[0]?.from)
-                const report=versions[0]
-                if(report)return {report,...await reportStatus(report,versions)}
-              }))).filter(Boolean)
-              break
-            }
-            const list=reportKinds.includes(kind)?versionsOf(kind):[]
+            const requested=p.get('kind')
+            const kind=reportKinds.includes(requested)?requested:'daily'
+            const list=versionsOf(kind)
             const dates=unique(list.map(r=>r.from))
             const i=dates.includes(from)?dates.indexOf(from):0
             const versions=periodVersions(list,dates[i])
@@ -518,9 +509,6 @@ export function journal({history,save,sync,status,analyze,model,scheduleRoutes,s
       case 'ai-features':
         if(data)await setFeatures(data)
         return featureConfig()
-      case 'photo-settings':
-        if(data){validateModel(data.model,data.effort);await setModel(data)}
-        return {settings:modelSettings(),defaults,models:models(),efforts}
       case 'meal-mode':
         if(data)await setMealMode(data)
         return {mode:mealMode()}

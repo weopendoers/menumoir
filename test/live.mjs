@@ -80,16 +80,16 @@ document.querySelector('#keys').onclick=async event=>{
     const A=await a.inspect(synthetic),B=await b.inspect(synthetic)
     if(!A.keys||!B.keys)throw Error('Run the replica check first.')
     const fake='sk-'+'x'.repeat(32),other='demo'.repeat(10)
-    const before=await a.credentials(A.keys)
+    const before=(await a.credentialSnapshot(A.keys)).values
     if(before.openai&&before.openai!==fake||before.gemini&&before.gemini!==other)throw Error('Unexpected QA state. No writes.')
-    await a.credentials(A.keys,{provider:'openai',key:fake})
-    verify((await b.credentials(B.keys)).openai===fake,'B restores the encrypted OpenAI placeholder')
-    await b.credentials(B.keys,{provider:'gemini',key:other})
-    const both=await a.credentials(A.keys)
+    await a.credentialSnapshot(A.keys,{provider:'openai',key:fake})
+    verify((await b.credentialSnapshot(B.keys)).values.openai===fake,'B restores the encrypted OpenAI placeholder')
+    await b.credentialSnapshot(B.keys,{provider:'gemini',key:other})
+    const both=(await a.credentialSnapshot(A.keys)).values
     verify(both.openai===fake&&both.gemini===other,'A restores both provider placeholders')
-    await b.credentials(B.keys,{provider:'gemini',key:''})
-    await a.credentials(A.keys,{provider:'openai',key:''})
-    verify(!Object.keys(await b.credentials(B.keys)).length,'B sees both keys removed')
+    await b.credentialSnapshot(B.keys,{provider:'gemini',key:''})
+    await a.credentialSnapshot(A.keys,{provider:'openai',key:''})
+    verify(!Object.keys((await b.credentialSnapshot(B.keys)).values).length,'B sees both keys removed')
   }catch(e){show(e.message)}finally{a.disconnect();b.disconnect();button.disabled=false}
 }
 
@@ -108,14 +108,14 @@ document.querySelector('#access').onclick=async event=>{
     const state=await a.sync({...blank('qa-recovery'),keys:info.count?(await a.inspect(pass)).keys:await derive(pass)})
     const options={account:info.id,anchor:state.anchor,check(){}}
     const newPass='Disposable recovery test two'
-    await a.credentials(state.keys,{provider:'gemini',key:'x'.repeat(30)})
+    await a.credentialSnapshot(state.keys,{provider:'gemini',key:'x'.repeat(30)})
     await a.protect({...options,currentPass:pass,keys:state.keys,newPass})
     const next=await b.unlock({...options,pass:newPass})
     verify(next.keys.salt!==state.keys.salt,'New journal key verified on a second client')
     verify(!(await a.protection(info.id)).enabled,'Account recovery disabled')
     const final=await a.unlock({...options,pass:newPass})
-    verify((await a.credentials(final.keys)).gemini==='x'.repeat(30),'Rotated key file readback')
-    await a.credentials(final.keys,{provider:'gemini',key:''})
+    verify((await a.credentialSnapshot(final.keys)).values.gemini==='x'.repeat(30),'Rotated key file readback')
+    await a.credentialSnapshot(final.keys,{provider:'gemini',key:''})
     await a.protect({...options,keys:final.keys,currentPass:newPass,newPass:pass})
     show('Recovery checks complete.')
   }catch(e){show(e.message)}finally{button.disabled=false}

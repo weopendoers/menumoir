@@ -1,44 +1,146 @@
 {
   "evidence": {
-    "base": "bf3ce48f5fb882e2d3b92ca98400fc715a08ffed",
-    "digest": "32198735cc77baca69b6734f7a9dbfd62951437d3f9e17ba2ed6184e006ebc00",
+    "base": "3d471dc1d97969371274399f3ff3301373fc2e5c",
+    "digest": "91e026b59bd54d672c2971bcb729596fca35ba72f0ff7311a9f1d9f2a93a4d79",
     "changes": [
+      {
+        "path": "build.mjs",
+        "change": "modified",
+        "categories": [
+          "encryption",
+          "storage",
+          "defaults",
+          "release"
+        ]
+      },
+      {
+        "path": "functions/lib/drive-deletion.js",
+        "change": "added",
+        "categories": [
+          "network",
+          "permissions",
+          "encryption",
+          "storage",
+          "aiPromptsAndFields",
+          "defaults",
+          "costs"
+        ],
+        "newHosts": [
+          "www.googleapis.com"
+        ]
+      },
+      {
+        "path": "functions/lib/password-recovery.js",
+        "change": "modified",
+        "categories": [
+          "encryption",
+          "storage",
+          "defaults"
+        ]
+      },
+      {
+        "path": "functions/oauth/delete.js",
+        "change": "modified",
+        "categories": [
+          "network",
+          "permissions",
+          "storage",
+          "costs"
+        ],
+        "oldHosts": [
+          "www.googleapis.com"
+        ]
+      },
+      {
+        "path": "server.mjs",
+        "change": "modified",
+        "categories": [
+          "network",
+          "permissions",
+          "storage",
+          "aiPromptsAndFields",
+          "defaults",
+          "release"
+        ],
+        "oldHosts": [
+          "127.0.0.1"
+        ],
+        "newHosts": [
+          "127.0.0.1"
+        ]
+      },
       {
         "path": "src/app.mjs",
         "change": "modified",
         "categories": [
-          "storage",
-          "aiPromptsAndFields"
-        ]
-      },
-      {
-        "path": "src/connect.html",
-        "change": "modified",
-        "categories": [
-          "encryption",
-          "storage"
-        ]
-      },
-      {
-        "path": "src/drive-folder.mjs",
-        "change": "modified",
-        "categories": [
           "permissions",
+          "encryption",
+          "storage",
+          "aiPromptsAndFields",
+          "defaults",
+          "costs"
+        ]
+      },
+      {
+        "path": "src/core.mjs",
+        "change": "modified",
+        "categories": [
           "storage",
           "defaults"
+        ]
+      },
+      {
+        "path": "src/drive-deletion.mjs",
+        "change": "removed",
+        "categories": [
+          "permissions",
+          "encryption",
+          "storage",
+          "aiPromptsAndFields",
+          "defaults",
+          "costs"
         ]
       },
       {
         "path": "src/drive.mjs",
         "change": "modified",
         "categories": [
-          "storage"
+          "permissions",
+          "encryption",
+          "storage",
+          "defaults",
+          "costs"
+        ]
+      },
+      {
+        "path": "src/index.html",
+        "change": "modified",
+        "categories": [
+          "defaults"
+        ]
+      },
+      {
+        "path": "src/journal-passphrase.mjs",
+        "change": "modified",
+        "categories": [
+          "storage",
+          "defaults"
+        ]
+      },
+      {
+        "path": "src/journal.mjs",
+        "change": "modified",
+        "categories": [
+          "storage",
+          "defaults",
+          "costs"
         ]
       },
       {
         "path": "src/privacy.html",
         "change": "modified",
         "categories": [
+          "permissions",
           "encryption",
           "storage",
           "defaults"
@@ -48,22 +150,69 @@
         "path": "src/release-notes.json",
         "change": "modified",
         "categories": [
-          "permissions",
           "encryption",
-          "storage",
           "costs",
           "release"
+        ]
+      },
+      {
+        "path": "src/sample-settings.mjs",
+        "change": "modified",
+        "categories": [
+          "defaults"
+        ]
+      },
+      {
+        "path": "src/ui.css",
+        "change": "modified",
+        "categories": [
+          "other"
+        ]
+      },
+      {
+        "path": "src/web/health-summaries.mjs",
+        "change": "modified",
+        "categories": [
+          "storage",
+          "aiPromptsAndFields",
+          "defaults",
+          "costs"
+        ]
+      },
+      {
+        "path": "src/web/reports.mjs",
+        "change": "modified",
+        "categories": [
+          "aiPromptsAndFields",
+          "defaults",
+          "costs"
+        ]
+      },
+      {
+        "path": "src/web/style.css",
+        "change": "modified",
+        "categories": [
+          "defaults"
+        ]
+      },
+      {
+        "path": "src/web/yummary.css",
+        "change": "modified",
+        "categories": [
+          "other"
         ]
       }
     ]
   },
   "disclosure": {
-    "aiPromptsAndFields": "The changed setup and sync messages describe a folder path. No journal data or Drive metadata enters AI prompts or changes provider requests.",
-    "costs": "The extra Drive metadata checks and folder move use the existing Google connection. They consume no AI credits or VIP quota.",
-    "defaults": "New visible journals use My Drive / OpenDoers / Menumoir. After unlock and sync, the original top-level Menumoir folder moves as a unit. Renamed or nested folders stay in place. Browser-only storage is unchanged.",
-    "encryption": "Moving the folder updates its parent in Google Drive. It preserves the existing ciphertext, file identifiers and private key storage.",
-    "permissions": "The existing drive.file and drive.appdata grants remain sufficient. The app selects only a private top-level OpenDoers folder with its own marker and checks ownership and sharing before relocation.",
-    "release": "Menumoir 1.14 updates both entry routes and the connection and privacy pages. Earlier versions still discover the same journal by its private tags and IDs.",
-    "storage": "Google Drive retains the same journal, changes, chats, backups and other folder contents. Sync checks the folder again after a move and can continue at the old location if Drive declines it. The parent stays outside journal deletion and hidden app data stays in place."
+    "aiPromptsAndFields": "The local sandbox generates fictional daily targets in the current response format. Removing unused settings and archive code leaves production prompts, fields, providers and user-selected context unchanged.",
+    "costs": "No new AI calls or charges are introduced. Personal keys and managed quota retain their existing checks. Removing unused queue controls does not change scheduled reports or consent.",
+    "defaults": "No change to default storage or recovery consent. Yummary defaults a missing or unsupported main period to daily. Archived half-year reports remain readable. Sample feedback provides guidance without submitting data.",
+    "encryption": "The pending enrollment marker has no answers or journal key. Only a scoped, verified journal key can reconcile an interrupted rotation during locked reset. Existing Passwords, older keys and encrypted backups remain supported.",
+    "network": "The existing recovery service signs an attempt ID during verified setup. Cancellation uses the ID and journal proof before reconciliation. Deletion checks pending versions before local cleanup. Drive file deletion stays server-side. The isolated local sandbox blocks external calls.",
+    "other": "Removed unused settings, sample flags, browser Drive deletion and obsolete styles. The server still checks Drive ownership. Tests cover the real adapter and current Yummary controls.",
+    "permissions": "No added permissions, recipients or scopes. The Google session is verified before issuing an attempt ID. Drive reconnect stops a stale reset for a retired journal. Editing questions and committing a Password change recheck the active account.",
+    "release": "1.14.1 documents interrupted setup, verified reset and deletion. Deploy matching Functions with the client and preserve cancellation on rollback. Local preview ports are separate. Rebuilds retire only unchanged outputs from the prior manifest.",
+    "storage": "Before first browser-only enrollment the browser records the account, storage, version, pending flag and signed attempt ID. The recovery service retains the account and cancelled ID to reject delayed saves. On confirmed deletion, active and pending versions must be cleared before local cleanup. Failures preserve retry state. No schema migration."
   }
 }

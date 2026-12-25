@@ -10,35 +10,44 @@ const port=Number(process.env.PORT||(offline?47932:47931))
 const rehearsal=!offline&&process.env.MENUMOIR_QA==='1'
 const files=offline?bundle(''):bundle()
 const qa={...files}
-const preview={...files}
+let preview,sandboxOrigin
+const sandboxPolicy="connect-src 'none'; worker-src 'none'"
 if(rehearsal){
-  preview['openai.mjs']=files['openai.mjs'].replace('request=fetch',`request=async(url,options)=>{
-    if(options.headers.Authorization!=='Bearer sk-'+'x'.repeat(32))throw Error('Use only a placeholder.')
-    const body=JSON.parse(options.body)
-    if(body.text.format.name!=='daily_targets')throw Error('This preview only mocks targets.')
-    const result={note:'Synthetic review only.',targets:[{key:'fiber',value:28,reason:'Test fiber.'},{key:'protein',value:50,reason:'Test protein.'}]}
-    return Response.json({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify(result)}]}]})
-  }`)
-
   const folder=files['drive-folder.mjs'].replaceAll('Menumoir PWA','Menumoir PWA QA')
   if(folder===files['drive-folder.mjs'])throw Error('QA isolation failed.')
-  preview['drive-folder.mjs']=qa['drive-folder.mjs']=folder
-  Object.assign(preview,bundle(undefined,output=>{
-    output['index.html']=output['index.html'].replace('<body>', '<body><b>Simulated API · Test data only</b>')
-    for(const path of ['drive-folder.mjs','openai.mjs'])output[path]=preview[path]
-  }))
+  qa['drive-folder.mjs']=folder
+  preview=bundle('',output=>{
+    // Install the stub before any client captures fetch, even an explicit openAI(fetch).
+    output['sandbox-fetch.mjs']=readFileSync(new URL('test/sandbox-fetch.mjs',import.meta.url),'utf8')
+    output['app.mjs']="import './sandbox-fetch.mjs'\n"+output['app.mjs']
+    output['index.html']=output['index.html']
+      .replace('<body>', '<body><b>Simulated API · Test data only</b>')
+      .replace(/connect-src [^;]+;/,"connect-src 'none';")
+      .replace("worker-src 'self'","worker-src 'none'")
+    output['drive-folder.mjs']=folder
+    for(const path of ['connect.html','connect.js','oauth-return.html','oauth-return.js'])delete output[path]
+  },{basePath:'/sandbox/'})
   qa['recovery-drive.mjs']=files['drive.mjs'].replace("'./drive-folder.mjs'","'./recovery-drive-folder.mjs'")
   qa['recovery-drive-folder.mjs']=folder.replaceAll('Menumoir PWA QA','Menumoir PWA QA recovery')
   qa['index.html']=readFileSync(new URL('test/live.html',import.meta.url))
   qa['live.mjs']=readFileSync(new URL('test/live.mjs',import.meta.url))
 }
-createServer((req,res)=>{
-  if(!['localhost:'+port,'127.0.0.1:'+port].includes(req.headers.host))return res.writeHead(403).end()
+function serve(req,res,simulate=false){
+  const host=req.headers.host
+  const allowed=simulate?'http://'+host===sandboxOrigin:['localhost:'+port,'127.0.0.1:'+port].includes(host)
+  if(!allowed)return res.writeHead(403).end()
   if(!['GET','HEAD'].includes(req.method))return res.writeHead(405).end()
-  const testing=rehearsal&&req.url.startsWith('/qa/')
-  const simulate=rehearsal&&req.url.startsWith('/sandbox/')
+  const pathname=req.url.split('?')[0]
+  if(simulate){
+    if(!pathname.startsWith('/sandbox/')||pathname==='/sandbox/sw.js')return res.writeHead(404).end()
+    res.setHeader('Content-Security-Policy',sandboxPolicy)
+  }else if(sandboxOrigin&&/^\/sandbox\/(?:(?:vip\/)?(?:index\.html)?|demo(?:\.html)?|privacy\.html|update\.html)$/.test(pathname)){
+    res.setHeader('Location',sandboxOrigin+pathname)
+    return res.writeHead(302,{'Cache-Control':'no-store','Referrer-Policy':'no-referrer'}).end()
+  }
+  const testing=rehearsal&&pathname.startsWith('/qa/')
   const output=testing?qa:simulate?preview:files
-  const route=req.url.split('?')[0].slice(testing?4:simulate?9:1)
+  const route=pathname.slice(testing?4:simulate?9:1)
   const path=route==='vip/'?'vip/index.html':route==='demo'?'demo.html':route||'index.html'
   if(!Object.hasOwn(output,path)||!types[extname(path)])return res.writeHead(404).end()
   // Keep bundle bytes reproducible. The additional policy also travels
@@ -46,4 +55,16 @@ createServer((req,res)=>{
   if(offline)res.setHeader('Content-Security-Policy',"default-src 'self'; connect-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; frame-src 'none'; form-action 'none'")
   res.writeHead(200,{'Content-Type':types[extname(path)],'Cache-Control':'no-cache','X-Frame-Options':'DENY','X-Content-Type-Options':'nosniff'})
   res.end(output[path])
-}).listen(port,'127.0.0.1',()=>console.log((offline?'Offline Menumoir':'Static Menumoir preview')+' at http://127.0.0.1:'+port+'/'))
+}
+
+// A root worker on the preview origin can intercept even newly added module URLs.
+// A separate loopback listener also isolates storage, deletion jobs and Web Locks.
+createServer((req,res)=>serve(req,res)).listen(port,'127.0.0.1',()=>{
+  console.log((offline?'Offline Menumoir':'Static Menumoir preview')+' at http://127.0.0.1:'+port+'/')
+  if(!rehearsal)return
+  const sandbox=createServer((req,res)=>serve(req,res,true))
+  sandbox.listen(0,'127.0.0.1',()=>{
+    sandboxOrigin='http://127.0.0.1:'+sandbox.address().port
+    console.log('Isolated sandbox at '+sandboxOrigin+'/sandbox/ and '+sandboxOrigin+'/sandbox/vip/')
+  })
+})

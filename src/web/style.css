@@ -18,7 +18,7 @@ header:empty{display:none}
 .wrap{height:78px;display:grid;grid-template-columns:auto 1fr auto;column-gap:clamp(12px,1.6vw,26px)}
 /* Menumoir B. The credit starts 27px from the top, or 23px on phones. */
 .brand{--mark:40px;--name:124px;--row:24px;position:relative;width:fit-content;padding-left:calc(var(--mark) + 8px);height:var(--mark)}
-.brand svg,.draft-title svg{stroke:none}
+.brand svg{stroke:none}
 .brand a:first-child{height:var(--row);align-items:flex-start;padding-top:1px}
 .brand .bowl{position:absolute;left:0;top:50%;transform:translateY(-50%);width:var(--mark);height:var(--mark)}
 .brand .wordmark{width:var(--name);height:calc(var(--name) * 154 / 981)}
@@ -213,7 +213,6 @@ details[open] summary svg{transform:rotate(180deg)}
 .nutrient-explain-head .guide-language{margin:0}
 .nutrient-explanation>p{font-size:14px;color:var(--ink)}
 .nutrient-explanation>.link{margin-top:8px}
-.review-goal{margin:6px 0;overflow-wrap:anywhere}
 .review-reports{width:fit-content;gap:5px;margin-top:12px;min-height:28px}
 .summaries-heading,.summary-cards{max-width:760px;margin-inline:auto}
 .summary-tools{display:flex;flex-wrap:wrap;gap:10px 16px}
@@ -230,17 +229,12 @@ details[open] summary svg{transform:rotate(180deg)}
 .health-report h3{margin:12px 0 2px}
 .health-report ul{margin:4px 0 0;padding-left:20px;font-size:14px}
 .health-report li+li{margin-top:4px}
-.health-report .report-goal{color:var(--ink);overflow-wrap:anywhere;white-space:pre-wrap}
 .report-schedule{margin-top:14px}
-.report-settings dl{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;font-size:13px}
-.report-settings dt{font-weight:600}
-.report-settings dd{margin:0;color:var(--muted)}
 .login{max-width:430px;margin:3vh auto;padding:32px;text-align:center}
 .login .brand{margin-inline:auto}
 .login > .link{width:fit-content;margin:12px auto 0;min-height:32px}
 .login .dish{max-width:290px;margin:16px auto 24px}
 .login .tagline{font:italic 16px/1.5 Georgia,serif;color:var(--green);text-wrap:balance;margin-top:18px}
-.draft-title{display:flex;align-items:center;gap:10px}
 .login h1{font-size:23px}
 .login p{margin:12px 0}
 .login input{text-align:center;letter-spacing:4px}
@@ -370,8 +364,6 @@ dialog .nutrient .bar{margin-right:4px}
  .columns b{letter-spacing:-.35px}
 }
 .more{margin:24px auto}.offset{margin-bottom:12px}
-.entry-choices{display:grid;gap:10px}
-.entry-choices button{justify-content:flex-start}
 .log-filters,.report-filters{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin:12px 0}
 .log-filters label{flex:1 1 174px;min-width:0;font-size:13px}
 .log-filters .native-field{margin-top:4px}
@@ -400,7 +392,6 @@ dialog .nutrient .bar{margin-right:4px}
 }
 .pending-option{display:flex;align-items:center;gap:8px}
 .pending-option input{width:auto;margin:0}
-.report-queue-status{background:#eef4e9;border-radius:12px;padding:12px}
 
 /* Meal review and follow-ups */
 .meal-actions{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:10px;margin-bottom:10px}
@@ -436,7 +427,6 @@ dialog .nutrient .bar{margin-right:4px}
 .macros,.macros>div{min-width:0}
 .macro{flex-wrap:wrap}
 .macro strong,.macro small{overflow-wrap:anywhere;white-space:normal}
-.hero .partial-note{grid-column:1/-1;padding:0 6% 12px;font-size:12px}
 .split .other{grid-column:2;grid-row:1;align-self:start}
 .split .meals{grid-column:1;grid-row:1;align-self:start;width:100%}
 .other .caption{flex-wrap:wrap}
@@ -465,7 +455,6 @@ dialog:has(.layout-editor){scroll-padding-block:12px 98px}
 @media(max-width:780px){
  .hero .customize{top:8px;right:9px;font-size:12px;padding:6px 10px}
  .hero .dish{margin-top:20px}
- .hero .partial-note{padding:8px 5% 0}
  .hero .macros{grid-template-columns:repeat(3,minmax(0,1fr))}
  .macro{display:flex;align-items:baseline;gap:2px 4px}
  .macro .nutrient-name{flex-basis:100%;margin-bottom:3px;align-self:start}
@@ -509,7 +498,6 @@ dialog:has(.meal-guidance) .footer{flex-wrap:wrap}
 dialog:has(.meal-guidance) :focus,dialog:has(.meal-context) :focus{scroll-margin-bottom:110px}
 
 /* Shared history picker and in-progress meal references */
-.entry-choices>button{min-height:46px;padding:11px 16px;font-size:15px}
 .meal-picker h3{margin:20px 0 10px}
 .meal-picker .search{padding:0 14px;border-color:#d5e0d6}
 .meal-picker .search input{padding:10px;font-size:16px}
@@ -571,7 +559,6 @@ dialog>.upload{padding-top:0;gap:12px}
 .upload .actions{width:100%;gap:8px}
 .upload .actions .primary,.upload .actions .outline{flex:1 1 40%;min-height:46px;font-size:14px;padding:10px}
 @media(max-width:385px){
-  .entry-choices>button{font-size:13px;padding-inline:10px}
   .meal-photos svg{display:none}
   .pick-row [data-pick]{gap:8px;padding-left:10px}
   .pick-text small{font-size:12px;column-gap:6px}

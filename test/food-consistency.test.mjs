@@ -5,7 +5,7 @@ import {combine} from '../src/core.mjs'
 import {today,addDays} from '../src/web/ui.mjs'
 import {reviewDay} from '../src/web/daily-review.mjs'
 import {trendData} from '../src/web/charts.mjs'
-import {summaryCards} from '../src/web/health-summaries.mjs'
+import {yummaryView} from '../src/web/health-summaries.mjs'
 import {sharedJournal} from '../src/chat-context.mjs'
 
 const day=addDays(today(),-4)
@@ -43,7 +43,7 @@ test('a resumed estimate edits its original meal and clears only the matching dr
   await a.api('entry',{...original,notes:'changed'})
   await assert.rejects(a.api('draft-entry',draft),{status:409})
 })
-test('pending values remain known lower bounds across reviews, charts, summaries and chat',async()=>{
+test('pending values remain known lower bounds across reviews, charts, summaries and chat',async t=>{
   const review=reviewDay([meal],{})
   assert.equal(review.values.fiber,0)
   assert(!review.complete.includes('fiber'))
@@ -53,10 +53,14 @@ test('pending values remain known lower bounds across reviews, charts, summaries
   assert.equal(JSON.parse(context).foodLog.averageDailyRecorded.fiber.partialDays,1)
   const a=device()
   await a.api('entry',meal)
-  const {summaries}=await a.api('state?view=summaries')
-  const html=summaryCards(summaries)
+  const {selected}=await a.api('state?view=summaries&kind=daily')
+  assert.equal(selected.report.from,day)
+  const html=yummaryView(selected)
   assert.doesNotMatch(html,/Yesterday|below the reference/)
-  assert.match(html,/Latest daily summary/)
-  assert.match(summaryCards(summaries,addDays(day,1)),/Yesterday/)
+  assert.match(html,/Daily summary/)
+  assert.match(html,/1 meal still needs an estimate/)
+  assert.match(html,/Fiber · 0 g · Partial total/)
+  t.mock.timers.enable({apis:['Date'],now:Date.parse(addDays(day,1)+'T12:00:00')})
+  assert.match(yummaryView(selected),/Yesterday/)
   assert.deepEqual(reviewDay([{...meal,needsEstimate:false}],{}).complete.sort(),['fiber','sodium'])
 })

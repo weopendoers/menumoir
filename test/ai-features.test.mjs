@@ -94,10 +94,10 @@ test('automatic periods default to all, are shared by both editors and limit onl
   await a.schedule({periods:['weekly','annual'],time:'00:00',autoAI:true})
   assert.equal(view(a.history()).values.schedule.autoAI,false)
   assert(autoApproved(a.scheduleNow()))
-  const state=await a.api('state?view=summaries')
+  const state=await a.api('state?view=summaries&kind=daily')
   assert.deepEqual(state.reportSchedule,a.featureConfig().schedule)
   assert.deepEqual(state.reportSchedule.periods,['weekly','annual'])
-  const report=state.summaries.find(r=>r.report.kind==='daily').report
+  const report=state.selected.report
   const calls=[]
   let blocked=true
   const b=fixture(a.history(),{
@@ -199,7 +199,7 @@ test('a canceled manual report releases the in-flight guard without claiming the
     await claim()
     return {overview:'Example.',riskAction:'Check coverage.',patterns:[],riskAnalysis:['Sparse.'],nextSteps:[]}
   }})
-  await a.api('state?view=summaries')
+  await a.api('state?view=summaries&kind=daily')
   const request=()=>a.api('health-reports',{kind:'daily',from:ago})
   await assert.rejects(request(),/Canceled/)
   assert.equal(claims,0)

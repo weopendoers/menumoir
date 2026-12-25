@@ -1,4 +1,5 @@
-import {folderLink} from './drive-folder.mjs'
+import {folderLink} from '../../src/drive-folder.mjs'
+import {accountHash,googleIdentity} from '../oauth/deletion-auth.js'
 
 const folderType='application/vnd.google-apps.folder'
 const hiddenRoles=new Set(['journal','credentials','access','reference'])
@@ -42,7 +43,7 @@ async function inventory(query){
   return {items,folders,foldersWithContents}
 }
 
-export async function eraseDrive({query,remove,exists,verifyAccount,check}){
+async function eraseDrive({query,remove,exists,verifyAccount,check}){
   await verifyAccount()
   const before=await inventory(query)
   const deleted=new Set(),unconfirmed=new Set()
@@ -66,4 +67,41 @@ export async function eraseDrive({query,remove,exists,verifyAccount,check}){
   return {complete:remaining.size===0,deleted:[...deleted].filter(id=>!remaining.has(id)).length,
     remaining:remaining.size,unconfirmed:unconfirmed.size,blocked,retainedFolders:after.folders.size,
     retainedFoldersWithContents:after.foldersWithContents.size}
+}
+
+const files='https://www.googleapis.com/drive/v3/files'
+export async function cleanDrive(proof,token,send,deadline=AbortSignal.timeout(20000)){
+  const check=()=>deadline.throwIfAborted()
+  const call=async(url,method='GET')=>{
+    check()
+    const response=await send(url,{method,redirect:'manual',cache:'no-store',
+      headers:{Authorization:'Bearer '+token},signal:AbortSignal.any([deadline,AbortSignal.timeout(6000)])})
+    if(!response.ok&&response.status!==404)throw Error('Drive deletion request failed')
+    return response
+  }
+  const query=async spaces=>{
+    const result=[],seen=new Set()
+    let pageToken
+    do{
+      const search=new URLSearchParams({spaces,pageSize:'100',
+        fields:'nextPageToken,incompleteSearch,files(id,name,mimeType,parents,ownedByMe,appProperties)'})
+      if(pageToken)search.set('pageToken',pageToken)
+      const page=await (await call(files+'?'+search)).json()
+      if(!Array.isArray(page?.files)||page.files.some(file=>!file||typeof file!=='object')||page.incompleteSearch||
+        page.nextPageToken!=null&&(typeof page.nextPageToken!=='string'||seen.has(page.nextPageToken)))throw Error('Incomplete Drive listing')
+      result.push(...page.files)
+      pageToken=page.nextPageToken
+      if(pageToken)seen.add(pageToken)
+    }while(pageToken)
+    return result
+  }
+  const verifyAccount=async()=>{
+    check()
+    const user=await googleIdentity(token,send)
+    if(await accountHash(user.permissionId)!==proof.account)throw Error('Drive account changed')
+  }
+  return eraseDrive({query,check,verifyAccount,
+    remove:async id=>(await call(files+'/'+id,'DELETE')).ok,
+    exists:async id=>(await call(files+'/'+id+'?fields=id')).ok
+  })
 }

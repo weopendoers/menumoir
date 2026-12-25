@@ -1,4 +1,4 @@
-import {readFileSync,writeFileSync,mkdirSync,readdirSync} from 'node:fs'
+import {readFileSync,writeFileSync,mkdirSync,readdirSync,lstatSync,unlinkSync} from 'node:fs'
 import {createHash} from 'node:crypto'
 import {dirname,posix,resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
@@ -61,7 +61,8 @@ function addSampleAssets(files){
   files['sample-assets/style.css']=files['style.css']
   files['demo.html']=files['demo.html'].replace('SAMPLE_FAVICON',svg('brand.svg'))
 }
-export function bundle(clientId=process.env.GOOGLE_CLIENT_ID||'',customize){
+export function bundle(clientId=process.env.GOOGLE_CLIENT_ID||'',customize,{basePath='/'}={}){
+  if(basePath!=='/'&&(!customize||!/^\/(?:[\w-]+\/)+$/.test(basePath)))throw Error('Invalid preview base path.')
   if(clientId&&!/^\d+-[a-zA-Z0-9_-]+\.apps\.googleusercontent\.com$/.test(clientId))throw Error('Expected a public Google web client ID.')
   const index=page()
   const files={
@@ -84,7 +85,7 @@ export function bundle(clientId=process.env.GOOGLE_CLIENT_ID||'',customize){
   const source=customize?null:commit
   for(const name of ['index.html','demo.html','privacy.html'])
     if(Object.hasOwn(files,name))files[name]=files[name].replaceAll('<!--CURRENT_SOURCE-->',sourceLinks(source))
-  files['vip/index.html']=files['index.html'].replace('<head>','<head><base href="/">').replace("base-uri 'none'","base-uri 'self'")
+  files['vip/index.html']=files['index.html'].replace('<head>','<head><base href="'+basePath+'">').replace("base-uri 'none'","base-uri 'self'")
   const worker=file('src/sw.js')
   const hash=createHash('sha256').update(worker).update(source||'').update(JSON.stringify(notes))
   for(const [key,data] of Object.entries(files))hash.update(key).update(data)
@@ -106,8 +107,29 @@ export function bundle(clientId=process.env.GOOGLE_CLIENT_ID||'',customize){
     createHash('sha256').update(files[path]).digest('hex')+'  '+path+'\n').join('')
   return files
 }
+// Retire only unchanged outputs from the previous build. Never follow a
+// manifest entry outside dist or remove a file the developer has edited.
+function retireOutputs(files){
+  const stat=path=>lstatSync(path,{throwIfNoEntry:false})
+  if(!stat('dist')?.isDirectory()||!stat('dist/checksums.txt')?.isFile())return
+  for(const line of readFileSync('dist/checksums.txt','utf8').split('\n')){
+    const match=/^([a-f0-9]{64})  ((?:[\w-]+\/)*[\w-]+\.[\w-]+)$/.exec(line)
+    if(!match)continue
+    const [,digest,name]=match
+    if(Object.hasOwn(files,name))continue
+    let path='dist'
+    const parts=name.split('/')
+    const leaf=parts.pop()
+    if(!parts.every(dir=>stat(path+='/'+dir)?.isDirectory()))continue
+    const target=path+'/'+leaf
+    if(stat(target)?.isFile()&&createHash('sha256').update(readFileSync(target)).digest('hex')===digest)
+      unlinkSync(target)
+  }
+}
 if(resolve(process.argv[1]||'')===fileURLToPath(import.meta.url)){
-  for(const [path,data] of Object.entries(bundle())){
+  const files=bundle()
+  retireOutputs(files)
+  for(const [path,data] of Object.entries(files)){
     const target='dist/'+path
     mkdirSync(dirname(target),{recursive:true})
     writeFileSync(target,data)
