@@ -1,4 +1,4 @@
-import {readFileSync,writeFileSync,mkdirSync,readdirSync} from 'node:fs'
+import {readFileSync,writeFileSync,mkdirSync,readdirSync,lstatSync,unlinkSync} from 'node:fs'
 import {createHash} from 'node:crypto'
 import {dirname,posix,resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
@@ -107,8 +107,29 @@ export function bundle(clientId=process.env.GOOGLE_CLIENT_ID||'',customize,{base
     createHash('sha256').update(files[path]).digest('hex')+'  '+path+'\n').join('')
   return files
 }
+// Retire only unchanged outputs from the previous build. Never follow a
+// manifest entry outside dist or remove a file the developer has edited.
+function retireOutputs(files){
+  const stat=path=>lstatSync(path,{throwIfNoEntry:false})
+  if(!stat('dist')?.isDirectory()||!stat('dist/checksums.txt')?.isFile())return
+  for(const line of readFileSync('dist/checksums.txt','utf8').split('\n')){
+    const match=/^([a-f0-9]{64})  ((?:[\w-]+\/)*[\w-]+\.[\w-]+)$/.exec(line)
+    if(!match)continue
+    const [,digest,name]=match
+    if(Object.hasOwn(files,name))continue
+    let path='dist'
+    const parts=name.split('/')
+    const leaf=parts.pop()
+    if(!parts.every(dir=>stat(path+='/'+dir)?.isDirectory()))continue
+    const target=path+'/'+leaf
+    if(stat(target)?.isFile()&&createHash('sha256').update(readFileSync(target)).digest('hex')===digest)
+      unlinkSync(target)
+  }
+}
 if(resolve(process.argv[1]||'')===fileURLToPath(import.meta.url)){
-  for(const [path,data] of Object.entries(bundle())){
+  const files=bundle()
+  retireOutputs(files)
+  for(const [path,data] of Object.entries(files)){
     const target='dist/'+path
     mkdirSync(dirname(target),{recursive:true})
     writeFileSync(target,data)

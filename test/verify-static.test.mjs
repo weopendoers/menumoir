@@ -1,7 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {execFileSync} from 'node:child_process'
+import {fileURLToPath} from 'node:url'
 import {createHash} from 'node:crypto'
-import {existsSync,mkdtempSync,mkdirSync,readFileSync,rmSync,writeFileSync} from 'node:fs'
+import {existsSync,mkdtempSync,mkdirSync,readFileSync,rmSync,symlinkSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {dirname,join} from 'node:path'
 import {bundle} from '../build.mjs'
@@ -93,4 +95,22 @@ test('attestation requires the selected clean revision, upstream main workflow a
     return args[1]==='HEAD'?sha:''
   }),/Signature rejected/)
   assert.ok(!existsSync(temp))
+})
+
+test('rebuilding removes only unchanged obsolete outputs from the previous manifest',t=>{
+  const cwd=mkdtempSync(join(tmpdir(),'static-rebuild-'))
+  t.after(()=>rmSync(cwd,{recursive:true,force:true}))
+  const dist=join(cwd,'dist')
+  mkdirSync(join(dist,'web'),{recursive:true})
+  symlinkSync(cwd,join(dist,'link'),'dir')
+  for(const name of ['old.mjs','web/old.mjs','custom.mjs','unlisted.txt','../outside.txt']){
+    writeFileSync(join(dist,name),name==='custom.mjs'?'edited':'prior')
+  }
+  const prior=['old.mjs','web/old.mjs','custom.mjs','../outside.txt','link/outside.txt']
+  writeFileSync(join(dist,'checksums.txt'),prior.map(name=>hash('prior')+'  '+name+'\n').join(''))
+  execFileSync(process.execPath,[fileURLToPath(new URL('../build.mjs',import.meta.url))],{cwd})
+  for(const name of ['old.mjs','web/old.mjs'])assert(!existsSync(join(dist,name)))
+  assert.equal(readFileSync(join(dist,'custom.mjs'),'utf8'),'edited')
+  for(const name of ['unlisted.txt','../outside.txt'])assert.equal(readFileSync(join(dist,name),'utf8'),'prior')
+  assert.throws(()=>localReader(dist),/Unexpected/)
 })
