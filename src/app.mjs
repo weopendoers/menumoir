@@ -592,7 +592,7 @@ function checkTab(){
   if(aiPrivacy)checkMaximum(localStorage,slot,aiPrivacy)
   if(snapshot!==readCache()||invalidated)throw Error('Journal changed in another tab. Lock and reopen to continue.')
 }
-async function cache(next,newKeys=keys,target=mode,link=anchor,access,recoveryAccount){
+async function cache(next,newKeys=keys,target=mode,link=anchor,access){
   checkTab()
   if(keys?mode!==target:snapshot&&JSON.parse(snapshot).mode!==target)revokeSchedule()
   const keyChanged=savedSalt&&savedSalt!==newKeys.salt
@@ -602,7 +602,7 @@ async function cache(next,newKeys=keys,target=mode,link=anchor,access,recoveryAc
     const existing=newKeys.salt===savedSalt?JSON.parse(snapshot||'{}').recoveryAccount:undefined
     snapshot=await saveLocal({slot,snapshot,storage:localStorage,events:next,keys:newKeys,
       previous:events,prior:keys,access,check:checkTab,
-      metadata:{mode:target,anchor:link,writer,account,recoveryAccount:recoveryAccount||existing,
+      metadata:{mode:target,anchor:link,writer,account,recoveryAccount:existing,
         generation:cloud.grant()?.generation??JSON.parse(snapshot||'{}').generation??0}})
     if(keyChanged){
       const storage=deviceCredentials()
@@ -1326,7 +1326,7 @@ function resetJournal(keepGrant=false){
   document.title='Menumoir'
   $('login').reset();$('login').querySelector('.error').textContent=''
 }
-async function synchronize(pass,{expected,recoveryAccount}={}){
+async function synchronize(pass,{expected}={}){
   if(protectedHere())throw Error(maximumNotice)
   retries.reset()
   syncError=''
@@ -1337,8 +1337,8 @@ async function synchronize(pass,{expected,recoveryAccount}={}){
     checkTab()
     const merged=await cloud.sync({events,keys,pass,writer,anchor,check:checkTab,expected})
     checkTab()
-    if(historyExtends(events,merged.events)||mode!=='drive'||merged.keys!==keys||anchor!==merged.anchor||recoveryAccount)
-      await cache(merged.events,merged.keys,'drive',merged.anchor,undefined,recoveryAccount)
+    if(historyExtends(events,merged.events)||mode!=='drive'||merged.keys!==keys||anchor!==merged.anchor)
+      await cache(merged.events,merged.keys,'drive',merged.anchor)
     recordProof(merged)
   }
   if(navigator.locks)await navigator.locks.request(slot,run)
@@ -1371,7 +1371,6 @@ function syncFailed(error){
 function recordProof(merged){
   activity.record('sync')
   if(merged.verified.migrated)activity.record('backup')
-  if(metadata?.id===account)metadata.checkedRecovery=merged.recovery
   verified={...merged.verified,anchor:merged.anchor}
   try{localStorage.setItem(proofSlot(),JSON.stringify(verified))}catch{}
 }

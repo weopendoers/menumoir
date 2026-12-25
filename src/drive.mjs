@@ -212,10 +212,6 @@ function scopedDrive(request,renew,driveGeneration){
     if(saved?.ticket&&renew)ticket=saved.ticket
     else if(saved?.token&&saved.until>Date.now()){token=saved.token;expires=saved.until;ticket=saved.ticket}
   }
-  async function describe(){
-    const {layout}=await inventory()
-    return {name:layout.journals[0]?.name||'Journal.enc',count:layout.journals.length}
-  }
   async function readVersion(id,filename){
     const response=await call(base+idPath(id)+'?alt=media',{},true,180000)
     const data=await response.text()
@@ -270,7 +266,6 @@ function scopedDrive(request,renew,driveGeneration){
   // One separately encrypted file for API keys. No secrets enter journal events,
   // conflict text, journal exports, OAuth requests or nutrition prompts.
   const purpose='Menumoir:credentials:v1'
-  const credentials=async(keys,update)=>(await credentialSnapshot(keys,update)).values
   async function credentialSnapshot(keys,update){
     const files=await list(keyFile)
     if(files.length>1)throw Error('Multiple encrypted key files found. No keys were changed.')
@@ -416,7 +411,7 @@ function scopedDrive(request,renew,driveGeneration){
     const changes=await plan(info,access)
     await finish(changes,{...access,record},check)
     const remote=await inspect(access.keys,anchor)
-    return {...remote,history:access.history,enabled:!!record.recovery}
+    return {...remote,history:access.history}
   }
   async function protect({account,anchor,currentPass,oldProof,recover,recoveryMaterial,nextMaterial,newPass,proof,keys,check}){
     if(proof||oldProof||recover||!newPass)throw Error('Use a new Password. Legacy Google recovery is unavailable.')
@@ -484,7 +479,7 @@ function scopedDrive(request,renew,driveGeneration){
     const visibleEvents=mergeHistory([],layout.journals.flatMap(f=>histories.get(f.id)))
     const legacy=files.slice(layout.journals.length)
     const events=legacy.length?mergeHistory(visibleEvents,legacy.flatMap(f=>histories.get(f.id))):visibleEvents
-    return {events,visibleEvents,histories,encryptedBytes,keys,files,layout,recovery:!!record?.recovery}
+    return {events,visibleEvents,histories,encryptedBytes,keys,files,layout}
   }
   async function sync({events,keys,pass,anchor,writer,check,expected}){
     const remote=await inspect(pass||keys,anchor)
@@ -553,7 +548,7 @@ function scopedDrive(request,renew,driveGeneration){
     check()
     if(existing)await visible.organize(layout,check)
     check()
-    return {events:merged,keys:key,anchor:anchor||journals[0].id,recovery:remote.recovery,
+    return {events:merged,keys:key,anchor:anchor||journals[0].id,
       verified:{name:journals[0].name,count:journals.length,folder:layout.root.id,folderName:layout.root.name,
         inOpenDoers:!!layout.parent,
         migrated:migrating,at:new Date().toISOString()}}
@@ -582,5 +577,5 @@ function scopedDrive(request,renew,driveGeneration){
     replicas.clear()
     return (await inspect(keys,anchor)).events
   }
-  return {journalChanged,syncChats,backup,backupBeforeTransfer,reread,protection,protect,unlock,recoverySalt,active,available,ensure,credentials,credentialSnapshot,authorize,disconnect,inspect,sync,describe,account,identity,erase,grant,resume}
+  return {journalChanged,syncChats,backup,backupBeforeTransfer,reread,protection,protect,unlock,recoverySalt,active,available,ensure,credentialSnapshot,authorize,disconnect,inspect,sync,account,identity,erase,grant,resume}
 }

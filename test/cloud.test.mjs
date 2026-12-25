@@ -160,7 +160,9 @@ test('two writers merge independent snapshots, edits, offline writes and deletio
   const A=initial(),B=initial()
   A.events.push(change([],food,meal))
   Object.assign(A,await a.sync(A))
-  assert.deepEqual(await b.describe(),{name:'Journal.enc',count:1})
+  const info=await b.account()
+  assert.equal(info.visibleCount,1)
+  assert.equal(info.files[0].name,'Journal.enc')
   assert.equal(A.verified.count,1)
   assert.equal(A.verified.name,'Journal.enc')
   assert(Number.isFinite(Date.parse(A.verified.at)))
@@ -235,16 +237,16 @@ test('two devices share encrypted keys separately from backups and propagate rem
   await a.sync(initial())
   const remote=await b.inspect(pass)
   const openai='sk-'+'a'.repeat(32),gemini='demo'.repeat(10)
-  await a.credentials(keys,{provider:'openai',key:openai})
-  assert.deepEqual(await b.credentials(remote.keys),{openai})
-  await b.credentials(remote.keys,{provider:'gemini',key:gemini})
-  assert.deepEqual(await a.credentials(keys),{openai,gemini})
+  await a.credentialSnapshot(keys,{provider:'openai',key:openai})
+  assert.deepEqual((await b.credentialSnapshot(remote.keys)).values,{openai})
+  await b.credentialSnapshot(remote.keys,{provider:'gemini',key:gemini})
+  assert.deepEqual((await a.credentialSnapshot(keys)).values,{openai,gemini})
   assert.equal((await a.inspect(pass)).files.length,1)
   assert.equal([...m.files.values()].filter(f=>f.appProperties.role==='journal'||f.name.includes('keys')).length,2)
   for(const f of m.files.values())assert(!f.contents.includes(openai)&&!f.contents.includes(gemini))
-  await assert.rejects(b.credentials(await derive('Different journal')))
-  await a.credentials(keys,{provider:'openai',key:''})
-  assert.deepEqual(await b.credentials(remote.keys),{gemini})
+  await assert.rejects(b.credentialSnapshot(await derive('Different journal')))
+  await a.credentialSnapshot(keys,{provider:'openai',key:''})
+  assert.deepEqual((await b.credentialSnapshot(remote.keys)).values,{gemini})
 })
 
 // Model the v1 access file already present for someone who opted in before the upgrade.
@@ -265,8 +267,7 @@ test('legacy account unlock, interrupted rotation, old device repair and recover
   const account=(await a.account()).id
   const common={account,anchor:A.anchor,check}
   const proof=btoa('r'.repeat(32)),secret='fake-provider-value'
-  await a.credentials(keys,{provider:'openai',key:secret})
-  assert.equal(A.recovery,false)
+  await a.credentialSnapshot(keys,{provider:'openai',key:secret})
   assert.equal((await a.protection(account)).enabled,false)
   await assert.rejects(a.unlock({...common,proof}))
   const next='Fixture fern orbit quartz'
@@ -275,12 +276,13 @@ test('legacy account unlock, interrupted rotation, old device repair and recover
   await assert.rejects(a.protect({...common,keys,currentPass:pass,newPass:next,proof}),/Legacy Google recovery is unavailable/)
   await seedLegacyRecovery(m.files,account,A.anchor,proof)
   assert.equal((await b.protection(account)).enabled,true)
-  assert.equal((await a.sync(A)).recovery,true)
+  assert.deepEqual((await a.sync(A)).events,A.events)
+  assert.equal((await a.protection(account)).enabled,true)
   await assert.rejects(b.unlock({...common,account:'wrong',proof}))
   await assert.rejects(b.unlock({...common,proof:btoa('z'.repeat(32))}))
   const recovered=await b.unlock({...common,pass})
   assert.deepEqual((await b.unlock({...common,pass})).events,recovered.events)
-  assert.equal((await b.credentials(recovered.keys)).openai,secret)
+  assert.equal((await b.credentialSnapshot(recovered.keys)).values.openai,secret)
   const before=m.files.get(A.anchor).contents
   const provider=[...m.files.values()].find(f=>f.name.includes('keys'))
   provider.rejectWrite=true
@@ -295,7 +297,7 @@ test('legacy account unlock, interrupted rotation, old device repair and recover
   provider.rejectWrite=false
   await assert.rejects(b.unlock({...common,pass}))
   const after=await b.unlock({...common,pass:next})
-  assert.equal((await b.credentials(after.keys)).openai,secret)
+  assert.equal((await b.credentialSnapshot(after.keys)).values.openai,secret)
   assert.equal(after.events[0].value.name,meal.name)
   const {openReplica}=await import('../src/protection.mjs')
   assert.deepEqual((await openReplica(before,after)).events,after.events)
@@ -303,7 +305,7 @@ test('legacy account unlock, interrupted rotation, old device repair and recover
   await b.protect({...common,keys:after.keys,currentPass:next,newPass:'second replacement'})
   await assert.rejects(a.unlock({...common,proof}),/Legacy Google recovery is unavailable/)
   const final=await a.unlock({...common,pass:'second replacement'})
-  assert.equal((await a.credentials(final.keys)).openai,secret)
+  assert.equal((await a.credentialSnapshot(final.keys)).values.openai,secret)
   for(const f of m.files.values())for(const value of [secret,pass,next,proof])assert(!f.contents.includes(value))
 })
 
@@ -357,7 +359,7 @@ test('verified replacement preserves settings, history, encrypted backup and sep
   const setting=change([],crypto.randomUUID(),{type:'setting',kind:'goal',data:'Keep'})
   const before=[setting,change([],food,meal)]
   const {anchor}=await api.sync({...initial(),events:before})
-  await api.credentials(keys,{provider:'gemini',key:'g'.repeat(24)})
+  await api.credentialSnapshot(keys,{provider:'gemini',key:'g'.repeat(24)})
   const list=[{id:crypto.randomUUID(),value:{...meal,name:'Synthetic pear'}}]
   const after=replacement(before,list)
   const filename=await api.backupBeforeTransfer(before,keys,anchor,check)
@@ -369,7 +371,7 @@ test('verified replacement preserves settings, history, encrypted backup and sep
   const latest=await client().reread(keys,anchor)
   assert.equal(await digest(activeMeals(combine(latest,before))),await digest(list))
   assert.deepEqual(latest.find(e=>e.id===setting.id),setting)
-  assert.equal((await api.credentials(keys)).gemini,'g'.repeat(24))
+  assert.equal((await api.credentialSnapshot(keys)).values.gemini,'g'.repeat(24))
   await assert.rejects(api.backupBeforeTransfer(before,keys,anchor,check),/Drive changed/)
   await assert.rejects(api.sync({...initial(),events:after,expected:before,anchor}),/Drive changed/)
 })
@@ -455,7 +457,7 @@ test('migration verifies one visible merged copy, keeps hidden history, and sepa
   assert.deepEqual((await client().inspect(pass)).events,A.events)
   const filename=await a.backup(A.events,keys,A.anchor,check)
   assert(byRole('backup').some(f=>f.name===filename))
-  await a.credentials(keys,{provider:'gemini',key:'fake-provider-key'})
+  await a.credentialSnapshot(keys,{provider:'gemini',key:'fake-provider-key'})
   const info=await a.account()
   await a.protect({account:info.id,anchor:A.anchor,keys,currentPass:pass,newPass:'replacement phrase',check})
   for(const f of files.values()){
@@ -464,7 +466,7 @@ test('migration verifies one visible merged copy, keeps hidden history, and sepa
   }
   const unlocked=await client().unlock({account:info.id,anchor:'legacy',pass:'replacement phrase',check})
   assert.deepEqual(unlocked.events,A.events)
-  assert.equal((await client().credentials(unlocked.keys)).gemini,'fake-provider-key')
+  assert.equal((await client().credentialSnapshot(unlocked.keys)).values.gemini,'fake-provider-key')
 })
 
 test('missing, moved or shared visible data blocks writes even on a fresh device',async()=>{
@@ -651,7 +653,7 @@ test('large consolidation keeps the prior tail and verified v1 backups retain ev
   const fresh=m.client()
   await fresh.sync(A)
   assert.deepEqual((await openJournalFile(tail.contents,keys)).events,[next])
-  assert.equal((await fresh.describe()).count,2)
+  assert.equal((await fresh.account()).visibleCount,2)
   assert.deepEqual(await fresh.reread(keys,A.anchor),A.events)
   await fresh.backup(A.events,keys,A.anchor,check)
   const file=[...m.files.values()].find(f=>f.appProperties?.role==='backup')
@@ -671,7 +673,7 @@ test('lost acknowledgements reconcile both change creation and update without wr
     const before=m.uploads.length
     assert.deepEqual((await m.client().sync(A)).events,A.events)
     assert.equal(m.uploads.length,before)
-    assert.equal((await m.client().describe()).count,2)
+    assert.equal((await m.client().account()).visibleCount,2)
   }
   const tail=changesFile(m,A.writer)
   assert([...m.files.values()].some(f=>f.appProperties?.journal===tail.id))
@@ -702,7 +704,7 @@ test('an encrypted delta over the byte limit goes into the writer checkpoint',as
   Object.assign(A,await a.sync(A))
   A.events=Array.from({length:51},()=>change([],crypto.randomUUID(),{...meal,notes:'x'.repeat(3900)}))
   await a.sync(A)
-  assert.equal((await a.describe()).count,1)
+  assert.equal((await a.account()).visibleCount,1)
   assert(m.files.get(A.anchor).contents.length>256*1024)
   assert.deepEqual(await m.client().reread(keys,A.anchor),A.events)
 })
@@ -897,7 +899,7 @@ test('automatic approval follows the encrypted key file across reloads but never
   assert(![...items.values()].join('').includes(key))
   assert(consent.allows('schedule',route(await b.credentialSnapshot(keys))))
   for(const next of ['sk-'+'r'.repeat(24),'',key]){
-    await b.credentials(keys,{provider:'openai',key:next})
+    await b.credentialSnapshot(keys,{provider:'openai',key:next})
     const changed=await a.credentialSnapshot(keys)
     assert.equal(changed.values.openai,next||undefined)
     assert(!consent.allows('schedule',route(changed)))
