@@ -63,7 +63,9 @@ async function fixture({enrolled=true}={}){
       proof:await journalRecoveryProof(owner,'local',prior),revision:null,
       questions:[{question:'Fictional question?',answer:'Synthetic flower'}]},send)
     values.set(statusKey,JSON.stringify({version:prior.salt,account:owner,storage:'local',count:1}))
+    ctx.savedSalt=prior.salt
     await ctx.queueRecoveryRotation('local',owner,prior,next)
+    ctx.savedSalt=next.salt
     assert.equal(ctx.recoveryAccount('local'),undefined)
   }
   const signIn=async(id='fictional')=>ctx.setGoogleRecovery(await recoveryIdentity(env.PASSWORD_RECOVERY_SECRET,origin,id))
@@ -251,7 +253,9 @@ test('a queued save rechecks the rotation and account after taking the deletion 
   const held=Promise.withResolvers()
   const blocker=f.ctx.deletionLock(()=>held.promise)
   const saving=f.ctx.panel.save(questions)
+  f.ctx.savedSalt=prior.salt
   await f.ctx.queueRecoveryRotation('local',f.owner,prior,next)
+  f.ctx.savedSalt=next.salt
   held.resolve()
   await blocker
   await assert.rejects(saving,/finish updating/)
@@ -260,4 +264,41 @@ test('a queued save rechecks the rotation and account after taking the deletion 
   await f.signIn('other')
   await assert.rejects(f.ctx.panel.save(questions),/changed/)
   assert.equal(f.rows().length,0)
+})
+
+test('a verified reset can finish an unacknowledged rotation without unlocking the session',async()=>{
+  const f=await fixture()
+  const {ctx,owner,requests,values}=f
+  ctx.navigator={onLine:true,locks:navigator.locks}
+  ctx.afterRequest=action=>{if(action==='rotate')throw Error('Lost response')}
+  await ctx.completeRecoveryRotation()
+  assert(values.has(queueKey))
+  ctx.afterRequest=null
+  ctx.keys=null
+  await f.signIn()
+  const scope={account:owner,storage:'local',version:next.salt,session:ctx.googleRecovery.session}
+  const {questions,revision}=await ctx.recoveryRequest('questions',scope)
+  const {capability}=await ctx.recoveryRequest('answer',{...scope,revision,question:questions[0].id,answer:'Synthetic flower'})
+  const {material:verified}=await ctx.recoveryRequest('redeem',{...scope,revision,capability})
+  const replacement=await material('Fictional third password')
+  const newQueue=root+':password-rotation:'+replacement.salt
+  const before=requests.length
+  await assert.rejects(ctx.queueRecoveryRotation('local',owner,prior,replacement),/journal changed/)
+  for(const [storage,id,key] of [['local','b'.repeat(64),verified],['drive',owner,verified],['local',owner,{...verified,raw:prior.raw}]]){
+    await assert.rejects(ctx.queueRecoveryRotation(storage,id,key,replacement),/Connect to finish/)
+    assert(values.has(queueKey)&&!values.has(newQueue))
+    assert.equal(requests.length,before)
+  }
+  await ctx.queueRecoveryRotation('local',owner,verified,replacement)
+  assert.deepEqual(requests.slice(before),[['owner',owner,prior.salt],['rotate',owner,prior.salt]])
+  assert.equal(ctx.keys,null)
+  assert(!values.has(queueKey)&&values.has(newQueue))
+  assert.equal(ctx.recoveryStatus().version,next.salt)
+  ctx.keys=await importMaterial(replacement)
+  ctx.savedSalt=replacement.salt
+  await ctx.completeRecoveryRotation()
+  assert(!values.has(newQueue))
+  assert.equal(ctx.recoveryStatus().version,replacement.salt)
+  assert.equal(ctx.recoveryStatus().count,1)
+  assert.equal(f.rows().filter(row=>row.capsule).length,1)
 })

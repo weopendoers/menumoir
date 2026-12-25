@@ -883,26 +883,51 @@ async function openJournal(resuming=false,recover=false,validate,{creationMateri
 const recoveryTag='Menumoir:password-rotation:v1'
 const rotationSlot=(salt=savedSalt)=>slot+':password-rotation:'+salt
 async function queueRecoveryRotation(storage,linked,current,next){
-  const existing=localStorage.getItem(rotationSlot(current.salt))
-  if(existing){
-    await completeRecoveryRotation()
-    if(localStorage.getItem(rotationSlot(current.salt))===existing)throw Error('Connect to finish updating online Password recovery before changing your Password again.')
-    linked||=recoveryStatus(storage)?.account
+  const source=slot,active=keys,version=savedSalt
+  function check(){
+    checkTab()
+    if(source!==slot||active!==keys||version!==savedSalt||storage==='local'&&current.salt!==version)
+      throw Error('The journal changed. Open it again.')
+  }
+  check()
+  const pending=rotationSlot(current.salt)
+  if(localStorage.getItem(pending)!==null){
+    // A reset has already authenticated the journal, but it stays locked until the new Password commits.
+    await completeRecoveryRotation({storage,linked,current})
+    check()
+    if(localStorage.getItem(pending)!==null)throw Error('Connect to finish updating online Password recovery before changing your Password again.')
+    const owner=recoveryStatus(storage)?.account
+    if(linked&&owner&&linked!==owner)throw Error('The recovery account changed. Verify again.')
+    linked||=owner
   }
   if(!linked||!recoverySupported())return
   const queued=await seal({storage,linked,current,next},await importMaterial(next),recoveryTag)
-  checkTab()
+  check()
   localStorage.setItem(rotationSlot(next.salt),queued)
 }
-async function completeRecoveryRotation(){
-  const queued=localStorage.getItem(rotationSlot()),active=keys,source=slot
-  if(!active||!queued||!navigator.onLine)return
-  const currentQueue=()=>active===keys&&source===slot&&queued===localStorage.getItem(rotationSlot())
+function checkRotation(pending,version,storage,linked,status,verified){
+  const saved=JSON.parse(status)
+  if(!['local','drive'].includes(storage)||pending.storage!==storage||pending.next?.salt!==version||verified&&pending.next.raw!==verified.raw||
+    !pending.current?.salt||pending.current.salt===version||!pending.current.raw||
+    !/^[a-f0-9]{64}$/.test(pending.linked)||linked&&linked!==pending.linked||
+    saved&&saved.storage===storage&&[version,pending.current.salt].includes(saved.version)&&saved.account!==pending.linked)
+    throw Error('Cannot verify Password recovery for this journal. Reopen it and try again.')
+}
+async function completeRecoveryRotation(verified){
+  const active=keys,source=slot,version=savedSalt
+  const queued=localStorage.getItem(rotationSlot())
+  if(!queued||!navigator.onLine||!active&&!verified||verified&&verified.current.salt!==version)return
+  const currentQueue=()=>active===keys&&source===slot&&version===savedSalt&&queued===localStorage.getItem(rotationSlot())
   try{
     await deletionLock(async()=>{
       if(!currentQueue()||!navigator.onLine)return
       checkTab()
-      const {storage,linked,current,next}=await unseal(queued,active,recoveryTag)
+      const key=verified?await importMaterial(verified.current):active
+      const pending=await unseal(queued,key,recoveryTag)
+      if(!currentQueue())return
+      const {storage,linked,current,next}=pending
+      checkRotation(pending,version,verified?.storage??storage,verified?.linked||recoveryAccount(storage),
+        localStorage.getItem(slot+':password-recovery:'+storage),verified?.current)
       const details={account:linked,storage,version:current.salt,proof:await journalRecoveryProof(linked,storage,current)}
       const prior=await recoveryRequest('owner',details)
       const proof=await journalRecoveryProof(linked,storage,next)
@@ -2656,12 +2681,7 @@ async function deleteLocalRecovery(passphrase,active,linked,queued,status,check)
   if(queued!==null){
     // The saved status can still describe the previous Password until rotation is acknowledged.
     const pending=await unseal(queued,active,recoveryTag)
-    const saved=JSON.parse(status)
-    if(pending.storage!=='local'||pending.next?.salt!==current.salt||pending.next.raw!==current.raw||
-      !pending.current?.salt||pending.current.salt===current.salt||!pending.current.raw||
-      !/^[a-f0-9]{64}$/.test(pending.linked)||linked&&linked!==pending.linked||
-      saved&&saved.storage==='local'&&[current.salt,pending.current.salt].includes(saved.version)&&saved.account!==pending.linked)
-      throw Error('Cannot verify Password recovery for this journal. Reopen it and try again.')
+    checkRotation(pending,current.salt,'local',linked,status,current)
     linked=pending.linked
     // Retire the source first so a late rotation cannot create a successor after deletion.
     versions.unshift(pending.current)
