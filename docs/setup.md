@@ -87,6 +87,8 @@ Run `node --test test/vip.test.mjs test/members.test.mjs test/chat.test.mjs test
 
 The main and VIP routes use a single client. Build the client, Pages Functions and invitation Worker from the same revision. The standalone VIP client is retired. Do not maintain a separate operator checkout.
 
+Before deploying account deletion, apply [deletion.sql](../vip/deletion.sql) to the existing membership D1 database after the base invitation and Yummary schemas. Apply the updated [password-recovery.sql](../functions/password-recovery.sql) to the existing recovery database. These additive migrations preserve existing records. Configure both OAuth origins to consult the same membership Worker and use the same recovery database. The production job does not run these migrations. Rehearse with disposable databases and accounts before approving a production release. Keep the generation-aware authorization checks active after deletion becomes available, including during rollback. Older browser builds may continue to open offline copies.
+
 | Location | Values |
 | --- | --- |
 | Build environment | Only the public OAuth web client ID, `GOOGLE_CLIENT_ID`. It is visible in client.mjs. Omit it for local-only use. |

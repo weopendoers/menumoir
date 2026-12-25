@@ -100,7 +100,7 @@ export function bundle(clientId=process.env.GOOGLE_CLIENT_ID||'',customize){
   }]))
   files['release.txt']=JSON.stringify({schema:1,build:version,commit:source,compatibility,history,resources})
   files['sw.js']=worker.replace('__BOOTSTRAP__',()=>files['release.txt'])
-  if(!customize)files['_routes.json']=JSON.stringify({version:1,include:['/oauth/session','/oauth/recovery','/oauth/member','/oauth-return','/api/feedback'],exclude:[]})
+  if(!customize)files['_routes.json']=JSON.stringify({version:1,include:['/oauth/session','/oauth/recovery','/oauth/member','/oauth/delete','/oauth-return','/api/feedback'],exclude:[]})
   files['_headers']='/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin\n  X-Frame-Options: DENY\n  Cache-Control: no-cache\n  Permissions-Policy: microphone=(), geolocation=()\n'
   files['checksums.txt']=Object.keys(files).sort().filter(path=>!path.startsWith('_')).map(path=>
     createHash('sha256').update(files[path]).digest('hex')+'  '+path+'\n').join('')

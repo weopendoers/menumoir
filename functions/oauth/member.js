@@ -1,7 +1,7 @@
 import {session} from './session.js'
+import {accountHash,googleIdentity} from './deletion-auth.js'
 
 const site='https://menumoir.weopendoers.org'
-const encoder=new TextEncoder()
 const error=(message,status=403)=>Response.json({error:message},{status,headers:{'Cache-Control':'no-store'}})
 const unavailable=()=>error('VIP service unavailable. Try again later.',503)
 export async function membership(request,env,send=fetch){
@@ -19,18 +19,13 @@ export async function membership(request,env,send=fetch){
   const auth=await session(new Request(site+'/oauth/session',{method:'POST',
     headers:{Origin:site,'Content-Type':'application/json'},body:JSON.stringify({ticket})}),env,send)
   if(!auth.ok)return auth.status===401?error('Reconnect Google Drive.',401):unavailable()
-  const {token}=await auth.json()
-  const about=await send('https://www.googleapis.com/drive/v3/about?fields=user(permissionId,emailAddress)',{
-    headers:{Authorization:'Bearer '+token},redirect:'manual',signal:AbortSignal.timeout(12000)})
-  if(!about.ok)return unavailable()
-  const {user}=await about.json()
-  if(!user?.permissionId)return error('Reconnect Google Drive.')
+  const {token,generation}=await auth.json()
+  const user=await googleIdentity(token,send,true)
   const admin=!!env.ADMIN_EMAIL&&user.emailAddress?.toLowerCase()===env.ADMIN_EMAIL.toLowerCase()
   if(action==='issue'&&!admin)return error('Administrator access required.')
-  const digest=await crypto.subtle.digest('SHA-256',encoder.encode('Menumoir:vip:account:v1:'+user.permissionId))
-  const id=Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join('')
+  const id=await accountHash(user.permissionId)
   const result=await send(service+'/api/'+action,{method:'POST',cache:'no-store',redirect:'manual',
-    headers:{'Content-Type':'application/json','X-Member':id,'X-Admin':admin?'1':'0',
+    headers:{'Content-Type':'application/json','X-Member':id,'X-Admin':admin?'1':'0','X-Generation':String(generation),
       Authorization:'Bearer '+env.MEMBERSHIP_SECRET},body:JSON.stringify(input??{}),
     signal:action==='chat'?AbortSignal.any([request.signal,AbortSignal.timeout(107000)]):AbortSignal.timeout(action==='estimate'?107000:12000)})
   if(action==='chat'&&result.ok&&result.headers.get('Content-Type')?.startsWith('text/event-stream'))

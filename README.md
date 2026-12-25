@@ -93,6 +93,14 @@ Each browser profile enrolls separately, even if a password manager syncs passke
 
 Run `node --test test/passkey.test.mjs test/cloud.test.mjs` for mocked credentials, failure paths, offline edits and cross-device synchronization. Before release, test real passkeys on supported devices with fictional journals, including cancellation, offline reopening, backgrounding and both entry routes.
 
+### Delete data or your account
+
+Open **Settings → Privacy & Security → Data & account**. **Delete all personal data** erases the selected journal and keeps any Menumoir VIP membership. **Delete account** also ends VIP membership and removes the Google Drive connection. Your Google account stays available. Only the data action appears for a browser-only journal. Export a backup first if you want a separate copy.
+
+Deletion covers saved journal history, drafts, settings, chats, photo caches, device access and saved API key copies. For a Drive journal, it also covers Menumoir files, backups and hidden app data accessible to the authorized account, including applicable files in Trash, plus account-linked Yummary reservations. Sign in with the same Google account when the deletion status asks you to continue. The operation pauses sync and scheduled AI and can resume after an interruption. Sign in again to set up a fresh Drive journal.
+
+Other devices can still hold local copies while offline. When an old device reconnects, the previous Drive generation cannot join the new journal. For a large encrypted copy, Menumoir can ask for its old recovery key to identify the browser blocks to erase. Independent exports, password manager passkeys, files outside Menumoir’s Drive permissions and data held by AI providers have their own removal controls. Older Yummary reservations without an account link cannot be selected for individual deletion. Menumoir keeps Drive folders that might contain unrelated files. To invalidate an API key outside Menumoir, use the provider’s key settings.
+
 ### AI settings
 
 Under **Settings → AI → Provider & model**, enter a personal OpenAI or Gemini key. Keep it for this tab (the default), choose **Save encrypted in this browser**, or opt in to a separate encrypted copy in Google Drive. Choose **Use key**. A browser key works after you unlock this journal, even while Drive is catching up. Requests still need a connection to the provider and can cost money. Keep a separate copy of your key. Journal backups exclude it.

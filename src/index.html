@@ -65,6 +65,10 @@
     <button type="button" class="link" id="recover" hidden>Forgot password?</button>
     <p role="alert" class="error"></p>
     <button id="open" disabled class="primary wide">Open journal <i data-icon="ArrowRight"></i></button>
+    <div id="deletionPending" hidden>
+      <p id="deletionPendingMessage" class="hint" role="status"></p>
+      <button type="button" class="outline wide" id="deletionResume" aria-haspopup="dialog">View deletion status</button>
+    </div>
     <button type="button" id="adminLogin" class="link" hidden>Manage invitations</button>
     <button type="button" id="sample" disabled class="outline wide">Explore with sample meals</button>
     <details id="welcomeRestore">
@@ -282,8 +286,8 @@
         <details>
           <summary>AI services &amp; membership<i data-icon="ChevronDown"></i></summary>
           <p>Turning off background processing affects future requests. For stored personal OpenAI responses, the app tries to request deletion using the response ID in memory. Closing the tab, network loss or a failed request can prevent cleanup. Even an acknowledgment cannot establish erasure of logs or backups.</p>
-          <p>Cloudflare D1 holds invitation and account hashes, redemption times and hashed Yummary reservations with timestamps. These records have no automatic expiry in the app. Clearing Drive or browser data leaves them in place.</p>
-          <p>For provider records, contact the provider. For membership records, <a href="https://weopendoers.org/contact/" target="_blank" rel="noopener noreferrer">contact OpenDoers</a> without sending journal entries or keys. This browser cannot verify remote erasure.</p>
+          <p>Cloudflare D1 holds invitation and account hashes, redemption times and Yummary reservations. Use Data &amp; account below to delete account-linked reservations or end VIP membership. Unlinked older reservations have no automatic expiry.</p>
+          <p>The app cannot verify erasure of an AI provider’s own records. Contact the provider about those copies.</p>
           <div data-privacy-tools="processingSettings"></div>
         </details>
       </details>
@@ -294,6 +298,13 @@
         <div data-privacy-tools="offlineSettings backups"></div>
         <a class="link" href="./privacy.html#verify" target="_blank" rel="noopener noreferrer">Privacy history, signatures &amp; limits ↗</a>
       </details>
+      <section class="account-removal">
+        <h3>Data &amp; account</h3>
+      <div class="privacy-links">
+        <button type="button" id="deletePersonalData" aria-haspopup="dialog"><i data-icon="Trash2"></i>Delete all personal data<i data-icon="ChevronRight"></i></button>
+        <button type="button" id="deleteAccount" aria-haspopup="dialog"><i data-icon="Trash2"></i>Delete account<i data-icon="ChevronRight"></i></button>
+      </div>
+      </section>
     </section>
     <section id="backups" data-category="journal" data-title="Backups &amp; export" data-symbol="Download" hidden>
       <p class="hint" id="restoreIntro" hidden>Your new journal is ready. Choose Import backup and select your journal .enc file. Enter the original Password or recovery key to preview the changes.</p>
@@ -465,6 +476,24 @@
   <p class="hint" role="status"></p>
   <p class="error" role="alert"></p>
   <button type="button" class="outline" id="feedbackDone" data-close hidden>Done</button>
+</dialog>
+<dialog id="dataDeletion" aria-labelledby="deletionTitle" aria-describedby="deletionDescription">
+  <h2 id="deletionTitle"></h2>
+  <p id="deletionDescription"></p>
+  <p id="deletionAccountLabel" class="hint" hidden></p>
+  <p id="deletionNetwork" class="hint" hidden></p>
+  <div id="deletionVerification" hidden>
+    <label for="deletionPassword">Current Password or recovery key</label>
+    <input id="deletionPassword" type="password" autocomplete="current-password">
+    <p class="hint">Verify your local journal to remove its online recovery questions and encrypted recovery copy.</p>
+  </div>
+  <dl id="deletionSteps" aria-label="Deletion progress" hidden></dl>
+  <p id="deletionStatus" role="status"></p>
+  <p class="hint">Copies on other devices, downloads, passkeys in your password manager, and data already sent to AI providers may require separate deletion.</p>
+  <div class="row">
+    <button type="button" id="deletionClose" class="outline" autofocus>Cancel</button>
+    <button type="button" id="deletionProceed" class="danger">Delete all personal data</button>
+  </div>
 </dialog>
 <dialog id="invitation" class="member" aria-labelledby="inviteTitle">
   <form id="redeem">

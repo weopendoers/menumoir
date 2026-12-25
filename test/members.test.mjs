@@ -15,7 +15,7 @@ async function fixture(id,admin=false,worker){
     assert.equal(new URL(url).origin,service)
     assert(!options.body.includes('fake-google'))
     assert(!options.body.includes('fake-refresh'))
-    if(worker)return worker(url,options)
+    if(worker&&!new URL(url).pathname.startsWith('/api/deletion/'))return worker(url,options)
     return handle(new Request(url,options),env,()=>{throw Error('No live calls')})
   }
   const {ticket}=await (await session(post('session',{code:'mock',verifier:'a'.repeat(64)}),env,send)).json()

@@ -99,11 +99,11 @@ test('retention controls distinguish local removal, provider requests and older 
     assert.match(center,/acknowledgment cannot establish erasure/)
     assert.match(center,/site data.*all local journals/)
     assert.match(center,/Cloudflare D1.*no automatic expiry/)
-    assert.match(center,/cannot verify remote erasure/)
+    assert.match(center,/cannot verify erasure of an AI provider/)
     assert.doesNotMatch(center,/onclick=|<form|<input/)
   }
   const notice=site['privacy.html']
-  for(const warning of [/deletion acknowledgment applies only/,/Cloudflare D1 records.*no automatic expiry/,
+  for(const warning of [/deletion acknowledgment applies only/,/Earlier unlinked reservation hashes cannot be selected by account/,
     /suspends the app.*when you return/,/unsaved edits can be lost/,/Activity before unlock.*missing/])
     assert.match(notice,warning)
 })

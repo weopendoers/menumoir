@@ -20,14 +20,15 @@ if(rehearsal){
     return Response.json({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify(result)}]}]})
   }`)
 
-  const script=files['drive.mjs'].replace('Menumoir PWA v1.enc','Menumoir PWA QA v1.enc')
-  if(script===files['drive.mjs'])throw Error('QA isolation failed.')
-  preview['drive.mjs']=qa['drive.mjs']=script
+  const folder=files['drive-folder.mjs'].replaceAll('Menumoir PWA','Menumoir PWA QA')
+  if(folder===files['drive-folder.mjs'])throw Error('QA isolation failed.')
+  preview['drive-folder.mjs']=qa['drive-folder.mjs']=folder
   Object.assign(preview,bundle(undefined,output=>{
     output['index.html']=output['index.html'].replace('<body>', '<body><b>Simulated API · Test data only</b>')
-    for(const path of ['drive.mjs','openai.mjs'])output[path]=preview[path]
+    for(const path of ['drive-folder.mjs','openai.mjs'])output[path]=preview[path]
   }))
-  qa['recovery-drive.mjs']=script.replace('Menumoir PWA QA v1.enc','Menumoir PWA QA recovery v1.enc')
+  qa['recovery-drive.mjs']=files['drive.mjs'].replace("'./drive-folder.mjs'","'./recovery-drive-folder.mjs'")
+  qa['recovery-drive-folder.mjs']=folder.replaceAll('Menumoir PWA QA','Menumoir PWA QA recovery')
   qa['index.html']=readFileSync(new URL('test/live.html',import.meta.url))
   qa['live.mjs']=readFileSync(new URL('test/live.mjs',import.meta.url))
 }

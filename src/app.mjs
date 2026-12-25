@@ -11,8 +11,11 @@ import {exportBackup,planRestore} from './journal-backup.mjs'
 import {openLocal,saveLocal} from './local-journal.mjs'
 import {localCredentials,personalProviders} from './local-credentials.mjs'
 import {gemini} from './gemini.mjs'
-import {sameTab,begin,returning,exchange} from './offline-auth.mjs'
+import {sameTab,begin,returning,exchange,requestDeletion} from './offline-auth.mjs'
 import {profiles,keepGrant,takeGrant} from './accounts.mjs'
+import {dataDeletionUI} from './data-deletion-ui.mjs'
+import {deletionApplies,deletionKey,finishDeletion,pendingDeletion,startDeletion} from './deletion-flow.mjs'
+import {planLocalDeletion,purgeLocalData} from './local-deletion.mjs'
 import {clientId} from './client.mjs'
 import {drive} from './drive.mjs'
 import {openAI} from './openai.mjs'
@@ -47,7 +50,7 @@ import {rotateChats} from './chat-history.mjs'
 import {journal,view} from './journal.mjs'
 import {journalSync,journalWatch,syncRetries} from './journal-sync.mjs'
 import {mealConflict} from './web/meal-conflict.mjs'
-import { material, importMaterial, seal, unseal, historyExtends, mergeHistory, change, summary } from './core.mjs'
+import { derive, material, importMaterial, seal, unseal, historyExtends, mergeHistory, change, summary } from './core.mjs'
 const $=id=>document.getElementById(id)
 const icon=id=>'<svg class="icon" aria-hidden="true"><use href="#'+id+'"/></svg>'
 document.querySelectorAll('[data-icon]').forEach(el=>el.outerHTML=icon(el.dataset.icon))
@@ -59,6 +62,9 @@ const zone=()=>Intl.DateTimeFormat().resolvedOptions().timeZone
 const node=(tag,text,cls='')=>{const el=document.createElement(tag);el.textContent=text;el.className=cls;return el}
 const root='menumoir-pwa-v1:'+new URL('./',document.baseURI).pathname
 const accounts=profiles(root,localStorage)
+const pendingRemoval=()=>pendingDeletion(localStorage)
+const retiredKey=profile=>profile+':retired-generation'
+const retired=()=>localStorage.getItem(retiredKey(slot))!==null
 let slot=accounts.previous(),account='',remembered=false
 const newDrive=()=>drive(fetch,ticket=>exchange({ticket}))
 let cloud=newDrive(),googleRecovery,resetMaterial,recoveryEditor,lastRecoveryStatus,openRecoveryAfterUnlock=false
@@ -366,6 +372,7 @@ function driveControls(){
 }
 function linkDrive(form,switching=false,callback=null){
   if(busy)return
+  if(callback?.deletionId||pendingRemoval())return retryDeletion(callback)
   if(protectedHere()){
     form.querySelector('.error').textContent=maximumNotice
     return
@@ -387,11 +394,20 @@ function linkDrive(form,switching=false,callback=null){
   let recoveryGrant
   return task(form,async()=>{
     const grant=await popup
-    const {token,seconds,ticket}=grant
+    const {token,seconds,ticket,generation=0,deletion}=grant
+    if(deletion)throw Error('This account has a deletion in progress. Finish it on the device that requested it, then reconnect.')
     const next=newDrive()
-    next.authorize(token,seconds,ticket)
+    next.authorize(token,seconds,ticket,generation)
     if(ticket)await next.ensure(true)
     const info=await next.account()
+    const profile=accounts.slotFor(info.id,info.files)
+    const previous=JSON.parse(localStorage.getItem(profile))
+    if(previous&&(previous.generation??0)!==generation){
+      if((previous.generation??0)>generation)throw Error('Drive returned an older journal generation. Update the app and reconnect.')
+      await retireBrowserCopy(profile,previous,next,info)
+      selected=true
+      return
+    }
     const destination=accounts.choose(info.id,info.files)
     if(callback?.expectedAccount&&callback.expectedAccount!==info.id||grant.recoveryAccount&&grant.recoveryAccount!==info.id)throw Error('Google sign-in changed. Sign in again.')
     if(callback?.recoveryAction&&callback.salt&&(callback.source!==destination||callback.salt!==savedSalt))
@@ -572,6 +588,8 @@ async function task(form,fn){
 }
 function readCache(){return localStorage.getItem(slot)||''}
 function checkTab(){
+  if(deletionApplies(pendingRemoval(),slot,account))throw Error('This journal is being deleted.')
+  if(retired())throw Error('This browser copy belongs to a deleted journal.')
   if(aiPrivacy)checkMaximum(localStorage,slot,aiPrivacy)
   if(snapshot!==readCache()||invalidated)throw Error('Journal changed in another tab. Lock and reopen to continue.')
 }
@@ -585,7 +603,8 @@ async function cache(next,newKeys=keys,target=mode,link=anchor,access,recoveryAc
     const existing=newKeys.salt===savedSalt?JSON.parse(snapshot||'{}').recoveryAccount:undefined
     snapshot=await saveLocal({slot,snapshot,storage:localStorage,events:next,keys:newKeys,
       previous:events,prior:keys,access,check:checkTab,
-      metadata:{mode:target,anchor:link,writer,account,recoveryAccount:recoveryAccount||existing}})
+      metadata:{mode:target,anchor:link,writer,account,recoveryAccount:recoveryAccount||existing,
+        generation:cloud.grant()?.generation??JSON.parse(snapshot||'{}').generation??0}})
     if(keyChanged){
       const storage=deviceCredentials()
       for(const id of personalProviders){
@@ -669,6 +688,22 @@ function startScreen({skipTrust=false,selected=false,launch=false,continuation}=
   $('open').disabled=false
   storageInfo()
   $('sample').disabled=false
+  const removal=pendingRemoval()
+  deletionUI.setPending(removal?deletionView(removal):null)
+  if(removal){
+    $('greeting').textContent='Deletion in progress'
+    $('open').hidden=$('deviceEntry').hidden=$('recover').hidden=true
+    return
+  }
+  if(retired()){
+    $('greeting').textContent='Clear the old browser copy'
+    $('storageHint').textContent='This journal was deleted on another device. Enter its old recovery key or passphrase to clear the remaining encrypted data here.'
+    $('open').hidden=$('open').disabled=false
+    $('open').firstChild.textContent='Clear old data '
+    $('createHint').hidden=$('deviceEntry').hidden=$('recover').hidden=true
+    loginSecret($,false)
+    return
+  }
   if(snapshot){
     const current=snapshot,source=slot
     deviceKey(slot,'get').then(record=>{
@@ -735,6 +770,7 @@ function storageInfo(){
 }
 $('storage').onchange=storageInfo
 async function openJournal(resuming=false,recover=false,validate,{creationMaterial,restore=false,passphrase,recoveryMaterial,passwordReset,resetAccount,deviceVerified=false}={}){
+  checkTab()
   const reopening=!!snapshot
   const pass=passphrase??$('password').value
   if(creationMaterial&&reopening)throw Error('A journal already exists. Reopen it first.')
@@ -1114,7 +1150,8 @@ const setupPassphrase=passphraseSetup($,({create,restore,recovered,currentPass,n
 )
 $('login').onsubmit=e=>{
   e.preventDefault()
-  if(busy)return
+  if(busy||pendingRemoval())return
+  if(retired())return task($('login'),clearRetiredBrowserCopy)
   if(!$('createHint').hidden)return setupNewPassphrase()
   return task($('login'),openJournal)
 }
@@ -1346,7 +1383,7 @@ function stopSync(){
   syncError=''
 }
 function canSync(){
-  return keys&&mode==='drive'&&!protectedHere()&&!invalidated&&cloud.available()&&navigator.onLine
+  return keys&&mode==='drive'&&!protectedHere()&&!invalidated&&!retired()&&!deletionApplies(pendingRemoval(),slot,account)&&cloud.available()&&navigator.onLine
 }
 function requestSync(manual=false){
   syncRequested=false
@@ -1638,6 +1675,7 @@ const settings=settingsNavigation({
       showRecoveryStatus()
       $('maximumError').textContent=''
       showMaximum()
+      $('deleteAccount').hidden=mode!=='drive'&&!JSON.parse(snapshot||'{}').account
       void activity.refresh()
     }
     if(id==='aiSettings')loadAISettings()
@@ -2576,6 +2614,195 @@ const manualAI=trackRequests(journalRequest)
 const refresh=mount({...store,api:manualAI.request,chat,photos,autoCheck,preferences,lock,exportReadable,aiEnabled:(feature='food')=>!aiPrivacy?.manual&&apiFor(providerFor(store.featureModel(feature).model)).ready(),download:()=>{
   $('download').click()
 }})
+
+const deletionUI=dataDeletionUI({onRequest:confirmDeletion,onRetry:()=>retryDeletion()})
+let deletionGrant='',deletionRunning=false
+function deletionView(job,{working=false,error='',complete=false}={}){
+  const remoteDone=complete||job.phase==='browser'
+  const offline=job.drive&&!remoteDone&&!navigator.onLine
+  const remote=remoteDone?'done':offline?'offline':error?'failed':working?'working':'pending'
+  const local=complete?'done':job.phase!=='browser'?'pending':error?'failed':working?'working':'pending'
+  const reporting=job.receipt?.legacyYummary?
+    'Some older report reservations cannot be linked to individual accounts.': ''
+  return {scope:{kind:job.kind,drive:job.drive,vip:job.drive||job.localRecovery},steps:{local,drive:remote,vip:remote},
+    busy:working,message:error||reporting,
+    retry:!complete&&!working&&(job.needsSignIn||job.phase==='begin'&&!deletionGrant?'Connect Google Drive and continue':true)}
+}
+function showDeletion(job,options){
+  const view=deletionView(job,options)
+  deletionUI.setPending(options?.complete?null:view)
+  deletionUI.showStatus(view)
+}
+function deletionLock(fn){
+  return navigator.locks?navigator.locks.request(deletionKey,fn):fn()
+}
+async function confirmDeletion(kind){
+  if(!keys||busy||deletionRunning)return
+  if(pendingRemoval())return retryDeletion()
+  const profile=slot,record=JSON.parse(snapshot),id=record.account||account
+  const drive=record.mode==='drive'||!!record.account
+  const recovery=drive?null:recoveryAccount('local')
+  if(kind==='account'&&!drive)return
+  if(drive&&(!id||!sameTab())){
+    notify('Reconnect the original account in the official Menumoir app to delete synced data.')
+    return
+  }
+  const confirmation=await deletionUI.confirm({kind,drive,vip:drive||!!recovery,localRecovery:!!recovery,
+    online:navigator.onLine,label:drive?metadata?.label:undefined})
+  if(!confirmation)return
+  await task($('preferences'),()=>deletionLock(async()=>{
+    if(!keys||profile!==slot||id!==(JSON.parse(snapshot).account||account))throw Error('The selected journal changed. Open deletion again.')
+    checkTab()
+    if(recovery){
+      if(!navigator.onLine)throw Error('Reconnect to remove online Password recovery before deleting this journal.')
+      const current=await confirmPassphrase(confirmation.passphrase,keys)
+      const queued=localStorage.getItem(rotationSlot())
+      const previous=queued?await unseal(queued,keys,recoveryTag):null
+      const versions=[current,...(previous?.storage==='local'&&previous.linked===recovery?[previous.current]:[])]
+      for(const value of versions){
+        checkTab()
+        await recoveryRequest('delete',{account:recovery,storage:'local',version:value.salt,
+          proof:await journalRecoveryProof(recovery,'local',value)})
+      }
+    }
+    const prepare=async()=>{
+      const related=id?[root,root+':account:'+id].filter(other=>
+        other!==profile&&JSON.parse(localStorage.getItem(other))?.account===id):[]
+      const plans=[]
+      for(const selected of [profile,...related])
+        plans.push(await planLocalDeletion({root,slot:selected,keys}))
+      const job=startDeletion(localStorage,{slot:profile,account:id,drive,kind,plans,localRecovery:!!recovery})
+      deletionGrant=cloud.grant()?.ticket||''
+      return job
+    }
+    const job=await (navigator.locks?navigator.locks.request(profile+':storage',prepare):prepare())
+    // Also close journals in older tabs, which recognize the existing logout signal.
+    for(const plan of job.plans)localStorage.setItem(plan.slot+':logout',job.id)
+    $('options').close()
+    resetJournal(true)
+    refresh.reset()
+    startScreen({skipTrust:true})
+    await runDeletion(job)
+  }))
+}
+function checkDeletionReply(reply,job){
+  if(reply.operationId!==job.id||reply.mode!==job.kind||
+    reply.accountId&&reply.accountId!==job.account)
+    throw Error('Connect the Google account selected for this deletion.')
+  return reply
+}
+async function runDeletion(job){
+  deletionRunning=true
+  try{
+    if(job.phase!=='browser'&&!navigator.onLine)throw Error('Reconnect when you are ready to finish deletion.')
+    if(job.phase==='begin'&&!deletionGrant){
+      showDeletion(job,{error:'Sign in to the original Google account to continue.'})
+      return
+    }
+    showDeletion(job,{working:true})
+    const finished=await finishDeletion(localStorage,job,{
+      async begin(current){
+        const reply=checkDeletionReply(await requestDeletion({action:'begin',mode:current.kind,operationId:current.id,
+          accountId:current.account,ticket:deletionGrant}),current)
+        deletionGrant=''
+        if(reply.state!=='complete'&&!reply.deletionTicket)throw Error('Could not confirm the deletion. Reconnect and retry.')
+        return {deletionTicket:reply.deletionTicket,finished:reply.state==='complete',receipt:deletionReceipt(reply)}
+      },
+      async server(current){
+        const reply=checkDeletionReply(await requestDeletion({action:'finalize',operationId:current.id,
+          deletionTicket:current.deletionTicket}),current)
+        if(reply.state!=='complete'){
+          const needsSignIn=reply.needsSignIn===true
+          localStorage.setItem(deletionKey,JSON.stringify({...current,needsSignIn,
+            deletionTicket:reply.deletionTicket||current.deletionTicket}))
+          if(needsSignIn)throw Error('Old Drive sessions have been revoked. Connect the same Google account to finish deleting its files.')
+          throw Error('Drive or account cleanup still needs attention. Retry to continue.')
+        }
+        return {receipt:deletionReceipt(reply)}
+      },
+      async browser(current,check){
+        showDeletion(current,{working:true})
+        for(const plan of current.plans){
+          check()
+          await purgeLocalData({root,slot:plan.slot,plan})
+          localStorage.removeItem(retiredKey(plan.slot))
+        }
+      }
+    })
+    slot=accounts.previous()
+    startScreen({skipTrust:true})
+    showDeletion(finished,{complete:true})
+  }catch(error){
+    if(error.reconnect){
+      deletionGrant=''
+      const pending=pendingRemoval()
+      if(pending?.id===job.id)localStorage.setItem(deletionKey,JSON.stringify({...pending,needsSignIn:true}))
+    }
+    showDeletion(pendingRemoval()||job,{error:error.message})
+  }finally{deletionRunning=false}
+}
+const deletionReceipt=reply=>({legacyYummary:reply.legacyYummary===true||reply.legacyYummaryClaimsMayRemain===true})
+function retryDeletion(callback){
+  const job=pendingRemoval()
+  if(!job||deletionRunning)return
+  if(callback?.deletionId&&callback.deletionId!==job.id)return
+  if(!callback&&(job.needsSignIn||job.phase==='begin'&&!deletionGrant)&&navigator.onLine){
+    return begin(clientId,{deletionId:job.id,source:job.slot}).catch(error=>showDeletion(job,{error:error.message}))
+  }
+  return deletionLock(async()=>{
+    if(pendingRemoval()?.id!==job.id)return
+    if(callback?.code){
+      try{
+        const result=await exchange({code:callback.code,verifier:callback.verifier,relay:callback.relay})
+        if(result.deletion){
+          const reply=checkDeletionReply(result.deletion,job)
+          localStorage.setItem(deletionKey,JSON.stringify({...job,phase:'server',needsSignIn:false,deletionTicket:reply.deletionTicket}))
+        }else{
+          deletionGrant=result.ticket
+          localStorage.setItem(deletionKey,JSON.stringify({...job,needsSignIn:false}))
+        }
+      }catch(error){showDeletion(job,{error:error.message});return}
+    }
+    await runDeletion(pendingRemoval())
+  }).catch(error=>showDeletion(job,{error:error.message}))
+}
+async function retireBrowserCopy(profile,previous,next,info){
+  const current=keys&&slot===profile?keys:null
+  if(previous.segmented&&!current){
+    localStorage.setItem(retiredKey(profile),String(next.grant()?.generation??0))
+  }else{
+    const plan=await planLocalDeletion({root,slot:profile,keys:current})
+    localStorage.setItem(retiredKey(profile),String(next.grant()?.generation??0))
+    await purgeLocalData({root,slot:profile,plan})
+    localStorage.removeItem(retiredKey(profile))
+  }
+  $('options').close()
+  resetJournal()
+  refresh.reset()
+  slot=profile
+  cloud=next
+  metadata=info
+  account=info.id
+}
+async function clearRetiredBrowserCopy(){
+  const old=JSON.parse(readCache())
+  const secret=old?.segmented?await derive($('password').value,JSON.parse(old.blob).salt):undefined
+  const plan=await planLocalDeletion({root,slot,keys:secret})
+  await purgeLocalData({root,slot,plan})
+  localStorage.removeItem(retiredKey(slot))
+  $('password').value=''
+  startScreen({skipTrust:true,selected:cloud.available()})
+}
+window.addEventListener('storage',event=>{
+  const job=pendingRemoval()
+  if(event.key===deletionKey&&!job&&event.oldValue&&!keys){startScreen({skipTrust:true});return}
+  if(event.key!==retiredKey(slot)&&(event.key!==deletionKey||!deletionApplies(job,slot,account)))return
+  if(!job&&!retired())return
+  $('options').close()
+  resetJournal(true)
+  refresh.reset()
+  startScreen({skipTrust:true})
+})
 function pull(){
   if(canSync()&&!background.running())void requestSync()
 }

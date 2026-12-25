@@ -117,7 +117,8 @@ test('VIP processing keeps requests and provider diagnostics out of logs and D1'
       assert.ok(!res.ok||body.includes('response.failed'))
     }
   }
-  assert.equal(reads.length,6)
-  assert.ok(reads.every(sql=>/^SELECT 1 FROM invitations WHERE account_hash=\?$/.test(sql)))
+  assert.equal(reads.length,12)
+  assert.ok(reads.every((sql,i)=>i%2?/^SELECT 1 FROM invitations WHERE account_hash=\?$/.test(sql):
+    /^SELECT 1 WHERE COALESCE\(\(SELECT generation FROM account_deletions/.test(sql)))
   for(const log of logs)assert.equal(log.mock.callCount(),0)
 })

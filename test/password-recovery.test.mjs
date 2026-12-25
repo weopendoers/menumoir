@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {passwordRecovery,recoveryIdentity} from '../functions/lib/password-recovery.js'
+import {eraseAccountRecovery,passwordRecovery,recoveryIdentity} from '../functions/lib/password-recovery.js'
 import {material,importMaterial,openJournalFile,seal} from '../src/core.mjs'
 import {journalRecoveryProof} from '../src/recovery-proof.mjs'
 import {recoveryDB} from './recovery-db.mjs'
@@ -32,6 +32,33 @@ async function fixture(){
   const enroll=(inputs=questions)=>send('save',{...owner,session,revision:null,questions:inputs})
   return {env,session,account,value,owner,scope,send,enroll}
 }
+
+test('local deletion requires the journal proof and prevents reenrollment of the deleted version',async()=>{
+  const f=await fixture()
+  assert.equal((await f.enroll()).status,200)
+  assert.equal((await f.send('delete',{...f.owner,proof:btoa('x'.repeat(32))})).status,403)
+  assert.equal(f.env.PASSWORD_RECOVERY_DB.rows().length,1)
+  assert.deepEqual((await f.send('delete',f.owner)).data,{deleted:true})
+  assert.deepEqual(f.env.PASSWORD_RECOVERY_DB.rows(),[])
+  assert.equal((await f.enroll()).status,409)
+  assert.deepEqual((await f.send('delete',f.owner)).data,{deleted:true})
+})
+
+test('account deletion erases recovery data and fences earlier Google recovery grants',async()=>{
+  const f=await fixture()
+  assert.equal((await f.enroll()).status,200)
+  await eraseAccountRecovery(f.env.PASSWORD_RECOVERY_DB,f.account,1)
+  assert.deepEqual(f.env.PASSWORD_RECOVERY_DB.rows(),[])
+  assert.equal((await f.send('questions',f.scope)).status,401)
+  assert.equal((await f.enroll()).status,401)
+  const fresh=await recoveryIdentity(secret,origin,'fixture owner',time,1)
+  const value=await material('Fresh fixture journal Password')
+  const proof=await journalRecoveryProof(f.account,'local',value)
+  const result=await f.send('save',{...f.owner,version:value.salt,raw:value.raw,proof,session:fresh.recoverySession,
+    revision:null,questions})
+  assert.equal(result.status,200)
+  assert.equal(f.env.PASSWORD_RECOVERY_DB.rows().length,1)
+})
 
 test('recovery requires Google plus one answer and releases only the selected current key once',async()=>{
   const f=await fixture()

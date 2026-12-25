@@ -54,18 +54,32 @@ export function recoveryOrigin(request){
   return sites.includes(origin)&&request.headers.get('Origin')===origin?origin:null
 }
 
-export async function recoveryIdentity(secret,origin,permissionId,time=now()){
+export async function recoveryIdentity(secret,origin,permissionId,time=now(),generation=0){
   const account=hex(await crypto.subtle.digest('SHA-256',bytes('Menumoir Drive '+permissionId)))
   const box=await secrets(secret)
   const stamp=[account,time+600,random(18)]
+  if(generation)stamp.push(generation)
   return {recoveryAccount:account,recoverySession:[...stamp,await box.sign('session',origin,...stamp)].join('.')}
 }
 
-async function verifiedSession(box,origin,token,account,time){
+async function verifiedSession(box,origin,token,account,time,generation){
   if(typeof token!=='string'||token.length>240)return false
-  const [id,expires,nonce,proof,...extra]=token.split('.')
-  return !extra.length&&id===account&&Number(expires)>time&&Number(expires)<=time+605&&
-    /^[A-Za-z0-9+/]{24}$/.test(nonce)&&rawKey.test(proof)&&box.verify(proof,'session',origin,id,Number(expires),nonce)
+  const parts=token.split('.'),proof=parts.pop()
+  const [id,expires,nonce,issuer]=parts
+  if((issuer??'0')!==String(generation)||parts.length!==(generation?4:3))return false
+  return id===account&&Number(expires)>time&&Number(expires)<=time+605&&
+    /^[A-Za-z0-9+/]{24}$/.test(nonce)&&rawKey.test(proof)&&
+    box.verify(proof,'session',origin,id,Number(expires),nonce,...(generation?[generation]:[]))
+}
+
+const recoveryGeneration='COALESCE((SELECT generation FROM password_recovery_generations WHERE account=?),0)'
+export async function eraseAccountRecovery(db,account,generation){
+  await db.batch([
+    db.prepare(`INSERT INTO password_recovery_generations(account,generation) VALUES (?,?)
+      ON CONFLICT(account) DO UPDATE SET generation=excluded.generation
+      WHERE password_recovery_generations.generation<excluded.generation`).bind(account,generation),
+    db.prepare(`DELETE FROM password_recovery WHERE account=? AND ${recoveryGeneration}=?`).bind(account,account,generation)
+  ])
 }
 
 async function questionsFrom(box,inputs,previous){
@@ -104,10 +118,11 @@ export async function passwordRecovery(request,env,{origin=recoveryOrigin(reques
     const box=await secrets(env.PASSWORD_RECOVERY_SECRET)
     const db=env.PASSWORD_RECOVERY_DB
     const read=sql=>db.prepare(sql)
+    const {generation}=await read(`SELECT ${recoveryGeneration} AS generation`).bind(account).first()
     const row=await read('SELECT * FROM password_recovery WHERE account=? AND version=?').bind(account,journal).first()
     const questions=row?JSON.parse(row.questions):[]
     if(['questions','answer','redeem'].includes(action)){
-      if(!await verifiedSession(box,origin,session,account,time))return expired()
+      if(!await verifiedSession(box,origin,session,account,time,generation))return expired()
       if(!row||!questions.length)return reply({questions:[]},action==='questions'?200:404)
       if(action==='questions')return reply({questions:publicQuestions(questions),revision:row.revision,
         retryAt:row.cooldown>time&&row.attempts>=answerLimit?row.cooldown:undefined})
@@ -142,10 +157,26 @@ export async function passwordRecovery(request,env,{origin=recoveryOrigin(reques
       return issued?reply({capability}):conflict()
     }
 
-    if(!['owner','save','rotate'].includes(action)||typeof proof!=='string'||!rawKey.test(proof))return deny()
+    if(!['owner','save','rotate','delete'].includes(action)||typeof proof!=='string'||!rawKey.test(proof))return deny()
     const owner=await box.sign('owner',account,journal,proof)
     if(row&&!await box.verify(row.owner,'owner',account,journal,proof))return deny()
     if(action==='owner')return reply({questions:publicQuestions(questions),revision:row?.revision??null})
+    if(action==='delete'){
+      if(storage!=='local')return deny()
+      if(!row)return reply({deleted:true})
+      await db.batch([
+        read(`INSERT OR IGNORE INTO password_recovery_retired(account,version)
+          WITH RECURSIVE versions(version) AS (
+            SELECT version FROM password_recovery WHERE account=? AND version=? AND owner=?
+            UNION
+            SELECT prior.version FROM password_recovery prior JOIN versions ON prior.successor=versions.version
+              WHERE prior.account=?
+          ) SELECT ?,version FROM versions`).bind(account,journal,owner,account,account),
+        read(`DELETE FROM password_recovery WHERE account=? AND version IN (
+          SELECT version FROM password_recovery_retired WHERE account=?)`).bind(account,account)
+      ])
+      return reply({deleted:true})
+    }
     if(action==='rotate'){
       const next=data.next
       if(!row)return reply({questions:[]})
@@ -178,7 +209,7 @@ export async function passwordRecovery(request,env,{origin=recoveryOrigin(reques
       return inserted.meta.changes===1?reply({questions:publicQuestions(questions)}):conflict()
     }
     if(row?.successor)return conflict()
-    if(!row&&!await verifiedSession(box,origin,session,account,time))return expired()
+    if(!row&&!await verifiedSession(box,origin,session,account,time,generation))return expired()
     if(revision!==(row?.revision??null)||revision!==null&&!revisionId.test(revision))return conflict()
     const prepared=await questionsFrom(box,data.questions,questions)
     if(!prepared)return reply({error:'questions'},400)
@@ -190,7 +221,9 @@ export async function passwordRecovery(request,env,{origin=recoveryOrigin(reques
       WHERE account=? AND version=? AND revision=? AND owner=? RETURNING revision`)
       .bind(rev,serialized,capsule,account,journal,revision,owner).first():
       prepared.length?await read(`INSERT OR IGNORE INTO password_recovery(account,version,revision,owner,questions,capsule)
-        VALUES (?,?,?,?,?,?) RETURNING revision`).bind(account,journal,rev,owner,serialized,capsule).first():{revision:null}
+        SELECT ?,?,?,?,?,? WHERE ${recoveryGeneration}=?
+          AND NOT EXISTS (SELECT 1 FROM password_recovery_retired WHERE account=? AND version=?)
+        RETURNING revision`).bind(account,journal,rev,owner,serialized,capsule,account,generation,account,journal).first():{revision:null}
     return saved?reply({revision:saved.revision,questions:publicQuestions(prepared)}):conflict()
   }catch{return unavailable()}
 }

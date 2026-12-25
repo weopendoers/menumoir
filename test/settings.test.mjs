@@ -20,7 +20,7 @@ const groups={
 }
 const actions={
   yourData:['linkSettings','switchAccount','verifyDrive','applyStorage'],
-  privacyPanel:['configureDevice','disableDevice','security','enrollRecovery','privacyChats','clearActivity'],
+  privacyPanel:['configureDevice','disableDevice','security','enrollRecovery','privacyChats','clearActivity','deletePersonalData','deleteAccount'],
   backups:['download','import','driveBackup','downloadChats','importChats','exportJson','exportCsv','receive','receiveReports','chooseTransfer','replaceMeals'],
   aiSettings:['skipAI','connectKey','testKey','editKey','forget','forgetDeviceKey','forgetDriveKey','finishAISetup'],
   guidanceSettings:['foodChoice'],
