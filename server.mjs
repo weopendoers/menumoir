@@ -18,16 +18,14 @@ if(rehearsal){
   qa['drive-folder.mjs']=folder
   preview=bundle('',output=>{
     // Install the stub before any client captures fetch, even an explicit openAI(fetch).
-    // The VIP page has a root base URL, so pin its entry module to the sandbox too.
     output['sandbox-fetch.mjs']=readFileSync(new URL('test/sandbox-fetch.mjs',import.meta.url),'utf8')
     output['app.mjs']="import './sandbox-fetch.mjs'\n"+output['app.mjs']
     output['index.html']=output['index.html']
       .replace('<body>', '<body><b>Simulated API · Test data only</b>')
-      .replace('src="./app.mjs"','src="/sandbox/app.mjs"')
       .replace(/connect-src [^;]+;/,"connect-src 'none';")
       .replace("worker-src 'self'","worker-src 'none'")
     output['drive-folder.mjs']=folder
-  })
+  },{basePath:'/sandbox/'})
   qa['recovery-drive.mjs']=files['drive.mjs'].replace("'./drive-folder.mjs'","'./recovery-drive-folder.mjs'")
   qa['recovery-drive-folder.mjs']=folder.replaceAll('Menumoir PWA QA','Menumoir PWA QA recovery')
   qa['index.html']=readFileSync(new URL('test/live.html',import.meta.url))

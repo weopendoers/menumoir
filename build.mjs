@@ -61,7 +61,8 @@ function addSampleAssets(files){
   files['sample-assets/style.css']=files['style.css']
   files['demo.html']=files['demo.html'].replace('SAMPLE_FAVICON',svg('brand.svg'))
 }
-export function bundle(clientId=process.env.GOOGLE_CLIENT_ID||'',customize){
+export function bundle(clientId=process.env.GOOGLE_CLIENT_ID||'',customize,{basePath='/'}={}){
+  if(basePath!=='/'&&(!customize||!/^\/(?:[\w-]+\/)+$/.test(basePath)))throw Error('Invalid preview base path.')
   if(clientId&&!/^\d+-[a-zA-Z0-9_-]+\.apps\.googleusercontent\.com$/.test(clientId))throw Error('Expected a public Google web client ID.')
   const index=page()
   const files={
@@ -84,7 +85,7 @@ export function bundle(clientId=process.env.GOOGLE_CLIENT_ID||'',customize){
   const source=customize?null:commit
   for(const name of ['index.html','demo.html','privacy.html'])
     if(Object.hasOwn(files,name))files[name]=files[name].replaceAll('<!--CURRENT_SOURCE-->',sourceLinks(source))
-  files['vip/index.html']=files['index.html'].replace('<head>','<head><base href="/">').replace("base-uri 'none'","base-uri 'self'")
+  files['vip/index.html']=files['index.html'].replace('<head>','<head><base href="'+basePath+'">').replace("base-uri 'none'","base-uri 'self'")
   const worker=file('src/sw.js')
   const hash=createHash('sha256').update(worker).update(source||'').update(JSON.stringify(notes))
   for(const [key,data] of Object.entries(files))hash.update(key).update(data)

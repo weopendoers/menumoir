@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {Server} from 'node:http'
 import {runInNewContext} from 'node:vm'
 import {bundle} from '../build.mjs'
+import {profiles} from '../src/accounts.mjs'
 import {openAI} from '../src/openai.mjs'
 import {gemini} from '../src/gemini.mjs'
 import {defaultModel,geminiNames} from '../src/api.mjs'
@@ -33,12 +34,37 @@ async function preview(t){
 test('sandbox isolates both entry routes and the real provider adapters without a network fallback',async t=>{
   const get=await preview(t)
   const normal=bundle('')
+  const disk=new Map(),storage={getItem:key=>disk.get(key)??null}
+  function journalSlot(path){
+    const html=get(path).body
+    const url=new URL(path,'http://127.0.0.1:47931')
+    const base=html.match(/<base href="([^"]+)"/)?.[1]
+    const baseURI=new URL(base??'',url).href
+    const prefix=path.startsWith('/sandbox/')?'/sandbox/':'/'
+    if(path.endsWith('vip/')){
+      assert.equal(base,prefix)
+      assert.match(html,/base-uri 'self'/)
+    }
+    const script=html.match(/<script type="module" src="([^"]+)"/)[1]
+    const style=html.match(/<link rel="stylesheet" href="([^"]+)"/)[1]
+    for(const [asset,file] of [[script,'app.mjs'],[style,'style.css']]){
+      const resolved=new URL(asset,baseURI)
+      assert.equal(resolved.origin,url.origin)
+      assert.equal(resolved.pathname,prefix+file)
+      assert.equal(get(resolved.pathname+resolved.search).status,200)
+    }
+    const root=get(prefix+'app.mjs').body.match(/^const root=(.+)$/m)[1]
+    return profiles(runInNewContext(root,{URL,document:{baseURI}}),storage).previous()
+  }
+  disk.set(journalSlot('/'),'ordinary preview')
+  disk.set(journalSlot('/sandbox/'),'sample journal')
   for(const path of ['','vip/']){
+    assert.equal(disk.get(journalSlot('/'+path)),'ordinary preview')
+    assert.equal(disk.get(journalSlot('/sandbox/'+path)),'sample journal')
     const page=get('/sandbox/'+path)
     assert.equal(page.status,200)
     assert.equal(page['Content-Security-Policy'],"connect-src 'none'; worker-src 'none'")
     assert.match(page.body,/connect-src 'none';.*worker-src 'none'/)
-    assert.match(page.body,/src="\/sandbox\/app.mjs"/)
     assert.doesNotMatch(page.body,/api\.openai\.com|generativelanguage\.googleapis\.com/)
     assert.equal(get('/'+path).body,normal[path+'index.html'])
   }
