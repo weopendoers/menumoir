@@ -975,17 +975,35 @@ function startRecoverySettings(){
   recoveryEditor=null
   recoveryUI.verify(canUseDevice())
 }
+function checkRecoveryEdit(editor){
+  checkTab()
+  if(localStorage.getItem(rotationSlot())!==null)
+    throw Error('Reconnect to finish updating Password recovery before editing questions.')
+  const grant=recoverySession(mode)
+  if(!editor||editor!==recoveryEditor||!recoveryUI.open||!keys||editor.source!==slot||
+    editor.storage!==mode||editor.version!==savedSalt||Date.now()>editor.until||
+    editor.account!==(recoveryAccount()||grant?.account)||editor.session&&editor.session!==grant?.session)
+    throw Error('The journal or Google sign-in changed. Close this screen and verify again.')
+}
 async function loadQuestionEditor(current){
   checkTab()
   const grant=recoverySession(mode)
-  const linked=recoveryAccount()||grant?.account
-  const details={account:linked,storage:mode,version:current.salt,
-    proof:linked?await journalRecoveryProof(linked,mode,current):undefined}
+  const editor=recoveryEditor={source:slot,storage:mode,version:current.salt,session:grant?.session,
+    account:recoveryAccount()||grant?.account,until:Date.now()+300000}
+  // Finish the previous version before treating an empty response as a new enrollment.
+  if(localStorage.getItem(rotationSlot())!==null){
+    await completeRecoveryRotation()
+    editor.account||=recoveryAccount()
+  }
+  checkRecoveryEdit(editor)
+  const {account:linked,storage,version}=editor
+  const proof=linked?await journalRecoveryProof(linked,storage,current):undefined
+  checkRecoveryEdit(editor)
   let state={questions:[],revision:null}
-  if(linked&&recoverySupported())state=await recoveryRequest('owner',details)
-  checkTab()
+  if(linked&&recoverySupported())state=await recoveryRequest('owner',{account:linked,storage,version,proof})
+  checkRecoveryEdit(editor)
   if(linked&&state.revision)recordRecovery(linked,state.questions)
-  recoveryEditor={...details,current,revision:state.revision,source:slot,session:grant?.session,until:Date.now()+300000}
+  Object.assign(editor,{current,proof,revision:state.revision})
   recoveryUI.edit(state.questions,!!state.revision||!!grant)
 }
 function finishLocalRecovery(callback){
@@ -1066,11 +1084,9 @@ const recoveryUI=recoveryPanel($,{
     })
   },
   save(questions){
-    return task($('recoveryForm'),async()=>{
-      const editor=recoveryEditor
-      if(!editor||editor.source!==slot||editor.version!==savedSalt||Date.now()>editor.until)
-        throw Error('Close this screen and verify your Password or Face ID again.')
-      checkTab()
+    const editor=recoveryEditor
+    return task($('recoveryForm'),()=>deletionLock(async()=>{
+      checkRecoveryEdit(editor)
       if(!editor.revision&&!editor.session)return beginRecoveryLogin('edit',mode)
       if(!questions.length&&!editor.revision){
         recoveryUI.close()
@@ -1078,11 +1094,11 @@ const recoveryUI=recoveryPanel($,{
       }
       const {source,until,current,...details}=editor
       const result=await recoveryRequest('save',{...details,questions,raw:questions.length?current.raw:undefined})
-      checkTab()
+      checkRecoveryEdit(editor)
       recordRecovery(editor.account,result.questions)
       recoveryUI.close()
       $('securityStatus').textContent=result.questions.length?'Password recovery updated.':'Online Password recovery turned off.'
-    })
+    }))
   },
   cancel(){recoveryEditor=null}
 })

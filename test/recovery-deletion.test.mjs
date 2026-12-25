@@ -13,7 +13,9 @@ import {recoveryDB} from './recovery-db.mjs'
 
 const app=readFileSync(new URL('../src/app.mjs',import.meta.url),'utf8')
 const section=(start,end)=>app.slice(app.indexOf(start),app.indexOf(end))
-const handlers=section('function recoveryStatus(','function setGoogleRecovery(')+
+const handlers=section('function recoveryStatus(','async function beginRecoveryLogin(')+
+  section('function startRecoverySettings(','function showOnlineReset(')+
+  section('const recoveryUI=recoveryPanel(',"$('passwordRecovery').oncancel")+
   section('const recoveryTag=','function showRecoveryStatus(')+
   section('let deletionTail=','function checkDeletionReply(')
 const root='menumoir-pwa-v1:fixture',statusKey=root+':password-recovery:local'
@@ -27,7 +29,12 @@ async function fixture({enrolled=true}={}){
   const send=(path,init)=>passwordRecovery(new Request(origin+path,init),env,{origin})
   const values=new Map(),requests=[],confirmations=[],jobs=[]
   const localStorage={getItem:key=>values.get(key)??null,setItem:(key,value)=>values.set(key,value),removeItem:key=>values.delete(key)}
+  const edits=[],logins=[]
   const ctx={
+    googleRecovery:null,recoveryEditor:null,openRecoveryAfterUnlock:false,canUseDevice:()=>false,
+    beginRecoveryLogin:(action,mode)=>logins.push([action,mode]),
+    recoveryPanel:(_,actions)=>ctx.panel={...actions,submitPassword:actions.verify,open:true,verify(){},edit:(...args)=>edits.push(args),
+      close(){this.open=false;this.cancel()}},
     localStorage,root,slot:root,account:'',mode:'local',keys:await importMaterial(next),savedSalt:next.salt,
     snapshot:JSON.stringify({mode:'local',blob:await seal([],await importMaterial(next))}),
     busy:false,deletionRunning:false,navigator:{onLine:false},lastRecoveryStatus:null,
@@ -59,7 +66,8 @@ async function fixture({enrolled=true}={}){
     await ctx.queueRecoveryRotation('local',owner,prior,next)
     assert.equal(ctx.recoveryAccount('local'),undefined)
   }
-  return {ctx,owner,values,requests,confirmations,jobs,rows:()=>env.PASSWORD_RECOVERY_DB.rows(),remove:()=>ctx.confirmDeletion('data')}
+  const signIn=async(id='fictional')=>ctx.setGoogleRecovery(await recoveryIdentity(env.PASSWORD_RECOVERY_SECRET,origin,id))
+  return {ctx,owner,values,requests,confirmations,jobs,edits,logins,signIn,rows:()=>env.PASSWORD_RECOVERY_DB.rows(),remove:()=>ctx.confirmDeletion('data')}
 }
 
 test('offline rotation keeps the recovery copy until both versions are removed and acknowledged',async()=>{
@@ -155,4 +163,101 @@ test('reconnecting during deletion cannot restart recovery rotation under the sa
   assert.deepEqual(f.requests.map(([action])=>action),['delete','delete'])
   assert.deepEqual(f.rows(),[])
   assert.equal(f.jobs.length,1)
+})
+
+const questions=[{question:'Fictional edit?',answer:'Golden teapot'}]
+
+test('pending recovery blocks both same-account and other-account editors until rotation succeeds',async()=>{
+  for(const id of ['fictional','other']){
+    const f=await fixture()
+    await f.signIn(id)
+    await assert.rejects(f.ctx.loadQuestionEditor(next),/finish updating/)
+    assert.deepEqual(f.requests,[])
+    f.ctx.navigator.onLine=true
+    f.ctx.beforeRequest=action=>{if(action==='rotate')throw Error('Temporary interruption')}
+    await assert.rejects(f.ctx.loadQuestionEditor(next),/finish updating/)
+    assert.equal(f.edits.length,0)
+    assert(f.values.has(queueKey))
+    assert.equal(f.rows().length,1)
+    f.ctx.beforeRequest=null
+    if(id==='other'){
+      await assert.rejects(f.ctx.loadQuestionEditor(next),/changed/)
+      assert.equal(f.edits.length,0)
+      await f.signIn()
+    }
+    await f.ctx.loadQuestionEditor(next)
+    assert.equal(f.edits[0][0].length,1)
+    assert(!f.values.has(queueKey))
+    await f.ctx.panel.save(questions)
+    assert(f.requests.every(([,account])=>account===f.owner))
+    assert.equal(f.rows().length,2)
+    assert.equal(f.logins.length,0)
+  }
+})
+
+test('a password-only editor waits for a pending rotation and loads the newly linked version',async()=>{
+  const f=await fixture()
+  f.ctx.navigator={onLine:true,locks:navigator.locks}
+  await f.ctx.panel.submitPassword(pass)
+  assert.deepEqual(f.requests,[['owner',f.owner,prior.salt],['rotate',f.owner,prior.salt],['owner',f.owner,next.salt]])
+  assert.equal(f.edits[0][0].length,1)
+  await f.ctx.panel.save([])
+  assert.equal(f.ctx.recoveryStatus().count,0)
+  assert.equal(f.logins.length,0)
+})
+
+test('normal linking, enrollment and cancellation do not add verification or save on cancel',async()=>{
+  const f=await fixture({enrolled:false})
+  f.ctx.navigator.onLine=true
+  await f.ctx.loadQuestionEditor(next)
+  assert.equal(f.edits[0][1],false)
+  await f.ctx.panel.save([])
+  assert.deepEqual(f.logins,[['edit','local']])
+  f.ctx.exchange=async()=>recoveryIdentity('1'.repeat(64),origin,'fictional')
+  await f.ctx.finishLocalRecovery({recoveryAction:'edit',source:root,salt:next.salt})
+  assert.equal(f.ctx.openRecoveryAfterUnlock,true)
+  f.ctx.startRecoverySettings()
+  await f.ctx.panel.submitPassword(pass)
+  assert.equal(f.edits[1][1],true)
+  f.ctx.panel.close()
+  assert.equal(f.rows().length,0)
+  f.ctx.panel.open=true
+  await f.ctx.loadQuestionEditor(next)
+  await f.ctx.panel.save(questions)
+  assert.equal(f.rows().length,1)
+  assert.equal(f.ctx.recoveryAccount(),f.owner)
+  assert.equal(f.logins.length,1)
+})
+
+test('a late question response cannot reopen a closed editor or overwrite another account',async()=>{
+  const f=await fixture({enrolled:false})
+  await f.signIn()
+  f.ctx.afterRequest=()=>f.ctx.panel.close()
+  await assert.rejects(f.ctx.loadQuestionEditor(next),/changed/)
+  assert.equal(f.edits.length,0)
+  f.ctx.panel.open=true
+  f.ctx.afterRequest=null
+  await f.ctx.loadQuestionEditor(next)
+  f.ctx.afterRequest=()=>f.signIn('other')
+  await assert.rejects(f.ctx.panel.save(questions),/changed/)
+  assert(!f.values.has(statusKey))
+  assert.equal(f.rows().length,1)
+})
+
+test('a queued save rechecks the rotation and account after taking the deletion lock',async()=>{
+  const f=await fixture({enrolled:false})
+  await f.signIn()
+  await f.ctx.loadQuestionEditor(next)
+  const held=Promise.withResolvers()
+  const blocker=f.ctx.deletionLock(()=>held.promise)
+  const saving=f.ctx.panel.save(questions)
+  await f.ctx.queueRecoveryRotation('local',f.owner,prior,next)
+  held.resolve()
+  await blocker
+  await assert.rejects(saving,/finish updating/)
+  assert.equal(f.rows().length,0)
+  f.values.delete(queueKey)
+  await f.signIn('other')
+  await assert.rejects(f.ctx.panel.save(questions),/changed/)
+  assert.equal(f.rows().length,0)
 })
