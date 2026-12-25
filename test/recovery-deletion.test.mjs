@@ -555,3 +555,20 @@ test('failure to cancel an interrupted save preserves the local journal and allo
   assert.equal(rows().length,0)
   assert.equal(jobs.length,1)
 })
+
+test('cancelling enrollment in another tab invalidates a prepared Password change even before relinking',async()=>{
+  const {ctx,values,rows}=await firstEnrollment()
+  ctx.beforeRequest=action=>{if(action==='save')throw Error('Interrupted')}
+  await assert.rejects(ctx.panel.save(questions),/Interrupted/)
+  ctx.beforeRequest=null
+  await ctx.queueRecoveryRotation('local',ctx.recoveryAccount(),next,prior)
+  const changed=await importMaterial(prior)
+  const check=await ctx.localRotationGuard(changed)
+  check()
+  ctx.googleRecovery=null
+  await ctx.loadQuestionEditor(next)
+  assert(!values.has(statusKey))
+  assert.throws(check,/changed in another tab/)
+  assert.throws(await ctx.localRotationGuard(changed),/changed in another tab/)
+  assert.equal(rows().length,0)
+})

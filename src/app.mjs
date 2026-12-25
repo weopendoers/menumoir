@@ -909,7 +909,9 @@ async function queueRecoveryRotation(storage,linked,current,next){
     linked||=owner
   }
   if(!linked||!recoverySupported())return
-  const queued=await seal({storage,linked,current,next},await importMaterial(next),recoveryTag)
+  // A verified locked reset can start without a local account record.
+  const hadLocalLink=storage==='local'&&!!recoveryAccount(storage)
+  const queued=await seal({storage,linked,current,next,hadLocalLink},await importMaterial(next),recoveryTag)
   check()
   localStorage.setItem(rotationSlot(next.salt),queued)
 }
@@ -975,7 +977,8 @@ async function localRotationGuard(next){
   return ()=>{
     const linked=recoveryAccount('local')
     const changed=pending?
-      pending.storage!=='local'||pending.current.salt!==savedSalt||pending.next.salt!==next.salt||linked&&linked!==pending.linked:
+      pending.storage!=='local'||pending.current.salt!==savedSalt||pending.next.salt!==next.salt||
+        (linked||pending.hadLocalLink)&&linked!==pending.linked:
       linked&&recoverySupported()
     if(changed||queued!==localStorage.getItem(key))
       throw Error('Password recovery changed in another tab. Try changing your Password again.')
