@@ -417,8 +417,9 @@ export function journal({history,save,sync,status,analyze,model,scheduleRoutes,s
             result.chart=charts(entries,day,trendRange(p.get('range')||'7'),p.get('metric'),goals,result.trends)
             break
           case 'summaries':{
-            const kind=p.get('kind')
-            const list=reportKinds.includes(kind)?versionsOf(kind):[]
+            const requested=p.get('kind')
+            const kind=reportKinds.includes(requested)?requested:'daily'
+            const list=versionsOf(kind)
             const dates=unique(list.map(r=>r.from))
             const i=dates.includes(from)?dates.indexOf(from):0
             const versions=periodVersions(list,dates[i])

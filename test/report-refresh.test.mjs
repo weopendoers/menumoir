@@ -28,6 +28,25 @@ function device(seed,options={}){
   return {...store,events:()=>events,reportWrites:()=>writes.filter(batch=>batch[0].value?.kind==='report').length}
 }
 
+test('Yummary falls back to daily for missing or unsupported periods and keeps the requested date',async t=>{
+  t.mock.timers.enable({apis:['Date'],now:Date.parse('2025-01-03T12:00:00Z')})
+  const empty=device([]),saved=device([meal(dec,140),meal(jan,180)])
+  for(const suffix of ['','&kind=','&kind=unknown','&kind=half-year']){
+    const path='state?view=summaries'+suffix
+    assert.match(yummaryView((await empty.api(path)).selected),/No daily summary yet/)
+    const {selected}=await saved.api(path+'&from='+dec)
+    assert.equal(selected.kind,'daily')
+    assert.equal(selected.report.from,dec)
+    assert.equal(selected.newer,jan)
+    assert.match(yummaryView(selected),/Daily summary/)
+  }
+  for(const kind of ['daily','weekly','monthly','quarterly','annual']){
+    const {selected}=await empty.api('state?view=summaries&kind='+kind)
+    assert.equal(selected.kind,kind)
+    assert.match(yummaryView(selected),new RegExp('data-report-kind="'+kind+'" aria-pressed="true"'))
+  }
+})
+
 test('an offline correction refreshes local facts while preserving the AI source and approved schedule',async()=>{
   const old=meal(jan,180),prior=meal(dec,140)
   const schedule=change([],idOf('schedule'),{type:'setting',kind:'schedule',data:{
