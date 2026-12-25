@@ -1,13 +1,54 @@
 {
   "evidence": {
     "base": "3d471dc1d97969371274399f3ff3301373fc2e5c",
-    "digest": "f631ca760dac3fc35e3ab04774aaa7b626abeca9172fe3427b1460a7138fc007",
+    "digest": "db9313cbf62f9fb0c0f64d9cf10979599f81d3ca62c64614634ebfe03d388271",
     "changes": [
       {
         "path": "build.mjs",
         "change": "modified",
         "categories": [
+          "encryption",
+          "storage",
+          "defaults",
           "release"
+        ]
+      },
+      {
+        "path": "functions/lib/drive-deletion.js",
+        "change": "added",
+        "categories": [
+          "network",
+          "permissions",
+          "encryption",
+          "storage",
+          "aiPromptsAndFields",
+          "defaults",
+          "costs"
+        ],
+        "newHosts": [
+          "www.googleapis.com"
+        ]
+      },
+      {
+        "path": "functions/lib/password-recovery.js",
+        "change": "modified",
+        "categories": [
+          "encryption",
+          "storage",
+          "defaults"
+        ]
+      },
+      {
+        "path": "functions/oauth/delete.js",
+        "change": "modified",
+        "categories": [
+          "network",
+          "permissions",
+          "storage",
+          "costs"
+        ],
+        "oldHosts": [
+          "www.googleapis.com"
         ]
       },
       {
@@ -18,7 +59,14 @@
           "permissions",
           "storage",
           "aiPromptsAndFields",
+          "defaults",
           "release"
+        ],
+        "oldHosts": [
+          "127.0.0.1"
+        ],
+        "newHosts": [
+          "127.0.0.1"
         ]
       },
       {
@@ -42,13 +90,26 @@
         ]
       },
       {
+        "path": "src/drive-deletion.mjs",
+        "change": "removed",
+        "categories": [
+          "permissions",
+          "encryption",
+          "storage",
+          "aiPromptsAndFields",
+          "defaults",
+          "costs"
+        ]
+      },
+      {
         "path": "src/drive.mjs",
         "change": "modified",
         "categories": [
           "permissions",
           "encryption",
           "storage",
-          "defaults"
+          "defaults",
+          "costs"
         ]
       },
       {
@@ -90,7 +151,6 @@
         "change": "modified",
         "categories": [
           "encryption",
-          "storage",
           "costs",
           "release"
         ]
@@ -134,18 +194,25 @@
         "categories": [
           "defaults"
         ]
+      },
+      {
+        "path": "src/web/yummary.css",
+        "change": "modified",
+        "categories": [
+          "other"
+        ]
       }
     ]
   },
   "disclosure": {
     "aiPromptsAndFields": "The local sandbox generates fictional daily targets in the current response format. Removing unused settings and archive code leaves production prompts, fields, providers and user-selected context unchanged.",
     "costs": "No new AI calls or charges are introduced. Personal keys and managed quota retain their existing checks. Removing unused queue controls does not change scheduled reports or consent.",
-    "defaults": "Storage selection, automatic report settings and optional recovery remain unchanged. Sample feedback now explains how to leave the sample and sends nothing.",
-    "encryption": "The client reads pending rotation details with the current journal key and verifies ownership of each recovery version. Existing passwords, legacy credentials, encrypted journals and backup formats continue to work.",
-    "network": "After a confirmed deletion the browser also requests removal of the pending version from the existing recovery service, using account, storage, version and ownership proof. The local sandbox blocks external requests and worker installation. No new recipient is added.",
-    "other": "Retired style selectors and unused interface paths are removed. The active report archive still lets users select periods, refresh results and view saved versions.",
-    "permissions": "No new permissions or scopes are requested. A Drive reconnect stops a stale reset when the journal has been retired. Editing recovery questions waits for rotation and rechecks the journal and Google account.",
-    "release": "Version 1.14.1 documents the recovery, reconnect and sample fixes. A configurable base path is used only by customized previews. The normal and VIP production entry points keep their existing paths.",
-    "storage": "Previously a pending offline Password change could leave recovery data behind. After the user confirms deletion of a browser-only journal, the client requires removal acknowledgments for both pending versions before local cleanup. Failure keeps the browser copy and retry information. No automatic migration runs."
+    "defaults": "No change to default storage or recovery consent. Yummary defaults a missing or unsupported main period to daily. Archived half-year reports remain readable. Sample feedback provides guidance without submitting data.",
+    "encryption": "The pending enrollment marker has no answers or journal key. Only a scoped, verified journal key can reconcile an interrupted rotation during locked reset. Existing Passwords, older keys and encrypted backups remain supported.",
+    "network": "The existing recovery service signs an attempt ID during verified setup. Cancellation uses the ID and journal proof before reconciliation. Deletion checks pending versions before local cleanup. Drive file deletion stays server-side. The isolated local sandbox blocks external calls.",
+    "other": "Removed unused settings, sample flags, browser Drive deletion and obsolete styles. The server still checks Drive ownership. Tests cover the real adapter and current Yummary controls.",
+    "permissions": "No added permissions, recipients or scopes. The Google session is verified before issuing an attempt ID. Drive reconnect stops a stale reset for a retired journal. Editing questions and committing a Password change recheck the active account.",
+    "release": "1.14.1 documents interrupted setup, verified reset and deletion. Deploy matching Functions with the client and preserve cancellation on rollback. Local preview ports are separate. Rebuilds retire only unchanged outputs from the prior manifest.",
+    "storage": "Before first browser-only enrollment the browser records the account, storage, version, pending flag and signed attempt ID. The recovery service retains the account and cancelled ID to reject delayed saves. On confirmed deletion, active and pending versions must be cleared before local cleanup. Failures preserve retry state. No schema migration."
   }
 }
