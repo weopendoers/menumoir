@@ -399,6 +399,7 @@ function linkDrive(form,switching=false,callback=null){
     next.authorize(token,seconds,ticket,generation)
     if(ticket)await next.ensure(true)
     const info=await next.account()
+    if(callback?.expectedAccount&&callback.expectedAccount!==info.id||grant.recoveryAccount&&grant.recoveryAccount!==info.id)throw Error('Google sign-in changed. Sign in again.')
     const profile=accounts.slotFor(info.id,info.files)
     const previous=JSON.parse(localStorage.getItem(profile))
     if(previous&&(previous.generation??0)!==generation){
@@ -408,7 +409,6 @@ function linkDrive(form,switching=false,callback=null){
       return
     }
     const destination=accounts.choose(info.id,info.files)
-    if(callback?.expectedAccount&&callback.expectedAccount!==info.id||grant.recoveryAccount&&grant.recoveryAccount!==info.id)throw Error('Google sign-in changed. Sign in again.')
     if(callback?.recoveryAction&&callback.salt&&(callback.source!==destination||callback.salt!==savedSalt))
       throw Error('Sign in with the Google account for the journal you were using.')
     if(protectedHere()||maximumState(localStorage,destination).enabled)throw Error(maximumNotice)
@@ -463,11 +463,11 @@ function linkDrive(form,switching=false,callback=null){
     if(selected){
       $('login').reset()
       startScreen({selected:true})
-      setGoogleRecovery(recoveryGrant)
-    }
-    driveControls()
+      // A retired generation opens a fresh screen without continuing its reset.
+      if(recoveryGrant)setGoogleRecovery(recoveryGrant)
+    }else driveControls()
   }).then(()=>{
-    if(selected&&callback?.recoveryAction==='reset')return showOnlineReset('drive')
+    if(recoveryGrant?.recoverySession&&callback?.recoveryAction==='reset')return showOnlineReset('drive')
   })
 }
 $('switchHome').onclick=()=>linkDrive($('login'),true)
