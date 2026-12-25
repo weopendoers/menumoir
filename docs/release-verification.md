@@ -14,7 +14,7 @@ npm run verify
 node scripts/verify-static.mjs --dir dist --source-sha "$SHA"
 ```
 
-Expect a clean status, zero failures and a count of public files matching the rebuild. For a downloaded static directory use `--dir PATH` with the original build layout, including `_headers` and `_routes.json`. Avoid running commands from the downloaded directory or following paths from a remote manifest. A locally generated build without the production public OAuth client ID will have a different digest.
+Expect a clean status, zero failures and a count of public files matching the rebuild. For a downloaded static directory use `--dir PATH` with the original build layout, including `_headers`, `_routes.json` and `_redirects`. Avoid running commands from the downloaded directory or following paths from a remote manifest. A locally generated build without the production public OAuth client ID will have a different digest.
 
 The source check requires a clean Git checkout of the specified SHA at the builder root. For builds with `release.txt`, its commit must match as well. A source ZIP or `git archive` lacks the checkout metadata and can produce a null commit, a different build ID, worker and checksums. An archive can be tested with plain `--dir` for internal consistency. Use a fresh detached Git checkout for production comparisons. A copy of the **built** static directory preserves its bytes and can be checked from a separate clean checkout of that same revision. Run the build again after every commit, even a disclosure-only commit.
 
@@ -34,7 +34,7 @@ gh attestation verify checksums.txt --repo weopendoers/menumoir \
 
 Require both the byte comparison and GitHub verification to succeed. A missing CLI, missing attestation, wrong SHA, wrong workflow, partial download or mismatch means verification is incomplete or failed. Check the run, exact version, client ID and CDN rollout before trusting the result. Never bypass a mismatch by substituting the site's manifest for the rebuild. Running with only `--live` checks bytes and prints **Signature not checked**. Earlier unsigned builds can only pass the byte comparison.
 
-The attestation covers the SHA-256 digest of the unchanged two-space `checksums.txt` file. It identifies the GitHub workflow and source revision. It provides no guarantee about code safety, contents served to another visitor, browser caches, host settings, response headers, unlisted routes, Pages Functions, Worker code, provider behavior or server data handling. Local checks compare generated host directives separately. The package check also requires the bundled `_worker.js` to exist. These three files remain outside the public manifest. An independent audit still needs to review the source, trusted checkout and release process.
+The attestation covers the SHA-256 digest of the unchanged two-space `checksums.txt` file. It identifies the GitHub workflow and source revision. It provides no guarantee about code safety, contents served to another visitor, browser caches, host settings, response headers, unlisted routes, Pages Functions, Worker code, provider behavior or server data handling. Local checks compare generated host directives separately. The package check also requires the bundled `_worker.js` to exist. The host directives and bundled handler remain outside the public manifest. An independent audit still needs to review the source, trusted checkout and release process.
 
 ## Append release notes before drafting the disclosure
 

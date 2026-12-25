@@ -63,7 +63,13 @@ test('public entry links, share metadata and privacy disclosure describe the liv
   }
   assert(!/PWA test edition|Preview · Client build|Use fictional records during testing/.test(site['privacy.html']))
   assert(site['privacy.html'].includes('menumoir.weopendoers.org/oauth-return'))
-  assert.match(site['privacy.html'],/Older versions.*menumoir-pwa-preview\.pages\.dev\/oauth-return/)
+  assert.deepEqual(site['_redirects'].trim().split('\n'),[
+    'https://menumoir-pwa-preview.pages.dev/ https://menumoir.weopendoers.org/ 302',
+    'https://menumoir-pwa-preview.pages.dev/vip/ https://menumoir.weopendoers.org/vip/ 302'
+  ])
+  assert.doesNotMatch(site['privacy.html'],/pages\.dev\/oauth-return/)
+  for(const name of ['oauth-return.html','oauth-return.js'])assert(!Object.hasOwn(site,name))
+  for(const name of ['offline-auth.mjs','app.mjs'])assert.doesNotMatch(site[name],/\brelay\b|pages\.dev\/oauth-return/)
   assert(site['privacy.html'].includes('https://weopendoers.org/contact/'))
   // Cloudflare rewrites email addresses in HTML, breaking the offline integrity check.
   for(const [name,body] of Object.entries(site))if(name.endsWith('.html'))

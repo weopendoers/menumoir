@@ -83,7 +83,7 @@ function serve(req,res){
   const [route,query]=req.url.split('?')
   const file=route==='/vip/'?'vip/index.html':route==='/'?'index.html':route.slice(1)
   const site=stages.get(stage),type=types[extname(file)]
-  if(!type||!Object.hasOwn(site,file)||/^(connect|oauth-return)\./.test(file))return send(404)
+  if(!type||!Object.hasOwn(site,file)||/^connect\./.test(file))return send(404)
   // Delay only integrity downloads, never a navigation or the worker script.
   const deliver=()=>offline?send(503):send(200,site[file],{'Content-Type':type})
   if(slow&&query?.startsWith('asset='))setTimeout(deliver,250)

@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createHash} from 'node:crypto'
 import {deleteAccountData} from '../functions/oauth/delete.js'
-import {accountHash,driveAccountHash} from '../functions/oauth/deletion-auth.js'
+import {accountHash,driveAccountHash,envelope} from '../functions/oauth/deletion-auth.js'
 import {membership} from '../functions/oauth/member.js'
 import {session} from '../functions/oauth/session.js'
 import {codeHash} from '../vip/invitations.mjs'
@@ -69,6 +69,12 @@ function fixture(){
   const request=(name,data,origin=main)=>new Request(origin+'/oauth/'+name,{method:'POST',
     headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(data)})
   return {env,calls,driveFiles,faults,revoked,
+    async savedPreviewTicket(){
+      const refresh='owner:preview'
+      issued.add(refresh)
+      const box=await envelope(env.GOOGLE_CLIENT_SECRET,preview,env.GOOGLE_CLIENT_ID)
+      return box.issue({kind:'session',account:await accountHash('owner'),driveAccount:await driveAccountHash('owner'),generation:0,refresh})
+    },
     logIn:(code,opts={})=>session(request('session',{code,verifier:'b'.repeat(64),
       generationAware:opts.aware??true},opts.origin),opts.legacy?{GOOGLE_CLIENT_ID:env.GOOGLE_CLIENT_ID,GOOGLE_CLIENT_SECRET:env.GOOGLE_CLIENT_SECRET}:env,send),
     refresh:(ticket,origin=main)=>session(request('session',{ticket},origin),env,send),
@@ -94,19 +100,23 @@ async function cleanWithFreshGrant(f,operation,code='owner:cleanup'){
   return cleanup
 }
 
-test('legacy tickets upgrade at generation zero and both OAuth origins fence obsolete authorization',async()=>{
+test('legacy tickets upgrade at generation zero and deletion fences stored tickets on both origins',async()=>{
   const f=fixture()
   const legacy=await (await f.logIn('owner:legacy',{legacy:true,aware:false})).json()
-  const previewGrant=await (await f.logIn('owner:preview',{origin:preview,aware:false})).json()
+  const before=f.calls.length
+  assert.equal((await f.logIn('owner:blocked',{origin:preview})).status,401)
+  assert.equal(f.calls.length,before)
+  const previewTicket=await f.savedPreviewTicket()
+  assert.equal((await f.refresh(previewTicket,preview)).status,200)
   const upgraded=await (await f.refresh(legacy.ticket)).json()
   assert.equal(upgraded.generation,0)
   assert.notEqual(upgraded.ticket,legacy.ticket)
-  assert.equal((await f.refresh(previewGrant.ticket)).status,401)
+  assert.equal((await f.refresh(previewTicket)).status,401)
   const operation=await (await begin(f,legacy)).json()
   assert.equal(operation.state,'pending')
   const googleBefore=f.calls.filter(call=>call==='/token').length
   assert.equal((await f.refresh(upgraded.ticket)).status,401)
-  assert.equal((await f.refresh(previewGrant.ticket,preview)).status,401)
+  assert.equal((await f.refresh(previewTicket,preview)).status,401)
   assert.equal((await f.refresh(operation.deletionTicket)).status,401)
   assert.equal(f.calls.filter(call=>call==='/token').length,googleBefore)
   assert.equal((await f.refresh(legacy.ticket)).status,401)

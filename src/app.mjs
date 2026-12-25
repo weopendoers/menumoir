@@ -389,7 +389,7 @@ function linkDrive(form,switching=false,callback=null){
   }
   let popup
   if(!callback)activity.record('authorization')
-  try{popup=callback?exchange({code:callback.code,verifier:callback.verifier,relay:callback.relay,passwordRecovery:callback.recoveryAction==='reset'}):connect(clientId)}
+  try{popup=callback?exchange({code:callback.code,verifier:callback.verifier,passwordRecovery:callback.recoveryAction==='reset'}):connect(clientId)}
   catch(error){output.textContent=error.message;return}
   const hint=form===$('login')?$('linkStatus'):$('settingsStatus')
   hint.textContent=callback?'Connecting to Google Drive…':'Finish Google sign-in in the new window. Allow pop-ups if needed.'
@@ -1123,7 +1123,7 @@ function finishLocalRecovery(callback){
   return task($('login'),async()=>{
     if(!['edit','reset'].includes(callback.recoveryAction)||callback.source!==slot||callback.salt!==savedSalt)
       throw Error('The selected journal changed. Start Password recovery again.')
-    const grant=await exchange({code:callback.code,verifier:callback.verifier,relay:callback.relay,
+    const grant=await exchange({code:callback.code,verifier:callback.verifier,
       recoveryOnly:true,passwordRecovery:true})
     if(callback.expectedAccount&&callback.expectedAccount!==grant.recoveryAccount)
       throw Error('Use the Google account linked to this journal.')
@@ -2919,7 +2919,7 @@ function retryDeletion(callback){
     if(pendingRemoval()?.id!==job.id)return
     if(callback?.code){
       try{
-        const result=await exchange({code:callback.code,verifier:callback.verifier,relay:callback.relay})
+        const result=await exchange({code:callback.code,verifier:callback.verifier})
         if(result.deletion){
           const reply=checkDeletionReply(result.deletion,job)
           localStorage.setItem(deletionKey,JSON.stringify({...job,phase:'server',needsSignIn:false,deletionTicket:reply.deletionTicket}))

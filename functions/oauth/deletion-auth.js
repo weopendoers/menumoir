@@ -1,6 +1,8 @@
 import {validGeneration,validMode,validOperation} from '../../vip/deletion.mjs'
 
-export const sites=['https://menumoir-pwa-preview.pages.dev','https://menumoir.weopendoers.org']
+export const signInOrigin='https://menumoir.weopendoers.org'
+// Saved grants remain bound to their issuing host for renewal and deletion.
+const sites=[signInOrigin,'https://menumoir-pwa-preview.pages.dev']
 export const bytes=s=>new TextEncoder().encode(s)
 export const pack=data=>btoa(String.fromCharCode(...new Uint8Array(data)))
 const unpack=text=>Uint8Array.from(atob(text),x=>x.charCodeAt(0))

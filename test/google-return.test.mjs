@@ -25,8 +25,8 @@ async function signIn(path,context={}){
   const pending=JSON.parse(storage.get(key))
   assert.equal(query.get('code_challenge_method'),'S256')
   assert.equal(query.get('code_challenge'),createHash('sha256').update(pending.verifier).digest('base64url'))
-  async function finish(params={},host=site){
-    const request=new Request(host+'/oauth-return?'+new URLSearchParams({state,code:'fixture/+',next:'https://example.org',...params}))
+  async function finish(params={}){
+    const request=new Request(site+'/oauth-return?'+new URLSearchParams({state,code:'fixture/+',next:'https://example.org',...params}))
     const response=onRequest({request})
     assert.equal(response.status,303)
     const dest=new URL(response.headers.get('location'))
@@ -43,7 +43,7 @@ for(const path of ['/','/vip/'])test('Google returns directly to '+path+' and ex
   for(const context of [{},{recoveryOnly:true,passwordRecovery:true},{deletionId:'fixture'}]){
     const {query,finish,views,storage}=await signIn(path,context)
     const returning=await finish(),grant=returning()
-    assert.equal(grant.relay,false)
+    assert(!Object.hasOwn(grant,'relay'))
     assert.equal(grant.vip,path==='/vip/')
     assert.equal(grant.code,'fixture/+')
     for(const [name,value] of Object.entries(context))assert.equal(grant[name],value)
@@ -62,11 +62,9 @@ for(const path of ['/','/vip/'])test('Google returns directly to '+path+' and ex
   }
 })
 
-test('a relay sign-in already in progress survives a client update',async()=>{
-  const {finish,pending,storage}=await signIn('/vip/')
-  storage.set(key,JSON.stringify({...pending,relay:true}))
-  const returning=await finish({},legacy)
-  assert.equal(returning().relay,true)
+test('the former host cannot begin a new same-tab sign-in',async()=>{
+  globalThis.location=new URL(legacy+'/vip/')
+  await assert.rejects(begin(env.GOOGLE_CLIENT_ID,{}),/official Menumoir address/)
 })
 
 test('cancelled, mismatched and expired returns never give the app a usable code',async()=>{
@@ -82,8 +80,14 @@ test('cancelled, mismatched and expired returns never give the app a usable code
 
 test('the callback never forwards other hosts, paths, methods or malformed route markers',()=>{
   const state='mm3r'+'0'.repeat(64)
-  for(const [url,method] of [['https://example.org/oauth-return'],[site+'/other'],[site+'/oauth-return','POST'],[site+'/oauth-return?state=invalid']]){
-    const request=new Request(url+(url.includes('?')?'':'?state='+state),{method})
-    assert.equal(onRequest({request,next:()=>null}),null)
+  for(const [url,method,status=404] of [[legacy+'/oauth-return'],['https://example.org/oauth-return'],
+    [site+'/other'],[site+'/oauth-return','POST'],[site+'/oauth-return?state=invalid','GET',400]]){
+    const request=new Request(url+(url.includes('?')?'':'?state='+state)+'&code=fiction',{method})
+    const result=onRequest({request})
+    assert.equal(result.status,status)
+    assert.equal(result.headers.get('Location'),null)
+    assert.equal(result.headers.get('Cache-Control'),'no-store')
+    assert.equal(result.headers.get('Referrer-Policy'),'no-referrer')
+    assert.equal(result.body,null)
   }
 })

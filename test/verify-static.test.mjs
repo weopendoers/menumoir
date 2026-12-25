@@ -31,10 +31,10 @@ test('all public bytes, canonical HTML routes and the worker match a rebuild wit
   assert.equal(result.sha256,hash(checksums))
   assert.equal(result.count,checksums.toString().trim().split('\n').length)
   assert.equal(new Set(requested).size,result.count+1)
-  for(const path of ['/','/vip/','/sw.js','/privacy','/oauth-return','/connect','/update']){
+  for(const path of ['/','/vip/','/sw.js','/privacy','/connect','/update']){
     assert.ok(requested.includes(path))
   }
-  assert.ok(requested.every(path=>!path.startsWith('/_')))
+  assert.ok(requested.every(path=>!path.startsWith('/_')&&!path.startsWith('/oauth-return')))
 })
 
 test('missing responses, substitutions and a rewritten manifest fail closed',async()=>{
@@ -103,13 +103,13 @@ test('rebuilding removes only unchanged obsolete outputs from the previous manif
   const dist=join(cwd,'dist')
   mkdirSync(join(dist,'web'),{recursive:true})
   symlinkSync(cwd,join(dist,'link'),'dir')
-  for(const name of ['old.mjs','web/old.mjs','custom.mjs','unlisted.txt','../outside.txt']){
+  for(const name of ['old.mjs','web/old.mjs','oauth-return.js','oauth-return.html','custom.mjs','unlisted.txt','../outside.txt']){
     writeFileSync(join(dist,name),name==='custom.mjs'?'edited':'prior')
   }
-  const prior=['old.mjs','web/old.mjs','custom.mjs','../outside.txt','link/outside.txt']
+  const prior=['old.mjs','web/old.mjs','oauth-return.js','oauth-return.html','custom.mjs','../outside.txt','link/outside.txt']
   writeFileSync(join(dist,'checksums.txt'),prior.map(name=>hash('prior')+'  '+name+'\n').join(''))
   execFileSync(process.execPath,[fileURLToPath(new URL('../build.mjs',import.meta.url))],{cwd})
-  for(const name of ['old.mjs','web/old.mjs'])assert(!existsSync(join(dist,name)))
+  for(const name of ['old.mjs','web/old.mjs','oauth-return.js','oauth-return.html'])assert(!existsSync(join(dist,name)))
   assert.equal(readFileSync(join(dist,'custom.mjs'),'utf8'),'edited')
   for(const name of ['unlisted.txt','../outside.txt'])assert.equal(readFileSync(join(dist,name),'utf8'),'prior')
   assert.throws(()=>localReader(dist),/Unexpected/)

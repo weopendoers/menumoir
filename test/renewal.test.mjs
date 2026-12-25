@@ -1,13 +1,16 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {session} from '../functions/oauth/session.js'
+import {envelope} from '../functions/oauth/deletion-auth.js'
+import {recoveryIdentity} from '../functions/lib/password-recovery.js'
 import {drive} from '../src/drive.mjs'
 import {keepGrant,takeGrant} from '../src/accounts.mjs'
 import {gemini,geminiBody} from '../src/gemini.mjs'
-const origin='https://menumoir-pwa-preview.pages.dev'
+const origin='https://menumoir.weopendoers.org'
+const preview='https://menumoir-pwa-preview.pages.dev'
 const env={GOOGLE_CLIENT_ID:'123-test.apps.googleusercontent.com',GOOGLE_CLIENT_SECRET:'dummy-private'}
 const auth={code:'fiction',verifier:'d'.repeat(64)}
-const request=(body,from=origin)=>new Request(origin+'/oauth/session',{method:'POST',
+const request=(body,from=origin,site=origin)=>new Request(site+'/oauth/session',{method:'POST',
   headers:{Origin:from,'Content-Type':'application/json'},body:JSON.stringify(body)})
 
 test('PKCE exchange issues a sealed ticket usable only at the configured origin',async()=>{
@@ -75,13 +78,10 @@ test('Gemini uses structured JSON, images and goals with a header-only key',asyn
   assert(!ai.ready())
 })
 
-test('both hosts retire account-wide wrapping material for legacy requests and fresh recovery uses scoped sign-in',async()=>{
-  const domain='https://menumoir.weopendoers.org'
+test('stored tickets on both hosts cannot obtain recovery material and fresh recovery uses scoped sign-in',async()=>{
   const config={...env,PASSWORD_RECOVERY_SECRET:'1'.repeat(64)}
   const appData='https://www.googleapis.com/auth/drive.appdata'
   const syncScope=appData+' https://www.googleapis.com/auth/drive.file'
-  const at=(site,data)=>new Request(site+'/oauth/session',{method:'POST',
-    headers:{Origin:site,'Content-Type':'application/json'},body:JSON.stringify(data)})
   const send=(id,scope)=>async(url,{headers})=>{
     if(url.includes('/about?')){
       assert.equal(headers.Authorization,'Bearer synthetic')
@@ -89,47 +89,45 @@ test('both hosts retire account-wide wrapping material for legacy requests and f
     }
     return Response.json({access_token:'synthetic',scope,expires_in:3600,refresh_token:'synthetic refresh'})
   }
-  const grants=[]
-  for(const site of [origin,domain]){
-    const old=await (await session(at(site,{...auth,googleRecovery:true}),config,send('owner',syncScope))).json()
-    assert(old.ticket)
-    assert(!old.journalRecovery&&!old.recovery&&!old.recoverySession)
-    const retired=await (await session(at(site,{ticket:old.ticket,legacyRecovery:true,passwordRecovery:true}),config,send('owner',syncScope))).json()
+  const old=await (await session(request({...auth,googleRecovery:true}),config,send('owner',syncScope))).json()
+  assert(old.ticket)
+  assert(!old.journalRecovery&&!old.recovery&&!old.recoverySession)
+  const box=await envelope(config.GOOGLE_CLIENT_SECRET,preview,config.GOOGLE_CLIENT_ID)
+  const saved=await box.legacy('preview refresh')
+  for(const [site,ticket] of [[origin,old.ticket],[preview,saved]]){
+    const renewal=request({ticket,legacyRecovery:true,passwordRecovery:true},site,site)
+    const retired=await (await session(renewal,config,send('owner',syncScope))).json()
+    assert(retired.ticket)
     assert(!retired.recovery&&!retired.recoverySession)
-    const oldLocal=await (await session(at(site,{...auth,recoveryOnly:true}),config,send('owner',appData))).json()
-    assert(!oldLocal.journalRecovery&&!oldLocal.recovery&&!oldLocal.recoverySession)
-    const payload={...auth,recoveryOnly:true,passwordRecovery:true}
-    const verified=await (await session(at(site,payload),config,send('owner',appData))).json()
-    assert(verified.recoverySession&&verified.recoveryAccount)
-    assert(!verified.ticket&&!verified.journalRecovery&&!verified.recovery)
-    assert.equal((await session(at(site,payload),config,send('owner',syncScope))).status,403)
-    grants.push({old,verified})
   }
-  assert.equal(grants[0].verified.recoveryAccount,grants[1].verified.recoveryAccount)
-  assert.notEqual(grants[0].verified.recoverySession,grants[1].verified.recoverySession)
-  assert.equal((await session(at(domain,{ticket:grants[0].old.ticket}),config,send('owner',syncScope))).status,401)
+  assert.equal((await session(request({ticket:saved}),config,send('owner',syncScope))).status,401)
+  const oldLocal=await (await session(request({...auth,recoveryOnly:true}),config,send('owner',appData))).json()
+  assert(!oldLocal.journalRecovery&&!oldLocal.recovery&&!oldLocal.recoverySession)
+  const payload={...auth,recoveryOnly:true,passwordRecovery:true}
+  const verified=await (await session(request(payload),config,send('owner',appData))).json()
+  assert(verified.recoverySession&&verified.recoveryAccount)
+  assert(!verified.ticket&&!verified.journalRecovery&&!verified.recovery)
+  assert.equal((await session(request(payload),config,send('owner',syncScope))).status,403)
+  const prior=await recoveryIdentity(config.PASSWORD_RECOVERY_SECRET,preview,'owner')
+  assert.equal(prior.recoveryAccount,verified.recoveryAccount)
+  assert.notEqual(prior.recoverySession,verified.recoverySession)
 })
 
-test('handoff targets only the fixed app routes and uses the exact registered gateway on exchange',async()=>{
-  const {onRequest}=await import('../functions/oauth-return.js')
-  const domain='https://menumoir.weopendoers.org'
-  for(const [route,path] of [['r','/'],['v','/vip/']]){
-    const state='mm3'+route+'1'.repeat(64)
-    const request=new Request(origin+'/oauth-return?state='+state+'&code=fake&next=https://example.com')
-    const out=onRequest({request})
-    assert.equal(out.status,303)
-    const target=new URL(out.headers.get('location'))
-    assert.equal(target.origin+target.pathname,domain+path)
-    assert.equal(target.search,'')
-    assert.equal(new URLSearchParams(target.hash.slice(1)).get('mmreturn'),state)
-    assert.equal(out.headers.get('Cache-Control'),'no-store')
-  }
-  const req=new Request(domain+'/oauth/session',{method:'POST',headers:{Origin:domain,'Content-Type':'application/json'},body:JSON.stringify({...auth,relay:true})})
-  const res=await session(req,env,async(url,{body})=>{
-    assert.equal(body.get('redirect_uri'),origin+'/oauth-return')
+test('only the official origin exchanges codes and the caller cannot choose a redirect',async()=>{
+  const redirects=[]
+  const send=async(url,{body})=>{
+    redirects.push(body.getAll('redirect_uri'))
     return Response.json({access_token:'dummy',scope:'https://www.googleapis.com/auth/drive.appdata https://www.googleapis.com/auth/drive.file',refresh_token:'sample',expires_in:3600})
-  })
-  assert.equal(res.status,200)
+  }
+  for(const data of [auth,{...auth,passwordRecovery:true,recoveryOnly:true}]){
+    assert.equal((await session(request(data,preview,preview),env,send)).status,401)
+  }
+  assert.equal(redirects.length,0)
+  for(const relay of [false,true]){
+    const req=request({...auth,relay,redirect_uri:preview+'/oauth-return'})
+    assert.equal((await session(req,env,send)).status,200)
+  }
+  assert.deepEqual(redirects,[[origin+'/oauth-return'],[origin+'/oauth-return']])
 })
 
 test('Drive authorization requires exactly the two narrow scopes in either order',async()=>{

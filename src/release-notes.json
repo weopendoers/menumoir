@@ -246,6 +246,14 @@
       "changes": "Google now takes you straight back to menumoir.weopendoers.org in the same tab, whether you start on the main page or the VIP page.",
       "privacy": "The sign-in code skips the preview site. Older saved versions can still use that site. Google permissions and journal encryption stay the same.",
       "cost": "Signing in makes no paid AI requests and uses no VIP quota."
+    },
+    {
+      "version": 33,
+      "displayVersion": "1.14.3",
+      "title": "Use the official site for Google sign-in",
+      "changes": "The old sign-in address has retired. Open menumoir.weopendoers.org and use version 1.14.2 or later to connect Google Drive. Update older installations without clearing browser data.",
+      "privacy": "Only the official site accepts Google sign-in codes. Your existing sessions, Google permissions and encrypted journal format stay the same.",
+      "cost": "This update uses no AI credit or VIP quota."
     }
   ]
 }

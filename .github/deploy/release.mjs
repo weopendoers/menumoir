@@ -47,9 +47,9 @@ export function checkRevision(sha,head,remote){
     'The approved commit is no longer main. Review the latest run.')
 }
 
-export async function verifySite(relay,read,send=fetch){
+export async function verifySite(preview,read,send=fetch){
   for(const [origin,path,file] of [
-    [site,'/checksums.txt','checksums.txt'],[relay,'/checksums.txt','checksums.txt'],
+    [site,'/checksums.txt','checksums.txt'],[preview,'/checksums.txt','checksums.txt'],
     [site,'/privacy','privacy.html'],[site,'/','index.html'],[site,'/vip/','vip/index.html'],
     [site,'/sw.js','sw.js'],[site,'/offline-auth.mjs','offline-auth.mjs'],
     ...(read('checksums.txt').includes('  release.txt\n')?[[site,'/release.txt','release.txt']]:[])
@@ -57,13 +57,15 @@ export async function verifySite(relay,read,send=fetch){
     const response=await send(origin+path,{redirect:'error',cache:'no-store',signal:AbortSignal.timeout(10000)})
     check(response.ok&&await response.text()===read(file),'Live file differs at '+origin+path)
   }
-  // Cached clients still send Google to the old relay. Both callbacks must return to the official app.
-  for(const origin of [site,relay])for(const [prefix,path] of [['mm3r','/'],['mm3v','/vip/']]){
+  // A matching manifest on the hosting alias must never make it a second sign-in endpoint.
+  for(const origin of [site,preview])for(const [prefix,path] of [['mm3r','/'],['mm3v','/vip/']]){
     const state=prefix+randomBytes(32).toString('hex')
     const response=await send(origin+'/oauth-return?state='+state+'&error=access_denied',
       {redirect:'manual',cache:'no-store',signal:AbortSignal.timeout(10000)})
-    check(response.status===303&&response.headers.get('location')===site+path+'#mmreturn='+state+'&code='&&
-      response.headers.get('cache-control')==='no-store'&&response.headers.get('referrer-policy')==='no-referrer',
+    const valid=origin===site?
+      response.status===303&&response.headers.get('location')===site+path+'#mmreturn='+state+'&code=':
+      response.status===404&&!response.headers.has('location')
+    check(valid&&response.headers.get('cache-control')==='no-store'&&response.headers.get('referrer-policy')==='no-referrer',
       'Unexpected OAuth callback at '+origin+' for '+path)
   }
   const feedback=await send(site+'/api/feedback',{method:'POST',body:'{}',redirect:'error',
@@ -88,6 +90,7 @@ export async function release(env,send=fetch,exec=execFileSync){
   check(/^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/.test(recipient??''),'Configure the verified feedback alert recipient')
   const dir=join(temp,'menumoir')
   const read=file=>readFileSync(join(dir,'site',file),'utf8')
+  check(!/  oauth-return\.(?:js|html)$/m.test(read('checksums.txt')),'Retired OAuth assets in release package')
   const wrangler=resolve('.github/deploy/node_modules/.bin/wrangler')
   const api=async path=>{
     const response=await send('https://api.cloudflare.com/client/v4/accounts/'+account+path,{
@@ -99,11 +102,11 @@ export async function release(env,send=fetch,exec=execFileSync){
   }
   const pages='/pages/projects/'+project
   const script='/workers/scripts/'+worker
-  const relay='https://'+project+'.pages.dev'
+  const preview='https://'+project+'.pages.dev'
   const current=await api(pages)
   const vars=current.deployment_configs.production.env_vars
   check(current.production_branch==='main'&&current.canonical_deployment?.id&&
-    current.domains.includes(new URL(site).hostname)&&current.domains.includes(new URL(relay).hostname),
+    current.domains.includes(new URL(site).hostname)&&current.domains.includes(new URL(preview).hostname),
     'Wrong Pages project or production branch')
   check(vars.GOOGLE_CLIENT_ID?.value&&read('client.mjs').includes(JSON.stringify(vars.GOOGLE_CLIENT_ID.value))&&
     vars.MEMBERSHIP_SERVICE?.value?.startsWith('https://'+worker+'.')&&vars.GOOGLE_CLIENT_SECRET&&vars.MEMBERSHIP_SECRET,
@@ -163,9 +166,9 @@ export async function release(env,send=fetch,exec=execFileSync){
     await waitForUpdate(async()=>{
       const live=(await api(pages)).canonical_deployment
       check(live.id!==previousPages&&live.deployment_trigger.metadata.commit_hash===sha,'Pages revision mismatch')
-      await verifySite(relay,read,send)
+      await verifySite(preview,read,send)
     })
-    console.log('Verified Workers, Pages, both entry routes, offline worker, sign-in client and both OAuth callbacks for '+sha)
+    console.log('Verified Workers, Pages, both entry routes, offline worker, sign-in client, official callback and preview rejection for '+sha)
   }finally{
     rmSync(configPath,{force:true})
     rmSync(alertsPath,{force:true})
