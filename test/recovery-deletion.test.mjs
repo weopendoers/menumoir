@@ -324,6 +324,27 @@ test('rediscovering an existing enrollment keeps deletion linked when the status
   assert.equal(rows().length,0)
 })
 
+test('a damaged local status can be verified again before deletion',async()=>{
+  const {ctx,rows,values,signIn,edits,remove,jobs}=await firstEnrollment()
+  await ctx.panel.save(questions)
+  values.set(statusKey,'{')
+  ctx.lastRecoveryStatus=ctx.googleRecovery=null
+  let notice
+  ctx.notify=message=>{notice=message}
+  await remove()
+  assert.match(notice,/Google recovery/)
+  assert.equal(jobs.length,0)
+  assert.equal(rows().length,1)
+  ctx.panel.open=true
+  await signIn()
+  await ctx.loadQuestionEditor(next)
+  assert.equal(edits.at(-1)[0].length,1)
+  assert.equal(JSON.parse(values.get(statusKey)).count,1)
+  await remove()
+  assert.equal(rows().length,0)
+  assert.equal(jobs.length,1)
+})
+
 async function firstEnrollment(){
   const f=await fixture({enrolled:false})
   f.ctx.navigator={onLine:true,locks:navigator.locks}

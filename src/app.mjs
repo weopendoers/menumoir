@@ -285,12 +285,15 @@ function canStartRestore(){
 function recoverySupported(){return !!clientId&&sameTab()}
 function recoveryStatus(target=mode){
   try{
-    const state=JSON.parse(localStorage.getItem(slot+':password-recovery:'+target))
+    const state=parseRecoveryStatus(localStorage.getItem(slot+':password-recovery:'+target))
     if(state?.version===savedSalt&&state.storage===target)return state
   }catch{}
   if(lastRecoveryStatus?.slot===slot&&lastRecoveryStatus.version===savedSalt&&lastRecoveryStatus.storage===target)
     return lastRecoveryStatus
   return null
+}
+function parseRecoveryStatus(value){
+  try{return JSON.parse(value)}catch{return null}
 }
 function recoveryAccount(target=mode){
   return target==='drive'?account:recoveryStatus(target)?.account||JSON.parse(snapshot||'{}').recoveryAccount
@@ -911,7 +914,7 @@ async function queueRecoveryRotation(storage,linked,current,next){
   localStorage.setItem(rotationSlot(next.salt),queued)
 }
 function checkRotation(pending,version,storage,linked,status,verified){
-  const saved=JSON.parse(status)
+  const saved=parseRecoveryStatus(status)
   if(!['local','drive'].includes(storage)||pending.storage!==storage||pending.next?.salt!==version||verified&&pending.next.raw!==verified.raw||
     !pending.current?.salt||pending.current.salt===version||!pending.current.raw||
     !/^[a-f0-9]{64}$/.test(pending.linked)||linked&&linked!==pending.linked||
@@ -919,7 +922,7 @@ function checkRotation(pending,version,storage,linked,status,verified){
     throw Error('Cannot verify Password recovery for this journal. Reopen it and try again.')
 }
 async function closePendingEnrollment(status,details){
-  const saved=JSON.parse(status)
+  const saved=parseRecoveryStatus(status)
   if(!saved?.pending||saved.version!==details.version||saved.storage!==details.storage)return
   if(!saved.attempt||saved.account!==details.account)throw Error('Cannot verify the pending recovery setup.')
   const result=await recoveryRequest('cancel-enrollment',{...details,attempt:saved.attempt})
@@ -952,7 +955,7 @@ async function completeRecoveryRotation(verified){
       if(!currentQueue())return
       checkTab()
       if(localStorage.getItem(statusKey)!==status)return
-      const saved=JSON.parse(status)
+      const saved=parseRecoveryStatus(status)
       if(prior.revision===null&&saved?.pending&&saved.version===current.salt){
         // A first enrollment that never reached the service has nothing to rotate.
         localStorage.removeItem(statusKey)
@@ -2795,6 +2798,10 @@ async function confirmDeletion(kind){
   const queued=drive?null:localStorage.getItem(rotationSlot())
   const status=drive?null:localStorage.getItem(slot+':password-recovery:local')
   const recovery=!!linked||queued!==null
+  if(!recovery&&status!==null&&!parseRecoveryStatus(status)){
+    notify('Open Google recovery and check your recovery settings before deleting this journal.')
+    return
+  }
   function check(){
     checkTab()
     if(active!==keys||profile!==slot||before!==snapshot||id!==(record.account||account)||
