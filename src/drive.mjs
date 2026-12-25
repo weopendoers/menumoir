@@ -151,7 +151,11 @@ function scopedDrive(request,renew,driveGeneration){
     idPath(saved.id)
     return saved
   }
-  const visible=visibleDrive({namespace:name,reference,query,create,upload:async(...args)=>(await uploadFile(...args)).id,readText})
+  async function move(id,from,to){
+    const params=new URLSearchParams({addParents:to,removeParents:from,fields:'id,parents'})
+    await call(base+idPath(id)+'?'+params,{method:'PATCH',headers:{'Content-Type':'application/json'},body:'{}'})
+  }
+  const visible=visibleDrive({namespace:name,reference,query,create,move,upload:async(...args)=>(await uploadFile(...args)).id,readText})
   // This cheap foreground check cannot approve writes or replace the full
   // inventory. Always check links, ownership and permissions during a sync.
   async function journalChanged(count){
@@ -526,6 +530,7 @@ function scopedDrive(request,renew,driveGeneration){
       // payloads give a cheap upper bound for all but near-capacity journals.
       if(useTail&&remote.encryptedBytes+data.length>journalLimit)checkEnvelope(await seal(merged,key))
     }
+    const existing=!!layout.root
     await visible.prepare(layout,check)
     if(migrating)await saveBackup(layout,remote.events,key,'before migration',check)
     if(needsUpload){
@@ -542,11 +547,15 @@ function scopedDrive(request,renew,driveGeneration){
       if(verified.root?.id!==layout.root.id||verified.bin?.id!==layout.bin.id||!verified.hasGuide||
         journals.some(f=>!verified.journals.some(v=>v.id===f.id)))
         throw Error('Drive has not confirmed the new folder yet. Try Sync now.')
+      layout.parent=verified.parent
       for(const file of journals)await visible.remember(verified,file.id,check)
     }
     check()
+    if(existing)await visible.organize(layout,check)
+    check()
     return {events:merged,keys:key,anchor:anchor||journals[0].id,recovery:remote.recovery,
       verified:{name:journals[0].name,count:journals.length,folder:layout.root.id,folderName:layout.root.name,
+        inOpenDoers:!!layout.parent,
         migrated:migrating,at:new Date().toISOString()}}
   }
   async function saveBackup(layout,events,keys,label,check){

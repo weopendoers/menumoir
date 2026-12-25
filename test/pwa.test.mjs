@@ -82,7 +82,7 @@ test('both routes expose data controls, scoped sign-in and verified folder links
   assert.match(site['offline-auth.mjs'],/recoveryOnly\?appDataScope:appDataScope\+' https:\/\/www.googleapis.com\/auth\/drive\.file'/)
   assert.match(site['connect.js'],/auth\/drive\.appdata https:\/\/www.googleapis.com\/auth\/drive\.file'/)
   for(const name of ['offline-auth.mjs','connect.js'])assert.doesNotMatch(site[name],/auth\/drive[' "]/)
-  assert.match(site['privacy.html'],/My Drive \/ Menumoir/)
+  assert.match(site['privacy.html'],/My Drive \/ OpenDoers \/ Menumoir/)
   assert.match(site['web/app.mjs'],/preferences\('yourData'\)/)
   assert.match(site['sw.js'],/drive-folder.mjs/)
   assert.match(site['sw.js'],/exports.mjs/)

@@ -1,98 +1,18 @@
 {
   "evidence": {
-    "base": "7afd7c745a50c2813cef9fc7844532b31c548472",
-    "digest": "1164570a185eec41978e428d4e453c9edfdab909d72c6e9146e2d703956a9953",
+    "base": "bf3ce48f5fb882e2d3b92ca98400fc715a08ffed",
+    "digest": "32198735cc77baca69b6734f7a9dbfd62951437d3f9e17ba2ed6184e006ebc00",
     "changes": [
       {
-        "path": "build.mjs",
+        "path": "src/app.mjs",
         "change": "modified",
         "categories": [
-          "permissions",
-          "encryption",
-          "aiPromptsAndFields",
-          "release"
-        ]
-      },
-      {
-        "path": "functions/lib/password-recovery.js",
-        "change": "modified",
-        "categories": [
-          "permissions",
-          "encryption",
           "storage",
-          "defaults",
-          "costs"
+          "aiPromptsAndFields"
         ]
       },
       {
-        "path": "functions/oauth/delete.js",
-        "change": "added",
-        "categories": [
-          "network",
-          "permissions",
-          "encryption",
-          "storage",
-          "costs"
-        ],
-        "newHosts": [
-          "oauth2.googleapis.com",
-          "www.googleapis.com"
-        ]
-      },
-      {
-        "path": "functions/oauth/deletion-auth.js",
-        "change": "added",
-        "categories": [
-          "network",
-          "permissions",
-          "encryption",
-          "storage",
-          "aiPromptsAndFields",
-          "defaults",
-          "costs"
-        ],
-        "newHosts": [
-          "menumoir-pwa-preview.pages.dev",
-          "menumoir.weopendoers.org",
-          "oauth2.googleapis.com",
-          "www.googleapis.com"
-        ]
-      },
-      {
-        "path": "functions/oauth/member.js",
-        "change": "modified",
-        "categories": [
-          "network",
-          "permissions",
-          "encryption",
-          "storage",
-          "defaults",
-          "costs"
-        ],
-        "oldHosts": [
-          "www.googleapis.com"
-        ]
-      },
-      {
-        "path": "functions/oauth/session.js",
-        "change": "modified",
-        "categories": [
-          "network",
-          "permissions",
-          "encryption",
-          "storage",
-          "defaults",
-          "costs"
-        ],
-        "oldHosts": [
-          "menumoir-pwa-preview.pages.dev",
-          "menumoir.weopendoers.org",
-          "oauth2.googleapis.com",
-          "www.googleapis.com"
-        ]
-      },
-      {
-        "path": "functions/password-recovery.sql",
+        "path": "src/connect.html",
         "change": "modified",
         "categories": [
           "encryption",
@@ -100,71 +20,10 @@
         ]
       },
       {
-        "path": "server.mjs",
-        "change": "modified",
-        "categories": [
-          "encryption",
-          "storage",
-          "aiPromptsAndFields",
-          "release"
-        ]
-      },
-      {
-        "path": "src/accounts.mjs",
-        "change": "modified",
-        "categories": [
-          "permissions"
-        ]
-      },
-      {
-        "path": "src/app.mjs",
-        "change": "modified",
-        "categories": [
-          "permissions",
-          "encryption",
-          "storage",
-          "aiPromptsAndFields",
-          "defaults",
-          "costs"
-        ]
-      },
-      {
-        "path": "src/data-deletion-ui.mjs",
-        "change": "added",
-        "categories": [
-          "permissions",
-          "encryption",
-          "storage",
-          "defaults",
-          "costs"
-        ]
-      },
-      {
-        "path": "src/deletion-flow.mjs",
-        "change": "added",
-        "categories": [
-          "encryption",
-          "storage",
-          "aiPromptsAndFields",
-          "defaults"
-        ]
-      },
-      {
-        "path": "src/drive-deletion.mjs",
-        "change": "added",
-        "categories": [
-          "permissions",
-          "encryption",
-          "storage",
-          "aiPromptsAndFields",
-          "defaults",
-          "costs"
-        ]
-      },
-      {
         "path": "src/drive-folder.mjs",
         "change": "modified",
         "categories": [
+          "permissions",
           "storage",
           "defaults"
         ]
@@ -173,64 +32,13 @@
         "path": "src/drive.mjs",
         "change": "modified",
         "categories": [
-          "network",
-          "permissions",
-          "encryption",
-          "storage",
-          "aiPromptsAndFields",
-          "defaults",
-          "costs"
-        ],
-        "oldHosts": [
-          "www.googleapis.com"
-        ],
-        "newHosts": [
-          "www.googleapis.com"
-        ]
-      },
-      {
-        "path": "src/index.html",
-        "change": "modified",
-        "categories": [
-          "network",
-          "permissions",
-          "encryption",
-          "storage",
-          "defaults"
-        ],
-        "oldHosts": [
-          "weopendoers.org"
-        ]
-      },
-      {
-        "path": "src/local-deletion.mjs",
-        "change": "added",
-        "categories": [
-          "permissions",
-          "encryption",
-          "storage",
-          "aiPromptsAndFields",
-          "defaults",
-          "costs"
-        ]
-      },
-      {
-        "path": "src/offline-auth.mjs",
-        "change": "modified",
-        "categories": [
-          "network",
-          "permissions",
-          "storage",
-          "aiPromptsAndFields",
-          "defaults",
-          "costs"
+          "storage"
         ]
       },
       {
         "path": "src/privacy.html",
         "change": "modified",
         "categories": [
-          "permissions",
           "encryption",
           "storage",
           "defaults"
@@ -241,67 +49,21 @@
         "change": "modified",
         "categories": [
           "permissions",
+          "encryption",
           "storage",
           "costs",
           "release"
-        ]
-      },
-      {
-        "path": "src/ui.css",
-        "change": "modified",
-        "categories": [
-          "defaults"
-        ]
-      },
-      {
-        "path": "vip/deletion.mjs",
-        "change": "added",
-        "categories": [
-          "permissions",
-          "storage",
-          "costs"
-        ]
-      },
-      {
-        "path": "vip/deletion.sql",
-        "change": "added",
-        "categories": [
-          "permissions",
-          "storage",
-          "defaults",
-          "costs"
-        ]
-      },
-      {
-        "path": "vip/invitations.mjs",
-        "change": "modified",
-        "categories": [
-          "storage",
-          "costs"
-        ]
-      },
-      {
-        "path": "vip/worker.mjs",
-        "change": "modified",
-        "categories": [
-          "permissions",
-          "encryption",
-          "storage",
-          "aiPromptsAndFields",
-          "defaults",
-          "costs"
         ]
       }
     ]
   },
   "disclosure": {
-    "network": "Confirmed Drive deletion contacts the existing Pages service, the membership Worker and Google OAuth and Drive. After revoking the old authorization, the same Google account authorizes a deletion-only Drive sweep. A local journal with online recovery submits an owner proof to remove its recovery enrollment.",
-    "permissions": "Drive retains its file and private app data scopes and the recovery-only flow retains its private app data scope. Account deletion never broadens access to unaffiliated Drive files. Files are identified by app metadata or known private app data names.",
-    "encryption": "The existing encrypted journal and personal key formats remain valid. The service seals generation-bound OAuth and operation-scoped deletion tickets. Password recovery cleanup removes encrypted capsules and answer verifiers and keeps only generation or retired-version markers for stale requests.",
-    "storage": "Confirmed deletion removes the selected browser journal, encrypted blocks identified by its index, photos, chats, preferences, saved AI credentials and access. Drive cleanup permanently deletes authorized copies including trash and app data. D1 deletes identifiable report reservations and recovery records and optionally unlinks VIP. Minimal deletion receipts, unlinked legacy hashes and spent invitation hashes can remain.",
-    "aiPromptsAndFields": "Deletion pauses scheduled and pending Menumoir AI activity and makes no new provider request. The flow never sends journal text, photos, an API key or provider prompts. Existing estimate and chat requests keep their prior payloads and retention.",
-    "defaults": "Deletion requires a user-confirmed scope. Local deletions preserve other profiles. Drive deletions stop old authorizations and require a new Google consent for the cleanup. A new synced journal uses a separate generation and starts with its own settings.",
-    "costs": "Deletion and the required OAuth steps do not consume AI credits or VIP quota. Previously sent requests may already incur charges. Removing the Menumoir account ends access to its VIP membership.",
-    "release": "Release 1.13 adds account and data deletion to both entry routes and ships generation-aware Pages and Worker changes. Deploy only after applying the additive membership and recovery D1 schemas to the existing databases, and maintain the session fence during rollback."
+    "aiPromptsAndFields": "The changed setup and sync messages describe a folder path. No journal data or Drive metadata enters AI prompts or changes provider requests.",
+    "costs": "The extra Drive metadata checks and folder move use the existing Google connection. They consume no AI credits or VIP quota.",
+    "defaults": "New visible journals use My Drive / OpenDoers / Menumoir. After unlock and sync, the original top-level Menumoir folder moves as a unit. Renamed or nested folders stay in place. Browser-only storage is unchanged.",
+    "encryption": "Moving the folder updates its parent in Google Drive. It preserves the existing ciphertext, file identifiers and private key storage.",
+    "permissions": "The existing drive.file and drive.appdata grants remain sufficient. The app selects only a private top-level OpenDoers folder with its own marker and checks ownership and sharing before relocation.",
+    "release": "Menumoir 1.14 updates both entry routes and the connection and privacy pages. Earlier versions still discover the same journal by its private tags and IDs.",
+    "storage": "Google Drive retains the same journal, changes, chats, backups and other folder contents. Sync checks the folder again after a move and can continue at the old location if Drive declines it. The parent stays outside journal deletion and hidden app data stays in place."
   }
 }

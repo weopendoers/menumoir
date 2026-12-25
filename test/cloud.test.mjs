@@ -59,6 +59,14 @@ function mock(beforePatch){
       const file=files.get(id)
       await beforePatch?.(file)
       if(opts.headers['If-Match']&&opts.headers['If-Match']!=='"'+file.version+'"')return new Response('',{status:412})
+      if(u.searchParams.has('addParents')){
+        assert.equal(file.appProperties.role,'root')
+        assert.deepEqual(JSON.parse(opts.body),{})
+        if(file.rejectMove||file.parents[0]!==u.searchParams.get('removeParents'))return new Response('',{status:412})
+        file.parents=[u.searchParams.get('addParents')]
+        if(file.lostMove)throw Error('Lost move reply')
+        return Response.json({id,parents:file.parents})
+      }
       if(file.rejectWrite)return new Response('',{status:503})
       file.version=String(Number(file.version)+1)
       file.contents=opts.body
@@ -419,7 +427,10 @@ test('migration verifies one visible merged copy, keeps hidden history, and sepa
   const [root]=byRole('root'),[bin]=byRole('backups'),[guide]=byRole('guide'),[journal]=byRole('journal')
   assert.equal(result.verified.folder,root.id)
   assert.equal(root.name,'Menumoir')
-  assert.deepEqual(root.parents,['root'])
+  assert.equal(result.verified.inOpenDoers,true)
+  const parent=files.get(root.parents[0])
+  assert.equal(parent.name,'OpenDoers')
+  assert.deepEqual(parent.parents,['root'])
   assert.equal(bin.name,'Backups')
   assert.equal(guide.name,'README.txt')
   assert.match(guide.contents,/Import/)
@@ -890,5 +901,78 @@ test('automatic approval follows the encrypted key file across reloads but never
     const changed=await a.credentialSnapshot(keys)
     assert.equal(changed.values.openai,next||undefined)
     assert(!consent.allows('schedule',route(changed)))
+  }
+})
+
+test('default folder moves in place after unlock, with safe retry and the same files on both devices',async()=>{
+  const {files,client,uploads}=mock(),a=client(),A=initial()
+  A.events.push(change([],food,meal))
+  Object.assign(A,await a.sync(A))
+  await a.backup(A.events,keys,A.anchor,check)
+  const root=files.get(A.verified.folder)
+  files.delete(root.parents[0])
+  root.parents=['opaque-root']
+  const snapshot=[...files.values()].map(f=>[f.id,f.contents])
+  const parents=()=>[...files.values()].filter(f=>f.appProperties?.opendoers)
+  await assert.rejects(client().sync({...A,pass:'Incorrect example'}),/Cannot unlock/)
+  assert.equal(parents().length,0)
+  root.rejectMove=true
+  const first=await client().sync(A)
+  assert.equal(first.verified.inOpenDoers,false)
+  assert.deepEqual(root.parents,['opaque-root'])
+  assert.equal(parents().length,1)
+  root.rejectMove=false
+  root.lostMove=true
+  const second=await client().sync(A)
+  assert.equal(second.verified.inOpenDoers,true)
+  assert.equal(second.verified.folder,root.id)
+  assert.equal(second.anchor,A.anchor)
+  assert.deepEqual(root.parents,[parents()[0].id])
+  assert.equal((await a.sync(A)).verified.inOpenDoers,true)
+  assert.equal(files.size,snapshot.length+1)
+  assert.equal(uploads.length,1)
+  for(const [id,data] of snapshot)assert.equal(files.get(id).contents,data)
+  A.events.push(change(A.events,food,{...meal,notes:'After move'}))
+  await a.sync(A)
+  assert.deepEqual((await client().inspect(keys,A.anchor)).events,A.events)
+})
+
+test('simultaneous upgrades converge on one original journal and retry without creating more parents',async()=>{
+  const {files,client}=mock(),A=initial()
+  Object.assign(A,await client().sync(A))
+  const root=files.get(A.verified.folder)
+  files.delete(root.parents[0])
+  root.parents=['opaque-root']
+  await Promise.all([client().sync(A),client().sync(A)])
+  const count=files.size
+  const result=await client().sync(A)
+  assert.equal(result.verified.inOpenDoers,true)
+  assert.equal(result.verified.folder,root.id)
+  assert.equal(result.anchor,A.anchor)
+  assert.equal(files.size,count)
+  assert.equal([...files.values()].filter(f=>f.appProperties?.role==='root').length,1)
+})
+
+test('an existing custom location is preserved and unrelated or shared parents are never selected',async()=>{
+  const {files,client}=mock(),A=initial()
+  const folder={name:'OpenDoers',parents:['root'],mimeType:'application/vnd.google-apps.folder',ownedByMe:true,shared:false}
+  files.set('manual',{...folder,id:'manual'})
+  files.set('shared',{...folder,id:'shared',shared:true,appProperties:{opendoers:'container'}})
+  Object.assign(A,await client().sync(A))
+  const root=files.get(A.verified.folder),parent=files.get(root.parents[0])
+  assert.equal(parent.shared,false)
+  assert.equal(parent.appProperties.opendoers,'container')
+  parent.shared=true
+  await assert.rejects(client().sync(A),/OpenDoers folder private/)
+  parent.shared=false
+  const count=files.size
+  for(const [name,location] of [['Menumoir','manual'],['My meals','opaque-root']]){
+    root.name=name
+    root.parents=[location]
+    const {verified}=await client().sync(A)
+    assert.equal(verified.inOpenDoers,false)
+    assert.equal(verified.folder,root.id)
+    assert.deepEqual(root.parents,[location])
+    assert.equal(files.size,count)
   }
 })

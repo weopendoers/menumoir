@@ -36,7 +36,7 @@ Overview shows a dash for an unrecorded nutrient and `0` for a recorded zero. If
 ## Where your data lives
 
 - **This browser only** keeps an encrypted journal in this browser profile. Clearing site data can erase it. Download an encrypted backup first.
-- **Google Drive** synchronizes encrypted files between devices. Go to **Settings → Storage & sync → Open in Google Drive**. Look for the Menumoir folder, journal snapshots, a README and a Backups folder. Keep the folder private. Moving or deleting a journal file can interrupt sync.
+- **Google Drive** synchronizes encrypted files between devices. Go to **Settings → Storage & sync → Open in Google Drive**. Look in **My Drive / OpenDoers / Menumoir** for journal snapshots, a README and a Backups folder. Sync moves the original top-level Menumoir folder as a unit. Renamed or already nested folders stay where you put them. Keep the folder private. Moving or deleting a journal file can interrupt sync.
 - **Saved chats** have a separate opt-in when you first merge a browser-only journal into Drive. The checkbox starts unchecked. You can enable chat sync later in **Chat history**.
 - **Restore a local backup** on the welcome screen starts a new journal in this browser. Set a Password for it and use the backup’s original Password or recovery key to review the merge.
 - **Export encrypted backup** saves your revision history. **Import backup** merges it using the recovery key or Password in effect when the backup was made. **Export readable data** downloads plaintext JSON or CSV. Keep those files private. Synced provider credentials stay in separate private app storage.
