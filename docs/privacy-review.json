@@ -1,29 +1,42 @@
 {
   "evidence": {
-    "base": "bf3ce48f5fb882e2d3b92ca98400fc715a08ffed",
-    "digest": "32198735cc77baca69b6734f7a9dbfd62951437d3f9e17ba2ed6184e006ebc00",
+    "base": "3d471dc1d97969371274399f3ff3301373fc2e5c",
+    "digest": "f631ca760dac3fc35e3ab04774aaa7b626abeca9172fe3427b1460a7138fc007",
     "changes": [
+      {
+        "path": "build.mjs",
+        "change": "modified",
+        "categories": [
+          "release"
+        ]
+      },
+      {
+        "path": "server.mjs",
+        "change": "modified",
+        "categories": [
+          "network",
+          "permissions",
+          "storage",
+          "aiPromptsAndFields",
+          "release"
+        ]
+      },
       {
         "path": "src/app.mjs",
         "change": "modified",
         "categories": [
-          "storage",
-          "aiPromptsAndFields"
-        ]
-      },
-      {
-        "path": "src/connect.html",
-        "change": "modified",
-        "categories": [
-          "encryption",
-          "storage"
-        ]
-      },
-      {
-        "path": "src/drive-folder.mjs",
-        "change": "modified",
-        "categories": [
           "permissions",
+          "encryption",
+          "storage",
+          "aiPromptsAndFields",
+          "defaults",
+          "costs"
+        ]
+      },
+      {
+        "path": "src/core.mjs",
+        "change": "modified",
+        "categories": [
           "storage",
           "defaults"
         ]
@@ -32,13 +45,41 @@
         "path": "src/drive.mjs",
         "change": "modified",
         "categories": [
-          "storage"
+          "permissions",
+          "encryption",
+          "storage",
+          "defaults"
+        ]
+      },
+      {
+        "path": "src/index.html",
+        "change": "modified",
+        "categories": [
+          "defaults"
+        ]
+      },
+      {
+        "path": "src/journal-passphrase.mjs",
+        "change": "modified",
+        "categories": [
+          "storage",
+          "defaults"
+        ]
+      },
+      {
+        "path": "src/journal.mjs",
+        "change": "modified",
+        "categories": [
+          "storage",
+          "defaults",
+          "costs"
         ]
       },
       {
         "path": "src/privacy.html",
         "change": "modified",
         "categories": [
+          "permissions",
           "encryption",
           "storage",
           "defaults"
@@ -48,22 +89,63 @@
         "path": "src/release-notes.json",
         "change": "modified",
         "categories": [
-          "permissions",
           "encryption",
           "storage",
           "costs",
           "release"
         ]
+      },
+      {
+        "path": "src/sample-settings.mjs",
+        "change": "modified",
+        "categories": [
+          "defaults"
+        ]
+      },
+      {
+        "path": "src/ui.css",
+        "change": "modified",
+        "categories": [
+          "other"
+        ]
+      },
+      {
+        "path": "src/web/health-summaries.mjs",
+        "change": "modified",
+        "categories": [
+          "storage",
+          "aiPromptsAndFields",
+          "defaults",
+          "costs"
+        ]
+      },
+      {
+        "path": "src/web/reports.mjs",
+        "change": "modified",
+        "categories": [
+          "aiPromptsAndFields",
+          "defaults",
+          "costs"
+        ]
+      },
+      {
+        "path": "src/web/style.css",
+        "change": "modified",
+        "categories": [
+          "defaults"
+        ]
       }
     ]
   },
   "disclosure": {
-    "aiPromptsAndFields": "The changed setup and sync messages describe a folder path. No journal data or Drive metadata enters AI prompts or changes provider requests.",
-    "costs": "The extra Drive metadata checks and folder move use the existing Google connection. They consume no AI credits or VIP quota.",
-    "defaults": "New visible journals use My Drive / OpenDoers / Menumoir. After unlock and sync, the original top-level Menumoir folder moves as a unit. Renamed or nested folders stay in place. Browser-only storage is unchanged.",
-    "encryption": "Moving the folder updates its parent in Google Drive. It preserves the existing ciphertext, file identifiers and private key storage.",
-    "permissions": "The existing drive.file and drive.appdata grants remain sufficient. The app selects only a private top-level OpenDoers folder with its own marker and checks ownership and sharing before relocation.",
-    "release": "Menumoir 1.14 updates both entry routes and the connection and privacy pages. Earlier versions still discover the same journal by its private tags and IDs.",
-    "storage": "Google Drive retains the same journal, changes, chats, backups and other folder contents. Sync checks the folder again after a move and can continue at the old location if Drive declines it. The parent stays outside journal deletion and hidden app data stays in place."
+    "aiPromptsAndFields": "The local sandbox generates fictional daily targets in the current response format. Removing unused settings and archive code leaves production prompts, fields, providers and user-selected context unchanged.",
+    "costs": "No new AI calls or charges are introduced. Personal keys and managed quota retain their existing checks. Removing unused queue controls does not change scheduled reports or consent.",
+    "defaults": "Storage selection, automatic report settings and optional recovery remain unchanged. Sample feedback now explains how to leave the sample and sends nothing.",
+    "encryption": "The client reads pending rotation details with the current journal key and verifies ownership of each recovery version. Existing passwords, legacy credentials, encrypted journals and backup formats continue to work.",
+    "network": "After a confirmed deletion the browser also requests removal of the pending version from the existing recovery service, using account, storage, version and ownership proof. The local sandbox blocks external requests and worker installation. No new recipient is added.",
+    "other": "Retired style selectors and unused interface paths are removed. The active report archive still lets users select periods, refresh results and view saved versions.",
+    "permissions": "No new permissions or scopes are requested. A Drive reconnect stops a stale reset when the journal has been retired. Editing recovery questions waits for rotation and rechecks the journal and Google account.",
+    "release": "Version 1.14.1 documents the recovery, reconnect and sample fixes. A configurable base path is used only by customized previews. The normal and VIP production entry points keep their existing paths.",
+    "storage": "Previously a pending offline Password change could leave recovery data behind. After the user confirms deletion of a browser-only journal, the client requires removal acknowledgments for both pending versions before local cleanup. Failure keeps the browser copy and retry information. No automatic migration runs."
   }
 }

@@ -230,6 +230,14 @@
       "changes": "New journals use My Drive / OpenDoers / Menumoir. After you unlock and sync, the original top-level Menumoir folder moves with all its contents. Renamed or already nested folders stay in place. Use Open in Google Drive in Storage & sync to find your files.",
       "privacy": "The app uses the same Google permissions and moves the folder into a private OpenDoers folder it creates. File IDs and encryption stay the same. Keep both folders private.",
       "cost": "Organizing Drive files makes no AI requests and uses no VIP quota."
+    },
+    {
+      "version": 31,
+      "displayVersion": "1.14.1",
+      "title": "Finish recovery cleanup after an offline Password change",
+      "changes": "Deleting a browser-only journal now checks for a pending Password change. Reconnecting after deletion on another device stops the previous reset. The sample explains where to send feedback.",
+      "privacy": "If online recovery is set up, reconnect and enter your current Password to delete the journal. Menumoir checks that the service removed both pending recovery versions before clearing the browser copy. The sample sends no feedback.",
+      "cost": "These fixes make no paid AI requests and use no VIP quota."
     }
   ]
 }

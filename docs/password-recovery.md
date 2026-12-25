@@ -17,6 +17,8 @@ Question text is stored as entered. Answers are normalized and trimmed, then ver
 
 A Password change commits the encrypted journal before advancing its recovery version. The browser retains the rotation request encrypted under the new key until the server confirms it. A failed local commit leaves the previous Password and recovery record usable. An interrupted Drive rewrite can be finished by opening the committed version with its new Password. Once the browser reconnects and opens that version, it retries the recovery update. A [D1 batch transaction](https://developers.cloudflare.com/d1/worker-api/d1-database/#batch) retires the old recovery record when the server binds the next version. During an offline interruption an old server capability can still refer to a retained old encrypted copy. It cannot open the new version. An acknowledged removal closes the server path immediately.
 
+The question editor waits for pending rotation to finish and rechecks the active journal and account before saving. When a browser-only journal has a pending rotation, deletion checks the account and version in the encrypted request against the current journal. It removes the prior version first, then the current one. A failed confirmation leaves the local journal and retry material in place. Web Locks serialize the operations across tabs where available. Without Web Locks, the browser serializes them within one tab and checks for changes before proceeding.
+
 ## Release and compatibility
 
 1. Get owner sign-off for the new data retention and the temporary loss of Google-only resets for people who have not re-enrolled. Prepare the database schema and secret before deploying the application.
