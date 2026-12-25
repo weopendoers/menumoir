@@ -1,139 +1,35 @@
 {
   "evidence": {
-    "base": "3d471dc1d97969371274399f3ff3301373fc2e5c",
-    "digest": "91e026b59bd54d672c2971bcb729596fca35ba72f0ff7311a9f1d9f2a93a4d79",
+    "base": "6eb6b4d46828db4b2e96c41ce527f5866e3bb943",
+    "digest": "ec47c42b3376014b0cc3bc0a8bc888a82f4a1e9c1a622af50dd3739c6e7e2c67",
     "changes": [
       {
-        "path": "build.mjs",
+        "path": ".github/deploy/release.mjs",
         "change": "modified",
         "categories": [
+          "network",
+          "permissions",
           "encryption",
           "storage",
-          "defaults",
           "release"
         ]
       },
       {
-        "path": "functions/lib/drive-deletion.js",
-        "change": "added",
-        "categories": [
-          "network",
-          "permissions",
-          "encryption",
-          "storage",
-          "aiPromptsAndFields",
-          "defaults",
-          "costs"
-        ],
-        "newHosts": [
-          "www.googleapis.com"
-        ]
-      },
-      {
-        "path": "functions/lib/password-recovery.js",
+        "path": "functions/oauth-return.js",
         "change": "modified",
         "categories": [
-          "encryption",
-          "storage",
-          "defaults"
+          "network",
+          "permissions"
         ]
       },
       {
-        "path": "functions/oauth/delete.js",
+        "path": "src/offline-auth.mjs",
         "change": "modified",
         "categories": [
           "network",
           "permissions",
           "storage",
-          "costs"
-        ],
-        "oldHosts": [
-          "www.googleapis.com"
-        ]
-      },
-      {
-        "path": "server.mjs",
-        "change": "modified",
-        "categories": [
-          "network",
-          "permissions",
-          "storage",
-          "aiPromptsAndFields",
-          "defaults",
-          "release"
-        ],
-        "oldHosts": [
-          "127.0.0.1"
-        ],
-        "newHosts": [
-          "127.0.0.1"
-        ]
-      },
-      {
-        "path": "src/app.mjs",
-        "change": "modified",
-        "categories": [
-          "permissions",
-          "encryption",
-          "storage",
-          "aiPromptsAndFields",
-          "defaults",
-          "costs"
-        ]
-      },
-      {
-        "path": "src/core.mjs",
-        "change": "modified",
-        "categories": [
-          "storage",
-          "defaults"
-        ]
-      },
-      {
-        "path": "src/drive-deletion.mjs",
-        "change": "removed",
-        "categories": [
-          "permissions",
-          "encryption",
-          "storage",
-          "aiPromptsAndFields",
-          "defaults",
-          "costs"
-        ]
-      },
-      {
-        "path": "src/drive.mjs",
-        "change": "modified",
-        "categories": [
-          "permissions",
-          "encryption",
-          "storage",
-          "defaults",
-          "costs"
-        ]
-      },
-      {
-        "path": "src/index.html",
-        "change": "modified",
-        "categories": [
-          "defaults"
-        ]
-      },
-      {
-        "path": "src/journal-passphrase.mjs",
-        "change": "modified",
-        "categories": [
-          "storage",
-          "defaults"
-        ]
-      },
-      {
-        "path": "src/journal.mjs",
-        "change": "modified",
-        "categories": [
-          "storage",
-          "defaults",
-          "costs"
+          "aiPromptsAndFields"
         ]
       },
       {
@@ -143,76 +39,29 @@
           "permissions",
           "encryption",
           "storage",
-          "defaults"
+          "costs"
         ]
       },
       {
         "path": "src/release-notes.json",
         "change": "modified",
         "categories": [
+          "permissions",
           "encryption",
+          "storage",
           "costs",
           "release"
-        ]
-      },
-      {
-        "path": "src/sample-settings.mjs",
-        "change": "modified",
-        "categories": [
-          "defaults"
-        ]
-      },
-      {
-        "path": "src/ui.css",
-        "change": "modified",
-        "categories": [
-          "other"
-        ]
-      },
-      {
-        "path": "src/web/health-summaries.mjs",
-        "change": "modified",
-        "categories": [
-          "storage",
-          "aiPromptsAndFields",
-          "defaults",
-          "costs"
-        ]
-      },
-      {
-        "path": "src/web/reports.mjs",
-        "change": "modified",
-        "categories": [
-          "aiPromptsAndFields",
-          "defaults",
-          "costs"
-        ]
-      },
-      {
-        "path": "src/web/style.css",
-        "change": "modified",
-        "categories": [
-          "defaults"
-        ]
-      },
-      {
-        "path": "src/web/yummary.css",
-        "change": "modified",
-        "categories": [
-          "other"
         ]
       }
     ]
   },
   "disclosure": {
-    "aiPromptsAndFields": "The local sandbox generates fictional daily targets in the current response format. Removing unused settings and archive code leaves production prompts, fields, providers and user-selected context unchanged.",
-    "costs": "No new AI calls or charges are introduced. Personal keys and managed quota retain their existing checks. Removing unused queue controls does not change scheduled reports or consent.",
-    "defaults": "No change to default storage or recovery consent. Yummary defaults a missing or unsupported main period to daily. Archived half-year reports remain readable. Sample feedback provides guidance without submitting data.",
-    "encryption": "The pending enrollment marker has no answers or journal key. Only a scoped, verified journal key can reconcile an interrupted rotation during locked reset. Existing Passwords, older keys and encrypted backups remain supported.",
-    "network": "The existing recovery service signs an attempt ID during verified setup. Cancellation uses the ID and journal proof before reconciliation. Deletion checks pending versions before local cleanup. Drive file deletion stays server-side. The isolated local sandbox blocks external calls.",
-    "other": "Removed unused settings, sample flags, browser Drive deletion and obsolete styles. The server still checks Drive ownership. Tests cover the real adapter and current Yummary controls.",
-    "permissions": "No added permissions, recipients or scopes. The Google session is verified before issuing an attempt ID. Drive reconnect stops a stale reset for a retired journal. Editing questions and committing a Password change recheck the active account.",
-    "release": "1.14.1 documents interrupted setup, verified reset and deletion. Deploy matching Functions with the client and preserve cancellation on rollback. Local preview ports are separate. Rebuilds retire only unchanged outputs from the prior manifest.",
-    "storage": "Before first browser-only enrollment the browser records the account, storage, version, pending flag and signed attempt ID. The recovery service retains the account and cancelled ID to reject delayed saves. On confirmed deletion, active and pending versions must be cleared before local cleanup. Failures preserve retry state. No schema migration."
+    "aiPromptsAndFields": "The changed context is the pending Google sign-in. No AI prompts, selected fields, providers or AI requests change.",
+    "costs": "Signing in and verifying the callback do not spend AI credit or VIP quota. No new service or billing change.",
+    "encryption": "The app still checks the random state and uses PKCE with a verifier held in the initiating tab. Journal encryption, recovery keys and sealed renewal tickets are unchanged.",
+    "network": "For new sign-ins from the main and VIP pages, Google sends the authorization code directly to the primary Menumoir host instead of the preview host. Both callbacks use fixed return paths, no-store and no-referrer. The session service still exchanges the code with Google. No journal or AI key travels through the callback.",
+    "permissions": "The same OAuth client requests the same two Drive permissions for sync and only private app data for recovery-only verification. Sign-in and consent remain user initiated.",
+    "release": "Version 1.14.2 checks the live sign-in module and synthetic cancellations for both routes on both hosts. Keep both callbacks registered for pinned clients and rollback. No real account is used by release probes.",
+    "storage": "New sign-ins omit the relay flag from temporary tab storage. The app still reads pending legacy attempts, consumes each return once and checks the ten-minute expiry. There is no new persistent storage or migration."
   }
 }

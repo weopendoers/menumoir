@@ -1,4 +1,5 @@
 import {execFileSync} from 'node:child_process'
+import {randomBytes} from 'node:crypto'
 import {readFileSync,writeFileSync,rmSync} from 'node:fs'
 import {join,resolve} from 'node:path'
 import {setTimeout as delay} from 'node:timers/promises'
@@ -50,16 +51,21 @@ export async function verifySite(relay,read,send=fetch){
   for(const [origin,path,file] of [
     [site,'/checksums.txt','checksums.txt'],[relay,'/checksums.txt','checksums.txt'],
     [site,'/privacy','privacy.html'],[site,'/','index.html'],[site,'/vip/','vip/index.html'],
-    [site,'/sw.js','sw.js'],
+    [site,'/sw.js','sw.js'],[site,'/offline-auth.mjs','offline-auth.mjs'],
     ...(read('checksums.txt').includes('  release.txt\n')?[[site,'/release.txt','release.txt']]:[])
   ]){
     const response=await send(origin+path,{redirect:'error',cache:'no-store',signal:AbortSignal.timeout(10000)})
     check(response.ok&&await response.text()===read(file),'Live file differs at '+origin+path)
   }
-  const state='mm3v'+'0'.repeat(64)
-  const response=await send(relay+'/oauth-return?state='+state,{redirect:'manual',signal:AbortSignal.timeout(10000)})
-  check(response.status===303&&response.headers.get('location')===site+'/vip/#mmreturn='+state+'&code=',
-    'Unexpected OAuth relay redirect')
+  // Cached clients still send Google to the old relay. Both callbacks must return to the official app.
+  for(const origin of [site,relay])for(const [prefix,path] of [['mm3r','/'],['mm3v','/vip/']]){
+    const state=prefix+randomBytes(32).toString('hex')
+    const response=await send(origin+'/oauth-return?state='+state+'&error=access_denied',
+      {redirect:'manual',cache:'no-store',signal:AbortSignal.timeout(10000)})
+    check(response.status===303&&response.headers.get('location')===site+path+'#mmreturn='+state+'&code='&&
+      response.headers.get('cache-control')==='no-store'&&response.headers.get('referrer-policy')==='no-referrer',
+      'Unexpected OAuth callback at '+origin+' for '+path)
+  }
   const feedback=await send(site+'/api/feedback',{method:'POST',body:'{}',redirect:'error',
     headers:{Origin:site,'Content-Type':'application/json'},signal:AbortSignal.timeout(10000)})
   check(feedback.status===400,'Feedback endpoint did not reject an empty submission')
@@ -159,7 +165,7 @@ export async function release(env,send=fetch,exec=execFileSync){
       check(live.id!==previousPages&&live.deployment_trigger.metadata.commit_hash===sha,'Pages revision mismatch')
       await verifySite(relay,read,send)
     })
-    console.log('Verified Workers, Pages, both entry routes, offline worker and OAuth relay for '+sha)
+    console.log('Verified Workers, Pages, both entry routes, offline worker, sign-in client and both OAuth callbacks for '+sha)
   }finally{
     rmSync(configPath,{force:true})
     rmSync(alertsPath,{force:true})

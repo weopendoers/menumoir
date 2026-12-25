@@ -6,6 +6,7 @@ import {passwordRecovery,recoveryIdentity} from '../functions/lib/password-recov
 import {recoveryDB} from './recovery-db.mjs'
 import {fixtureDB} from './memory-db.mjs'
 import {handle} from '../vip/worker.mjs'
+import {onRequest} from '../functions/oauth-return.js'
 import {bundle} from '../build.mjs'
 
 import {derive,seal,change} from '../src/core.mjs'
@@ -16,11 +17,12 @@ const types={'.txt':'text/plain','.webmanifest':'application/manifest+json','.ht
 const port=Number(process.env.PORT||47945)
 const host='127.0.0.1:'+port
 const origin='http://'+host
+const primary='https://menumoir.weopendoers.org'
 const files=bundle('123-test.apps.googleusercontent.com',output=>{
   output['index.html']=output['index.html'].replace('<body>', '<body><strong>Offline rehearsal · Invented data only</strong>')
     .replace(/connect-src [^;]+;/,"connect-src 'self';")
   output['offline-auth.mjs']=output['offline-auth.mjs']
-    .replace('https://menumoir-pwa-preview.pages.dev',origin)
+    .replace(primary,origin)
     .replace('https://accounts.google.com/o/oauth2/v2/auth?',origin+'/fake?')
   if(rehearsal)output['api.mjs']=output['api.mjs'].replace('https://api.openai.com/v1/responses',origin+'/synthetic')
   output['drive.mjs']=output['drive.mjs'].replaceAll('https://www.googleapis.com',origin)
@@ -69,14 +71,22 @@ function synthetic(route,body){
 let renewals=0
 createServer(async(req,res)=>{
   if(req.headers.host!==host)return res.writeHead(403).end()
-  const u=new URL(req.url,origin),path=u.pathname==='/vip/'?'vip/index.html':u.pathname==='/oauth-return'?'oauth-return.html':u.pathname.slice(1)||'index.html'
+  const u=new URL(req.url,origin),path=u.pathname==='/vip/'?'vip/index.html':u.pathname.slice(1)||'index.html'
+  if(path==='oauth-return'){
+    const response=onRequest({request:new Request(primary+u.pathname+u.search),next:()=>null})
+    if(!response)return res.writeHead(400).end()
+    const target=new URL(response.headers.get('location'))
+    if(target.origin!==primary)return res.writeHead(400).end()
+    return res.writeHead(response.status,{'Location':target.pathname+target.hash,'Cache-Control':'no-store'}).end()
+  }
   const json=data=>res.writeHead(res.statusCode,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify(data))
   if(Object.hasOwn(files,path)&&types[extname(path)])
     return res.writeHead(200,{'Content-Type':types[extname(path)],'Cache-Control':'no-cache'}).end(files[path])
   if(path==='fake'){
     const state=u.searchParams.get('state')
-    if(!/^[a-f0-9]{64}$/.test(state))return res.writeHead(400).end()
-    return res.writeHead(200,{'Content-Type':'text/html'}).end('<h2>Choose a simulated account</h2>'+profiles.map(p=>'<p><a href="/oauth-return?code='+p+'&amp;state='+state+'">'+p+'</a></p>').join(''))
+    if(u.searchParams.get('redirect_uri')!==origin+'/oauth-return'||!/^mm3[rv][a-f0-9]{64}$/.test(state))return res.writeHead(400).end()
+    return res.writeHead(200,{'Content-Type':'text/html'}).end('<h2>Choose a simulated account</h2>'+profiles.map(p=>'<p><a href="/oauth-return?code='+p+'&amp;state='+state+'">'+p+'</a></p>').join('')+
+      '<a href="/oauth-return?error=access_denied&amp;state='+state+'">Cancel</a>')
   }
   const parts=[]
   for await(const part of req)parts.push(part)
