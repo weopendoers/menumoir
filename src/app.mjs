@@ -600,11 +600,12 @@ async function cache(next,newKeys=keys,target=mode,link=anchor,access){
   const failedKeys=[]
   const persist=async()=>{
     checkTab()
+    const checkRotationOwner=keyChanged&&target==='local'?await localRotationGuard(newKeys):null
     const existing=newKeys.salt===savedSalt?JSON.parse(snapshot||'{}').recoveryAccount:undefined
     snapshot=await saveLocal({slot,snapshot,storage:localStorage,events:next,keys:newKeys,
       previous:events,prior:keys,access,check:()=>{
         checkTab()
-        if(keyChanged&&target==='local')checkLocalRotation(newKeys.salt)
+        checkRotationOwner?.()
       },
       metadata:{mode:target,anchor:link,writer,account,recoveryAccount:existing,
         generation:cloud.grant()?.generation??JSON.parse(snapshot||'{}').generation??0}})
@@ -817,7 +818,7 @@ async function openJournal(resuming=false,recover=false,validate,{creationMateri
   validate?.()
   if(passwordReset){
     const {next,newPass}=passwordReset
-    await queueRecoveryRotation(target,resetAccount||(target==='drive'?account:recoveryStatus(target)?.account),recoveryMaterial,next)
+    await queueRecoveryRotation(target,resetAccount||recoveryAccount(target),recoveryMaterial,next)
     const rekey=target==='drive'?await cloud.protect({account,anchor,recoveryMaterial,nextMaterial:next,
       newPass,keys:state.keys,check:checkTab}):await importMaterial(next)
     await cache(state.events,rekey,target,anchor,{...state,history:state.history||[]})
@@ -963,10 +964,19 @@ async function completeRecoveryRotation(verified){
     if(active===keys&&source===slot)showRecoveryStatus()
   }
 }
-function checkLocalRotation(nextSalt){
-  // Another tab may have started enrollment after this tab prepared its Password change.
-  if(recoverySupported()&&recoveryStatus('local')?.account&&!localStorage.getItem(rotationSlot(nextSalt)))
-    throw Error('Password recovery changed in another tab. Try changing your Password again.')
+async function localRotationGuard(next){
+  // An interrupted enrollment may have been replaced with a different
+  // account since this tab prepared the rotation. Recheck at pointer commit.
+  const key=rotationSlot(next.salt),queued=localStorage.getItem(key)
+  const pending=queued===null?null:await unseal(queued,next,recoveryTag)
+  return ()=>{
+    const linked=recoveryAccount('local')
+    const changed=pending?
+      pending.storage!=='local'||pending.current.salt!==savedSalt||pending.next.salt!==next.salt||linked&&linked!==pending.linked:
+      linked&&recoverySupported()
+    if(changed||queued!==localStorage.getItem(key))
+      throw Error('Password recovery changed in another tab. Try changing your Password again.')
+  }
 }
 function trackEnrollment(editor){
   checkRecoveryEdit(editor)
@@ -1253,7 +1263,7 @@ const setupPassphrase=passphraseSetup($,({create,restore,recovered,currentPass,n
         await synchronize()
       }
       if(current.salt!==keys.salt)throw Error('The journal changed. Open it with the current Password before changing it.')
-      await queueRecoveryRotation(mode,mode==='drive'?account:recoveryStatus()?.account,current,next)
+      await queueRecoveryRotation(mode,recoveryAccount(),current,next)
       const changed=mode==='drive'?await cloud.protect({account,anchor,recoveryMaterial:current,
         nextMaterial:next,newPass,keys,check:checkTab}):await importMaterial(next)
       try{await cache(events,changed,mode,anchor)}

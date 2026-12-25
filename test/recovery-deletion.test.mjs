@@ -436,20 +436,26 @@ test('rotating after an unsent first save releases the unconfirmed account when 
 
 test('a local password change cannot commit across first enrollment without its own rotation',async()=>{
   const {ctx,requests}=await firstEnrollment()
-  ctx.checkLocalRotation(prior.salt)
+  const changedKeys=await importMaterial(prior)
+  const check=await ctx.localRotationGuard(changedKeys)
+  check()
   const start=Promise.withResolvers(),release=Promise.withResolvers()
   ctx.beforeRequest=async action=>{
     if(action==='save'){start.resolve();await release.promise}
   }
   const saving=ctx.panel.save(questions)
   await start.promise
-  assert.throws(()=>ctx.checkLocalRotation(prior.salt),/changed in another tab/)
+  assert.throws(check,/changed in another tab/)
   release.resolve()
   await saving
   assert.equal(requests.filter(([action])=>action==='save').length,1)
-  assert.throws(()=>ctx.checkLocalRotation(prior.salt),/changed in another tab/)
+  assert.throws(check,/changed in another tab/)
   await ctx.queueRecoveryRotation('local',ctx.recoveryAccount(),next,prior)
-  ctx.checkLocalRotation(prior.salt)
+  const queued=await ctx.localRotationGuard(changedKeys)
+  queued()
+  ctx.localStorage.setItem(statusKey,JSON.stringify({version:next.salt,storage:'local',account:'b'.repeat(64),count:1}))
+  assert.throws(queued,/changed in another tab/)
+  assert.throws(await ctx.localRotationGuard(changedKeys),/changed in another tab/)
 })
 
 // Lose the client connection after validation, while SQLite has yet to execute the insert.
