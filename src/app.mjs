@@ -137,7 +137,7 @@ function refreshKeyStatus(){
   }
 }
 function restoreKeys({values,revision,marker}){
-  if(ai.managed||maximum().keysPaused||driveKeyMarker()!==marker)return
+  if(maximum().keysPaused||driveKeyMarker()!==marker)return
   for(const id of personalProviders){
     const source=personalSources.get(id)
     if(values[id]){
@@ -161,11 +161,11 @@ async function driveCredentialSnapshot(update){
   return {...result,marker}
 }
 async function readKeys(){
-  if(!ai.managed&&!maximum().keysPaused&&mode==='drive'&&anchor&&cloud.available())
+  if(!maximum().keysPaused&&mode==='drive'&&anchor&&cloud.available())
     restoreKeys(await driveCredentialSnapshot())
 }
 async function restoreDeviceKeys(){
-  if(ai.managed||protectedHere())return
+  if(protectedHere())return
   const storage=deviceCredentials(),current=keys
   for(const id of personalProviders){
     const record=storage.record(id)
@@ -241,7 +241,6 @@ function canUseDevice(){
 }
 let welcomeSetup=false,continueMerge=false
 const proofSlot=()=>slot+':verification'
-if(ai.managed)$('provider').querySelector('[value=gemini]').remove()
 function modelOptions(){
   const id=editingAI(),ready=apiFor(id,true)?.ready()
   const list=availableModels(ready&&id==='openai',ready&&id==='gemini')
@@ -1188,7 +1187,7 @@ function enter(resuming=false){
   })
 }
 function offerAISetup(){
-  if(!ai.managed&&keys&&!aiPrivacy.manual&&provider==='none'&&!document.querySelector('dialog[open]'))preferences('aiSettings',{setup:true})
+  if(keys&&!aiPrivacy.manual&&provider==='none'&&!document.querySelector('dialog[open]'))preferences('aiSettings',{setup:true})
 }
 $('sample').onclick=()=>location.assign(new URL('demo',document.baseURI))
 function endSession(){
@@ -1780,7 +1779,7 @@ function loadAISettings(){
   previousModel=store.modelSettings()
   editingPrivacy=aiPrivacy
   $('useBenefit').checked=!aiPrivacy.personal
-  $('provider').value=aiPrivacy.manual?'none':ai.managed?'openai':selectedAI()
+  $('provider').value=aiPrivacy.manual?'none':selectedAI()
   $('aiModel').replaceChildren()
   $('aiEffort').value=previousModel.effort
   resetKeyForm()
@@ -1862,11 +1861,6 @@ function keyInfo(){
     $('model').textContent='VIP unavailable. Clear “Use VIP OpenAI quota” to choose a personal key.'
     return
   }
-  if(api.managed){
-    $('forget').textContent='Disconnect VIP on this device'
-    $('model').textContent=api.ready()?'VIP · Requests use the owner’s quota through the private Worker.':'Open your original VIP link to enable OpenAI.'
-    return
-  }
   $('apiKeyLabel').textContent=name+' API key'
   $('apiKey').placeholder=id==='gemini'?'Gemini API key':'sk-…'
   $('forget').textContent='Forget tab key'
@@ -1909,16 +1903,6 @@ async function changeDriveKey(id,value){
   else await run()
 }
 function changeKey(action){
-  if(ai.managed){
-    if(action==='tab'&&confirm('Disconnect VIP? You will need your original private link.'))task($('preferences'),async()=>{
-      revokeSchedule()
-      await ai.signOut()
-      provider=$('provider').value='none'
-      keyInfo()
-      settingsSummary()
-    })
-    return
-  }
   const id=editingAI(),api=clients[id],storage=deviceCredentials()
   if(!api||apiFor(id,true)?.managed||busy)return
   const record=storage.record(id)
@@ -2025,7 +2009,7 @@ $('repairAI').onchange=event=>{
   }
 }
 function canProcess(){
-  return !protectedHere()&&!aiPrivacy.manual&&apiFor('openai')===ai&&!ai.managed&&ai.ready()
+  return !protectedHere()&&!aiPrivacy.manual&&apiFor('openai')===ai&&ai.ready()
 }
 function loadProcessing(){
   editingPrivacy=aiPrivacy
@@ -2451,7 +2435,7 @@ const background=journalSync({
     // Fetch the independent key file alongside the journal. Apply it only
     // after the account, session and merged journal have passed their checks.
     check()
-    const credentials=!ai.managed&&!maximum().keysPaused?
+    const credentials=!maximum().keysPaused?
       driveCredentialSnapshot().then(credentials=>({credentials}),()=>({keyError:true})):null
     // Never wait for the local edit queue while holding the Drive lock.
     const merged=await (navigator.locks?navigator.locks.request(slot,run):run())
