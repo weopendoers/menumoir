@@ -238,6 +238,14 @@
       "changes": "If saving questions is interrupted, reopen Google recovery to check what was saved. A verified reset can now finish a pending Password update. Reconnecting after deletion on another device stops the previous reset. The sample explains where to send feedback.",
       "privacy": "For browser-only recovery, this browser tracks pending setup. Menumoir keeps your account identifier and cancelled request ID to block late saves. Reconnect and enter your Password to delete pending or active copies, including both versions after an offline change. The sample sends no feedback.",
       "cost": "These fixes make no paid AI requests and use no VIP quota."
+    },
+    {
+      "version": 32,
+      "displayVersion": "1.14.2",
+      "title": "Return directly to Menumoir after Google sign-in",
+      "changes": "Google now takes you straight back to menumoir.weopendoers.org in the same tab, whether you start on the main page or the VIP page.",
+      "privacy": "The sign-in code skips the preview site. Older saved versions can still use that site. Google permissions and journal encryption stay the same.",
+      "cost": "Signing in makes no paid AI requests and uses no VIP quota."
     }
   ]
 }

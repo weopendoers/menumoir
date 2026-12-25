@@ -69,11 +69,17 @@ Run `node --test test/pwa.test.mjs test/update*.test.mjs` for synthetic checks. 
 
 ## Optional hosting
 
-1. Use your own HTTPS origins, Google Cloud project and OAuth web client. Enable the Drive API. Request only `drive.file` and `drive.appdata`. Register the exact origins and the relay origin followed by `/oauth-return`. The [Google scope guide](https://developers.google.com/workspace/drive/api/guides/api-specific-auth) covers consent. Changing OAuth projects changes the app data namespace.
+1. Use your own HTTPS origins, Google Cloud project and OAuth web client. Enable the Drive API. Request only `drive.file` and `drive.appdata`. Register the exact origins and the primary origin followed by `/oauth-return`. Keep the legacy callback registered for saved builds and installations on the older host. The [Google scope guide](https://developers.google.com/workspace/drive/api/guides/api-specific-auth) covers consent. Changing OAuth projects changes the app data namespace.
 2. Replace the two hostnames consistently in the sign-in client, callback, Pages functions, tests, manifest links, service links and privacy notice. Keep the relay first and the primary host second in the origin arrays. The primary and VIP routes share an origin. Never relay an authorization code to a user-supplied destination. Use your own branding and support contact.
 3. Set the public `GOOGLE_CLIENT_ID` in the build environment and in the Pages runtime. Set `GOOGLE_CLIENT_SECRET` only as a Pages secret. Rotation affects trusted sessions and recovery. Never publish secret values. For a browser-only local build leave the client ID unset.
 4. Build with `node build.mjs`. For Cloudflare Pages, create your own project and run `npx wrangler@4.176.0 pages deploy dist --project-name YOUR_PROJECT --branch main` from the root. Wrangler includes the functions directory. Deploy only the built assets and functions. Check both sign-in paths on the chosen origins with a test account. Confirm the folder opens in Drive, download a backup and test import. Check offline readiness and the checksum list after release. The manifest covers static files, not the host or server.
 5. Personal OpenAI and Gemini calls use the selected user key. Test with mocks first. A live test can incur charges. Hosting and storage quotas vary by provider. Review costs before enabling managed access.
+
+### Upgrading the Google callback
+
+Deploy the direct callback and client together. Both entry routes return to the same primary host. The session endpoint uses that host unless a saved sign-in explicitly requests the fixed legacy relay. Keep both redirects registered on the same OAuth client. Verify each route with a synthetic cancellation and a successful test sign-in. Keep the existing client, secrets and Drive scopes.
+
+A saved build can remain active after deployment or be selected again. Removing the old URI would block those sign-ins at Google before a hosting redirect could help. Keep the legacy callback and static return page until supported builds and rollback targets no longer depend on them. Before forwarding old entry pages, account for browser-only journals and credentials scoped to that origin. A redirect does not transfer browser storage.
 
 ## Optional invitation service
 
@@ -126,7 +132,7 @@ cp "$out/functions/index.js" "$out/site/_worker.js"
 wrangler deploy vip/worker.mjs --config "$WORKER_CONFIG" --keep-vars --dry-run --outdir "$out/vip"
 ```
 
-Use an external Wrangler config with bindings and no entry point. The positional entry point comes from this repository. The dry run does not change production. For an authorized release, publish the reviewed Worker with its existing bindings first, then upload only the contents of the Pages package to production. Verify the Worker revision, client build on the privacy page, published checksums, both entry routes and sign-in relay. Roll back to the recorded deployments if checks fail. Keep deployment archives and operational evidence private.
+Use an external Wrangler config with bindings and no entry point. The positional entry point comes from this repository. The dry run does not change production. For an authorized release, publish the reviewed Worker with its existing bindings first, then upload only the contents of the Pages package to production. Verify the Worker revision, client build on the privacy page, published checksums, both entry routes, direct callbacks and legacy relay. Roll back to the recorded deployments if checks fail. Keep deployment archives and operational evidence private.
 
 ## Approved GitHub releases
 
@@ -135,10 +141,10 @@ Use an external Wrangler config with bindings and no entry point. The positional
 1. Under **Settings → Environments → production**, require the maintainer as reviewer, disable administrator bypass and allow only the branch `main`. A sole maintainer needs permission to review their own pushes. Keep Cloudflare Git builds disconnected.
 2. Add `CLOUDFLARE_API_TOKEN` as an environment secret with Pages Write and Workers Scripts Write on the hosting account. These permissions cover other projects in the account. Rotate the token in Cloudflare and replace the GitHub secret before revoking the old token. Keep application secrets in Cloudflare. Set environment variables `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_PROJECT_NAME`, `VIP_WORKER_NAME` and `GOOGLE_CLIENT_ID`. Existing Worker settings supply the database and rate limit bindings. No database setup or migration runs.
 3. In **Actions → Verify Menumoir**, review the latest successful checks, commit, [disclosure](privacy-review.json) and workflow changes. Resolve any privacy, permissions, migration and cost decisions with the owner before approval. Choose **Review deployments → production → Approve and deploy** only for an authorized release. Cancel obsolete runs. After approval the job builds the exact SHA with Node 24.13.0 and locked Wrangler 4.176.0. It checks the live targets and the remote tip before publishing. Releases run one at a time.
-4. The Worker goes first, followed by the Pages package including Functions. Check the job result for both revisions, both manifests, both entry pages, the privacy page, service worker and synthetic OAuth redirect. Record the versions and check offline readiness privately. No real sign-in or AI call runs in CI.
+4. The Worker goes first, followed by the Pages package including Functions. Check the job result for both revisions, both manifests, both entry pages, the privacy page, service worker, sign-in module and synthetic redirects on both hosts. Record the versions and check offline readiness privately. No real sign-in or AI call runs in CI.
 5. Check the separate signing job and [verify the release independently](release-verification.md#check-a-release-independently). Record the public manifest digest and attestation result. Signing happens after deployment. If it fails, report the release as unverified and inspect both live revisions before any retry.
 
-Publishing the two services is not atomic. On failure inspect both Cloudflare deployment histories before retrying. The version message records the short Git SHA and prior Pages and Worker IDs. If recovery is authorized, restore any changed Pages deployment first, then the previous Worker version at full traffic. Recheck both entry routes, relay, build and checksums. Preserve data and bindings.
+Publishing the two services is not atomic. On failure inspect both Cloudflare deployment histories before retrying. The version message records the short Git SHA and prior Pages and Worker IDs. If recovery is authorized, restore any changed Pages deployment first, then the previous Worker version at full traffic. Recheck both entry routes, direct callbacks, legacy relay, build and checksums. Preserve data and bindings.
 
 Run the following from a clean checkout for a local rehearsal with no deployment credentials.
 

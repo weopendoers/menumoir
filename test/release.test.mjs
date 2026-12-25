@@ -41,15 +41,38 @@ test('missing production bindings and split traffic block upgrades',()=>{
   assert.throws(()=>activeVersion({deployments:[{versions:[{percentage:50},{percentage:50}]}]}),/active Worker/)
 })
 
-test('stale content and broken relays fail live checks',async()=>{
+test('stale release metadata and sign-in code fail live checks',async()=>{
   await assert.rejects(verifySite('https://example.org',()=>'',async()=>new Response('old')),/Live file/)
-  await assert.rejects(verifySite('https://example.org',()=>'',async()=>new Response('')),/relay/)
   const read=name=>name==='checksums.txt'?'digest  release.txt\n':name
-  await assert.rejects(verifySite('https://example.org',read,async url=>{
-    const path=new URL(url).pathname
-    const name={'/':'index.html','/vip/':'vip/index.html','/privacy':'privacy.html'}[path]||path.slice(1)
-    return new Response(name==='release.txt'?'old':read(name))
-  }),/Live file differs.*release\.txt/)
+  for(const stale of ['release.txt','offline-auth.mjs']){
+    await assert.rejects(verifySite('https://example.org',read,async url=>{
+      const path=new URL(url).pathname
+      const name={'/':'index.html','/vip/':'vip/index.html','/privacy':'privacy.html'}[path]||path.slice(1)
+      return new Response(name===stale?'old':read(name))
+    }),{message:'Live file differs at https://menumoir.weopendoers.org/'+stale})
+  }
+})
+
+test('the official callback and legacy relay must redirect safely to the original app route',async()=>{
+  const site='https://menumoir.weopendoers.org',relay='https://menumoir-pwa-preview.pages.dev'
+  for(const [target,prefix,path,breakResponse] of [
+    [site,'mm3r','/',response=>new Response(null,{status:302,headers:response.headers})],
+    [site,'mm3v','/vip/',response=>{
+      response.headers.set('location',response.headers.get('location').replace('/vip/','/'))
+    }],
+    [relay,'mm3r','/',response=>{response.headers.delete('cache-control')}],
+    [relay,'mm3v','/vip/',response=>{response.headers.delete('referrer-policy')}]
+  ]){
+    await assert.rejects(verifySite(relay,()=>'',async(url,options)=>{
+      const {origin,pathname,searchParams}=new URL(url)
+      if(pathname!=='/oauth-return')return new Response('')
+      assert.equal(options.redirect,'manual')
+      assert.equal(searchParams.get('error'),'access_denied')
+      const response=onRequest({request:new Request(url)})
+      if(origin===target&&searchParams.get('state').startsWith(prefix))return breakResponse(response)??response
+      return response
+    }),{message:'Unexpected OAuth callback at '+target+' for '+path})
+  }
 })
 
 for(const mode of ['success','missing feedback DB','shared feedback DB','missing recipient','stale main',
@@ -60,7 +83,7 @@ for(const mode of ['success','missing feedback DB','shared feedback DB','missing
     const dir=join(temp,'menumoir'),site=join(dir,'site')
     mkdirSync(join(site,'vip'),{recursive:true})
     const files={'client.mjs':'"example"','privacy.html':'privacy','index.html':'main',
-      'checksums.txt':'manifest','vip/index.html':'vip','sw.js':'offline'}
+      'checksums.txt':'manifest','vip/index.html':'vip','sw.js':'offline','offline-auth.mjs':'sign-in'}
     for(const [key,value] of Object.entries(files))writeFileSync(join(site,key),value)
     const env={GITHUB_REF:'refs/heads/main',GITHUB_SHA:sha,RUNNER_TEMP:temp,CLOUDFLARE_ACCOUNT_ID:'0'.repeat(32),
       CLOUDFLARE_PROJECT_NAME:'menumoir-pwa-preview',VIP_WORKER_NAME:'sample',CLOUDFLARE_API_TOKEN:'mock',
