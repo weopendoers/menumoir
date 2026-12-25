@@ -418,15 +418,6 @@ export function journal({history,save,sync,status,analyze,model,scheduleRoutes,s
             break
           case 'summaries':{
             const kind=p.get('kind')
-            if(!kind){
-              result.summaries=(await Promise.all(reportKinds.map(async kind=>{
-                const list=versionsOf(kind)
-                const versions=periodVersions(list,list[0]?.from)
-                const report=versions[0]
-                if(report)return {report,...await reportStatus(report,versions)}
-              }))).filter(Boolean)
-              break
-            }
             const list=reportKinds.includes(kind)?versionsOf(kind):[]
             const dates=unique(list.map(r=>r.from))
             const i=dates.includes(from)?dates.indexOf(from):0

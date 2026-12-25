@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {journal,view} from '../src/journal.mjs'
 import {combine,change} from '../src/core.mjs'
 import {candidates,reserveReport} from '../src/automatic.mjs'
+import {reportKinds} from '../src/web/reports.mjs'
 import {reportContent} from '../src/web/health-summaries.mjs'
 import {fixtureDB} from './memory-db.mjs'
 import {handle} from '../vip/worker.mjs'
@@ -40,10 +41,13 @@ test('two devices, open and reload, no duplicated AI charges, goals inform but n
   const a=device([meal])
   await a.api('goal',{previous:'',note:'Synthetic goal'})
   await a.api('report-schedule',{...(await a.api('state')).reportSchedule,time:'00:00',autoAI:true,previous:(await a.api('state')).reportSchedule})
-  const state=await a.api('state?view=summaries')
+  for(const kind of reportKinds){
+    const {selected}=await a.api('state?view=summaries&kind='+kind)
+    if(['daily','weekly'].includes(kind))assert.equal(selected.report.kind,kind)
+    if(selected.report)assert.doesNotMatch(reportContent(selected.report),/Your goal|Synthetic goal|Goal at generation/)
+  }
   const queue=a.automatic().reports.filter(r=>['weekly','daily'].includes(r.kind))
   assert.equal(queue.length,2)
-  for(const {report} of state.summaries)assert.doesNotMatch(reportContent(report),/Your goal|Synthetic goal|Goal at generation/)
   let calls=0
   const generate=input=>{
     assert.match(input.prompt,/Synthetic goal/)

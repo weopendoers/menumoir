@@ -6,7 +6,6 @@ import {nutrients} from '../web/nutrients.mjs'
 import {goalFocus,goalProgress,goalSuggestion,reviewDay} from '../web/daily-review.mjs'
 
 export const reportKinds = ['daily','weekly','monthly','quarterly','annual']
-export const defaultSchedule = (zone=Intl.DateTimeFormat().resolvedOptions().timeZone) => ({time:'06:00',zone})
 const weekday = date => new Date(date).getUTCDay()
 const monday = date => addDays(date,-((weekday(date)+6)%7))
 const monthStart = date => date.slice(0,7)+'-01'
@@ -120,11 +119,6 @@ function summarize(kind, from, to, due, totals, state, focus, now) {
   }
 }
 
-export function reportIsStale(report, mealChanges = {}) {
-  return Object.entries(mealChanges).some(([date,revision]) =>
-    date>=report.from && date<=report.to && revision>(report.sourceRevision??0))
-}
-
 export function reportCanRefresh(report,stale){
   if(!report||!reportKinds.includes(report.kind))return false
   const {analysis}=report
@@ -144,13 +138,12 @@ export function dueReportPeriods(state,scheduleTime,startTime) {
   const [date,time]=scheduleTime.split('T')
   const cutoff=time.slice(0,5)<startTime?addDays(date,-1):date
   const saved=state.healthReports??{}
-  const queued=state.reportJobs??{}
   const pending=new Map()
   const days=new Set(state.entries.map(row=>row.local.slice(0,10)).filter(day=>day<date))
   for(const day of days){
     for(const [kind,from,to,due] of periods(day)){
       const id=kind+'/'+from
-      if(due<=cutoff&&!Object.hasOwn(saved,id)&&!Object.hasOwn(queued,id))pending.set(id,{kind,from,to,due})
+      if(due<=cutoff&&!Object.hasOwn(saved,id))pending.set(id,{kind,from,to,due})
     }
   }
   return pending
