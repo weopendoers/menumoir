@@ -286,12 +286,11 @@ function recoverySupported(){return !!clientId&&sameTab()}
 function recoveryStatus(target=mode){
   try{
     const state=JSON.parse(localStorage.getItem(slot+':password-recovery:'+target))
-    return state?.version===savedSalt&&state.storage===target?state:null
-  }catch{
-    if(lastRecoveryStatus?.slot===slot&&lastRecoveryStatus.version===savedSalt&&lastRecoveryStatus.storage===target)
-      return lastRecoveryStatus
-    return null
-  }
+    if(state?.version===savedSalt&&state.storage===target)return state
+  }catch{}
+  if(lastRecoveryStatus?.slot===slot&&lastRecoveryStatus.version===savedSalt&&lastRecoveryStatus.storage===target)
+    return lastRecoveryStatus
+  return null
 }
 function recoveryAccount(target=mode){
   return target==='drive'?account:recoveryStatus(target)?.account||JSON.parse(snapshot||'{}').recoveryAccount

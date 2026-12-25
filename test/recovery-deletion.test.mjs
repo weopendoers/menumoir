@@ -304,6 +304,23 @@ test('a verified reset can finish an unacknowledged rotation without unlocking t
   assert.equal(f.rows().filter(row=>row.capsule).length,1)
 })
 
+test('rediscovering an existing enrollment keeps deletion linked when the status cannot be written',async()=>{
+  const {ctx,rows,values,signIn,edits,remove,confirmations}=await firstEnrollment()
+  await ctx.panel.save(questions)
+  values.delete(statusKey)
+  ctx.lastRecoveryStatus=null
+  ctx.panel.open=true
+  await signIn()
+  const write=ctx.localStorage.setItem
+  ctx.localStorage.setItem=(key,value)=>{if(key!==statusKey)write(key,value)}
+  await ctx.loadQuestionEditor(next)
+  assert.equal(edits.at(-1)[0].length,1)
+  assert(!values.has(statusKey))
+  await remove()
+  assert.equal(confirmations[0].localRecovery,true)
+  assert.equal(rows().length,0)
+})
+
 async function firstEnrollment(){
   const f=await fixture({enrolled:false})
   f.ctx.navigator={onLine:true,locks:navigator.locks}
