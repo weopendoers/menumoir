@@ -233,6 +233,7 @@ test('failed local report storage still shows corrected statistics and retries a
     const {selected,archiveWarning}=await offline.api(yummary(jan))
     assert.equal(selected.liveLocal,true)
     assert.equal(amount(selected.localReport),240)
+    assert.match(yummaryView(selected),/Calculated from the current journal/)
     assert.match(archiveWarning,/could not be archived/)
   }
   assert.equal(writes,1)
@@ -241,6 +242,7 @@ test('failed local report storage still shows corrected statistics and retries a
   assert.equal(amount(report),240)
   assert.equal(versions.length,2)
   assert.equal(reopened.reportWrites(),1)
+  assert.match(yummaryView((await reopened.api(yummary(jan))).selected),/Saved local version/)
 })
 
 test('sample reports use the same refresh path within one guest session',async()=>{

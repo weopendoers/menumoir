@@ -14,9 +14,9 @@ test('a new guest gets the same 90 days and edits stay inside one journal',async
   const first=sampleJournal(day),second=sampleJournal(day)
   const initial=await first.api(daily)
   assert.deepEqual(totals(initial.entries),[1470,66,34])
-  assert.equal(initial.owner,false)
   assert.deepEqual(initial.reportModels,[])
   assert.equal(initial.sync.sample,true)
+  assert.deepEqual((await first.api('status')).sync,initial.sync)
   assert.equal(initial.archiveWarning,'')
   const history=(await first.api('state')).entries
   assert.equal(new Set(history.map(row=>row.local.slice(0,10))).size,90)
@@ -86,7 +86,6 @@ test('sample loads the same UI and journal without account, storage or network c
   assert.match(html,/id="installContent"/)
   assert.match(html,/type="password" disabled id="apiKey"/)
   for(const [field] of html.matchAll(/<input [^>]*type="(?:password|file)"[^>]*>/g))assert.match(field,/ disabled/)
-  assert.doesNotMatch(files['web/app.mjs'],/state\.owner|Chat is off in the sample/)
   const dependencies=new Set()
   function visit(path){
     if(dependencies.has(path))return

@@ -22,7 +22,12 @@ test('daily Yummary keeps local flags, source amounts and tips available with or
     assert.match(html,/Check the sodium in the broth/)
     assert.doesNotMatch(html,/<Example soup>|Private test/)
   }
-  assert.doesNotMatch(reportContent({...reports['weekly/2026-12-14'],analysis}),/Local nutrient review|Top logged source/)
+  const weekly={...reports['weekly/2026-12-14'],analysis:{...analysis,foodProfile:'Sample foods.'}}
+  for(const html of [reportContent(weekly),yummaryView({kind:'weekly',report:weekly})]){
+    assert.doesNotMatch(html,/Local nutrient review|Top logged source/)
+    assert.match(html,/<h3>Overview<\/h3><p>Example\.<\/p>/)
+    assert.match(html,/<h3>Food profile<\/h3>.*Sample foods\./)
+  }
 })
 
 test('report disclosures use native summaries with a single decorative chevron in both views',()=>{

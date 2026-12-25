@@ -108,7 +108,7 @@ function nutrientAmounts(coverage,daily,loggedDays,targets={}){
     }).join('')}</ul></details>`
 }
 
-export function reportContent(report,showOverview=true,live=false){
+export function reportContent(report,live=false){
   if(!report)return '<p>No summary for this period yet. Summaries appear after the scheduled time when the period has logged meals.</p>'
   const {kind,from,to,loggedDays,calendarDays,meals,first,last,loggedFoods,coverageGap,generatedAt,targetSnapshot,analysis,model,effort,coverage,pendingMeals}=report
   const daily=kind==='daily'
@@ -132,7 +132,7 @@ export function reportContent(report,showOverview=true,live=false){
     const list=items=>'<ul>'+items.map(text=>'<li>'+esc(text)+'</li>').join('')+'</ul>'
     return `<article class="health-report">${header}
       ${hasMealLabels(analysis)?'<p class="report-stale">This report names a meal type that the summary data cannot confirm. The count reflects journal entries only.</p>':''}
-      ${showOverview?'<h3>Overview</h3><p>'+esc(analysis.overview)+'</p>':''}
+      <h3>Overview</h3><p>${esc(analysis.overview)}</p>
       ${comparisonView(report)}
       ${analysis.nextSteps.length?'<h3>Suggestions</h3>'+list(analysis.nextSteps):''}
       <h3>Risk analysis</h3>
@@ -140,7 +140,7 @@ export function reportContent(report,showOverview=true,live=false){
       ${daily&&loggedDays?`<details>${reportSummary('Local nutrient review')}${localHighlights(report)}</details>`:''}
       ${amounts}
       ${analysis.patterns.length?'<h3>Patterns</h3>'+list(analysis.patterns):''}
-      ${showOverview&&analysis.foodProfile&&!daily?'<h3>Food profile</h3>'+
+      ${analysis.foodProfile&&!daily?'<h3>Food profile</h3>'+
         (!analysis.foodCards&&analysis.foodRevision===undefined?'<p class="foot">Earlier version based on keyword matches. Food names may be incorrect.</p>':'')+
         '<p>'+esc(analysis.foodProfile)+'</p>':''}
       ${briefView(report)}
@@ -161,11 +161,11 @@ export function reportContent(report,showOverview=true,live=false){
   </article>`
 }
 
-function reportVersions({report,stale,localReport,liveLocal,reportConflicts},archive=false,showOverview=true){
-  if(!localReport)return (stale?staleNotice:'')+reportContent(report,showOverview)
+function reportVersions({report,stale,localReport,liveLocal,reportConflicts},archive=false){
+  if(!localReport)return (stale?staleNotice:'')+reportContent(report)
   const latest=`<section class="report-version"><h3>Latest local statistics</h3>
     ${reportConflicts?'<p class="foot">Meals with unresolved edits are excluded. Resolve them to save a new local version.</p>':''}
-    ${reportContent(localReport,showOverview,liveLocal)}</section>`
+    ${reportContent(localReport,liveLocal)}</section>`
   if(report.analysis)return `<div class="report-versions">
     <p class="report-stale">Meal records for this period or its comparison changed after the AI analysis was generated.</p>
     ${latest}<details class="report-version">${reportSummary('Saved AI analysis and data at generation')}${reportContent(report)}</details></div>`

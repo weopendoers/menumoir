@@ -51,7 +51,6 @@ button.food-bar:hover,.food-line button:hover,.food-links button:hover{color:var
  .report-overview dd{font-size:21px}
  .summary-cards .food-sources .seg{flex-wrap:wrap}
  .summary-cards .food-sources .seg button{min-width:72px}
- .report-settings dl{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 }
 @media(max-width:440px){
  .guide-pair{gap:5px}

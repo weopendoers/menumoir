@@ -403,8 +403,7 @@ export function journal({history,save,sync,status,analyze,model,scheduleRoutes,s
         return {revision:due?-1:revision(),sync:status(),reportModels:models()}
       }
       case 'state':{
-        const sync=status()
-        const result={archiveWarning:archiveWarning||warning,revision:revision(),sync,goals,goalNote,owner:!sync.sample,isLocal:true,
+        const result={archiveWarning:archiveWarning||warning,revision:revision(),sync:status(),goals,goalNote,
           reportSchedule:schedule,reportRoutes:scheduleRoutes?.(),reportDefaults:photo,reportModels:models(),reportEfforts:efforts,
           hasSummaryArchive:reports.length>0}
         switch(p.get('view')){
