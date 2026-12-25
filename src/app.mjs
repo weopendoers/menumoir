@@ -917,6 +917,13 @@ function checkRotation(pending,version,storage,linked,status,verified){
     saved&&saved.storage===storage&&[version,pending.current.salt].includes(saved.version)&&saved.account!==pending.linked)
     throw Error('Cannot verify Password recovery for this journal. Reopen it and try again.')
 }
+async function closePendingEnrollment(status,details){
+  const saved=JSON.parse(status)
+  if(!saved?.pending||saved.version!==details.version||saved.storage!==details.storage)return
+  if(!saved.attempt||saved.account!==details.account)throw Error('Cannot verify the pending recovery setup.')
+  const result=await recoveryRequest('cancel-enrollment',{...details,attempt:saved.attempt})
+  if(result.cancelled!==true)throw Error('Reconnect to check the pending recovery setup.')
+}
 async function completeRecoveryRotation(verified){
   const active=keys,source=slot,version=savedSalt
   const queued=localStorage.getItem(rotationSlot())
@@ -934,6 +941,7 @@ async function completeRecoveryRotation(verified){
       const status=localStorage.getItem(statusKey)
       checkRotation(pending,version,verified?.storage??storage,verified?.linked||recoveryAccount(storage),status,verified?.current)
       const details={account:linked,storage,version:current.salt,proof:await journalRecoveryProof(linked,storage,current)}
+      await closePendingEnrollment(status,details)
       const prior=await recoveryRequest('owner',details)
       const proof=await journalRecoveryProof(linked,storage,next)
       if(!currentQueue())return
@@ -965,7 +973,12 @@ function trackEnrollment(editor){
   const {storage,version,account}=editor
   // Leave the original journal a deletion path even if the response or the tab disappears.
   const key=slot+':password-recovery:'+storage
-  const marker=JSON.stringify({storage,version,account,pending:true})
+  const {attempt}=editor
+  if(!attempt)throw Error('Reopen Password recovery and verify Google again before saving questions.')
+  const state=recoveryStatus(storage)
+  if(state?.pending&&state.attempt!==attempt)
+    throw Error('Recovery settings changed. Open Password recovery again.')
+  const marker=JSON.stringify({storage,version,account,pending:true,attempt})
   try{
     localStorage.setItem(key,marker)
     if(localStorage.getItem(key)!==marker)throw Error()
@@ -1064,7 +1077,10 @@ async function loadQuestionEditor(current){
     if(linked&&recoverySupported()){
       const key=slot+':password-recovery:'+storage
       const before=localStorage.getItem(key)
-      state=await recoveryRequest('owner',{account:linked,storage,version,proof})
+      const details={account:linked,storage,version,proof}
+      await closePendingEnrollment(before,details)
+      checkRecoveryEdit(editor)
+      state=await recoveryRequest('owner',{...details,session:storage==='local'?grant?.session:undefined})
       checkRecoveryEdit(editor)
       if(before!==localStorage.getItem(key))throw Error('Recovery settings changed. Open Password recovery again.')
       if(state.revision)recordRecovery(linked,state.questions)
@@ -1076,7 +1092,7 @@ async function loadQuestionEditor(current){
         showRecoveryStatus()
       }
     }
-    Object.assign(editor,{current,proof,revision:state.revision})
+    Object.assign(editor,{current,proof,revision:state.revision,attempt:state.attempt})
     recoveryUI.edit(state.questions,!!state.revision||!!grant)
   })
 }
@@ -2753,7 +2769,10 @@ async function deleteLocalRecovery(passphrase,active,linked,queued,status,check)
   for(const value of versions){
     const proof=await journalRecoveryProof(linked,'local',value)
     check()
-    const result=await recoveryRequest('delete',{account:linked,storage:'local',version:value.salt,proof})
+    const details={account:linked,storage:'local',version:value.salt,proof}
+    await closePendingEnrollment(status,details)
+    check()
+    const result=await recoveryRequest('delete',details)
     if(result.deleted!==true)throw Error('Could not confirm Password recovery removal. Retry deletion.')
   }
 }

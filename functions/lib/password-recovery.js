@@ -157,10 +157,31 @@ export async function passwordRecovery(request,env,{origin=recoveryOrigin(reques
       return issued?reply({capability}):conflict()
     }
 
-    if(!['owner','save','rotate','delete'].includes(action)||typeof proof!=='string'||!rawKey.test(proof))return deny()
+    if(!['owner','save','rotate','delete','cancel-enrollment'].includes(action)||typeof proof!=='string'||!rawKey.test(proof))return deny()
     const owner=await box.sign('owner',account,journal,proof)
     if(row&&!await box.verify(row.owner,'owner',account,journal,proof))return deny()
-    if(action==='owner')return reply({questions:publicQuestions(questions),revision:row?.revision??null})
+    if(action==='owner'){
+      let attempt
+      if(!row&&storage==='local'&&session&&await verifiedSession(box,origin,session,account,time,generation)){
+        const id=crypto.randomUUID()
+        attempt=id+'.'+await box.sign('enrollment',owner,id)
+      }
+      return reply({questions:publicQuestions(questions),revision:row?.revision??null,attempt})
+    }
+    // A timed-out save may still be waiting to insert. Only a receipt issued
+    // for this journal can retire that attempt. It cannot retire the journal.
+    let retiredAttempt=journal
+    if(action==='cancel-enrollment'||action==='save'&&data.attempt!==undefined){
+      const [id,signature,...extra]=typeof data.attempt==='string'?data.attempt.split('.'):[]
+      if(storage!=='local'||!revisionId.test(id)||!rawKey.test(signature)||extra.length||
+        !await box.verify(signature,'enrollment',owner,id))return deny()
+      retiredAttempt='attempt:'+id
+      if(action==='cancel-enrollment'){
+        await read('INSERT OR IGNORE INTO password_recovery_retired(account,version) VALUES (?,?)')
+          .bind(account,retiredAttempt).run()
+        return reply({cancelled:true})
+      }
+    }
     if(action==='delete'){
       if(storage!=='local')return deny()
       if(!row)return reply({deleted:true})
@@ -222,8 +243,8 @@ export async function passwordRecovery(request,env,{origin=recoveryOrigin(reques
       .bind(rev,serialized,capsule,account,journal,revision,owner).first():
       prepared.length?await read(`INSERT OR IGNORE INTO password_recovery(account,version,revision,owner,questions,capsule)
         SELECT ?,?,?,?,?,? WHERE ${recoveryGeneration}=?
-          AND NOT EXISTS (SELECT 1 FROM password_recovery_retired WHERE account=? AND version=?)
-        RETURNING revision`).bind(account,journal,rev,owner,serialized,capsule,account,generation,account,journal).first():{revision:null}
+          AND NOT EXISTS (SELECT 1 FROM password_recovery_retired WHERE account=? AND version IN (?,?))
+        RETURNING revision`).bind(account,journal,rev,owner,serialized,capsule,account,generation,account,journal,retiredAttempt).first():{revision:null}
     return saved?reply({revision:saved.revision,questions:publicQuestions(prepared)}):conflict()
   }catch{return unavailable()}
 }

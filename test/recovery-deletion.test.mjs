@@ -31,6 +31,7 @@ async function fixture({enrolled=true}={}){
   const localStorage={getItem:key=>values.get(key)??null,setItem:(key,value)=>values.set(key,value),removeItem:key=>values.delete(key)}
   const edits=[],logins=[]
   const ctx={
+    db:env.PASSWORD_RECOVERY_DB,send,
     googleRecovery:null,recoveryEditor:null,openRecoveryAfterUnlock:false,canUseDevice:()=>false,
     beginRecoveryLogin:(action,mode)=>logins.push([action,mode]),
     recoveryPanel:(_,actions)=>ctx.panel={...actions,submitPassword:actions.verify,open:true,verify(){},edit:(...args)=>edits.push(args),
@@ -42,7 +43,7 @@ async function fixture({enrolled=true}={}){
     async recoveryRequest(action,details){
       requests.push([action,details.account,details.version])
       await ctx.beforeRequest?.(action,details)
-      const result=await recoveryRequest(action,details,send)
+      const result=await recoveryRequest(action,details,ctx.send)
       await ctx.afterRequest?.(action,details)
       return result
     },
@@ -240,9 +241,11 @@ test('a late question response cannot reopen a closed editor or overwrite anothe
   f.ctx.panel.open=true
   f.ctx.afterRequest=null
   await f.ctx.loadQuestionEditor(next)
+  const attempt=f.ctx.recoveryEditor.attempt
+  assert.ok(attempt)
   f.ctx.afterRequest=()=>f.signIn('other')
   await assert.rejects(f.ctx.panel.save(questions),/changed/)
-  assert.deepEqual(JSON.parse(f.values.get(statusKey)),{storage:'local',version:next.salt,account:f.owner,pending:true})
+  assert.deepEqual(JSON.parse(f.values.get(statusKey)),{storage:'local',version:next.salt,account:f.owner,pending:true,attempt})
   assert.equal(f.ctx.recoverySession('local'),null)
   assert.equal(f.rows().length,1)
 })
@@ -350,7 +353,7 @@ test('a first local enrollment needs durable tracking before sending the journal
 test('a lost first reply, expired editor, closed tab or failed final write cannot orphan recovery on deletion',async()=>{
   for(const interruption of ['lost','expired','closed','changed','storage']){
     const {ctx,values,owner,rows,remove,requests,confirmations,jobs}=await firstEnrollment()
-    const marker={storage:'local',version:next.salt,account:owner,pending:true}
+    const marker={storage:'local',version:next.salt,account:owner,pending:true,attempt:ctx.recoveryEditor.attempt}
     const write=ctx.localStorage.setItem
     const status={}
     ctx.$=id=>id==='securityStatus'?status:{close(){}}
@@ -447,4 +450,81 @@ test('a local password change cannot commit across first enrollment without its 
   assert.throws(()=>ctx.checkLocalRotation(prior.salt),/changed in another tab/)
   await ctx.queueRecoveryRotation('local',ctx.recoveryAccount(),next,prior)
   ctx.checkLocalRotation(prior.salt)
+})
+
+// Lose the client connection after validation, while SQLite has yet to execute the insert.
+// Only the first save is paused. Subsequent requests reach the same database normally.
+for(const action of ['deletion','reopening the editor','offline password rotation']){
+  test('an in-flight first enrollment cannot leave active recovery after '+action,async()=>{
+    const {ctx,rows,remove,jobs,values}=await firstEnrollment()
+    const {db,send}=ctx,prepare=db.prepare.bind(db)
+    const paused=Promise.withResolvers(),resume=Promise.withResolvers()
+    let response,waiting=false
+    db.prepare=sql=>{
+      const statement=prepare(sql)
+      if(/^INSERT(?: OR IGNORE)? INTO password_recovery\s*\(/i.test(sql.trim())){
+        const first=statement.first.bind(statement)
+        statement.first=async()=>{
+          waiting=true
+          paused.resolve()
+          await resume.promise
+          return first()
+        }
+      }
+      return statement
+    }
+    ctx.send=async(path,init)=>{
+      if(JSON.parse(init.body).action!=='save')return send(path,init)
+      response=send(path,init)
+      await Promise.race([paused.promise,response])
+      db.prepare=prepare
+      ctx.send=send
+      throw Error('Client disconnected')
+    }
+    try{
+      await assert.rejects(ctx.panel.save(questions),/Reopen Password recovery/)
+      assert(waiting,'The service must reach the first enrollment insert before disconnecting')
+      ctx.panel.close()
+      ctx.googleRecovery=ctx.lastRecoveryStatus=null
+      assert.equal(rows().length,0)
+      if(action==='deletion'){
+        await remove()
+        assert.equal(jobs.length,1)
+      }else if(action==='reopening the editor'){
+        ctx.panel.open=true
+        await ctx.loadQuestionEditor(next)
+      }else{
+        ctx.navigator.onLine=false
+        await ctx.queueRecoveryRotation('local',ctx.recoveryAccount(),next,prior)
+        ctx.keys=await importMaterial(prior)
+        ctx.savedSalt=prior.salt
+        ctx.snapshot=JSON.stringify({mode:'local',blob:await seal([],ctx.keys)})
+        values.set(root,ctx.snapshot)
+        ctx.navigator.onLine=true
+        await ctx.completeRecoveryRotation()
+        assert(!values.has(root+':password-rotation:'+prior.salt))
+      }
+    }finally{
+      resume.resolve()
+    }
+    const reply=await response
+    assert.equal(reply.status,409)
+    assert.equal(rows().filter(row=>row.capsule).length,0)
+  })
+}
+
+test('failure to cancel an interrupted save preserves the local journal and allows a retry',async()=>{
+  const {ctx,remove,rows,jobs,values}=await firstEnrollment()
+  ctx.afterRequest=action=>{if(action==='save')throw Error('Lost reply')}
+  await assert.rejects(ctx.panel.save(questions))
+  const marker=values.get(statusKey)
+  ctx.beforeRequest=action=>{if(action==='cancel-enrollment')throw Error('Offline')}
+  await assert.rejects(remove(),/Offline/)
+  assert.equal(values.get(statusKey),marker)
+  assert.equal(rows().length,1)
+  assert.equal(jobs.length,0)
+  ctx.beforeRequest=null
+  await remove()
+  assert.equal(rows().length,0)
+  assert.equal(jobs.length,1)
 })
