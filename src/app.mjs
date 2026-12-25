@@ -50,7 +50,7 @@ import {rotateChats} from './chat-history.mjs'
 import {journal,view} from './journal.mjs'
 import {journalSync,journalWatch,syncRetries} from './journal-sync.mjs'
 import {mealConflict} from './web/meal-conflict.mjs'
-import { derive, material, importMaterial, seal, unseal, historyExtends, mergeHistory, change, summary } from './core.mjs'
+import { derive, material, importMaterial, seal, unseal, historyExtends, mergeHistory, summary } from './core.mjs'
 const $=id=>document.getElementById(id)
 const icon=id=>'<svg class="icon" aria-hidden="true"><use href="#'+id+'"/></svg>'
 document.querySelectorAll('[data-icon]').forEach(el=>el.outerHTML=icon(el.dataset.icon))

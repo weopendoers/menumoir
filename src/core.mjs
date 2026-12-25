@@ -174,9 +174,3 @@ export function summary(events,day) {
   }
   return {meals,conflicts,total}
 }
-export async function reconcile(events,keys,remote,pass) {
-  if(!remote) return {events,keys,push:true}
-  const existing=await openJournalFile(remote,pass||keys)
-  const merged=mergeHistory(existing.events,events)
-  return {events:merged,keys:existing.keys,push:historyExtends(existing.events,merged)}
-}
