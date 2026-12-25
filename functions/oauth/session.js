@@ -14,6 +14,16 @@ export async function session(request,env,send=fetch){
     const box=await envelope(secret,origin,client)
     const data=await request.json().catch(()=>null)
     const fresh=typeof data?.code==='string'&&data.code.length<4096&&/^[\w-]{64}$/.test(data.verifier)
+    // A Picker grant cannot renew a session, change generation or unlock data.
+    // Return only the identity for comparison with the current Drive grant.
+    if(data?.folderSelection===true){
+      if(origin!==signInOrigin||!fresh||!data.code||Object.keys(data).length!==3)return denied()
+      const grant=await googleToken(env,{grant_type:'authorization_code',code:data.code,code_verifier:data.verifier,
+        redirect_uri:origin+'/oauth-return'},send,'https://www.googleapis.com/auth/drive.file')
+      if(grant.error)return tokenError(grant.error)
+      const owner=await googleIdentity(grant.access_token,send)
+      return reply({accountId:owner.permissionId})
+    }
     const recoveryOnly=data?.recoveryOnly===true
     if(recoveryOnly&&(!fresh||data.passwordRecovery!==true))return denied()
     let proof,user,state,value

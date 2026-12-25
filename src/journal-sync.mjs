@@ -4,12 +4,13 @@ import {historyExtends,mergeHistory} from './core.mjs'
 // shares the queue with saves. A session change invalidates outstanding replies.
 export function journalSync({serial,history,exchange,commit,failed,updated}){
   let active
-  function request(){
+  function request(interactive=false){
     if(active){
       active.requested=true
+      active.interactive ||= interactive
       return active.promise
     }
-    const job=active={requested:false}
+    const job=active={requested:false,interactive}
     const current=()=>job===active
     const check=()=>{
       if(!current())throw Error('Journal session changed.')
@@ -19,7 +20,9 @@ export function journalSync({serial,history,exchange,commit,failed,updated}){
         do{
           check()
           job.requested=false
-          const result=await exchange(history(),check)
+          const allowSelection=job.interactive
+          job.interactive=false
+          const result=await exchange(history(),check,allowSelection)
           check()
           await serial(async()=>{
             check()

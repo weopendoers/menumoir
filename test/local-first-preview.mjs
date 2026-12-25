@@ -18,7 +18,7 @@ import {drive} from '../src/drive.mjs'
 import {openAI} from '../src/openai.mjs'
 import {protectDevice,registerDevice} from '../src/passkey.mjs'
 import {today,zone} from '../src/web/ui.mjs'
-import {insert,listing} from './drive-fixture.mjs'
+import {authorizedDrive,insert,listing} from './drive-fixture.mjs'
 import {authenticator} from './passkey-fixture.mjs'
 
 const port=Number(process.env.PORT||47967)
@@ -86,7 +86,7 @@ const setupPage=`<!doctype html><html lang="en"><meta charset="utf-8"><meta name
 <script type="module" src="/fixture/setup.js"></script></html>`
 
 const folderType='application/vnd.google-apps.folder'
-const driveFiles=new Map()
+const driveFiles=authorizedDrive()
 function seed(id,name,role,parent,mimeType,contents='',properties={}){
   driveFiles.set(id,{id,name,version:'1',ownedByMe:true,shared:false,mimeType,parents:[parent],contents,
     appProperties:{menumoir:namespace,role,...properties}})

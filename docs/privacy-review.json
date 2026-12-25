@@ -1,57 +1,18 @@
 {
   "evidence": {
-    "base": "917a6ca0adfe02cd792c794b983002ae68d23acd",
-    "digest": "9f8fa25092fb9ab222fc8dec579ee8b2feca30f7bc3ba143e7d09092e8b6fe88",
+    "base": "8ee60002adbcad9f45b8553808090c4eac277d42",
+    "digest": "3cc85afe0e1016bc966f2832beace9f76ad0b072da3c7ea931a5f6839256a37a",
     "changes": [
-      {
-        "path": ".github/deploy/release.mjs",
-        "change": "modified",
-        "categories": [
-          "network",
-          "permissions",
-          "storage",
-          "release"
-        ]
-      },
-      {
-        "path": "build.mjs",
-        "change": "modified",
-        "categories": [
-          "network",
-          "permissions",
-          "release"
-        ],
-        "newHosts": [
-          "menumoir-pwa-preview.pages.dev",
-          "menumoir.weopendoers.org"
-        ]
-      },
       {
         "path": "functions/oauth-return.js",
         "change": "modified",
         "categories": [
           "network",
           "permissions",
-          "storage"
-        ],
-        "oldHosts": [
-          "menumoir-pwa-preview.pages.dev"
-        ]
-      },
-      {
-        "path": "functions/oauth/deletion-auth.js",
-        "change": "modified",
-        "categories": [
-          "network",
-          "permissions"
-        ],
-        "oldHosts": [
-          "menumoir-pwa-preview.pages.dev",
-          "menumoir.weopendoers.org"
-        ],
-        "newHosts": [
-          "menumoir-pwa-preview.pages.dev",
-          "menumoir.weopendoers.org"
+          "encryption",
+          "storage",
+          "defaults",
+          "dependencies"
         ]
       },
       {
@@ -60,22 +21,16 @@
         "categories": [
           "network",
           "permissions",
-          "encryption",
+          "storage",
           "defaults",
           "costs"
+        ],
+        "newHosts": [
+          "www.googleapis.com"
         ]
       },
       {
         "path": "scripts/pinned-build.mjs",
-        "change": "modified",
-        "categories": [
-          "permissions",
-          "storage",
-          "release"
-        ]
-      },
-      {
-        "path": "server.mjs",
         "change": "modified",
         "categories": [
           "permissions",
@@ -86,53 +41,76 @@
         "path": "src/app.mjs",
         "change": "modified",
         "categories": [
-          "encryption",
-          "aiPromptsAndFields"
-        ]
-      },
-      {
-        "path": "src/oauth-return.html",
-        "change": "removed",
-        "categories": [
-          "permissions",
+          "network",
+          "storage",
+          "aiPromptsAndFields",
           "defaults",
-          "dependencies"
+          "costs"
         ]
       },
       {
-        "path": "src/oauth-return.js",
-        "change": "removed",
+        "path": "src/choose-parent.mjs",
+        "change": "added",
+        "categories": [
+          "network",
+          "permissions",
+          "encryption",
+          "storage",
+          "aiPromptsAndFields",
+          "defaults",
+          "costs"
+        ],
+        "newHosts": [
+          "accounts.google.com",
+          "drive.google.com",
+          "menumoir.weopendoers.org",
+          "www.googleapis.com"
+        ]
+      },
+      {
+        "path": "src/connect.html",
+        "change": "modified",
+        "categories": [
+          "encryption",
+          "storage"
+        ]
+      },
+      {
+        "path": "src/drive-folder.mjs",
+        "change": "modified",
         "categories": [
           "permissions",
           "storage",
-          "aiPromptsAndFields"
+          "aiPromptsAndFields",
+          "defaults"
         ]
       },
       {
-        "path": "src/offline-auth.mjs",
+        "path": "src/drive.mjs",
         "change": "modified",
         "categories": [
           "network",
           "permissions",
-          "aiPromptsAndFields",
+          "storage",
+          "defaults",
+          "costs"
+        ]
+      },
+      {
+        "path": "src/journal-sync.mjs",
+        "change": "modified",
+        "categories": [
+          "storage",
           "defaults"
-        ],
-        "oldHosts": [
-          "menumoir-pwa-preview.pages.dev",
-          "menumoir.weopendoers.org"
-        ],
-        "newHosts": [
-          "menumoir.weopendoers.org"
         ]
       },
       {
         "path": "src/privacy.html",
         "change": "modified",
         "categories": [
-          "permissions",
           "encryption",
           "storage",
-          "costs"
+          "defaults"
         ]
       },
       {
@@ -140,23 +118,31 @@
         "change": "modified",
         "categories": [
           "permissions",
-          "encryption",
           "storage",
+          "defaults",
           "costs",
           "release"
+        ]
+      },
+      {
+        "path": "src/ui.css",
+        "change": "modified",
+        "categories": [
+          "storage",
+          "defaults"
         ]
       }
     ]
   },
   "disclosure": {
-    "aiPromptsAndFields": "The removed fields only selected a Google redirect. AI prompts, providers, inputs and outputs stay unchanged.",
-    "costs": "No paid AI requests, new services or changes to VIP quota. Synthetic checks use the existing release workflow.",
-    "defaults": "Both official routes keep direct same-tab sign-in. New sign-ins require version 1.14.2 or later on the official site. Offline access and the choice of when to update remain available.",
-    "dependencies": "Two static fallback files were retired. The existing Pages Function handles direct sign-in. No packages or third-party scripts were added.",
-    "encryption": "The official callback still requires the initiating tab to verify one-use state and provide the PKCE verifier. Existing origin-bound tickets, encrypted journals, recovery material and backups retain their formats.",
-    "network": "Only the official host receives and exchanges new Google codes. The preview callback rejects requests without a redirect. Temporary hosting rules point the two preview entry pages to the official site. Both hostnames were already in use. No new journal recipients.",
-    "permissions": "The same OAuth client and Drive scopes remain. Retire only the preview redirect registration. Google consent, current session renewal, recovery and deletion checks retain their scope.",
-    "release": "Version 1.14.3 removes the relay selector and static callback. Check both direct routes, rejection on the hosting alias and absence of retired assets. Restore the recorded 1.14.2 deployment before restoring the prior registration if required.",
-    "storage": "The old callback no longer stores a return in the preview tab. The main site still consumes pending sign-in data once and rejects expired attempts. No data is moved or deleted. Keep browser storage and export local records before switching origins."
+    "aiPromptsAndFields": "The prompt asks the user for a Drive folder. Fields for the selection, folder lookup and OAuth exchange go to Google and the Menumoir host. They add no AI inputs, calls or provider instructions.",
+    "costs": "The extra authorization, identity check and folder verification use network data and Google API requests. They make no paid AI calls and consume no VIP quota.",
+    "defaults": "Drive sync remains optional. New and recreated journals reuse a visible private OpenDoers folder. If it is hidden, setup asks for selection and pauses on cancellation. Background attempts can wait for Sync now. The app no longer creates an outer folder on an empty search.",
+    "dependencies": "The picker depends on the Google Picker redirect flow, a browser tab with BroadcastChannel access to the same profile, and the existing Pages callback and session service. No external script or package is loaded into the journal.",
+    "encryption": "The selection uses a one-time state, a verifier and an S256 challenge. A short-lived grant verifies the Google account. Journal and backup encryption, passwords and encrypted key storage keep their existing formats.",
+    "network": "From an explicit button, accounts.google.com handles folder consent. A separate link opens drive.google.com. Google sends the selected ID and one-use code to the primary Menumoir callback. The session service exchanges the code with Google and returns the account identifier for comparison. Drive requests recheck the destination. No journal contents go through the callback.",
+    "permissions": "The separate picker requests only drive.file for items the user selects. The ordinary Drive session still needs drive.file and drive.appdata. Only a private owned top-level OpenDoers folder can become the destination. The user can cancel or decline access.",
+    "release": "Ship the callback, session service and web app together after verifying the Google Picker configuration and account handoff. Older cached versions can still create folders. The pinned offline edition omits the picker. No data format upgrade is needed.",
+    "storage": "An app-private property on each new Menumoir folder records its parent ID in Drive. Existing nested legacy journals retain their location. The temporary code and verifier stay out of persistent app storage. The selection expires after five minutes. The publisher and sibling folders remain outside account deletion."
   }
 }

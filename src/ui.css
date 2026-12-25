@@ -460,3 +460,12 @@ dialog.ai-review[open]{display:flex;flex-direction:column;padding:0;overflow:hid
 #appUpdates #updateResult.error{color:#9e3d20}
 #appUpdates #updateResult:empty{display:none}
 #installContent #instructions{border-top:1px solid var(--line);margin-top:12px}
+
+dialog.drive-destination{width:min(92vw,440px);max-height:90dvh;padding:clamp(18px,5vw,26px);border:1px solid var(--line);border-radius:20px;background:var(--white);color:var(--ink);overflow-wrap:anywhere}
+.drive-destination::backdrop{background:#122a2280}
+.drive-destination h2{font-weight:650;font-size:1.32rem;line-height:1.2;margin:0}
+.drive-destination p{font-size:15px;line-height:1.5;margin:14px 0}
+.drive-destination a{display:inline;color:var(--green);text-decoration:underline}
+.drive-destination [role=status]{font-size:14px;color:var(--muted)}
+.drive-destination div{display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end}
+.drive-destination button{min-height:44px}

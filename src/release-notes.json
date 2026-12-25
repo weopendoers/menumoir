@@ -254,6 +254,14 @@
       "changes": "The old sign-in address has retired. Open menumoir.weopendoers.org and use version 1.14.2 or later to connect Google Drive. Update older installations without clearing browser data.",
       "privacy": "Only the official site accepts Google sign-in codes. Your existing sessions, Google permissions and encrypted journal format stay the same.",
       "cost": "This update uses no AI credit or VIP quota."
+    },
+    {
+      "version": 34,
+      "displayVersion": "1.15",
+      "title": "Use one OpenDoers folder in Google Drive",
+      "changes": "When you start or recreate a journal, Menumoir reuses OpenDoers in My Drive. If Google needs your permission, choose the folder in a new tab. Create it in Drive only if it is missing. Menumoir no longer creates a second OpenDoers folder.",
+      "privacy": "Google sends the selected folder ID and a one-time code to the Menumoir callback. Menumoir checks the account and records the parent ID on new journal folders. The same limited Drive permissions apply.",
+      "cost": "Folder selection makes no AI requests and uses no VIP quota."
     }
   ]
 }

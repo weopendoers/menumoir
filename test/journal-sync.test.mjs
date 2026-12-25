@@ -42,6 +42,21 @@ function device(history=[base]){
 }
 const tick=()=>new Promise(resolve=>setImmediate(resolve))
 
+test('only the explicitly requested exchange may ask for a Drive folder',async()=>{
+  const observed=[]
+  const sync=journalSync({serial:fn=>fn(),history:()=>[],
+    async exchange(events,check,interactive){
+      observed.push(interactive)
+      if(observed.length===1)void sync.request(true)
+      if(observed.length===2)void sync.request()
+      return {events}
+    },commit(){},failed:assert.fail,updated(){}})
+  await sync.request()
+  await sync.request(true)
+  await sync.request()
+  assert.deepEqual(observed,[false,true,false,true,false])
+})
+
 test('slow sync never holds the view or save queue, even during manual sync',async()=>{
   const d=device()
   const done=d.store.api('sync')

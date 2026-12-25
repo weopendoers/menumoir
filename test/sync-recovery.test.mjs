@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {insert,listing} from './drive-fixture.mjs'
+import {authorizedDrive,insert,listing} from './drive-fixture.mjs'
 import {drive} from '../src/drive.mjs'
 import {journalSync} from '../src/journal-sync.mjs'
 import {saveLocal,openLocal} from '../src/local-journal.mjs'
@@ -15,7 +15,7 @@ const check=()=>{}
 // Run the real local commit, Drive transport and background merge together.
 // The only simulated boundaries are storage, network and the edit queue.
 function network(){
-  const files=new Map(),sizes=[]
+  const files=authorizedDrive(),sizes=[]
   let intercept,onChangesRead
   async function request(url,options){
     const target=new URL(url)

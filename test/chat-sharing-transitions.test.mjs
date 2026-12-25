@@ -13,7 +13,7 @@ import {change,derive,unseal} from '../src/core.mjs'
 import {drive} from '../src/drive.mjs'
 import {saveLocal} from '../src/local-journal.mjs'
 import {openAI} from '../src/openai.mjs'
-import {insert,listing} from './drive-fixture.mjs'
+import {authorizedDrive,insert,listing} from './drive-fixture.mjs'
 
 const slot='Fictional journal',keys=await derive('Fictional local recovery')
 const app=readFileSync(new URL('../src/app.mjs',import.meta.url),'utf8')
@@ -141,7 +141,7 @@ function fixture(t,{initial,paused=false,mode='local',anchored=false,syncHistory
 }
 
 function fakeDrive(){
-  const files=new Map()
+  const files=authorizedDrive()
   const api=drive(async(address,options)=>{
     const url=new URL(address),id=url.pathname.split('/').at(-1)
     assert.equal(url.origin,'https://www.googleapis.com')

@@ -36,6 +36,7 @@ function pinMaximum(files){
 function customize(files,commit){
   for(const name of ['demo.html','sample.mjs','sample-journal.mjs','sample-chat.mjs','sample-settings.mjs','connect.html','connect.js','update.html','update.js','updates.mjs'])delete files[name]
   files['authorize.mjs']="export function connect(){throw Error('Drive is disabled in this copy.')}\n"
+  files['choose-parent.mjs']="export {connect as chooseParent} from './authorize.mjs'\n"
   files['offline-auth.mjs']="export {connect as begin,connect as exchange} from './authorize.mjs'\nexport const returning=()=>undefined,sameTab=()=>false\n"
   files['install.mjs']=replace(read('pinned-install.mjs'),'__PINNED_COMMIT__',commit)
   files['ai-privacy.mjs']=replace(files['ai-privacy.mjs'],'export function readAIPrivacy(',

@@ -38,9 +38,13 @@ A journal key change invalidates the browser copy. Re-enter it after a Password 
 
 ## Google Drive location
 
-New visible journals use **My Drive / OpenDoers / Menumoir**. After unlock and sync, the app moves its original top-level Menumoir folder as a unit. The folder ID, individual files, links and encryption stay the same. Existing clients can still find the files by their private tags. Keep both folders private. A separate OpenDoers folder can appear if another folder with that name lacks the app's private marker.
+New visible journals use **My Drive / OpenDoers / Menumoir**. Keep both folders private. Use **Settings → Storage & sync → Open in Google Drive** to find your current journal. Menumoir never creates the outer **OpenDoers** folder. If another app created it, Google’s file-specific access can hide it from Menumoir. When prompted, choose **Choose folder** and select that same folder in the Google tab using the connected Google account. If this is your first setup, check **My Drive** and create **OpenDoers** directly there only if it is missing. Canceling pauses setup without uploading the journal.
 
-Use **Settings → Storage & sync → Open in Google Drive** to find the verified folder. Renamed or already nested journals stay in place. If Drive declines a move, sync can continue in the original folder. Try **Sync now** again. Avoid copying individual files to a second folder. The app checks the current location before retrying. Hidden app data stays separate.
+The selection uses a separate Google authorization for file access. The callback receives the selected folder ID and a temporary code. Menumoir checks the Google account and verifies the private top-level folder before creating a journal there. New Menumoir folders store the selected parent ID in private Drive metadata. If access lapses, grant access to the same folder again. Restore a moved or trashed folder to its original location and retry **Sync now**. If multiple OpenDoers folders appear, check their contents and any other apps using them before making changes. Never delete a folder to troubleshoot sync.
+
+Starting over after deleting your data or account uses a fresh Menumoir journal under the same OpenDoers folder. Earlier journal folders may remain because they can contain unrelated files. Keep using the verified link to identify the active journal. Hidden app data stays separate.
+
+Older journals keep their original folder and file IDs. After unlock, sync moves an original top-level **Menumoir** folder as a unit only when it can verify one private **OpenDoers** destination. If the destination is unavailable or Drive declines the move, sync can continue in the original folder. Renamed or already nested older journals stay in place.
 
 ## Incremental Drive sync
 

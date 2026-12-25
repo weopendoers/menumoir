@@ -6,7 +6,7 @@ import {exportBackup,planRestore} from '../src/journal-backup.mjs'
 import {journalSync} from '../src/journal-sync.mjs'
 import {openLocal,saveLocal} from '../src/local-journal.mjs'
 import {applyUpdate} from '../src/meal-follow-up.mjs'
-import {insert,listing} from './drive-fixture.mjs'
+import {authorizedDrive,insert,listing} from './drive-fixture.mjs'
 
 const pass='Fictional storage source'
 const keys=await derive(pass)
@@ -102,7 +102,7 @@ test('large local history rewrites only the enriched block and stale saves leave
 })
 
 function driveStore(){
-  const files=new Map(),uploads=[]
+  const files=authorizedDrive(),uploads=[]
   const request=async(url,options)=>{
     const target=new URL(url)
     const id=target.pathname.split('/').at(-1)

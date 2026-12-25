@@ -1,5 +1,5 @@
-// Visible Drive files are identified by private app properties. A user-created
-// folder with the same name or an imported backup is never a sync target.
+// Private app properties identify journals. The publisher folder can belong
+// to a different app's Drive grant, so it cannot require a Menumoir marker.
 const folderType='application/vnd.google-apps.folder'
 const guide=`Menumoir • Your encrypted food journal
 
@@ -33,12 +33,21 @@ export function driveNames(generation){
   return {namespace,reference:namespace+' links',keys:prefix+' keys v1.enc',access:prefix+' access v1.json'}
 }
 
-export function visibleDrive({namespace,reference=namespace+' links',query,create,move,upload,readText}){
+export function visibleDrive({namespace,reference=namespace+' links',query,create,move,selectParent,upload,readText}){
   // Keep the parent outside each journal generation and its deletion inventory.
   const journalFilter="appProperties has { key='menumoir' and value='"+namespace+"' }"
-  const parentFilter="appProperties has { key='opendoers' and value='container' }"
+  const parentFilter="name = 'OpenDoers' and mimeType = '"+folderType+"'"
   const privateFolder=f=>f.mimeType===folderType&&folderLink(f.id)&&f.ownedByMe===true&&f.shared===false
-  const container=f=>f.appProperties?.opendoers==='container'&&f.name==='OpenDoers'&&privateFolder(f)
+  const candidate=f=>f.name==='OpenDoers'&&f.appProperties?.menumoir!==namespace
+  const container=f=>candidate(f)&&privateFolder(f)&&!f.appProperties?.menumoir&&f.id!=='root'&&
+    Array.isArray(f.parents)&&f.parents.length===1&&folderLink(f.parents[0])&&f.parents[0]!==f.id
+  const changed=()=>Error('Drive setup changed. Check your OpenDoers folder in My Drive and try again.')
+  const ambiguous=()=>Error('Multiple OpenDoers folders found in My Drive. Check for duplicates before syncing.')
+  const unsafe=()=>Error('Sync paused. Keep the OpenDoers folder private and owned by you.')
+  function requireParent(state){
+    if(state.root?.appProperties?.publisher&&!state.parent)
+      throw Error('Restore access to the original OpenDoers folder in My Drive and choose Sync now.')
+  }
   const props=role=>({menumoir:namespace,role})
   const metadata=(name,role,parent,mimeType)=>({name,parents:[parent],mimeType,appProperties:props(role)})
   const missing=()=>Error('A linked Drive file is missing or moved. Restore the original Menumoir folder and files from Trash before syncing. Your local copy is unchanged.')
@@ -47,9 +56,7 @@ export function visibleDrive({namespace,reference=namespace+' links',query,creat
       query('drive',"("+journalFilter+" or ("+parentFilter+" and 'root' in parents)) and trashed = false"),
       query('appDataFolder',"trashed = false and name = '"+reference+"'")
     ])
-    // Simultaneous first syncs can leave two empty containers. Pick the
-    // same private one on every device, without deleting either folder.
-    const parents=items.filter(container).sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0)
+    const parents=items.filter(candidate)
     const byRole=role=>items.filter(f=>f.appProperties?.menumoir===namespace&&f.appProperties.role===role)
     const roots=byRole('root'),journals=byRole('journal'),bins=byRole('backups'),notes=byRole('guide')
     if(roots.length>1||bins.length>1)throw Error('Multiple Menumoir folders found. Sync paused to protect your journal.')
@@ -62,40 +69,67 @@ export function visibleDrive({namespace,reference=namespace+' links',query,creat
     if(roots.concat(bins).some(f=>f.mimeType!==folderType)||journals.some(f=>f.mimeType!=='application/json'))throw missing()
     const linked=new Set(links.map(f=>f.appProperties?.journal))
     for(const id of linked)if(!journals.some(f=>f.id===id))throw missing()
-    if(items.some(f=>f.appProperties?.opendoers==='container'&&f.id===root?.parents?.[0]&&!privateFolder(f)))
-      throw Error('Sync paused. Keep the OpenDoers folder private and owned by you.')
     const parent=parents.find(f=>f.id===root?.parents?.[0])
-    return {parents,parent,root,bin,journals,chats:byRole('chat'),linked,hasGuide:notes.length>0}
+    if(parent&&!container(parent))throw unsafe()
+    const pinned=root?.appProperties.publisher
+    if(pinned&&(parents.length>1||parent&&parent.id!==pinned))throw changed()
+    return {parents,parent,root,bin,journals,chats:byRole('chat'),linked,links,notes,hasGuide:notes.length>0}
   }
-  async function destination(state,check){
-    if(state.parents.length)return state.parents[0]
+  // Folder authorization can take minutes. Resume only if every destination
+  // and source of the pending write still matches the authenticated snapshot.
+  function revision({root,bin,journals,chats,links,notes}){
+    return JSON.stringify([root,bin,...journals,...chats,...links,...notes].filter(Boolean)
+      .map(file=>[file.id,file.version,file.appProperties?.role,file.appProperties?.journal])
+      .sort(([a],[b])=>a<b?-1:a>b?1:0))
+  }
+  async function initialize(state,check,interactive){
+    const {parents,root}=state
+    if(parents.length>1)throw ambiguous()
+    if(parents.length&&!container(parents[0]))throw unsafe()
+    if(!parents.length&&!interactive)throw Error('Choose Sync now to select your OpenDoers folder in My Drive.')
     check()
-    let id
-    try{
-      id=await create({name:'OpenDoers',parents:['root'],mimeType:folderType,appProperties:{opendoers:'container'}})
-    }catch(error){
-      if(!state.root)throw error
+    const id=parents[0]?.id??await selectParent()
+    check()
+    if(!folderLink(id)||root&&root.appProperties.publisher!==id)
+      throw Error('Choose the original OpenDoers folder directly in My Drive.')
+    // Choosing a folder grants access but does not prove ownership or location.
+    // Check the active grant again after the selection and any competing setup.
+    async function bind(){
+      const fresh=await scan()
+      if(fresh.parents.length>1)throw ambiguous()
+      const parent=fresh.parents[0]
+      if(!parent||id!==parent.id||!container(parent))
+        throw Error('Choose a private folder named OpenDoers directly in My Drive on this Google account.')
+      if(revision(state)!==revision(fresh))throw changed()
+      if(root){
+        requireParent(fresh)
+        state.parent=fresh.parent
+        return
+      }
       check()
-      return
+      const fields=metadata('Menumoir','root',id,folderType)
+      fields.appProperties.publisher=id
+      const created=await create(fields)
+      const saved=await scan()
+      if(saved.root?.id!==created||saved.parent?.id!==id||saved.root.appProperties.publisher!==id)throw changed()
+      state.root=saved.root
+      state.parent=saved.parent
     }
-    const fresh=await scan()
-    if(fresh.root?.id===state.root?.id&&fresh.parents[0]?.id===id)return fresh.parents[0]
-    if(!state.root)throw Error('Could not verify one private OpenDoers folder. Check Google Drive and try Sync now.')
+    const locks=globalThis.navigator?.locks
+    return locks?locks.request('menumoir-drive-folder',bind):bind()
   }
   // Only relocate the original default folder. A manually organized journal
   // may have a parent outside drive.file access. Keep using its existing ID.
   async function organize(state,check){
     const {root}=state
-    if(state.parent||root.name!=='Menumoir'||root.parents?.length!==1)return
+    if(state.parent||state.parents.length!==1||root.name!=='Menumoir'||root.parents?.length!==1)return
     const original=root.parents[0]
-    const topLevel=()=>query('drive',"("+journalFilter+" or "+parentFilter+") and 'root' in parents and trashed = false")
+    const topLevel=()=>query('drive',"("+journalFilter+" or ("+parentFilter+")) and 'root' in parents and trashed = false")
     const unchanged=f=>f.id===root.id&&f.name===root.name&&f.parents?.[0]===original&&
       f.appProperties?.role==='root'&&privateFolder(f)
-    if(!(await topLevel()).some(unchanged))return
-    const parent=await destination(state,check)
-    if(!parent)return
-    const current=await topLevel()
-    if(!current.some(unchanged)||!current.some(f=>f.id===parent.id&&container(f)))return
+    const current=await topLevel(),parents=current.filter(candidate)
+    const parent=parents[0]
+    if(!current.some(unchanged)||parents.length!==1||parent.id!==state.parents[0].id||!container(parent))return
     check()
     try{await move(root.id,original,parent.id)}catch{
       // Drive may have accepted the move even when the response was lost.
@@ -105,16 +139,18 @@ export function visibleDrive({namespace,reference=namespace+' links',query,creat
     if(fresh.root?.id!==root.id||state.journals.some(file=>!fresh.journals.some(f=>f.id===file.id)))throw missing()
     state.parent=fresh.parent
   }
-  async function prepare(state,check){
+  async function reconnect(state,check,interactive=true){
+    if(state.root?.appProperties.publisher&&!state.parent)await initialize(state,check,interactive)
+    requireParent(state)
+  }
+  async function prepare(state,check,interactive=true){
     const folder=async(name,role,parent)=>{
       check()
       const id=await create(metadata(name,role,parent,folderType))
       return {id,name}
     }
-    if(!state.root){
-      state.parent=await destination(state,check)
-      state.root=await folder('Menumoir','root',state.parent.id)
-    }
+    if(!state.root)await initialize(state,check,interactive)
+    else await reconnect(state,check,interactive)
     state.bin??=await folder('Backups','backups',state.root.id)
     if(!state.hasGuide){
       check()
@@ -149,5 +185,5 @@ export function visibleDrive({namespace,reference=namespace+' links',query,creat
     return file
   }
   const backup=(state,name)=>metadata(name,'backup',state.bin.id,'application/json')
-  return {scan,prepare,organize,remember,snapshot,changes,chatSnapshot,backup}
+  return {scan,prepare,reconnect,requireParent,organize,remember,snapshot,changes,chatSnapshot,backup}
 }

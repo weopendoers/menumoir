@@ -41,12 +41,12 @@ function pendingRevisions(merged,visible,baseline,tail){
 
 // Each installation owns its checkpoint and changes file. Devices never overwrite each other.
 // A previously seen file anchors a journal to a particular Google account.
-export function drive(request=fetch,renew){
-  let client=scopedDrive(request,renew,0)
+export function drive(request=fetch,renew,chooseParent){
+  let client=scopedDrive(request,renew,0,chooseParent)
   function reset(generation){
     client.disconnect()
     if(!Number.isSafeInteger(generation)||generation<0)throw invalid()
-    client=scopedDrive(request,renew,generation)
+    client=scopedDrive(request,renew,generation,chooseParent)
   }
   return {
     ...Object.fromEntries(Object.keys(client).map(method=>[method,(...args)=>client[method](...args)])),
@@ -58,13 +58,23 @@ export function drive(request=fetch,renew){
 // A fresh authorization gets its own namespace and cache. Work started on a
 // disconnected client cannot continue using a later authorization or namespace.
 // Generation zero retains the original v1 file names and format.
-function scopedDrive(request,renew,driveGeneration){
+function scopedDrive(request,renew,driveGeneration,chooseParent){
   const {namespace:name,reference,keys:keyFile,access:accessName}=driveNames(driveGeneration)
   let ticket,renewing,authorization=0
   let token='',expires=0,replicas=new Map()
   const active=()=>!!token&&Date.now()<expires
   const available=()=>active()||!!(ticket&&renew)
-  function disconnect(){authorization++;token='';ticket=renewing=null;expires=0;replicas.clear()}
+  const lifetime=new AbortController()
+  function disconnect(){authorization++;token='';ticket=renewing=null;expires=0;replicas.clear();lifetime.abort()}
+  async function selectParent(){
+    if(!chooseParent)throw Error('Open Menumoir and select the private OpenDoers folder in My Drive to start sync.')
+    await ensure()
+    const bearer=token
+    if(lifetime.signal.aborted||!active())throw invalid()
+    const id=await chooseParent(bearer,lifetime.signal)
+    if(lifetime.signal.aborted||bearer!==token||!active())throw invalid()
+    return id
+  }
   function authorize(value,seconds,session){
     if(!value||!Number.isFinite(Number(seconds))||seconds<60)throw invalid()
     token=value;ticket=session
@@ -151,7 +161,7 @@ function scopedDrive(request,renew,driveGeneration){
     const params=new URLSearchParams({addParents:to,removeParents:from,fields:'id,parents'})
     await call(base+idPath(id)+'?'+params,{method:'PATCH',headers:{'Content-Type':'application/json'},body:'{}'})
   }
-  const visible=visibleDrive({namespace:name,reference,query,create,move,upload:async(...args)=>(await uploadFile(...args)).id,readText})
+  const visible=visibleDrive({namespace:name,reference,query,create,move,selectParent,upload:async(...args)=>(await uploadFile(...args)).id,readText})
   // This cheap foreground check cannot approve writes or replace the full
   // inventory. Always check links, ownership and permissions during a sync.
   async function journalChanged(count){
@@ -296,6 +306,7 @@ function scopedDrive(request,renew,driveGeneration){
     return JSON.parse(await read(anchor||info.files[0].id)).salt
   }
   function chatFiles(layout){
+    visible.requireParent(layout)
     const writers=new Set()
     for(const f of layout.chats){
       const writer=f.appProperties?.writer
@@ -343,7 +354,7 @@ function scopedDrive(request,renew,driveGeneration){
     check()
     return merged
   }
-  async function plan(info,access){
+  async function plan(info,access,check){
     const keyFiles=await list(keyFile)
     if(keyFiles.length>1)throw Error('Conflicting key files. No changes made.')
     const changes=[]
@@ -359,7 +370,9 @@ function scopedDrive(request,renew,driveGeneration){
     }
     for(const file of info.files)await inspectFile(file,name)
     if(keyFiles.length)await inspectFile(keyFiles[0],keyFile,purpose)
-    for(const file of chatFiles(await visible.scan()))await inspectFile(file,'Chats.enc',chatPurpose)
+    const layout=await visible.scan()
+    await visible.reconnect(layout,check)
+    for(const file of chatFiles(layout))await inspectFile(file,'Chats.enc',chatPurpose)
     return changes
   }
   async function finish(changes,access,check){
@@ -381,7 +394,7 @@ function scopedDrive(request,renew,driveGeneration){
     }
     if(!record)throw Error('Journal protection settings are unavailable.')
     const access=await (recoveryMaterial?accessFromMaterial(record,recoveryMaterial):openAccess(record,pass))
-    const changes=await plan(info,access)
+    const changes=await plan(info,access,check)
     await finish(changes,{...access,record},check)
     const remote=await inspect(access.keys,anchor)
     return {...remote,history:access.history}
@@ -396,7 +409,7 @@ function scopedDrive(request,renew,driveGeneration){
     // Prove the old key against the actual journal before committing any change.
     await openJournalFile(await read(anchor),prior.keys||await importMaterial(prior.current))
     const access=await prepareAccess(account,record?.anchor||anchor,prior,newPass,nextMaterial)
-    const changes=await plan(info,access)
+    const changes=await plan(info,access,check)
     const latest=await accessFile()
     if(latest.file?.id!==file?.id||latest.record?.history!==record?.history)throw Error('Protection settings changed. Reopen before saving.')
     check()
@@ -454,7 +467,7 @@ function scopedDrive(request,renew,driveGeneration){
     const events=legacy.length?mergeHistory(visibleEvents,legacy.flatMap(f=>histories.get(f.id))):visibleEvents
     return {events,visibleEvents,histories,encryptedBytes,keys,files,layout}
   }
-  async function sync({events,keys,pass,anchor,writer,check,expected}){
+  async function sync({events,keys,pass,anchor,writer,check,expected,interactive=true}){
     const remote=await inspect(pass||keys,anchor)
     if(expected&&!sameHistory(remote.events,expected))
       throw Error('Drive changed. Review your transfer again.')
@@ -499,7 +512,7 @@ function scopedDrive(request,renew,driveGeneration){
       if(useTail&&remote.encryptedBytes+data.length>journalLimit)checkEnvelope(await seal(merged,key))
     }
     const existing=!!layout.root
-    await visible.prepare(layout,check)
+    await visible.prepare(layout,check,interactive)
     if(migrating)await saveBackup(layout,remote.events,key,'before migration',check)
     if(needsUpload){
       const {record}=await accessFile()
@@ -512,6 +525,7 @@ function scopedDrive(request,renew,driveGeneration){
     if(journals.some(f=>!layout.linked.has(f.id))){
       // Do not confirm migration until a fresh discovery can find the copies.
       const verified=await visible.scan()
+      visible.requireParent(verified)
       if(verified.root?.id!==layout.root.id||verified.bin?.id!==layout.bin.id||!verified.hasGuide||
         journals.some(f=>!verified.journals.some(v=>v.id===f.id)))
         throw Error('Drive has not confirmed the new folder yet. Try Sync now.')

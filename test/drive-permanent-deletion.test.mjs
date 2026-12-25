@@ -5,7 +5,7 @@ import {drive} from '../src/drive.mjs'
 import {cleanDrive} from '../functions/lib/drive-deletion.js'
 import {accountHash} from '../functions/oauth/deletion-auth.js'
 import {driveNames} from '../src/drive-folder.mjs'
-import {insert,listing} from './drive-fixture.mjs'
+import {publisher,insert,listing} from './drive-fixture.mjs'
 
 const owner='synthetic-owner'
 const account=await accountHash(owner)
@@ -65,8 +65,8 @@ function mock(rows=[]){
       files:list.slice(start,next).map(({contents,...file})=>file),...(next<list.length&&{nextPageToken:String(next)})
     })
   }
-  const client=(generation=0)=>{
-    const cloud=drive(request)
+  const client=(generation=0,chooseParent)=>{
+    const cloud=drive(request,undefined,chooseParent)
     cloud.authorize('test',3600,undefined,generation)
     return cloud
   }
@@ -156,7 +156,7 @@ test('deletion validates the expected account and retries safely after an interr
 })
 
 test('a fresh generation ignores stale anchors, data, secrets and links from older clients',async()=>{
-  const m=mock()
+  const m=mock([publisher()])
   const old=m.client(),fresh=m.client(2)
   const writer=crypto.randomUUID()
   const oldMeal=change([],crypto.randomUUID(),{name:'Old synthetic meal',local:'2026-12-19T09:15',zone:'UTC',
@@ -182,6 +182,34 @@ test('a fresh generation ignores stale anchors, data, secrets and links from old
   assert.equal((await m.sweep()).complete,true)
   assert.equal((await m.client().account()).count,0)
   assert.equal((await m.client(2).account()).count,0)
+})
+
+test('deletion and account recreation reuse one publisher without touching sibling data',async()=>{
+  const original=publisher(),sibling={...publisher('other'),name:'Sibling',parents:[original.id]}
+  const m=mock([structuredClone(original),structuredClone(sibling)])
+  const state={keys,events:[],writer:crypto.randomUUID(),check}
+  const before=await m.client().sync(state)
+  assert.equal((await m.sweep()).complete,true)
+  assert.equal(m.files.has(before.anchor),false)
+  assert.deepEqual(m.files.get(original.id),original)
+  assert.deepEqual(m.files.get(sibling.id),sibling)
+  // Reconnecting the same account may require granting access again.
+  m.files.delete(original.id)
+  let selected=0
+  const api=m.client(1,async()=>{
+    selected++
+    m.files.set(original.id,structuredClone(original))
+    return original.id
+  })
+  const after=await api.sync(state)
+  const again=await m.client(1).sync({...state,anchor:after.anchor})
+  assert.equal(selected,1)
+  assert.equal(again.verified.folder,after.verified.folder)
+  assert.notEqual(after.anchor,before.anchor)
+  assert.notEqual(after.verified.folder,before.verified.folder)
+  for(const result of [before,after])assert.deepEqual(m.files.get(result.verified.folder).parents,[original.id])
+  assert.deepEqual([...m.files.values()].filter(f=>f.name==='OpenDoers'),[original])
+  assert.deepEqual(m.files.get(sibling.id),sibling)
 })
 
 test('remembered Drive authorization renews before access and rejects a changed generation',async()=>{

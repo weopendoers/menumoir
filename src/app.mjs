@@ -2,6 +2,7 @@ import {maximumState,checkMaximum,changeMaximum,guardPersonal,maximumSuffix,maxi
   changedNotice,protectUpdates,protectSchedule} from './maximum-privacy.mjs'
 import {reserveReport,periodId} from './automatic.mjs'
 import {folderLink} from './drive-folder.mjs'
+import {chooseParent} from './choose-parent.mjs'
 import {readableJournal} from './exports.mjs'
 import {planArchive} from './yummary-transfer.mjs'
 import {activeMeals,digest,receiver,replacement} from './transfer.mjs'
@@ -66,7 +67,7 @@ const pendingRemoval=()=>pendingDeletion(localStorage)
 const retiredKey=profile=>profile+':retired-generation'
 const retired=()=>localStorage.getItem(retiredKey(slot))!==null
 let slot=accounts.previous(),account='',remembered=false
-const newDrive=()=>drive(fetch,ticket=>exchange({ticket}))
+const newDrive=()=>drive(fetch,ticket=>exchange({ticket}),(token,signal)=>chooseParent(token,signal,clientId))
 let cloud=newDrive(),googleRecovery,resetMaterial,recoveryEditor,lastRecoveryStatus,openRecoveryAfterUnlock=false
 let aiPrivacy,editingPrivacy
 const maximum=()=>maximumState(localStorage,slot)
@@ -349,7 +350,7 @@ function driveControls(){
     const visible=metadata.visibleCount
     $('linkStatus').textContent+=visible?' Found '+visible+' encrypted journal '+(visible===1?'file':'files')+' in My Drive.':
       metadata.count?' Found a private journal. Unlock to copy it to My Drive and keep the originals.':
-      ' No journal found. Your first sync will create My Drive / OpenDoers / Menumoir.'
+      ' No journal found. Your first sync uses My Drive / OpenDoers / Menumoir. You may need to select OpenDoers.'
   }
   if(home&&ready&&membership()?.state.active)$('linkStatus').textContent+=' VIP available. Choose your quota in Settings → AI.'
   if(home&&ready&&membership()?.state.unavailable&&viaInvite)$('linkStatus').textContent+=' VIP unavailable. Reconnect to try again.'
@@ -771,7 +772,7 @@ function unlockWithFaceID(continuation){
 function storageInfo(){
   const use=$('storage').value==='drive'
   $('storageHint').textContent=use?
-    'Connect Google Drive to open a synced journal or create one in My Drive / OpenDoers / Menumoir. Allow file and private app data access for sync. Existing hidden journals are copied after unlock.':
+    'Connect Google Drive to open a synced journal or create one in My Drive / OpenDoers / Menumoir. Allow file and private app data access for sync. If asked, select your OpenDoers folder. Existing hidden journals are copied after unlock.':
     'Journal entries stay in this browser. Export a backup before switching devices.'
   driveControls()
 }
@@ -1548,7 +1549,7 @@ function requestSync(manual=false){
   connected=false
   syncError=''
   notify('Saved locally. Syncing with Google Drive…',true)
-  const pending=background.request()
+  const pending=background.request(manual)
   privacy.refreshSummary()
   refresh.sync(status())
   displayProof()
@@ -2577,11 +2578,11 @@ const store=journal({history:()=>events,save,scheduleRoutes,
   sync:()=>requestSync(true),status,model:()=>defaultModel,connectedModels,analyze,reserve,deferReports:()=>firstSync})
 const background=journalSync({
   history:()=>events,serial:store.serial,
-  async exchange(snapshotEvents,guard){
+  async exchange(snapshotEvents,guard,interactive){
     const check=()=>{guard();checkTab()}
     const run=async()=>{
       check()
-      return cloud.sync({events:snapshotEvents,keys,writer,anchor,check})
+      return cloud.sync({events:snapshotEvents,keys,writer,anchor,check,interactive})
     }
     // Fetch the independent key file alongside the journal. Apply it only
     // after the account, session and merged journal have passed their checks.

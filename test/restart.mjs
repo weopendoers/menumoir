@@ -1,4 +1,4 @@
-import {insert,listing} from './drive-fixture.mjs'
+import {authorizedDrive,insert,listing} from './drive-fixture.mjs'
 // Disposable, loopback-only browser rehearsal. All accounts, tokens and files are synthetic.
 import {createServer} from 'node:http'
 import {extname} from 'node:path'
@@ -28,7 +28,7 @@ const files=bundle('123-test.apps.googleusercontent.com',output=>{
   output['drive.mjs']=output['drive.mjs'].replaceAll('https://www.googleapis.com',origin)
 })
 const profiles=['admin','guest','second']
-const stores=new Map(profiles.map(p=>[p,new Map()]))
+const stores=new Map(profiles.map(p=>[p,authorizedDrive()]))
 const env={DB:fixtureDB(),MEMBERSHIP_SECRET:'0'.repeat(64),PASSWORD_RECOVERY_DB:recoveryDB(),PASSWORD_RECOVERY_SECRET:'1'.repeat(64)}
 
 if(rehearsal){
