@@ -395,7 +395,6 @@ dialog .nutrient .bar{margin-right:4px}
 }
 .pending-option{display:flex;align-items:center;gap:8px}
 .pending-option input{width:auto;margin:0}
-.report-queue-status{background:#eef4e9;border-radius:12px;padding:12px}
 
 /* Meal review and follow-ups */
 .meal-actions{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:10px;margin-bottom:10px}
