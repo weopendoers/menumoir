@@ -476,6 +476,7 @@ test('a local password change cannot commit across first enrollment without its 
   queued()
   ctx.localStorage.setItem(statusKey,JSON.stringify({version:next.salt,storage:'local',account:'b'.repeat(64),count:1}))
   assert.throws(queued,/changed in another tab/)
+  assert.equal(ctx.localStorage.getItem(root+':password-rotation:'+prior.salt),null)
   assert.throws(await ctx.localRotationGuard(changedKeys),/changed in another tab/)
 })
 
@@ -569,6 +570,21 @@ test('cancelling enrollment in another tab invalidates a prepared Password chang
   await ctx.loadQuestionEditor(next)
   assert(!values.has(statusKey))
   assert.throws(check,/changed in another tab/)
-  assert.throws(await ctx.localRotationGuard(changed),/changed in another tab/)
+  assert(!values.has(root+':password-rotation:'+prior.salt))
   assert.equal(rows().length,0)
+})
+
+test('a rejected change cannot remove a replacement rotation for the same salt',async()=>{
+  const {ctx,values,owner}=await firstEnrollment()
+  await ctx.panel.save(questions)
+  const key=root+':password-rotation:'+prior.salt
+  await ctx.queueRecoveryRotation('local',owner,next,prior)
+  const check=await ctx.localRotationGuard(await importMaterial(prior))
+  await ctx.queueRecoveryRotation('local',owner,next,prior)
+  const replacement=values.get(key)
+  values.delete(statusKey)
+  ctx.lastRecoveryStatus=null
+  assert.throws(check,/changed in another tab/)
+  assert.ok(replacement)
+  assert.equal(values.get(key),replacement)
 })

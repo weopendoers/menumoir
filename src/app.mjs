@@ -972,16 +972,22 @@ async function completeRecoveryRotation(verified){
 async function localRotationGuard(next){
   // An interrupted enrollment may have been replaced with a different
   // account since this tab prepared the rotation. Recheck at pointer commit.
-  const key=rotationSlot(next.salt),queued=localStorage.getItem(key)
+  const source=slot,key=rotationSlot(next.salt),queued=localStorage.getItem(key)
   const pending=queued===null?null:await unseal(queued,next,recoveryTag)
   return ()=>{
+    const conflict=()=>Error('Password recovery changed in another tab. Try changing your Password again.')
+    if(source!==slot||queued!==localStorage.getItem(key))throw conflict()
     const linked=recoveryAccount('local')
-    const changed=pending?
-      pending.storage!=='local'||pending.current.salt!==savedSalt||pending.next.salt!==next.salt||
-        (linked||pending.hadLocalLink)&&linked!==pending.linked:
-      linked&&recoverySupported()
-    if(changed||queued!==localStorage.getItem(key))
-      throw Error('Password recovery changed in another tab. Try changing your Password again.')
+    if(!pending){
+      if(linked&&recoverySupported())throw conflict()
+      return
+    }
+    if(pending.storage!=='local'||pending.current.salt!==savedSalt||pending.next.salt!==next.salt)throw conflict()
+    if((linked||pending.hadLocalLink)&&linked!==pending.linked){
+      // Only discard this uncommitted rotation. Keep replacement queues and the active version intact.
+      if(snapshot===localStorage.getItem(source)&&queued===localStorage.getItem(key))localStorage.removeItem(key)
+      throw conflict()
+    }
   }
 }
 function trackEnrollment(editor){
