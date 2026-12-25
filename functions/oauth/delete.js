@@ -1,49 +1,11 @@
-import {eraseDrive} from '../../src/drive-deletion.mjs'
+import {cleanDrive} from '../lib/drive-deletion.js'
 import {eraseAccountRecovery} from '../lib/password-recovery.js'
 import {validMode,validOperation} from '../../vip/deletion.mjs'
 import {accountHash,control,deletionReceipt,denied,driveAccountHash,envelope,googleIdentity,renewGoogle,
   reply,requestOrigin,serviceConfig,temporary,tokenError} from './deletion-auth.js'
 
-const files='https://www.googleapis.com/drive/v3/files'
 const commandError=state=>reply({error:state.error},state.status)
 const reauthenticate=()=>reply({error:'deletion_reauthenticate'},401)
-
-async function cleanDrive(proof,token,send){
-  const deadline=AbortSignal.timeout(20000)
-  const check=()=>deadline.throwIfAborted()
-  const call=async(url,method='GET')=>{
-    check()
-    const response=await send(url,{method,redirect:'manual',cache:'no-store',
-      headers:{Authorization:'Bearer '+token},signal:AbortSignal.any([deadline,AbortSignal.timeout(6000)])})
-    if(!response.ok&&response.status!==404)throw Error('Drive deletion request failed')
-    return response
-  }
-  const query=async spaces=>{
-    const result=[],seen=new Set()
-    let pageToken
-    do{
-      const search=new URLSearchParams({spaces,pageSize:'100',
-        fields:'nextPageToken,incompleteSearch,files(id,name,mimeType,parents,ownedByMe,appProperties)'})
-      if(pageToken)search.set('pageToken',pageToken)
-      const page=await (await call(files+'?'+search)).json()
-      if(!Array.isArray(page?.files)||page.files.some(file=>!file||typeof file!=='object')||page.incompleteSearch||
-        page.nextPageToken!=null&&(typeof page.nextPageToken!=='string'||seen.has(page.nextPageToken)))throw Error('Incomplete Drive listing')
-      result.push(...page.files)
-      pageToken=page.nextPageToken
-      if(pageToken)seen.add(pageToken)
-    }while(pageToken)
-    return result
-  }
-  const verifyAccount=async()=>{
-    check()
-    const user=await googleIdentity(token,send)
-    if(await accountHash(user.permissionId)!==proof.account)throw Error('Drive account changed')
-  }
-  return eraseDrive({query,check,verifyAccount,
-    remove:async id=>(await call(files+'/'+id,'DELETE')).ok,
-    exists:async id=>(await call(files+'/'+id+'?fields=id')).ok
-  })
-}
 
 async function revokeGoogle(refresh,send){
   const response=await send('https://oauth2.googleapis.com/revoke',{method:'POST',redirect:'manual',

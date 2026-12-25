@@ -193,7 +193,7 @@ test('account changes, wrong passwords, expired authorization and corrupt data f
   assert.equal(other.files.size,0)
   m.fail(401)
   await assert.rejects(a.sync(A),/Connect Google/)
-  assert(!a.active())
+  assert(!a.available())
   m.fail(0)
   const f=m.files.get(A.anchor)
   f.contents='{}'

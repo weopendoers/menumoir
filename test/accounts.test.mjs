@@ -46,7 +46,7 @@ test('trusted refresh keeps an encrypted tab grant scoped to one account and nev
   cloud.resume(await takeGrant(disk,a,key))
   assert.deepEqual(cloud.grant(),grant)
   cloud.resume({...grant,until:Date.now()-100})
-  assert(!cloud.active())
+  assert(!cloud.available())
   await keepGrant(disk,a,key,null)
   assert.equal(disk.getItem(a+':grant'),null)
 })

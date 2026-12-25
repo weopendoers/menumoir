@@ -2,9 +2,13 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {change,derive,seal} from '../src/core.mjs'
 import {drive} from '../src/drive.mjs'
+import {cleanDrive} from '../functions/lib/drive-deletion.js'
+import {accountHash} from '../functions/oauth/deletion-auth.js'
 import {driveNames} from '../src/drive-folder.mjs'
 import {insert,listing} from './drive-fixture.mjs'
 
+const owner='synthetic-owner'
+const account=await accountHash(owner)
 const folderType='application/vnd.google-apps.folder'
 const check=()=>{}
 const pass='Synthetic account example'
@@ -18,14 +22,17 @@ const folder=(id,role,parent)=>visible(id,role,{mimeType:folderType,parents:[par
 function mock(rows=[]){
   const files=new Map(rows.map(file=>[file.id,file]))
   const deletes=[],metadataReads=[],mediaReads=[],listPages=[]
-  const control={owner:'synthetic-owner',listPage:null,deleteItem:null,about:null,unlisted:new Set()}
+  const control={listPage:null,deleteItem:null,about:null,unlisted:new Set()}
   const request=async(url,options)=>{
     const u=new URL(url),id=u.pathname.split('/').at(-1),bearer=options.headers.Authorization
     assert.equal(u.origin,'https://www.googleapis.com')
     assert.equal(options.cache,'no-store')
-    assert.equal(options.credentials,'omit')
-    assert.match(bearer,/^Bearer test/)
-    if(id==='about')return Response.json({user:{permissionId:control.about?.()??control.owner}})
+    if(bearer==='Bearer test-cleanup')assert.equal(options.redirect,'manual')
+    else{
+      assert.equal(options.credentials,'omit')
+      assert.equal(bearer,'Bearer test')
+    }
+    if(id==='about')return Response.json({user:{permissionId:control.about?.()??owner}})
     if(options.method==='DELETE'){
       assert.notEqual(id,'files')
       assert.notEqual(id,'trash')
@@ -63,7 +70,8 @@ function mock(rows=[]){
     cloud.authorize('test',3600,undefined,generation)
     return cloud
   }
-  return {control,files,client,deletes,metadataReads,mediaReads,listPages,request}
+  const sweep=signal=>cleanDrive({account},'test-cleanup',request,signal)
+  return {control,files,client,deletes,metadataReads,mediaReads,listPages,request,sweep}
 }
 
 test('deletion verifies identity outside sync inventory and deletes only recognized app files from every generation',async()=>{
@@ -91,9 +99,7 @@ test('deletion verifies identity outside sync inventory and deletes only recogni
   m.control.unlisted.add('unlisted-user-copy')
   const cloud=m.client()
   await assert.rejects(cloud.account(),/Multiple Menumoir folders/)
-  const {id:account,label}=await cloud.identity()
-  assert.equal(label,'Account '+account.slice(0,6))
-  const result=await cloud.erase({account,check})
+  const result=await m.sweep()
   assert.deepEqual(result,{complete:true,deleted:15,remaining:0,unconfirmed:0,blocked:0,retainedFolders:3,retainedFoldersWithContents:2})
   assert.deepEqual([...m.files.keys()],
     ['root-1','root-2','bin','user-copy','user-folder','unlisted-user-copy','unrelated-trash','unrelated-hidden'])
@@ -104,61 +110,49 @@ test('deletion verifies identity outside sync inventory and deletes only recogni
 
 test('incomplete and looping lists fail closed before deletes and during final verification',async()=>{
   const m=mock([visible('journal','journal'),hidden('access',names.access)])
-  const cloud=m.client(),{id:account}=await cloud.identity()
   m.control.listPage=space=>space==='drive'?{files:[visible('journal','journal')],nextPageToken:'2'}:undefined
-  await assert.rejects(cloud.erase({account,check}),/incomplete journal list/)
+  await assert.rejects(m.sweep(),/Incomplete Drive listing/)
   assert.deepEqual(m.deletes,[])
   m.control.listPage=space=>m.deletes.length&&space==='appDataFolder'?{files:[],incompleteSearch:true}:undefined
-  await assert.rejects(cloud.erase({account,check}),/incomplete journal list/)
+  await assert.rejects(m.sweep(),/Incomplete Drive listing/)
   assert.deepEqual(m.deletes,['journal','access'])
   m.control.listPage=null
-  assert.equal((await cloud.erase({account,check})).complete,true)
+  assert.equal((await m.sweep()).complete,true)
 })
 
 test('per-item errors and an unverified 404 leave deletion pending and can be retried',async()=>{
   const m=mock([visible('gone','journal'),visible('still-there','chat'),visible('temporarily-denied','backup'),
     visible('other-owner','chat',{ownedByMe:false})])
-  const cloud=m.client(),{id:account}=await cloud.identity()
   m.control.deleteItem=id=>{
     if(id==='gone'){m.files.delete(id);return 404}
     return id==='still-there'?404:403
   }
-  const result=await cloud.erase({account,check})
+  const result=await m.sweep()
   assert.deepEqual(result,{complete:false,deleted:0,remaining:3,unconfirmed:2,blocked:1,retainedFolders:0,retainedFoldersWithContents:0})
   assert.deepEqual(m.metadataReads,['gone','still-there'])
   assert.deepEqual(m.deletes,['gone','still-there','temporarily-denied'])
   m.control.deleteItem=null
-  assert.equal((await cloud.erase({account,check})).remaining,1)
+  assert.equal((await m.sweep()).remaining,1)
   assert.equal(m.files.has('other-owner'),true)
   m.files.delete('other-owner')
-  assert.equal((await cloud.erase({account,check})).complete,true)
+  assert.equal((await m.sweep()).complete,true)
 })
 
 test('deletion validates the expected account and retries safely after an interrupted item',async()=>{
   const m=mock([visible('journal','journal'),visible('backup','backup')])
-  const cloud=m.client(),{id:account}=await cloud.identity()
-  await assert.rejects(cloud.erase({account:'different',check}),/original Google account/)
+  await assert.rejects(cleanDrive({account:'different'},'test-cleanup',m.request),/Drive account changed/)
   assert.deepEqual(m.deletes,[])
-  const stop=()=>{if(m.deletes.length)throw Error('Interrupted')}
-  await assert.rejects(cloud.erase({account,check:stop}),/Interrupted/)
+  const deadline=new AbortController()
+  m.control.deleteItem=()=>{deadline.abort(Error('Interrupted'));return 204}
+  await assert.rejects(m.sweep(deadline.signal),/Interrupted/)
   assert.deepEqual(m.deletes,['journal'])
   m.control.deleteItem=id=>{m.files.delete(id);return 404}
   let about=0
   m.control.about=()=>++about===1?'synthetic-owner':'different'
-  await assert.rejects(cloud.erase({account,check}),/original Google account/)
+  await assert.rejects(m.sweep(),/Drive account changed/)
   assert.deepEqual(m.metadataReads,['backup'])
   m.control.about=null
-  assert.equal((await cloud.erase({account,check})).complete,true)
-})
-
-test('switching Drive authorization stops an in-flight erasure before the next item',async()=>{
-  const m=mock([visible('journal','journal'),visible('backup','backup')])
-  const cloud=m.client(),{id:account}=await cloud.identity()
-  m.control.deleteItem=()=>{cloud.authorize('test-second',3600,undefined,2);return 204}
-  await assert.rejects(cloud.erase({account,check}),/Connect Google Drive/)
-  assert.deepEqual(m.deletes,['journal'])
-  assert.equal(m.files.has('backup'),true)
-  assert.equal(cloud.grant().generation,2)
+  assert.equal((await m.sweep()).complete,true)
 })
 
 test('a fresh generation ignores stale anchors, data, secrets and links from older clients',async()=>{
@@ -170,7 +164,8 @@ test('a fresh generation ignores stale anchors, data, secrets and links from old
   const previous=await old.sync({events:[oldMeal],keys,writer,check})
   await old.credentialSnapshot(keys,{provider:'openai',key:'synthetic-old-key'})
   m.files.set('hidden-older',hidden('hidden-older',names.namespace,{contents:await seal([oldMeal],keys)}))
-  const {files,id:account}=await fresh.account()
+  const {files,id,label}=await fresh.account()
+  assert.equal(label,'Account '+id.slice(0,6))
   assert.deepEqual(files,[])
   m.mediaReads.length=0
   await assert.rejects(fresh.inspect(keys,previous.anchor),/does not contain the linked journal/)
@@ -184,7 +179,7 @@ test('a fresh generation ignores stale anchors, data, secrets and links from old
   assert.deepEqual((await fresh.credentialSnapshot(keys)).values,{openai:'synthetic-new-key'})
   assert.deepEqual((await m.client(2).inspect(pass)).events,[])
   assert.deepEqual((await old.inspect(pass)).events,[oldMeal])
-  assert.equal((await fresh.erase({account,check})).complete,true)
+  assert.equal((await m.sweep()).complete,true)
   assert.equal((await m.client().account()).count,0)
   assert.equal((await m.client(2).account()).count,0)
 })
@@ -199,7 +194,7 @@ test('remembered Drive authorization renews before access and rejects a changed 
   })
   cloud.resume({token:'test-old-token',until:Date.now()+600000,ticket:'old-ticket',generation:0})
   assert.equal(cloud.available(),true)
-  await assert.rejects(cloud.identity(),error=>error.revoked===true)
+  await assert.rejects(cloud.account(),error=>error.revoked===true)
   assert.equal(renewal,1)
   assert.equal(cloud.available(),false)
 })
