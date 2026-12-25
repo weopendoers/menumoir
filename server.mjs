@@ -10,23 +10,24 @@ const port=Number(process.env.PORT||(offline?47932:47931))
 const rehearsal=!offline&&process.env.MENUMOIR_QA==='1'
 const files=offline?bundle(''):bundle()
 const qa={...files}
-const preview={...files}
+let preview
+const sandboxPolicy="connect-src 'none'; worker-src 'none'"
 if(rehearsal){
-  preview['openai.mjs']=files['openai.mjs'].replace('request=fetch',`request=async(url,options)=>{
-    if(options.headers.Authorization!=='Bearer sk-'+'x'.repeat(32))throw Error('Use only a placeholder.')
-    const body=JSON.parse(options.body)
-    if(body.text.format.name!=='daily_targets')throw Error('This preview only mocks targets.')
-    const result={note:'Synthetic review only.',targets:[{key:'fiber',value:28,reason:'Test fiber.'},{key:'protein',value:50,reason:'Test protein.'}]}
-    return Response.json({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify(result)}]}]})
-  }`)
-
   const folder=files['drive-folder.mjs'].replaceAll('Menumoir PWA','Menumoir PWA QA')
   if(folder===files['drive-folder.mjs'])throw Error('QA isolation failed.')
-  preview['drive-folder.mjs']=qa['drive-folder.mjs']=folder
-  Object.assign(preview,bundle(undefined,output=>{
-    output['index.html']=output['index.html'].replace('<body>', '<body><b>Simulated API · Test data only</b>')
-    for(const path of ['drive-folder.mjs','openai.mjs'])output[path]=preview[path]
-  }))
+  qa['drive-folder.mjs']=folder
+  preview=bundle('',output=>{
+    // Install the stub before any client captures fetch, even an explicit openAI(fetch).
+    // The VIP page has a root base URL, so pin its entry module to the sandbox too.
+    output['sandbox-fetch.mjs']=readFileSync(new URL('test/sandbox-fetch.mjs',import.meta.url),'utf8')
+    output['app.mjs']="import './sandbox-fetch.mjs'\n"+output['app.mjs']
+    output['index.html']=output['index.html']
+      .replace('<body>', '<body><b>Simulated API · Test data only</b>')
+      .replace('src="./app.mjs"','src="/sandbox/app.mjs"')
+      .replace(/connect-src [^;]+;/,"connect-src 'none';")
+      .replace("worker-src 'self'","worker-src 'none'")
+    output['drive-folder.mjs']=folder
+  })
   qa['recovery-drive.mjs']=files['drive.mjs'].replace("'./drive-folder.mjs'","'./recovery-drive-folder.mjs'")
   qa['recovery-drive-folder.mjs']=folder.replaceAll('Menumoir PWA QA','Menumoir PWA QA recovery')
   qa['index.html']=readFileSync(new URL('test/live.html',import.meta.url))
@@ -43,6 +44,7 @@ createServer((req,res)=>{
   if(!Object.hasOwn(output,path)||!types[extname(path)])return res.writeHead(404).end()
   // Keep bundle bytes reproducible. The additional policy also travels
   // with responses stored in the offline cache on this dedicated origin.
+  if(simulate)res.setHeader('Content-Security-Policy',sandboxPolicy)
   if(offline)res.setHeader('Content-Security-Policy',"default-src 'self'; connect-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; frame-src 'none'; form-action 'none'")
   res.writeHead(200,{'Content-Type':types[extname(path)],'Cache-Control':'no-cache','X-Frame-Options':'DENY','X-Content-Type-Options':'nosniff'})
   res.end(output[path])
