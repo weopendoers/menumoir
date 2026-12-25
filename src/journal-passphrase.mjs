@@ -37,23 +37,17 @@ export function passphraseSetup($,save){
     dialog.close()
   }
   dialog.onclose=()=>{if(!dialog.open)reset()}
-  function start({create=false,restore=false,recovered=false,enroll=false,requireCurrent=true,info}){
+  function start({create=false,restore=false,recovered=false,requireCurrent=true,info}){
     reset()
-    pending={create,restore,recovered,enroll}
+    pending={create,restore,recovered}
     const action=create?'Set a journal Password':recovered?'Reset password':'Change password'
     $('protectionTitle').textContent=action
     $('protectionInfo').textContent=info
-    $('rotationNote').hidden=create||enroll
-    $('newPassFields').hidden=enroll
-    next.required=repeat.required=!enroll
+    $('rotationNote').hidden=create
     $('currentBox').hidden=create||!requireCurrent
     current.required=!$('currentBox').hidden
     $('protectNext').textContent=create?'Create journal':recovered?'Reset password':'Save password'
     dialog.showModal()
-    focus()
-  }
-  function focus(){
-    if(!dialog.open)return
     const first=current.required?current:next
     first.focus()
   }
@@ -63,20 +57,20 @@ export function passphraseSetup($,save){
     if(!job||!dialog.open||job.busy)return
     error.textContent=''
     const newPass=next.value
-    if(!job.enroll&&Array.from(newPass.trim()).length<6){
+    if(Array.from(newPass.trim()).length<6){
       error.textContent='Use at least 6 characters for your new Password.'
       next.focus()
       return
     }
-    if(!job.enroll&&newPass!==repeat.value){
+    if(newPass!==repeat.value){
       error.textContent='The passwords don’t match.'
       repeat.focus()
       return
     }
     const currentPass=current.required?current.value:''
     job.busy=true
-    const {create,restore,recovered,enroll}=job
-    try{await save({create,restore,recovered,enroll,currentPass,newPass})}
+    const {create,restore,recovered}=job
+    try{await save({create,restore,recovered,currentPass,newPass})}
     finally{job.busy=false}
   }
   function leave(){
@@ -84,5 +78,5 @@ export function passphraseSetup($,save){
     if(pending?.busy)form.reset()
     else if(pending)cancel()
   }
-  return {start,cancel,focus,leave}
+  return {start,cancel,leave}
 }

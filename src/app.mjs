@@ -769,10 +769,10 @@ function storageInfo(){
   driveControls()
 }
 $('storage').onchange=storageInfo
-async function openJournal(resuming=false,recover=false,validate,{creationMaterial,restore=false,passphrase,recoveryMaterial,passwordReset,resetAccount,deviceVerified=false}={}){
+async function openJournal(resuming=false,recover=false,validate,{creationMaterial,restore=false,recoveryMaterial,passwordReset,resetAccount,deviceVerified=false}={}){
   checkTab()
   const reopening=!!snapshot
-  const pass=passphrase??$('password').value
+  const pass=$('password').value
   if(creationMaterial&&reopening)throw Error('A journal already exists. Reopen it first.')
   if(!resuming&&!deviceRecord&&snapshot){
     const current=await deviceKey(slot,'get').catch(()=>null)

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {bundle} from '../build.mjs'
 import {change,derive,openJournalFile,seal} from '../src/core.mjs'
 import {loginSecret,loginUpdates,passphraseSetup} from '../src/journal-passphrase.mjs'
+import {recoveryPanel} from '../src/password-recovery.mjs'
 import {exportBackup,planRestore} from '../src/journal-backup.mjs'
 import {openLocal,saveLocal} from '../src/local-journal.mjs'
 import {view} from '../src/journal.mjs'
@@ -84,7 +85,7 @@ test('creating a journal checks length and exact confirmation before saving once
   const exact='  A雨cde5  '
   const {$,setup,focused,submit}=form(async values=>{
     writes++
-    assert.deepEqual(values,{create:true,restore:false,recovered:false,enroll:false,currentPass:'',newPass:exact})
+    assert.deepEqual(values,{create:true,restore:false,recovered:false,currentPass:'',newPass:exact})
     await Promise.resolve()
     setup.cancel()
   })
@@ -113,7 +114,7 @@ test('creating a journal checks length and exact confirmation before saving once
 test('restore creates a local destination with its own passphrase',async()=>{
   const passphrase='Fictional garden pebble cloud'
   const {$,setup,submit}=form(values=>{
-    assert.deepEqual(values,{create:true,restore:true,recovered:false,enroll:false,currentPass:'',newPass:passphrase})
+    assert.deepEqual(values,{create:true,restore:true,recovered:false,currentPass:'',newPass:passphrase})
     setup.cancel()
   })
   setup.start({create:true,restore:true})
@@ -144,7 +145,7 @@ test('rotation retries with the current key and the confirmed passphrase',async(
   const next='Bamboo'
   let writes=0
   const {$,setup,submit}=form(async values=>{
-    assert.deepEqual(values,{create:false,restore:false,recovered:false,enroll:false,currentPass:current,newPass:next})
+    assert.deepEqual(values,{create:false,restore:false,recovered:false,currentPass:current,newPass:next})
     if(++writes===1)$('error').textContent='Temporary write failure'
     else setup.cancel()
   })
@@ -158,18 +159,28 @@ test('rotation retries with the current key and the confirmed passphrase',async(
   assert(!$('protect').open&&!$('currentPass').value&&!$('newPass').value)
 })
 
-test('existing journal enrollment requires the current credential and keeps it as the passphrase',async()=>{
-  const submitted=[]
-  const {$,setup,submit}=form(values=>submitted.push(values))
-  setup.start({enroll:true})
-  assert($('currentPass').required&&$('newPassFields').hidden)
-  assert(!$('newPass').required&&!$('repeatPass').required)
-  $('currentPass').value='fictional previously saved passphrase'
-  await submit()
-  assert.equal(submitted.length,1)
-  assert.equal(submitted[0].currentPass,'fictional previously saved passphrase')
-  assert(submitted[0].enroll&&!submitted[0].newPass)
-  setup.cancel()
+test('recovery settings verify the current credential separately from password changes',()=>{
+  const {$,focused}=form(()=>assert.fail('unexpected password change'))
+  const dialog=$('passwordRecovery'),submitted=[]
+  dialog.showModal=()=>{dialog.open=true}
+  dialog.close=()=>{dialog.open=false;dialog.onclose()}
+  $('recoveryForm').reset=()=>{$('recoveryPassword').value=''}
+  $('recoveryFields').replaceChildren=()=>{}
+  const panel=recoveryPanel($,{verify:value=>submitted.push(value),cancel(){}})
+  panel.verify(false)
+  assert.equal(focused(),'recoveryPassword')
+  assert($('recoveryPassword').required&&$('recoveryFaceVerify').hidden)
+  assert(!$('protect').open)
+  $('recoveryPassword').value='fictional previously saved passphrase'
+  $('recoveryForm').onsubmit({preventDefault(){}})
+  assert.deepEqual(submitted,['fictional previously saved passphrase'])
+  panel.close()
+  assert.equal($('recoveryPassword').value,'')
+  panel.verify(true)
+  assert(!$('recoveryFaceVerify').hidden)
+  $('recoveryFaceVerify').onclick()
+  assert.deepEqual(submitted,['fictional previously saved passphrase',undefined])
+  panel.close()
 })
 
 test('v1 rotation preserves old backup access, handles local commit failure and restores twice in isolation',async()=>{
