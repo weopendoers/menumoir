@@ -249,6 +249,21 @@ html.covered{overflow:hidden}
 .privacy-links button:hover,#dataRoutes summary:hover{color:var(--ink);background:#e9f1e5}
 .privacy-links .icon{flex:none}
 .privacy-links .icon:last-child{margin-left:auto;width:16px}
+#settingsBody :is(#deletePersonalData,#deleteAccount){color:#9e3d20}
+#deletionPending{margin-top:12px}
+#dataDeletion{max-width:540px;overflow-wrap:anywhere}
+#dataDeletion p{line-height:1.5}
+#dataDeletion .hint{font-size:14px;color:var(--muted)}
+#dataDeletion .row{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:10px;margin-top:20px}
+#dataDeletion button{min-height:44px;white-space:normal}
+#dataDeletion .danger{background:#a33923;border-color:#a33923;color:#fff}
+#dataDeletion .danger:hover{background:#8a2d1a;border-color:#8a2d1a}
+#deletionSteps{margin:14px 0;padding:4px 12px;background:#fff;border-radius:12px;font-size:14px;line-height:1.45}
+#deletionSteps div{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:8px 0}
+#deletionSteps div+div{border-top:1px solid var(--line)}
+#deletionSteps dt{font-weight:600}
+#deletionSteps dd{margin:0;color:var(--muted)}
+#deletionStatus:empty{display:none}
 
 /* Keep the category index and detail scroll positions independent. */
 .tools [data-do=settings],#sync{min-width:44px;height:44px;border:0}

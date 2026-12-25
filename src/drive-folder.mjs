@@ -27,9 +27,13 @@ export function folderLink(id){
   return typeof id==='string'&&/^[A-Za-z0-9_-]+$/.test(id)?'https://drive.google.com/drive/folders/'+id:''
 }
 
-export function visibleDrive({namespace,query,create,upload,readText}){
-  const title=namespace.replace(' PWA','').replace(' v1.enc','')
-  const reference=namespace+' links'
+export function driveNames(generation){
+  const prefix=generation?'Menumoir PWA g'+generation:'Menumoir PWA'
+  const namespace=prefix+' v1.enc'
+  return {namespace,reference:namespace+' links',keys:prefix+' keys v1.enc',access:prefix+' access v1.json'}
+}
+
+export function visibleDrive({namespace,reference=namespace+' links',query,create,upload,readText}){
   const props=role=>({menumoir:namespace,role})
   const metadata=(name,role,parent,mimeType)=>({name,parents:[parent],mimeType,appProperties:props(role)})
   const missing=()=>Error('A linked Drive file is missing or moved. Restore the original Menumoir folder and files from Trash before syncing. Your local copy is unchanged.')
@@ -58,7 +62,7 @@ export function visibleDrive({namespace,query,create,upload,readText}){
       const id=await create(metadata(name,role,parent,folderType))
       return {id,name}
     }
-    state.root??=await folder(title,'root','root')
+    state.root??=await folder('Menumoir','root','root')
     state.bin??=await folder('Backups','backups',state.root.id)
     if(!state.hasGuide){
       check()
@@ -72,7 +76,7 @@ export function visibleDrive({namespace,query,create,upload,readText}){
   async function remember(state,id,check){
     if(state.linked.has(id))return
     check()
-    await create({name:reference,parents:['appDataFolder'],appProperties:{journal:id}})
+    await create({name:reference,parents:['appDataFolder'],appProperties:{...props('reference'),journal:id}})
     state.linked.add(id)
   }
   function snapshot(state,writer){

@@ -1,5 +1,6 @@
 import {chatPurpose,mergeChats} from './chat-merge.mjs'
-import {visibleDrive} from './drive-folder.mjs'
+import {driveNames,visibleDrive} from './drive-folder.mjs'
+import {eraseDrive} from './drive-deletion.mjs'
 import {parseAccess,openAccess,accessFromMaterial,openReplica,prepareAccess} from './protection.mjs'
 import {material,importMaterial} from './core.mjs'
 import {followUpRevisionCount,historyExtends,mergeHistory,openJournalFile,sameHistory,seal,unseal} from './core.mjs'
@@ -7,9 +8,9 @@ import {checkEnvelope,journalLimit} from './api.mjs'
 
 const base='https://www.googleapis.com/drive/v3/files'
 const upload='https://www.googleapis.com/upload/drive/v3/files'
-const name='Menumoir PWA v1.enc'
 const tailLimit=256*1024
 const tailRevisions=128
+const about='https://www.googleapis.com/drive/v3/about?fields=user(permissionId,emailAddress)'
 const temporary=message=>Object.assign(Error(message),{retryable:true})
 const invalid=()=>Error('Connect Google Drive to sync. Local changes are safe on this device.')
 const idPath=id=>{
@@ -42,13 +43,30 @@ function pendingRevisions(merged,visible,baseline,tail){
 // Each installation owns its checkpoint and changes file. Devices never overwrite each other.
 // A previously seen file anchors a journal to a particular Google account.
 export function drive(request=fetch,renew){
-  let ticket,renewing,generation=0
+  let client=scopedDrive(request,renew,0)
+  function reset(generation){
+    client.disconnect()
+    if(!Number.isSafeInteger(generation)||generation<0)throw invalid()
+    client=scopedDrive(request,renew,generation)
+  }
+  return {
+    ...Object.fromEntries(Object.keys(client).map(method=>[method,(...args)=>client[method](...args)])),
+    authorize(token,seconds,ticket,generation=0){reset(generation);client.authorize(token,seconds,ticket)},
+    resume(saved){reset(saved?.generation??0);client.resume(saved)}
+  }
+}
+
+// A fresh authorization gets its own namespace and cache. Work started on a
+// disconnected client cannot continue using a later authorization or namespace.
+// Generation zero retains the original v1 file names and format.
+function scopedDrive(request,renew,driveGeneration){
+  const {namespace:name,reference,keys:keyFile,access:accessName}=driveNames(driveGeneration)
+  let ticket,renewing,authorization=0
   let token='',expires=0,replicas=new Map()
   const active=()=>!!token&&Date.now()<expires
   const available=()=>active()||!!(ticket&&renew)
-  function disconnect(){generation++;token='';ticket=renewing=null;expires=0;replicas.clear()}
+  function disconnect(){authorization++;token='';ticket=renewing=null;expires=0;replicas.clear()}
   function authorize(value,seconds,session){
-    disconnect()
     if(!value||!Number.isFinite(Number(seconds))||seconds<60)throw invalid()
     token=value;ticket=session
     expires=Date.now()+(Number(seconds)-30)*1000
@@ -57,50 +75,61 @@ export function drive(request=fetch,renew){
     if(!(ticket&&renew)){if(active()&&!force)return;throw invalid()}
     if(!force&&active()&&expires>Date.now()+60000)return
     if(!renewing){
-      const before=generation
-      renewing=Promise.resolve().then(()=>renew(ticket)).then(grant=>{
-        if(before!==generation||!grant.token||!(grant.seconds>=60))throw invalid()
+      const before=authorization,session=ticket
+      renewing=Promise.resolve().then(()=>renew(session)).then(grant=>{
+        if(before!==authorization||!grant.token||!(grant.seconds>=60))throw invalid()
+        if((grant.generation??0)!==driveGeneration)throw Object.assign(invalid(),{revoked:true})
         token=grant.token
         ticket=grant.ticket||ticket
         expires=Date.now()+(grant.seconds-30)*1000
       }).catch(error=>{
-        if(before===generation&&error.revoked)disconnect()
+        if(before===authorization&&error.revoked)disconnect()
         throw error
-      }).finally(()=>{if(before===generation)renewing=null})
+      }).finally(()=>{if(before===authorization)renewing=null})
     }
     return renewing
   }
-  async function call(url,options={},retry=true,timeout=20000){
-    await ensure()
+  async function call(url,options={},retry=true,timeout=20000,pinned){
+    const before=authorization
+    if(pinned)pinned.check()
+    else await ensure()
+    if(before!==authorization)throw invalid()
     const bearer=token
     let response
     try{
       response=await request(url,{...options,redirect:'error',credentials:'omit',cache:'no-store',
         signal:AbortSignal.timeout(timeout),headers:{...options.headers,Authorization:'Bearer '+bearer}})
     }catch{throw temporary('Drive could not be reached. Retry when online.')}
-    if(token!==bearer)throw invalid()
+    if(before!==authorization||token!==bearer)throw invalid()
+    pinned?.check()
     if(response.status===401){
-      if(ticket&&renew&&retry){await ensure(true);return call(url,options,false,timeout)}
+      if(!pinned&&ticket&&renew&&retry){await ensure(true);return call(url,options,false,timeout)}
       disconnect();throw invalid()
     }
     if(response.status===403)throw Error('Drive access denied. Check the app permission and quota.')
     if(response.status===429)throw temporary('Drive rate limit reached. Try again later.')
     if([408,412].includes(response.status)||response.status>=500)
       throw temporary('Google Drive returned '+response.status+'. Retry sync.')
+    if(response.status===404&&pinned?.allowMissing)return response
     if(!response.ok)throw Error('Google Drive returned '+response.status+'. Retry sync.')
     return response
   }
-  async function query(spaces,filter,fields='id,name,version,size,mimeType,parents,shared,ownedByMe,appProperties'){
+  async function query(spaces,filter,fields='id,name,version,size,mimeType,parents,shared,ownedByMe,appProperties',pinned){
     const files=[]
+    const tokens=new Set()
     let pageToken
     do{
-      const q=new URLSearchParams({spaces,q:filter,
+      const q=new URLSearchParams({spaces,
         fields:'nextPageToken,incompleteSearch,files('+fields+')',pageSize:'100'})
+      if(filter)q.set('q',filter)
       if(pageToken)q.set('pageToken',pageToken)
-      const page=await (await call(base+'?'+q)).json()
-      if(!Array.isArray(page.files)||page.incompleteSearch)throw Error('Drive returned an incomplete journal list.')
+      const page=await (await call(base+'?'+q,{},true,20000,pinned)).json()
+      if(!Array.isArray(page?.files)||page.files.some(file=>!file||typeof file!=='object')||page.incompleteSearch||
+        page.nextPageToken!=null&&(typeof page.nextPageToken!=='string'||tokens.has(page.nextPageToken)))
+        throw Error('Drive returned an incomplete journal list.')
       files.push(...page.files)
       pageToken=page.nextPageToken
+      if(pageToken)tokens.add(pageToken)
     }while(pageToken)
     return files
   }
@@ -122,7 +151,7 @@ export function drive(request=fetch,renew){
     idPath(saved.id)
     return saved
   }
-  const visible=visibleDrive({namespace:name,query,create,upload:async(...args)=>(await uploadFile(...args)).id,readText})
+  const visible=visibleDrive({namespace:name,reference,query,create,upload:async(...args)=>(await uploadFile(...args)).id,readText})
   // This cheap foreground check cannot approve writes or replace the full
   // inventory. Always check links, ownership and permissions during a sync.
   async function journalChanged(count){
@@ -134,18 +163,50 @@ export function drive(request=fetch,renew){
     const [layout,legacy]=await Promise.all([visible.scan(),list(name)])
     return {layout,files:[...layout.journals,...legacy]}
   }
-  async function account(){
-    const {user}=await (await call('https://www.googleapis.com/drive/v3/about?fields=user(permissionId,emailAddress)')).json()
-    if(!user?.permissionId)throw Error('Google did not identify this account. Reconnect to continue.')
+  async function verifyIdentity(pinned){
+    const before=authorization
+    const {user}=await (await call(about,{},true,20000,pinned)).json()
+    if(typeof user?.permissionId!=='string'||!user.permissionId)throw Error('Google did not identify this account. Reconnect to continue.')
     const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('Menumoir Drive '+user.permissionId))
     const id=Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('')
-    const {files,layout}=await inventory()
-    return {id,visibleCount:layout.journals.length,label:user.emailAddress||'Account '+id.slice(0,6),files,name,count:files.length}
+    if(before!==authorization)throw invalid()
+    pinned?.check()
+    return {id,label:user.emailAddress||'Account '+id.slice(0,6)}
   }
-  function grant(){return available()?{token,until:expires,...(ticket?{ticket}:{})}:null}
+  const identity=()=>verifyIdentity()
+  async function account(){
+    const info=await identity()
+    const {files,layout}=await inventory()
+    return {...info,visibleCount:layout.journals.length,files,name,count:files.length}
+  }
+  async function erase({account,check=()=>{}}){
+    const before=authorization
+    await ensure()
+    const bearer=token
+    const guard=()=>{
+      check()
+      if(before!==authorization||!active()||token!==bearer)throw invalid()
+    }
+    const pinned={check:guard}
+    const verifyAccount=async()=>{
+      const info=await verifyIdentity(pinned)
+      if(info.id!==account)throw Error('Reconnect the original Google account to delete this journal.')
+    }
+    const item=async(id,method)=>{
+      const url=base+idPath(id)+(method==='GET'?'?fields=id':'')
+      const response=await call(url,{method},false,20000,{...pinned,allowMissing:true})
+      return response.status!==404
+    }
+    return eraseDrive({query:space=>query(space,undefined,undefined,pinned),remove:id=>item(id,'DELETE'),
+      exists:id=>item(id,'GET'),verifyAccount,check:guard})
+  }
+  function grant(){
+    return available()?{token,until:expires,...(ticket?{ticket}:{}),...(driveGeneration?{generation:driveGeneration}:{})}:null
+  }
   function resume(saved){
-    disconnect()
-    if(saved?.ticket||saved?.token&&saved.until>Date.now()){token=saved.token;expires=saved.until;ticket=saved.ticket}
+    // Revalidate remembered refresh grants before using a Drive bearer again.
+    if(saved?.ticket&&renew)ticket=saved.ticket
+    else if(saved?.token&&saved.until>Date.now()){token=saved.token;expires=saved.until;ticket=saved.ticket}
   }
   async function describe(){
     const {layout}=await inventory()
@@ -187,7 +248,8 @@ export function drive(request=fetch,renew){
       saved=await result.json()
     }else{
       if(!fields&&filename!==keyFile&&filename!==accessName)throw Error('Missing journal folder.')
-      saved=await uploadFile(fields||{name:filename,parents:['appDataFolder'],appProperties:{writer},mimeType:'application/json'},data)
+      const appProperties={writer,menumoir:name,role:filename===keyFile?'credentials':'access'}
+      saved=await uploadFile(fields||{name:filename,parents:['appDataFolder'],appProperties,mimeType:'application/json'},data)
     }
     const mismatch=()=>Error('Drive write could not be verified. Sync again.')
     if(!saved.id||(id&&saved.id!==id))throw mismatch()
@@ -203,7 +265,6 @@ export function drive(request=fetch,renew){
   }
   // One separately encrypted file for API keys. No secrets enter journal events,
   // conflict text, journal exports, OAuth requests or nutrition prompts.
-  const keyFile=name.replace(' v1.enc',' keys v1.enc')
   const purpose='Menumoir:credentials:v1'
   const credentials=async(keys,update)=>(await credentialSnapshot(keys,update)).values
   async function credentialSnapshot(keys,update){
@@ -236,7 +297,6 @@ export function drive(request=fetch,renew){
     const digest=data&&await crypto.subtle.digest('SHA-256',new TextEncoder().encode(data))
     return {values,revision:digest&&btoa(String.fromCharCode(...new Uint8Array(digest)))}
   }
-  const accessName=name.replace(' v1.enc',' access v1.json')
   async function accessFile(){
     const files=await list(accessName)
     if(files.length>1)throw Error('Conflicting protection settings. No changes made.')
@@ -513,5 +573,5 @@ export function drive(request=fetch,renew){
     replicas.clear()
     return (await inspect(keys,anchor)).events
   }
-  return {journalChanged,syncChats,backup,backupBeforeTransfer,reread,protection,protect,unlock,recoverySalt,active,available,ensure,credentials,credentialSnapshot,authorize,disconnect,inspect,sync,describe,account,grant,resume}
+  return {journalChanged,syncChats,backup,backupBeforeTransfer,reread,protection,protect,unlock,recoverySalt,active,available,ensure,credentials,credentialSnapshot,authorize,disconnect,inspect,sync,describe,account,identity,erase,grant,resume}
 }

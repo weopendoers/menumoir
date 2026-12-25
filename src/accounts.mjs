@@ -7,14 +7,16 @@ export function profiles(root,storage){
     const key=storage.getItem(root+':active')
     return valid(key)&&storage.getItem(key)?key:root
   }
-  const choose=(id,files)=>{
+  const slotFor=(id,files)=>{
     if(!/^[a-f0-9]{64}$/.test(id))throw Error('Could not identify this Drive account.')
     const legacy=read(root)
     const matches=s=>s?.anchor&&files.some(f=>f.id===s.anchor)
-    let key=root+':account:'+id
-    if(legacy?.account===id||(!legacy?.account&&matches(legacy)))key=root
+    return legacy?.account===id||(!legacy?.account&&matches(legacy))?root:root+':account:'+id
+  }
+  const choose=(id,files)=>{
+    const key=slotFor(id,files)
     const saved=read(key)
-    if(saved&&(saved.account&&saved.account!==id||saved.anchor&&!matches(saved)))
+    if(saved&&(saved.account&&saved.account!==id||saved.anchor&&!files.some(f=>f.id===saved.anchor)))
       throw Error('The linked file is missing from Drive. Open your saved copy offline and export a backup.')
     return key
   }
@@ -30,7 +32,7 @@ export function profiles(root,storage){
     return [previous(),storage.getItem(root+':return'),root]
       .find(key=>key!==current&&valid(key)&&storage.getItem(key))
   }
-  return {previous,choose,remember,back}
+  return {previous,slotFor,choose,remember,back}
 }
 
 // Trusted devices can renew access with a sealed ticket. Bind it to this

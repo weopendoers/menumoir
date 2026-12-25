@@ -220,6 +220,7 @@ test('VIP chat requires membership and streams sanitized replies through both se
   const send=async(url,options)=>{
     if(url==='https://oauth2.googleapis.com/token')return Response.json({access_token:'fake',scope:'https://www.googleapis.com/auth/drive.appdata https://www.googleapis.com/auth/drive.file',refresh_token:'fake-refresh',expires_in:3600})
     if(url.includes('googleapis.com/drive/v3/about'))return Response.json({user:{permissionId:'test',emailAddress:'test@example.org'}})
+    if(new URL(url).pathname.startsWith('/api/deletion/'))return handle(new Request(url,options),env)
     assert.equal(new URL(url).pathname,'/api/chat')
     memberId=options.headers['X-Member']
     return handle(new Request(url,options),env,async(url,options)=>{

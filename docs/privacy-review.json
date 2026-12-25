@@ -1,29 +1,123 @@
 {
   "evidence": {
-    "base": "d14239b4819dbbb3330a74c28dda25305f1961bb",
-    "digest": "a8ff975d4ef2ac7034013fee3e4206b3e7bd362ce850396195ce40b19067b0fc",
+    "base": "7afd7c745a50c2813cef9fc7844532b31c548472",
+    "digest": "1164570a185eec41978e428d4e453c9edfdab909d72c6e9146e2d703956a9953",
     "changes": [
       {
-        "path": "scripts/pinned-build.mjs",
+        "path": "build.mjs",
         "change": "modified",
         "categories": [
           "permissions",
-          "storage",
+          "encryption",
+          "aiPromptsAndFields",
           "release"
         ]
       },
       {
-        "path": "src/app.mjs",
+        "path": "functions/lib/password-recovery.js",
+        "change": "modified",
+        "categories": [
+          "permissions",
+          "encryption",
+          "storage",
+          "defaults",
+          "costs"
+        ]
+      },
+      {
+        "path": "functions/oauth/delete.js",
+        "change": "added",
+        "categories": [
+          "network",
+          "permissions",
+          "encryption",
+          "storage",
+          "costs"
+        ],
+        "newHosts": [
+          "oauth2.googleapis.com",
+          "www.googleapis.com"
+        ]
+      },
+      {
+        "path": "functions/oauth/deletion-auth.js",
+        "change": "added",
+        "categories": [
+          "network",
+          "permissions",
+          "encryption",
+          "storage",
+          "aiPromptsAndFields",
+          "defaults",
+          "costs"
+        ],
+        "newHosts": [
+          "menumoir-pwa-preview.pages.dev",
+          "menumoir.weopendoers.org",
+          "oauth2.googleapis.com",
+          "www.googleapis.com"
+        ]
+      },
+      {
+        "path": "functions/oauth/member.js",
+        "change": "modified",
+        "categories": [
+          "network",
+          "permissions",
+          "encryption",
+          "storage",
+          "defaults",
+          "costs"
+        ],
+        "oldHosts": [
+          "www.googleapis.com"
+        ]
+      },
+      {
+        "path": "functions/oauth/session.js",
+        "change": "modified",
+        "categories": [
+          "network",
+          "permissions",
+          "encryption",
+          "storage",
+          "defaults",
+          "costs"
+        ],
+        "oldHosts": [
+          "menumoir-pwa-preview.pages.dev",
+          "menumoir.weopendoers.org",
+          "oauth2.googleapis.com",
+          "www.googleapis.com"
+        ]
+      },
+      {
+        "path": "functions/password-recovery.sql",
+        "change": "modified",
+        "categories": [
+          "encryption",
+          "storage"
+        ]
+      },
+      {
+        "path": "server.mjs",
         "change": "modified",
         "categories": [
           "encryption",
           "storage",
           "aiPromptsAndFields",
-          "defaults"
+          "release"
         ]
       },
       {
-        "path": "src/index.html",
+        "path": "src/accounts.mjs",
+        "change": "modified",
+        "categories": [
+          "permissions"
+        ]
+      },
+      {
+        "path": "src/app.mjs",
         "change": "modified",
         "categories": [
           "permissions",
@@ -35,33 +129,105 @@
         ]
       },
       {
-        "path": "src/privacy-controls.mjs",
-        "change": "modified",
+        "path": "src/data-deletion-ui.mjs",
+        "change": "added",
         "categories": [
+          "permissions",
+          "encryption",
+          "storage",
+          "defaults",
+          "costs"
+        ]
+      },
+      {
+        "path": "src/deletion-flow.mjs",
+        "change": "added",
+        "categories": [
+          "encryption",
+          "storage",
+          "aiPromptsAndFields",
           "defaults"
         ]
       },
       {
-        "path": "src/release-notes.json",
-        "change": "modified",
+        "path": "src/drive-deletion.mjs",
+        "change": "added",
         "categories": [
+          "permissions",
           "encryption",
           "storage",
-          "costs",
-          "release"
+          "aiPromptsAndFields",
+          "defaults",
+          "costs"
         ]
       },
       {
-        "path": "src/sample-settings.mjs",
+        "path": "src/drive-folder.mjs",
         "change": "modified",
         "categories": [
-          "encryption",
           "storage",
           "defaults"
         ]
       },
       {
-        "path": "src/ui.css",
+        "path": "src/drive.mjs",
+        "change": "modified",
+        "categories": [
+          "network",
+          "permissions",
+          "encryption",
+          "storage",
+          "aiPromptsAndFields",
+          "defaults",
+          "costs"
+        ],
+        "oldHosts": [
+          "www.googleapis.com"
+        ],
+        "newHosts": [
+          "www.googleapis.com"
+        ]
+      },
+      {
+        "path": "src/index.html",
+        "change": "modified",
+        "categories": [
+          "network",
+          "permissions",
+          "encryption",
+          "storage",
+          "defaults"
+        ],
+        "oldHosts": [
+          "weopendoers.org"
+        ]
+      },
+      {
+        "path": "src/local-deletion.mjs",
+        "change": "added",
+        "categories": [
+          "permissions",
+          "encryption",
+          "storage",
+          "aiPromptsAndFields",
+          "defaults",
+          "costs"
+        ]
+      },
+      {
+        "path": "src/offline-auth.mjs",
+        "change": "modified",
+        "categories": [
+          "network",
+          "permissions",
+          "storage",
+          "aiPromptsAndFields",
+          "defaults",
+          "costs"
+        ]
+      },
+      {
+        "path": "src/privacy.html",
         "change": "modified",
         "categories": [
           "permissions",
@@ -69,16 +235,73 @@
           "storage",
           "defaults"
         ]
+      },
+      {
+        "path": "src/release-notes.json",
+        "change": "modified",
+        "categories": [
+          "permissions",
+          "storage",
+          "costs",
+          "release"
+        ]
+      },
+      {
+        "path": "src/ui.css",
+        "change": "modified",
+        "categories": [
+          "defaults"
+        ]
+      },
+      {
+        "path": "vip/deletion.mjs",
+        "change": "added",
+        "categories": [
+          "permissions",
+          "storage",
+          "costs"
+        ]
+      },
+      {
+        "path": "vip/deletion.sql",
+        "change": "added",
+        "categories": [
+          "permissions",
+          "storage",
+          "defaults",
+          "costs"
+        ]
+      },
+      {
+        "path": "vip/invitations.mjs",
+        "change": "modified",
+        "categories": [
+          "storage",
+          "costs"
+        ]
+      },
+      {
+        "path": "vip/worker.mjs",
+        "change": "modified",
+        "categories": [
+          "permissions",
+          "encryption",
+          "storage",
+          "aiPromptsAndFields",
+          "defaults",
+          "costs"
+        ]
       }
     ]
   },
   "disclosure": {
-    "aiPromptsAndFields": "The AI references appear in existing privacy explanations moved lower in Settings. The app sends the same prompts and fields to the configured provider.",
-    "costs": "Reading the reordered settings and expanding local privacy information do not send AI requests or consume any provider credits or VIP quota.",
-    "defaults": "Privacy explanations now start closed, including Where your data goes in the sample. Face ID, Google recovery and Maximum Privacy still reflect saved choices.",
-    "encryption": "Face ID and password changes use their existing dialogs and journal protection. The status row reads the saved Google recovery state and does not change recovery material.",
-    "permissions": "Google recovery opens the existing security question editor on supported installations. This change adds no Google scopes or device permissions.",
-    "release": "Append version 1.12.1 for the settings layout and keep compatibility at 1. The personal copy still excludes hosted services and describes its local-only behavior.",
-    "storage": "The expanded data summary reads the same journal configuration and local cache statuses on demand. Journal storage, sync and retention policies stay as configured."
+    "network": "Confirmed Drive deletion contacts the existing Pages service, the membership Worker and Google OAuth and Drive. After revoking the old authorization, the same Google account authorizes a deletion-only Drive sweep. A local journal with online recovery submits an owner proof to remove its recovery enrollment.",
+    "permissions": "Drive retains its file and private app data scopes and the recovery-only flow retains its private app data scope. Account deletion never broadens access to unaffiliated Drive files. Files are identified by app metadata or known private app data names.",
+    "encryption": "The existing encrypted journal and personal key formats remain valid. The service seals generation-bound OAuth and operation-scoped deletion tickets. Password recovery cleanup removes encrypted capsules and answer verifiers and keeps only generation or retired-version markers for stale requests.",
+    "storage": "Confirmed deletion removes the selected browser journal, encrypted blocks identified by its index, photos, chats, preferences, saved AI credentials and access. Drive cleanup permanently deletes authorized copies including trash and app data. D1 deletes identifiable report reservations and recovery records and optionally unlinks VIP. Minimal deletion receipts, unlinked legacy hashes and spent invitation hashes can remain.",
+    "aiPromptsAndFields": "Deletion pauses scheduled and pending Menumoir AI activity and makes no new provider request. The flow never sends journal text, photos, an API key or provider prompts. Existing estimate and chat requests keep their prior payloads and retention.",
+    "defaults": "Deletion requires a user-confirmed scope. Local deletions preserve other profiles. Drive deletions stop old authorizations and require a new Google consent for the cleanup. A new synced journal uses a separate generation and starts with its own settings.",
+    "costs": "Deletion and the required OAuth steps do not consume AI credits or VIP quota. Previously sent requests may already incur charges. Removing the Menumoir account ends access to its VIP membership.",
+    "release": "Release 1.13 adds account and data deletion to both entry routes and ships generation-aware Pages and Worker changes. Deploy only after applying the additive membership and recovery D1 schemas to the existing databases, and maintain the session fence during rollback."
   }
 }

@@ -214,6 +214,14 @@
       "changes": "Face ID, Recovery options and Change password are at the top of Privacy & Security. Google recovery shows its setup status and sits just above Maximum Privacy. Expand the sections below for device lock options, data activity and privacy details.",
       "privacy": "The same controls still manage Face ID, password changes, security questions and Maximum Privacy. Opening Privacy & Security uses local settings. Data sharing and retention choices continue to apply as configured.",
       "cost": "This layout change adds no requests to AI providers and uses no AI credits or VIP quota."
+    },
+    {
+      "version": 29,
+      "displayVersion": "1.13",
+      "title": "Delete your data or account",
+      "changes": "Use Settings → Privacy & Security → Data & account to clear your personal data or remove your Menumoir account. Follow the status to resume an interrupted deletion or reconnect the same Google account.",
+      "privacy": "Deletion clears browser records and saved key copies and permanently deletes authorized Menumoir Drive files. The service clears account-linked report reservations and retains a minimal receipt to block prior sync sessions. Offline copies and independent exports have separate removal steps.",
+      "cost": "Deletion does not send a paid AI request. Scheduled AI pauses during deletion, and deleting the account ends its VIP access."
     }
   ]
 }

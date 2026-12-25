@@ -1,3 +1,5 @@
+import {activeGeneration} from './deletion.mjs'
+
 const hex=bytes=>Array.from(bytes,x=>x.toString(16).padStart(2,'0')).join('')
 export function generateCode(){
   const bytes=crypto.getRandomValues(new Uint8Array(16))
@@ -20,10 +22,11 @@ export async function issue(db,count){
 export async function member(db,id){
   return !!await db.prepare('SELECT 1 FROM invitations WHERE account_hash=?').bind(id).first()
 }
-export async function redeem(db,id,code){
+export async function redeem(db,id,code,generation){
   const hash=await codeHash(code)
   if(!hash)return false
   // The predicate and UNIQUE account constraint are evaluated in one SQLite write.
-  const result=await db.prepare('UPDATE OR IGNORE invitations SET account_hash=?, redeemed_at=unixepoch() WHERE code_hash=? AND account_hash IS NULL').bind(id,hash).run()
+  const result=await db.prepare(`UPDATE OR IGNORE invitations SET account_hash=?, redeemed_at=unixepoch()
+    WHERE code_hash=? AND account_hash IS NULL AND ${activeGeneration}`).bind(id,hash,id,generation,id).run()
   return result.meta.changes===1
 }

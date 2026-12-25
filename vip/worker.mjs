@@ -4,6 +4,7 @@ import {issue,member,redeem} from './invitations.mjs'
 import {managedChat} from './chat.mjs'
 import {openAI} from '../src/openai.mjs'
 import {modelNames} from '../src/api.mjs'
+import {activeGeneration,deletionControl,validGeneration} from './deletion.mjs'
 
 const utf8=value=>new TextEncoder().encode(value)
 const reply=(data,status=200,extra={})=>Response.json(data,{status,headers:{
@@ -54,9 +55,19 @@ export async function handle(req,env,provider=fetch){
      crypto.subtle.timingSafeEqual(given,expected):given.every((x,i)=>x===expected[i])))return deny()
   const length=Number(req.headers.get('content-length')||0)
   if(length>(['/api/estimate','/api/chat'].includes(pathname)?45000000:4096))return deny()
+  if(pathname.startsWith('/api/deletion/')){
+    const action=pathname.slice('/api/deletion/'.length)
+    if(!['state','begin','status','lock','unlock','old-revoked','drive-done','complete'].includes(action))return deny()
+    return deletionControl(env.DB,id,action,await req.json(),reply)
+  }
+  // A Pages deployment from before generation support can authorize only generation zero.
+  const generationText=req.headers.get('X-Generation')??'0', generation=Number(generationText)
+  if(!/^\d+$/.test(generationText)||!validGeneration(generation)||
+    !(await env.DB.prepare('SELECT 1 WHERE '+activeGeneration).bind(id,generation,id).first()))return deny()
   if(pathname==='/api/status'){
     const active=await member(env.DB,id)
-    const counts=admin?await env.DB.prepare('SELECT count(*) AS total, count(account_hash) AS used FROM invitations').first():undefined
+    const counts=admin?await env.DB.prepare(`SELECT count(*)+(SELECT count(*) FROM spent_invitations) AS total,
+      count(account_hash)+(SELECT count(*) FROM spent_invitations) AS used FROM invitations`).first():undefined
     return reply({active,admin,counts})
   }
   if(!['/api/redeem','/api/issue','/api/estimate','/api/models','/api/reserve','/api/chat'].includes(pathname))return deny()
@@ -66,13 +77,22 @@ export async function handle(req,env,provider=fetch){
     const {period,retry=false}=await req.json()
     if(typeof period!=='string'||!/^[0-9a-f]{64}$/.test(period)||typeof retry!=='boolean')
       return reply({error:'Invalid reservation.'},400)
-    const bytes=await crypto.subtle.digest('SHA-256',utf8('Yummary:1:'+id+':'+period))
+    const claimKey=generation===0?'Yummary:1:'+id+':'+period:'Yummary:2:'+id+':'+generation+':'+period
+    const bytes=await crypto.subtle.digest('SHA-256',utf8(claimKey))
     const hash=Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('')
     // Only a user-confirmed manual retry can replace a reservation. Never
     // expire an automatic attempt, even if its device is still offline.
-    const result=await env.DB.prepare(`INSERT INTO yummary_claims(claim_hash,claimed_at)
-      VALUES (?,unixepoch()) ON CONFLICT(claim_hash) DO UPDATE SET claimed_at=excluded.claimed_at
-      WHERE ?=1 AND claimed_at<=unixepoch()-300`).bind(hash,Number(retry)).run()
+    const [result]=await env.DB.batch([
+      env.DB.prepare(`INSERT INTO yummary_claims(claim_hash,claimed_at)
+        SELECT ?,unixepoch() WHERE ${activeGeneration}
+        ON CONFLICT(claim_hash) DO UPDATE SET claimed_at=excluded.claimed_at
+        WHERE ?=1 AND claimed_at<=unixepoch()-300`).bind(hash,id,generation,id,Number(retry)),
+      // Generation-zero claims made before ownership was indexed can be
+      // attributed only when this verified account requests the exact period.
+      env.DB.prepare(`INSERT OR IGNORE INTO yummary_claim_accounts(claim_hash,account_hash)
+        SELECT claim_hash,? FROM yummary_claims WHERE claim_hash=? AND ${activeGeneration}`)
+        .bind(id,hash,id,generation,id)
+    ])
     return reply({granted:result.meta.changes===1})
   }
   if(pathname==='/api/issue'){
@@ -83,7 +103,7 @@ export async function handle(req,env,provider=fetch){
   }
   if(pathname==='/api/redeem'){
     const {code}=await req.json()
-    if(await redeem(env.DB,id,code)||await member(env.DB,id))return reply({active:true})
+    if(await redeem(env.DB,id,code,generation)||await member(env.DB,id))return reply({active:true})
     return reply({error:'Invalid or already used invitation.'},409)
   }
   if(!await member(env.DB,id)||!env.OPENAI_API_KEY)return deny()

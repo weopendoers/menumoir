@@ -50,7 +50,11 @@ export async function exchange(payload,send=fetch){
 }
 async function requestGrant(payload,send){
   const response=await send('/oauth/session',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'omit',
-    cache:'no-store',redirect:'error',body:JSON.stringify(payload),signal:AbortSignal.timeout(22000)})
+    cache:'no-store',redirect:'error',body:JSON.stringify({...payload,generationAware:true}),signal:AbortSignal.timeout(22000)})
+  if(response.status===409&&payload.code){
+    const data=await response.json()
+    if(data.error==='deletion_pending')return {deletion:data}
+  }
   if(response.status===403)throw Object.assign(Error(payload.recoveryOnly?
     'Sign in again and allow private app-data access to verify your Google account.':
     'Reconnect Google Drive and allow both Menumoir files and private app data.'),{revoked:true})
@@ -63,4 +67,14 @@ async function requestGrant(payload,send){
     (!grant.recoverySession||!/^[a-f0-9]{64}$/.test(grant.recoveryAccount)))
     throw Error('Google sign-in for Password recovery could not be verified. Sign in again.')
   return grant
+}
+
+export async function requestDeletion(payload,send=fetch){
+  const response=await send('/oauth/delete',{method:'POST',headers:{'Content-Type':'application/json'},
+    credentials:'omit',cache:'no-store',redirect:'error',body:JSON.stringify(payload),
+    signal:AbortSignal.timeout(105000)})
+  if(response.status===401)throw Object.assign(Error('Sign in again to continue deletion.'),{reconnect:true})
+  const result=await response.json().catch(()=>null)
+  if(!response.ok||!result)throw Error('Could not verify deletion. Retry when connected.')
+  return result
 }
