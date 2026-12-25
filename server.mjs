@@ -10,7 +10,7 @@ const port=Number(process.env.PORT||(offline?47932:47931))
 const rehearsal=!offline&&process.env.MENUMOIR_QA==='1'
 const files=offline?bundle(''):bundle()
 const qa={...files}
-let preview
+let preview,sandboxOrigin
 const sandboxPolicy="connect-src 'none'; worker-src 'none'"
 if(rehearsal){
   const folder=files['drive-folder.mjs'].replaceAll('Menumoir PWA','Menumoir PWA QA')
@@ -25,25 +25,46 @@ if(rehearsal){
       .replace(/connect-src [^;]+;/,"connect-src 'none';")
       .replace("worker-src 'self'","worker-src 'none'")
     output['drive-folder.mjs']=folder
+    for(const path of ['connect.html','connect.js','oauth-return.html','oauth-return.js'])delete output[path]
   },{basePath:'/sandbox/'})
   qa['recovery-drive.mjs']=files['drive.mjs'].replace("'./drive-folder.mjs'","'./recovery-drive-folder.mjs'")
   qa['recovery-drive-folder.mjs']=folder.replaceAll('Menumoir PWA QA','Menumoir PWA QA recovery')
   qa['index.html']=readFileSync(new URL('test/live.html',import.meta.url))
   qa['live.mjs']=readFileSync(new URL('test/live.mjs',import.meta.url))
 }
-createServer((req,res)=>{
-  if(!['localhost:'+port,'127.0.0.1:'+port].includes(req.headers.host))return res.writeHead(403).end()
+function serve(req,res,simulate=false){
+  const host=req.headers.host
+  const allowed=simulate?'http://'+host===sandboxOrigin:['localhost:'+port,'127.0.0.1:'+port].includes(host)
+  if(!allowed)return res.writeHead(403).end()
   if(!['GET','HEAD'].includes(req.method))return res.writeHead(405).end()
-  const testing=rehearsal&&req.url.startsWith('/qa/')
-  const simulate=rehearsal&&req.url.startsWith('/sandbox/')
+  const pathname=req.url.split('?')[0]
+  if(simulate){
+    if(!pathname.startsWith('/sandbox/')||pathname==='/sandbox/sw.js')return res.writeHead(404).end()
+    res.setHeader('Content-Security-Policy',sandboxPolicy)
+  }else if(sandboxOrigin&&/^\/sandbox\/(?:(?:vip\/)?(?:index\.html)?|demo(?:\.html)?|privacy\.html|update\.html)$/.test(pathname)){
+    res.setHeader('Location',sandboxOrigin+pathname)
+    return res.writeHead(302,{'Cache-Control':'no-store','Referrer-Policy':'no-referrer'}).end()
+  }
+  const testing=rehearsal&&pathname.startsWith('/qa/')
   const output=testing?qa:simulate?preview:files
-  const route=req.url.split('?')[0].slice(testing?4:simulate?9:1)
+  const route=pathname.slice(testing?4:simulate?9:1)
   const path=route==='vip/'?'vip/index.html':route==='demo'?'demo.html':route||'index.html'
   if(!Object.hasOwn(output,path)||!types[extname(path)])return res.writeHead(404).end()
   // Keep bundle bytes reproducible. The additional policy also travels
   // with responses stored in the offline cache on this dedicated origin.
-  if(simulate)res.setHeader('Content-Security-Policy',sandboxPolicy)
   if(offline)res.setHeader('Content-Security-Policy',"default-src 'self'; connect-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; frame-src 'none'; form-action 'none'")
   res.writeHead(200,{'Content-Type':types[extname(path)],'Cache-Control':'no-cache','X-Frame-Options':'DENY','X-Content-Type-Options':'nosniff'})
   res.end(output[path])
-}).listen(port,'127.0.0.1',()=>console.log((offline?'Offline Menumoir':'Static Menumoir preview')+' at http://127.0.0.1:'+port+'/'))
+}
+
+// A root worker on the preview origin can intercept even newly added module URLs.
+// A separate loopback listener also isolates storage, deletion jobs and Web Locks.
+createServer((req,res)=>serve(req,res)).listen(port,'127.0.0.1',()=>{
+  console.log((offline?'Offline Menumoir':'Static Menumoir preview')+' at http://127.0.0.1:'+port+'/')
+  if(!rehearsal)return
+  const sandbox=createServer((req,res)=>serve(req,res,true))
+  sandbox.listen(0,'127.0.0.1',()=>{
+    sandboxOrigin='http://127.0.0.1:'+sandbox.address().port
+    console.log('Isolated sandbox at '+sandboxOrigin+'/sandbox/ and '+sandboxOrigin+'/sandbox/vip/')
+  })
+})
