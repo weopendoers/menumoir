@@ -33,15 +33,23 @@ export function driveNames(generation){
   return {namespace,reference:namespace+' links',keys:prefix+' keys v1.enc',access:prefix+' access v1.json'}
 }
 
-export function visibleDrive({namespace,reference=namespace+' links',query,create,upload,readText}){
+export function visibleDrive({namespace,reference=namespace+' links',query,create,move,upload,readText}){
+  // Keep the parent outside each journal generation and its deletion inventory.
+  const journalFilter="appProperties has { key='menumoir' and value='"+namespace+"' }"
+  const parentFilter="appProperties has { key='opendoers' and value='container' }"
+  const privateFolder=f=>f.mimeType===folderType&&folderLink(f.id)&&f.ownedByMe===true&&f.shared===false
+  const container=f=>f.appProperties?.opendoers==='container'&&f.name==='OpenDoers'&&privateFolder(f)
   const props=role=>({menumoir:namespace,role})
   const metadata=(name,role,parent,mimeType)=>({name,parents:[parent],mimeType,appProperties:props(role)})
   const missing=()=>Error('A linked Drive file is missing or moved. Restore the original Menumoir folder and files from Trash before syncing. Your local copy is unchanged.')
   async function scan(){
     const [items,links]=await Promise.all([
-      query('drive',"appProperties has { key='menumoir' and value='"+namespace+"' } and trashed = false"),
+      query('drive',"("+journalFilter+" or ("+parentFilter+" and 'root' in parents)) and trashed = false"),
       query('appDataFolder',"trashed = false and name = '"+reference+"'")
     ])
+    // Simultaneous first syncs can leave two empty containers. Pick the
+    // same private one on every device, without deleting either folder.
+    const parents=items.filter(container).sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0)
     const byRole=role=>items.filter(f=>f.appProperties?.menumoir===namespace&&f.appProperties.role===role)
     const roots=byRole('root'),journals=byRole('journal'),bins=byRole('backups'),notes=byRole('guide')
     if(roots.length>1||bins.length>1)throw Error('Multiple Menumoir folders found. Sync paused to protect your journal.')
@@ -54,7 +62,48 @@ export function visibleDrive({namespace,reference=namespace+' links',query,creat
     if(roots.concat(bins).some(f=>f.mimeType!==folderType)||journals.some(f=>f.mimeType!=='application/json'))throw missing()
     const linked=new Set(links.map(f=>f.appProperties?.journal))
     for(const id of linked)if(!journals.some(f=>f.id===id))throw missing()
-    return {root,bin,journals,chats:byRole('chat'),linked,hasGuide:notes.length>0}
+    if(items.some(f=>f.appProperties?.opendoers==='container'&&f.id===root?.parents?.[0]&&!privateFolder(f)))
+      throw Error('Sync paused. Keep the OpenDoers folder private and owned by you.')
+    const parent=parents.find(f=>f.id===root?.parents?.[0])
+    return {parents,parent,root,bin,journals,chats:byRole('chat'),linked,hasGuide:notes.length>0}
+  }
+  async function destination(state,check){
+    if(state.parents.length)return state.parents[0]
+    check()
+    let id
+    try{
+      id=await create({name:'OpenDoers',parents:['root'],mimeType:folderType,appProperties:{opendoers:'container'}})
+    }catch(error){
+      if(!state.root)throw error
+      check()
+      return
+    }
+    const fresh=await scan()
+    if(fresh.root?.id===state.root?.id&&fresh.parents[0]?.id===id)return fresh.parents[0]
+    if(!state.root)throw Error('Could not verify one private OpenDoers folder. Check Google Drive and try Sync now.')
+  }
+  // Only relocate the original default folder. A manually organized journal
+  // may have a parent outside drive.file access. Keep using its existing ID.
+  async function organize(state,check){
+    const {root}=state
+    if(state.parent||root.name!=='Menumoir'||root.parents?.length!==1)return
+    const original=root.parents[0]
+    const topLevel=()=>query('drive',"("+journalFilter+" or "+parentFilter+") and 'root' in parents and trashed = false")
+    const unchanged=f=>f.id===root.id&&f.name===root.name&&f.parents?.[0]===original&&
+      f.appProperties?.role==='root'&&privateFolder(f)
+    if(!(await topLevel()).some(unchanged))return
+    const parent=await destination(state,check)
+    if(!parent)return
+    const current=await topLevel()
+    if(!current.some(unchanged)||!current.some(f=>f.id===parent.id&&container(f)))return
+    check()
+    try{await move(root.id,original,parent.id)}catch{
+      // Drive may have accepted the move even when the response was lost.
+      check()
+    }
+    const fresh=await scan()
+    if(fresh.root?.id!==root.id||state.journals.some(file=>!fresh.journals.some(f=>f.id===file.id)))throw missing()
+    state.parent=fresh.parent
   }
   async function prepare(state,check){
     const folder=async(name,role,parent)=>{
@@ -62,7 +111,10 @@ export function visibleDrive({namespace,reference=namespace+' links',query,creat
       const id=await create(metadata(name,role,parent,folderType))
       return {id,name}
     }
-    state.root??=await folder('Menumoir','root','root')
+    if(!state.root){
+      state.parent=await destination(state,check)
+      state.root=await folder('Menumoir','root',state.parent.id)
+    }
     state.bin??=await folder('Backups','backups',state.root.id)
     if(!state.hasGuide){
       check()
@@ -97,5 +149,5 @@ export function visibleDrive({namespace,reference=namespace+' links',query,creat
     return file
   }
   const backup=(state,name)=>metadata(name,'backup',state.bin.id,'application/json')
-  return {scan,prepare,remember,snapshot,changes,chatSnapshot,backup}
+  return {scan,prepare,organize,remember,snapshot,changes,chatSnapshot,backup}
 }

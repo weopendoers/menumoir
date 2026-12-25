@@ -275,7 +275,7 @@ function displayProof(){
   const current=status()
   $('driveState').textContent=current.state==='synced'?'Synced with Google Drive':
     current.state==='pending'&&!cloud.available()?'Saved locally. Sync paused.':current.message
-  $('driveLocation').textContent=link?'My Drive / '+verified.folderName:'Awaiting folder verification'
+  $('driveLocation').textContent=link?(verified.inOpenDoers?'My Drive / OpenDoers / ':'')+verified.folderName:'Awaiting folder verification'
   $('driveFile').textContent=link?(verified.count===1?verified.name:verified.count+' encrypted journal files'):'Sync to verify a visible copy. Existing hidden files are kept.'
   $('driveProof').textContent=link?'Last verified on this device · '+new Date(verified.at).toLocaleString():''
   $('verifyDrive').hidden=!cloud.available()
@@ -346,7 +346,7 @@ function driveControls(){
     const visible=metadata.visibleCount
     $('linkStatus').textContent+=visible?' Found '+visible+' encrypted journal '+(visible===1?'file':'files')+' in My Drive.':
       metadata.count?' Found a private journal. Unlock to copy it to My Drive and keep the originals.':
-      ' No journal found. Your first sync will create My Drive / Menumoir.'
+      ' No journal found. Your first sync will create My Drive / OpenDoers / Menumoir.'
   }
   if(home&&ready&&membership()?.state.active)$('linkStatus').textContent+=' VIP available. Choose your quota in Settings → AI.'
   if(home&&ready&&membership()?.state.unavailable&&viaInvite)$('linkStatus').textContent+=' VIP unavailable. Reconnect to try again.'
@@ -764,7 +764,7 @@ function unlockWithFaceID(continuation){
 function storageInfo(){
   const use=$('storage').value==='drive'
   $('storageHint').textContent=use?
-    'Connect Google Drive to open a synced journal or create one in My Drive / Menumoir. Allow file and private app data access for sync. Existing hidden journals are copied after unlock.':
+    'Connect Google Drive to open a synced journal or create one in My Drive / OpenDoers / Menumoir. Allow file and private app data access for sync. Existing hidden journals are copied after unlock.':
     'Journal entries stay in this browser. Export a backup before switching devices.'
   driveControls()
 }

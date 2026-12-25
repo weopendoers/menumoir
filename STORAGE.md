@@ -34,6 +34,12 @@ The default key lives in tab memory. **Save encrypted in this browser** stores a
 
 A journal key change invalidates the browser copy. Re-enter it after a Password change or reset. Earlier copies of the app ignore this storage. Update again to manage or remove it. Journal and chat backups, transfers and readable exports exclude credentials.
 
+## Google Drive location
+
+New visible journals use **My Drive / OpenDoers / Menumoir**. After unlock and sync, the app moves its original top-level Menumoir folder as a unit. The folder ID, individual files, links and encryption stay the same. Existing clients can still find the files by their private tags. Keep both folders private. A separate OpenDoers folder can appear if another folder with that name lacks the app's private marker.
+
+Use **Settings → Storage & sync → Open in Google Drive** to find the verified folder. Renamed or already nested journals stay in place. If Drive declines a move, sync can continue in the original folder. Try **Sync now** again. Avoid copying individual files to a second folder. The app checks the current location before retrying. Hidden app data stays separate.
+
 ## Incremental Drive sync
 
 After local saves, the app merges the device histories before choosing what to upload. A small edit can update only the writing device’s changes file. Each file uses the existing authenticated journal format. A larger update can write a new full snapshot. Older clients can still merge the files and may upload larger copies. Keep all files, including earlier snapshots. An individual file can omit recent changes or contain only part of the journal.

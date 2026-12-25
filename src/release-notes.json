@@ -222,6 +222,14 @@
       "changes": "Use Settings → Privacy & Security → Data & account to clear your personal data or remove your Menumoir account. Follow the status to resume an interrupted deletion or reconnect the same Google account.",
       "privacy": "Deletion clears browser records and saved key copies and permanently deletes authorized Menumoir Drive files. The service clears account-linked report reservations and retains a minimal receipt to block prior sync sessions. Offline copies and independent exports have separate removal steps.",
       "cost": "Deletion does not send a paid AI request. Scheduled AI pauses during deletion, and deleting the account ends its VIP access."
+    },
+    {
+      "version": 30,
+      "displayVersion": "1.14",
+      "title": "Find your journal under OpenDoers in Google Drive",
+      "changes": "New journals use My Drive / OpenDoers / Menumoir. After you unlock and sync, the original top-level Menumoir folder moves with all its contents. Renamed or already nested folders stay in place. Use Open in Google Drive in Storage & sync to find your files.",
+      "privacy": "The app uses the same Google permissions and moves the folder into a private OpenDoers folder it creates. File IDs and encryption stay the same. Keep both folders private.",
+      "cost": "Organizing Drive files makes no AI requests and uses no VIP quota."
     }
   ]
 }

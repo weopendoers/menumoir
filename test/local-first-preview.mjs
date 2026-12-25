@@ -178,6 +178,11 @@ async function serve(req,res){
     }
     if(!record)return send(404)
     if(req.method==='PATCH'){
+      if(url.searchParams.has('addParents')){
+        if(record.parents[0]!==url.searchParams.get('removeParents'))return send(412)
+        record.parents=[url.searchParams.get('addParents')]
+        return json(200,{id:record.id,parents:record.parents})
+      }
       const etag=req.headers['if-match']
       if(etag&&etag!=='"'+record.version+'"')return send(412)
       if(!credentials)totals.journalWrites++
@@ -277,6 +282,7 @@ async function selfTest(){
   const added=change([],'c35decd6-cd2c-4159-8176-d530535c1091',{...fixtureMeal.value,name:'Fixture toast'})
   const merged=await cloud.sync({events:[fixtureMeal,added],keys,writer,anchor:local.anchor,check:()=>{}})
   assert.equal(merged.events.length,2)
+  assert.equal(merged.verified.inOpenDoers,true)
   const reader=drive(fetchFixture)
   reader.authorize(driveToken,3600,ticket)
   assert.deepEqual((await reader.inspect(keys,local.anchor)).events,[fixtureMeal,added])
