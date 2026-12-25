@@ -883,39 +883,48 @@ async function openJournal(resuming=false,recover=false,validate,{creationMateri
 const recoveryTag='Menumoir:password-rotation:v1'
 const rotationSlot=(salt=savedSalt)=>slot+':password-rotation:'+salt
 async function queueRecoveryRotation(storage,linked,current,next){
-  if(!linked||!recoverySupported())return
   const existing=localStorage.getItem(rotationSlot(current.salt))
   if(existing){
     await completeRecoveryRotation()
     if(localStorage.getItem(rotationSlot(current.salt))===existing)throw Error('Connect to finish updating online Password recovery before changing your Password again.')
+    linked||=recoveryStatus(storage)?.account
   }
+  if(!linked||!recoverySupported())return
   const queued=await seal({storage,linked,current,next},await importMaterial(next),recoveryTag)
   checkTab()
   localStorage.setItem(rotationSlot(next.salt),queued)
 }
-let rotatingRecovery=false
 async function completeRecoveryRotation(){
   const queued=localStorage.getItem(rotationSlot()),active=keys,source=slot
-  if(rotatingRecovery||!active||!queued||!navigator.onLine||JSON.parse(queued).salt!==active.salt)return
-  rotatingRecovery=true
+  if(!active||!queued||!navigator.onLine)return
+  const currentQueue=()=>active===keys&&source===slot&&queued===localStorage.getItem(rotationSlot())
   try{
-    const {storage,linked,current,next}=await unseal(queued,active,recoveryTag)
-    const details={account:linked,storage,version:current.salt,proof:await journalRecoveryProof(linked,storage,current)}
-    const prior=await recoveryRequest('owner',details)
-    const proof=await journalRecoveryProof(linked,storage,next)
-    const result=prior.revision===null?prior:await recoveryRequest('rotate',{...details,revision:prior.revision,
-      next:{salt:next.salt,proof,raw:prior.questions.length?next.raw:undefined}})
-    if(active!==keys||source!==slot||queued!==localStorage.getItem(rotationSlot()))return
-    localStorage.removeItem(rotationSlot())
-    recordRecovery(linked,result.questions,storage)
+    await deletionLock(async()=>{
+      if(!currentQueue()||!navigator.onLine)return
+      checkTab()
+      const {storage,linked,current,next}=await unseal(queued,active,recoveryTag)
+      const details={account:linked,storage,version:current.salt,proof:await journalRecoveryProof(linked,storage,current)}
+      const prior=await recoveryRequest('owner',details)
+      const proof=await journalRecoveryProof(linked,storage,next)
+      if(!currentQueue())return
+      checkTab()
+      const result=prior.revision===null?prior:await recoveryRequest('rotate',{...details,revision:prior.revision,
+        next:{salt:next.salt,proof,raw:prior.questions.length?next.raw:undefined}})
+      if(!currentQueue())return
+      checkTab()
+      recordRecovery(linked,result.questions,storage,true)
+    })
   }catch{
     if(active===keys&&source===slot)showRecoveryStatus()
-  }finally{rotatingRecovery=false}
+  }
 }
-function recordRecovery(linked,questions,storage=mode){
+function recordRecovery(linked,questions,storage=mode,rotated=false){
   const state={version:savedSalt,account:linked,storage,count:questions.length}
   lastRecoveryStatus={...state,slot}
-  try{localStorage.setItem(slot+':password-recovery:'+storage,JSON.stringify(state))}catch{}
+  try{
+    localStorage.setItem(slot+':password-recovery:'+storage,JSON.stringify(state))
+    if(rotated)localStorage.removeItem(rotationSlot())
+  }catch{}
   showRecoveryStatus()
   if(keys&&$('options').open)privacy.refreshSummary()
 }
@@ -2616,45 +2625,74 @@ function showDeletion(job,options){
   deletionUI.setPending(options?.complete?null:view)
   deletionUI.showStatus(view)
 }
+// Serialize recovery rotation and deletion across tabs, or at least within this tab.
+let deletionTail=Promise.resolve()
 function deletionLock(fn){
-  return navigator.locks?navigator.locks.request(deletionKey,fn):fn()
+  if(navigator.locks)return navigator.locks.request(deletionKey,fn)
+  const result=deletionTail.then(fn)
+  deletionTail=result.catch(()=>{})
+  return result
+}
+async function deleteLocalRecovery(passphrase,active,linked,queued,status,check){
+  if(!navigator.onLine)throw Error('Reconnect to remove online Password recovery before deleting this journal.')
+  const current=await confirmPassphrase(passphrase,active)
+  const versions=[current]
+  if(queued!==null){
+    // The saved status can still describe the previous Password until rotation is acknowledged.
+    const pending=await unseal(queued,active,recoveryTag)
+    const saved=JSON.parse(status)
+    if(pending.storage!=='local'||pending.next?.salt!==current.salt||pending.next.raw!==current.raw||
+      !pending.current?.salt||pending.current.salt===current.salt||!pending.current.raw||
+      !/^[a-f0-9]{64}$/.test(pending.linked)||linked&&linked!==pending.linked||
+      saved&&saved.storage==='local'&&[current.salt,pending.current.salt].includes(saved.version)&&saved.account!==pending.linked)
+      throw Error('Cannot verify Password recovery for this journal. Reopen it and try again.')
+    linked=pending.linked
+    // Retire the source first so a late rotation cannot create a successor after deletion.
+    versions.unshift(pending.current)
+  }
+  for(const value of versions){
+    const proof=await journalRecoveryProof(linked,'local',value)
+    check()
+    const result=await recoveryRequest('delete',{account:linked,storage:'local',version:value.salt,proof})
+    if(result.deleted!==true)throw Error('Could not confirm Password recovery removal. Retry deletion.')
+  }
 }
 async function confirmDeletion(kind){
   if(!keys||busy||deletionRunning)return
   if(pendingRemoval())return retryDeletion()
-  const profile=slot,record=JSON.parse(snapshot),id=record.account||account
+  const profile=slot,active=keys,before=snapshot,record=JSON.parse(snapshot),id=record.account||account
   const drive=record.mode==='drive'||!!record.account
-  const recovery=drive?null:recoveryAccount('local')
+  const linked=drive?null:recoveryAccount('local')
+  const queued=drive?null:localStorage.getItem(rotationSlot())
+  const status=drive?null:localStorage.getItem(slot+':password-recovery:local')
+  const recovery=!!linked||queued!==null
+  function check(){
+    checkTab()
+    if(active!==keys||profile!==slot||before!==snapshot||id!==(record.account||account)||
+      !drive&&(linked!==recoveryAccount('local')||queued!==localStorage.getItem(rotationSlot())||
+        status!==localStorage.getItem(slot+':password-recovery:local')))
+      throw Error('The journal or Password recovery changed. Open deletion again.')
+  }
   if(kind==='account'&&!drive)return
   if(drive&&(!id||!sameTab())){
     notify('Reconnect the original account in the official Menumoir app to delete synced data.')
     return
   }
-  const confirmation=await deletionUI.confirm({kind,drive,vip:drive||!!recovery,localRecovery:!!recovery,
+  const confirmation=await deletionUI.confirm({kind,drive,vip:drive||!!recovery,localRecovery:recovery,
     online:navigator.onLine,label:drive?metadata?.label:undefined})
   if(!confirmation)return
   await task($('preferences'),()=>deletionLock(async()=>{
-    if(!keys||profile!==slot||id!==(JSON.parse(snapshot).account||account))throw Error('The selected journal changed. Open deletion again.')
-    checkTab()
-    if(recovery){
-      if(!navigator.onLine)throw Error('Reconnect to remove online Password recovery before deleting this journal.')
-      const current=await confirmPassphrase(confirmation.passphrase,keys)
-      const queued=localStorage.getItem(rotationSlot())
-      const previous=queued?await unseal(queued,keys,recoveryTag):null
-      const versions=[current,...(previous?.storage==='local'&&previous.linked===recovery?[previous.current]:[])]
-      for(const value of versions){
-        checkTab()
-        await recoveryRequest('delete',{account:recovery,storage:'local',version:value.salt,
-          proof:await journalRecoveryProof(recovery,'local',value)})
-      }
-    }
+    check()
+    if(recovery)await deleteLocalRecovery(confirmation.passphrase,active,linked,queued,status,check)
     const prepare=async()=>{
+      check()
       const related=id?[root,root+':account:'+id].filter(other=>
         other!==profile&&JSON.parse(localStorage.getItem(other))?.account===id):[]
       const plans=[]
       for(const selected of [profile,...related])
         plans.push(await planLocalDeletion({root,slot:selected,keys}))
-      const job=startDeletion(localStorage,{slot:profile,account:id,drive,kind,plans,localRecovery:!!recovery})
+      check()
+      const job=startDeletion(localStorage,{slot:profile,account:id,drive,kind,plans,localRecovery:recovery})
       deletionGrant=cloud.grant()?.ticket||''
       return job
     }
