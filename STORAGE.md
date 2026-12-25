@@ -10,7 +10,9 @@
 
 **Reset a forgotten Password.** Choose **Forgot password?**. Use fresh Face ID verification on a device that still holds the protected journal key, or sign in to the linked Google account and answer one of your security questions. A browser-only journal needs the original browser data. A synced journal also needs access to the original Drive account and files. Set the new Password, restore Face ID as needed and export a fresh backup. Earlier backups still require the credential they were saved with.
 
-**Manage questions.** Add, edit or remove up to three custom questions under **Password recovery**. Verify with your Password or fresh Face ID first. Removing every question disables online reset for that journal copy. Menumoir stores the question text, salted answer verifiers and a wrapped journal key for online reset. Browser-only meal data stays in your browser. [Privacy and data use](src/privacy.html#drive)
+**Manage questions.** Add, edit or remove up to three custom questions under **Settings → Privacy & Security → Google recovery**. Verify with your Password or fresh Face ID first. Removing every question disables online reset for that journal copy. Menumoir stores the question text, salted answer verifiers and a wrapped journal key for online reset. Browser-only meal data stays in your browser. [Privacy and data use](src/privacy.html#drive)
+
+**Interrupted setup.** If saving your first questions was interrupted, keep this browser’s data and reopen Google recovery while connected. Check which questions were saved before trying again. Deleting the journal also checks for an unfinished setup.
 
 **Change your Password.** Sync each device, verify a backup and close other versions and tabs. In **Settings → Privacy & Security → Change password**, enter the current and new Password. Face ID will need to be restored. A browser-only copy and a synced copy have separate recovery settings. Changing one copy does not change the other.
 

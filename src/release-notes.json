@@ -234,9 +234,9 @@
     {
       "version": 31,
       "displayVersion": "1.14.1",
-      "title": "Finish recovery cleanup after an offline Password change",
-      "changes": "Deleting a browser-only journal now checks for a pending Password change. Reconnecting after deletion on another device stops the previous reset. The sample explains where to send feedback.",
-      "privacy": "If online recovery is set up, reconnect and enter your current Password to delete the journal. Menumoir checks that the service removed both pending recovery versions before clearing the browser copy. The sample sends no feedback.",
+      "title": "Recover from interrupted Password updates",
+      "changes": "If saving questions is interrupted, reopen Google recovery to check what was saved. A verified reset can now finish a pending Password update. Reconnecting after deletion on another device stops the previous reset. The sample explains where to send feedback.",
+      "privacy": "For browser-only recovery, this browser tracks pending setup. Menumoir keeps your account identifier and cancelled request ID to block late saves. Reconnect and enter your Password to delete pending or active copies, including both versions after an offline change. The sample sends no feedback.",
       "cost": "These fixes make no paid AI requests and use no VIP quota."
     }
   ]
