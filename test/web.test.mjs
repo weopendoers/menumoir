@@ -67,8 +67,8 @@ test('encrypted history preserves goals, settings, drafts and time zones on a ne
   await a.api('goals',{changes:{fiber:30},expected:{fiber:null}})
   const schedule=(await a.api('state')).reportSchedule
   await a.api('report-schedule',{...schedule,time:'10:00',zone:'UTC',previous:schedule})
-  const photo=(await a.api('photo-settings')).settings
-  await a.api('photo-settings',{...photo,effort:'high',previous:photo})
+  const photo=a.modelSettings()
+  await a.setModel({...photo,effort:'high',previous:photo})
   const draft=await a.writeDraft('A synthetic text draft',{local:today()+'T09:10',zone:'UTC'})
   const encrypted=await seal(a.history(),await derive('Temporary passphrase for QA'))
   assert(!encrypted.includes('More beans'))
@@ -77,7 +77,8 @@ test('encrypted history preserves goals, settings, drafts and time zones on a ne
   assert.equal(state.goalNote,'More beans')
   assert.equal(state.goals.fiber,30)
   assert.equal(state.reportSchedule.time,'10:00')
-  assert.equal((await b.api('photo-settings')).settings.effort,'high')
+  assert.deepEqual(b.modelSettings(),{...photo,effort:'high'})
+  assert.deepEqual(b.featureModel('food'),b.modelSettings())
   assert.deepEqual(b.readDraft(),draft)
   await b.clearDraft(draft)
   assert(!b.readDraft())

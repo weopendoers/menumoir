@@ -518,9 +518,6 @@ export function journal({history,save,sync,status,analyze,model,scheduleRoutes,s
       case 'ai-features':
         if(data)await setFeatures(data)
         return featureConfig()
-      case 'photo-settings':
-        if(data){validateModel(data.model,data.effort);await setModel(data)}
-        return {settings:modelSettings(),defaults,models:models(),efforts}
       case 'meal-mode':
         if(data)await setMealMode(data)
         return {mode:mealMode()}
