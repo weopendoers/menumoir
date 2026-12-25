@@ -18,7 +18,7 @@ Review the [English product overview](docs/product-overview.md) whenever you add
 
 Maintain the browser client, both entry routes, Pages Functions and the optional invitation Worker in this checkout. Build every deployment from one reviewed revision. Never maintain a second operator copy, edit generated bundles by hand or build from archives. Use the [deployment configuration](docs/setup.md#deployment-configuration) for host-specific values.
 
-- Keep the approved OAuth client, fixed relay, two Drive scopes and opt-in recovery. Deploy the callback, session and membership functions together with the client. Keep API key sync opt-in and separate from journal files.
+- Keep the approved OAuth client, single official-domain callback, two Drive scopes and opt-in recovery. Deploy the callback, session and membership functions together with the client. Keep API key sync opt-in and separate from journal files.
 - Personal AI requests go to the selected provider. Only verified members can use managed quota. Test invitations with synthetic accounts. Preserve the automatic Yummary cost review and account-level reservations.
 - Follow [Chat](CHAT.md) for retention and recovery. Keep original images out of storage. Compressed photo caches stay local. Temporary conversations and their photos stay in memory. Preserve opt-in migration for browser-only history.
 - Test with fictional configuration and mocked services. For an authorized release, record both rollback versions, test a clean checkout, verify the production build and both entry routes, and check offline readiness. Never upload a synthetic build, private configuration or a source directory.

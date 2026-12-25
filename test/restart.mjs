@@ -73,8 +73,8 @@ createServer(async(req,res)=>{
   if(req.headers.host!==host)return res.writeHead(403).end()
   const u=new URL(req.url,origin),path=u.pathname==='/vip/'?'vip/index.html':u.pathname.slice(1)||'index.html'
   if(path==='oauth-return'){
-    const response=onRequest({request:new Request(primary+u.pathname+u.search),next:()=>null})
-    if(!response)return res.writeHead(400).end()
+    const response=onRequest({request:new Request(primary+u.pathname+u.search)})
+    if(response.status!==303)return res.writeHead(response.status).end()
     const target=new URL(response.headers.get('location'))
     if(target.origin!==primary)return res.writeHead(400).end()
     return res.writeHead(response.status,{'Location':target.pathname+target.hash,'Cache-Control':'no-store'}).end()

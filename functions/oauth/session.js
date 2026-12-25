@@ -1,5 +1,5 @@
 import {accountHash,control,deletionReceipt,denied,driveAccountHash,envelope,googleIdentity,googleToken,
-  renewGoogle,reply,requestOrigin,serviceConfig,sites,temporary,tokenError} from './deletion-auth.js'
+  renewGoogle,reply,requestOrigin,serviceConfig,signInOrigin,temporary,tokenError} from './deletion-auth.js'
 import {recoveryIdentity} from '../lib/password-recovery.js'
 
 const appDataScope='https://www.googleapis.com/auth/drive.appdata'
@@ -18,8 +18,9 @@ export async function session(request,env,send=fetch){
     if(recoveryOnly&&(!fresh||data.passwordRecovery!==true))return denied()
     let proof,user,state,value
     if(fresh){
+      if(origin!==signInOrigin)return denied()
       value=await googleToken(env,{grant_type:'authorization_code',code:data.code,code_verifier:data.verifier,
-        redirect_uri:(data.relay===true&&origin===sites[1]?sites[0]:origin)+'/oauth-return'},send,recoveryOnly?appDataScope:undefined)
+        redirect_uri:signInOrigin+'/oauth-return'},send,recoveryOnly?appDataScope:undefined)
     }else{
       try{proof=await box.open(data?.ticket)}catch{return denied()}
       if(proof.kind!=='session'||(!service&&proof.account))return denied()

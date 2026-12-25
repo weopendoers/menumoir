@@ -53,17 +53,21 @@ test('stale release metadata and sign-in code fail live checks',async()=>{
   }
 })
 
-test('the official callback and legacy relay must redirect safely to the original app route',async()=>{
-  const site='https://menumoir.weopendoers.org',relay='https://menumoir-pwa-preview.pages.dev'
+test('only the official callback can redirect to the original app route',async()=>{
+  const site='https://menumoir.weopendoers.org',preview='https://menumoir-pwa-preview.pages.dev'
   for(const [target,prefix,path,breakResponse] of [
     [site,'mm3r','/',response=>new Response(null,{status:302,headers:response.headers})],
     [site,'mm3v','/vip/',response=>{
       response.headers.set('location',response.headers.get('location').replace('/vip/','/'))
     }],
-    [relay,'mm3r','/',response=>{response.headers.delete('cache-control')}],
-    [relay,'mm3v','/vip/',response=>{response.headers.delete('referrer-policy')}]
+    [site,'mm3r','/',response=>{response.headers.delete('cache-control')}],
+    [site,'mm3v','/vip/',response=>{response.headers.delete('referrer-policy')}],
+    [preview,'mm3r','/',response=>new Response(null,{status:303,headers:response.headers})],
+    [preview,'mm3v','/vip/',response=>{response.headers.set('location',site+'/vip/')}],
+    [preview,'mm3r','/',response=>{response.headers.delete('cache-control')}],
+    [preview,'mm3v','/vip/',response=>{response.headers.delete('referrer-policy')}]
   ]){
-    await assert.rejects(verifySite(relay,()=>'',async(url,options)=>{
+    await assert.rejects(verifySite(preview,()=>'',async(url,options)=>{
       const {origin,pathname,searchParams}=new URL(url)
       if(pathname!=='/oauth-return')return new Response('')
       assert.equal(options.redirect,'manual')
@@ -75,7 +79,7 @@ test('the official callback and legacy relay must redirect safely to the origina
   }
 })
 
-for(const mode of ['success','missing feedback DB','shared feedback DB','missing recipient','stale main',
+for(const mode of ['success','oauth-return.html','oauth-return.js','missing feedback DB','shared feedback DB','missing recipient','stale main',
   'alerts failure','worker failure','pages failure']){
   test('approved release with synthetic services: '+mode,async t=>{
     const temp=mkdtempSync(join(tmpdir(),'release-'))
@@ -84,6 +88,8 @@ for(const mode of ['success','missing feedback DB','shared feedback DB','missing
     mkdirSync(join(site,'vip'),{recursive:true})
     const files={'client.mjs':'"example"','privacy.html':'privacy','index.html':'main',
       'checksums.txt':'manifest','vip/index.html':'vip','sw.js':'offline','offline-auth.mjs':'sign-in'}
+    const retired=mode.startsWith('oauth-return.')
+    if(retired)files['checksums.txt']='0'.repeat(64)+'  '+mode+'\n'
     for(const [key,value] of Object.entries(files))writeFileSync(join(site,key),value)
     const env={GITHUB_REF:'refs/heads/main',GITHUB_SHA:sha,RUNNER_TEMP:temp,CLOUDFLARE_ACCOUNT_ID:'0'.repeat(32),
       CLOUDFLARE_PROJECT_NAME:'menumoir-pwa-preview',VIP_WORKER_NAME:'sample',CLOUDFLARE_API_TOKEN:'mock',
@@ -148,6 +154,7 @@ for(const mode of ['success','missing feedback DB','shared feedback DB','missing
     }
     const run=release(env,send,exec)
     if(mode==='success')await run
+    else if(retired)await assert.rejects(run,/Retired OAuth assets/)
     else if(mode==='missing recipient')await assert.rejects(run,/verified feedback alert recipient/)
     else if(mode.endsWith('feedback DB'))await assert.rejects(run,/separate production FEEDBACK_DB/)
     else await assert.rejects(run,mode==='stale main'?/no longer main/:error=>{
@@ -155,7 +162,7 @@ for(const mode of ['success','missing feedback DB','shared feedback DB','missing
       assert.doesNotMatch(error.message,/private/)
       return true
     })
-    assert.deepEqual(steps,mode.endsWith('feedback DB')||mode==='missing recipient'?[]:mode==='stale main'?['dry']:
+    assert.deepEqual(steps,retired||mode.endsWith('feedback DB')||mode==='missing recipient'?[]:mode==='stale main'?['dry']:
       mode==='alerts failure'?['dry','alerts']:mode==='worker failure'?['dry','alerts','worker']:['dry','alerts','worker','pages'])
     assert.ok(!existsSync(join(dir,'vip.json')))
     assert.ok(!existsSync(join(dir,'feedback-alerts.json')))

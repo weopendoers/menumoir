@@ -1,10 +1,10 @@
 import {activityScope} from './activity-scope.mjs'
 const key='menumoir-oauth-v2'
 const appDataScope='https://www.googleapis.com/auth/drive.appdata'
-const sites=['https://menumoir-pwa-preview.pages.dev','https://menumoir.weopendoers.org']
-export const sameTab=()=>sites.includes(location.origin)
+const site='https://menumoir.weopendoers.org'
+export const sameTab=()=>location.origin===site
 // Consume before the journal router sees a fragment. No OAuth credentials are cached.
-if(typeof location!=='undefined'&&location.origin===sites[1]&&location.hash.startsWith('#mmreturn=')){
+if(typeof location!=='undefined'&&sameTab()&&location.hash.startsWith('#mmreturn=')){
   const params=new URLSearchParams(location.hash.slice(1))
   history.replaceState(null,'',location.pathname)
   sessionStorage.setItem(key+':return',JSON.stringify({state:params.get('mmreturn'),code:params.get('code')}))
@@ -14,13 +14,13 @@ export async function begin(clientId,context){
   if(!sameTab())throw Error('Open the official Menumoir address to connect Google Drive.')
   if(!navigator.onLine)throw Error('Reconnect before signing in.')
   const vip=location.pathname==='/vip/'
-  const state=(location.origin===sites[1]?(vip?'mm3v':'mm3r'):'')+random(),verifier=random()
+  const state=(vip?'mm3v':'mm3r')+random(),verifier=random()
   const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier))
   const challenge=btoa(String.fromCharCode(...new Uint8Array(digest))).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'')
   sessionStorage.setItem(key,JSON.stringify({state,verifier,context,vip,until:Date.now()+600000,view:location.hash}))
   const recoveryOnly=context?.recoveryOnly===true
   const scope=recoveryOnly?appDataScope:appDataScope+' https://www.googleapis.com/auth/drive.file'
-  const query=new URLSearchParams({client_id:clientId,redirect_uri:location.origin+'/oauth-return',scope,
+  const query=new URLSearchParams({client_id:clientId,redirect_uri:site+'/oauth-return',scope,
     response_type:'code',access_type:recoveryOnly?'online':'offline',prompt:'select_account consent',include_granted_scopes:'false',
     state,code_challenge:challenge,code_challenge_method:'S256'})
   location.assign('https://accounts.google.com/o/oauth2/v2/auth?'+query)
@@ -35,8 +35,7 @@ export function returning(){
   const data=JSON.parse(raw)
   if(!pending||pending.state!==data.state||pending.until<Date.now()||!data.code)throw Error('Sign-in canceled or expired. Please reconnect Google Drive.')
   if(/^#(goal|daily|trends|log|summaries)$/.test(pending.view))history.replaceState(null,'',pending.view)
-  // A saved client may have started a relay sign-in just before an update.
-  return {...pending.context,code:data.code,verifier:pending.verifier,relay:pending.relay===true,vip:pending.vip===true}
+  return {...pending.context,code:data.code,verifier:pending.verifier,vip:pending.vip===true}
 }
 export async function exchange(payload,send=fetch){
   const log=activityScope()

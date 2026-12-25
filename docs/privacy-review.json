@@ -1,7 +1,7 @@
 {
   "evidence": {
-    "base": "6eb6b4d46828db4b2e96c41ce527f5866e3bb943",
-    "digest": "ec47c42b3376014b0cc3bc0a8bc888a82f4a1e9c1a622af50dd3739c6e7e2c67",
+    "base": "917a6ca0adfe02cd792c794b983002ae68d23acd",
+    "digest": "9f8fa25092fb9ab222fc8dec579ee8b2feca30f7bc3ba143e7d09092e8b6fe88",
     "changes": [
       {
         "path": ".github/deploy/release.mjs",
@@ -9,9 +9,21 @@
         "categories": [
           "network",
           "permissions",
-          "encryption",
           "storage",
           "release"
+        ]
+      },
+      {
+        "path": "build.mjs",
+        "change": "modified",
+        "categories": [
+          "network",
+          "permissions",
+          "release"
+        ],
+        "newHosts": [
+          "menumoir-pwa-preview.pages.dev",
+          "menumoir.weopendoers.org"
         ]
       },
       {
@@ -19,7 +31,81 @@
         "change": "modified",
         "categories": [
           "network",
+          "permissions",
+          "storage"
+        ],
+        "oldHosts": [
+          "menumoir-pwa-preview.pages.dev"
+        ]
+      },
+      {
+        "path": "functions/oauth/deletion-auth.js",
+        "change": "modified",
+        "categories": [
+          "network",
           "permissions"
+        ],
+        "oldHosts": [
+          "menumoir-pwa-preview.pages.dev",
+          "menumoir.weopendoers.org"
+        ],
+        "newHosts": [
+          "menumoir-pwa-preview.pages.dev",
+          "menumoir.weopendoers.org"
+        ]
+      },
+      {
+        "path": "functions/oauth/session.js",
+        "change": "modified",
+        "categories": [
+          "network",
+          "permissions",
+          "encryption",
+          "defaults",
+          "costs"
+        ]
+      },
+      {
+        "path": "scripts/pinned-build.mjs",
+        "change": "modified",
+        "categories": [
+          "permissions",
+          "storage",
+          "release"
+        ]
+      },
+      {
+        "path": "server.mjs",
+        "change": "modified",
+        "categories": [
+          "permissions",
+          "release"
+        ]
+      },
+      {
+        "path": "src/app.mjs",
+        "change": "modified",
+        "categories": [
+          "encryption",
+          "aiPromptsAndFields"
+        ]
+      },
+      {
+        "path": "src/oauth-return.html",
+        "change": "removed",
+        "categories": [
+          "permissions",
+          "defaults",
+          "dependencies"
+        ]
+      },
+      {
+        "path": "src/oauth-return.js",
+        "change": "removed",
+        "categories": [
+          "permissions",
+          "storage",
+          "aiPromptsAndFields"
         ]
       },
       {
@@ -28,8 +114,15 @@
         "categories": [
           "network",
           "permissions",
-          "storage",
-          "aiPromptsAndFields"
+          "aiPromptsAndFields",
+          "defaults"
+        ],
+        "oldHosts": [
+          "menumoir-pwa-preview.pages.dev",
+          "menumoir.weopendoers.org"
+        ],
+        "newHosts": [
+          "menumoir.weopendoers.org"
         ]
       },
       {
@@ -56,12 +149,14 @@
     ]
   },
   "disclosure": {
-    "aiPromptsAndFields": "The changed context is the pending Google sign-in. No AI prompts, selected fields, providers or AI requests change.",
-    "costs": "Signing in and verifying the callback do not spend AI credit or VIP quota. No new service or billing change.",
-    "encryption": "The app still checks the random state and uses PKCE with a verifier held in the initiating tab. Journal encryption, recovery keys and sealed renewal tickets are unchanged.",
-    "network": "For new sign-ins from the main and VIP pages, Google sends the authorization code directly to the primary Menumoir host instead of the preview host. Both callbacks use fixed return paths, no-store and no-referrer. The session service still exchanges the code with Google. No journal or AI key travels through the callback.",
-    "permissions": "The same OAuth client requests the same two Drive permissions for sync and only private app data for recovery-only verification. Sign-in and consent remain user initiated.",
-    "release": "Version 1.14.2 checks the live sign-in module and synthetic cancellations for both routes on both hosts. Keep both callbacks registered for pinned clients and rollback. No real account is used by release probes.",
-    "storage": "New sign-ins omit the relay flag from temporary tab storage. The app still reads pending legacy attempts, consumes each return once and checks the ten-minute expiry. There is no new persistent storage or migration."
+    "aiPromptsAndFields": "The removed fields only selected a Google redirect. AI prompts, providers, inputs and outputs stay unchanged.",
+    "costs": "No paid AI requests, new services or changes to VIP quota. Synthetic checks use the existing release workflow.",
+    "defaults": "Both official routes keep direct same-tab sign-in. New sign-ins require version 1.14.2 or later on the official site. Offline access and the choice of when to update remain available.",
+    "dependencies": "Two static fallback files were retired. The existing Pages Function handles direct sign-in. No packages or third-party scripts were added.",
+    "encryption": "The official callback still requires the initiating tab to verify one-use state and provide the PKCE verifier. Existing origin-bound tickets, encrypted journals, recovery material and backups retain their formats.",
+    "network": "Only the official host receives and exchanges new Google codes. The preview callback rejects requests without a redirect. Temporary hosting rules point the two preview entry pages to the official site. Both hostnames were already in use. No new journal recipients.",
+    "permissions": "The same OAuth client and Drive scopes remain. Retire only the preview redirect registration. Google consent, current session renewal, recovery and deletion checks retain their scope.",
+    "release": "Version 1.14.3 removes the relay selector and static callback. Check both direct routes, rejection on the hosting alias and absence of retired assets. Restore the recorded 1.14.2 deployment before restoring the prior registration if required.",
+    "storage": "The old callback no longer stores a return in the preview tab. The main site still consumes pending sign-in data once and rejects expired attempts. No data is moved or deleted. Keep browser storage and export local records before switching origins."
   }
 }

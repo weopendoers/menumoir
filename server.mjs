@@ -25,7 +25,7 @@ if(rehearsal){
       .replace(/connect-src [^;]+;/,"connect-src 'none';")
       .replace("worker-src 'self'","worker-src 'none'")
     output['drive-folder.mjs']=folder
-    for(const path of ['connect.html','connect.js','oauth-return.html','oauth-return.js'])delete output[path]
+    for(const path of ['connect.html','connect.js'])delete output[path]
   },{basePath:'/sandbox/'})
   qa['recovery-drive.mjs']=files['drive.mjs'].replace("'./drive-folder.mjs'","'./recovery-drive-folder.mjs'")
   qa['recovery-drive-folder.mjs']=folder.replaceAll('Menumoir PWA QA','Menumoir PWA QA recovery')

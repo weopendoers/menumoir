@@ -129,7 +129,7 @@ async function serve(req,res){
       'Content-Security-Policy':"default-src 'none'; script-src 'self'; frame-ancestors 'none'"}).end(setupPage)
     if(path==='/fixture/setup.js')return send(200,setupScript,'text/javascript')
     if(path==='/fixture/status')return json(200,status())
-    if(Object.hasOwn(files,file)&&types[extname(file)]&&!/^(connect|oauth-return)\./.test(file))
+    if(Object.hasOwn(files,file)&&types[extname(file)]&&!/^connect\./.test(file))
       return send(200,files[file],types[extname(file)])
   }
   const body=await readBody(req)

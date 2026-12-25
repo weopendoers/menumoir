@@ -72,7 +72,7 @@ export function bundle(clientId=process.env.GOOGLE_CLIENT_ID||'',customize,{base
       'web/nutrient-progress','web/meal-flow','web/interaction'].map(name=>file('src/'+name+'.css')).join('\n'),
     'client.mjs':'export const clientId='+JSON.stringify(clientId)+'\n'
   }
-  for(const key of ['privacy.html','oauth-return.html','oauth-return.js','update.html','update.js','connect.html','connect.js','manifest.webmanifest'])files[key]=file('src/'+key)
+  for(const key of ['privacy.html','update.html','update.js','connect.html','connect.js','manifest.webmanifest'])files[key]=file('src/'+key)
   for(const dir of ['','web/']){
     for(const f of readdirSync(new URL('src/'+dir,import.meta.url)).filter(f=>f.endsWith('.mjs')).sort())
       files[dir+f]=adjust(file('src/'+dir+f))
@@ -95,13 +95,16 @@ export function bundle(clientId=process.env.GOOGLE_CLIENT_ID||'',customize,{base
   for(const path of Object.keys(files).filter(name=>name.endsWith('.html')))files[path]=files[path].replaceAll('BUILD_ID',version)
   // The hosted sample uses the deployed build independently of the offline journal.
   const shell=Object.keys(files).filter(name=>!name.startsWith('sample-assets/')&&
-    !['demo.html','notices.txt','oauth-return.html','oauth-return.js','connect.html','connect.js'].includes(name))
+    !['demo.html','notices.txt','connect.html','connect.js'].includes(name))
   const resources=Object.fromEntries(shell.sort().map(name=>[name,{
     bytes:Buffer.byteLength(files[name]),sha256:createHash('sha256').update(files[name]).digest('base64')
   }]))
   files['release.txt']=JSON.stringify({schema:1,build:version,commit:source,compatibility,history,resources})
   files['sw.js']=worker.replace('__BOOTSTRAP__',()=>files['release.txt'])
   if(!customize)files['_routes.json']=JSON.stringify({version:1,include:['/oauth/session','/oauth/recovery','/oauth/member','/oauth/delete','/oauth-return','/api/feedback'],exclude:[]})
+  // Only the two entry pages move. Keep authentication and asset requests separate.
+  if(!customize)files['_redirects']=['/','/vip/'].map(path=>
+    'https://menumoir-pwa-preview.pages.dev'+path+' https://menumoir.weopendoers.org'+path+' 302\n').join('')
   files['_headers']='/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin\n  X-Frame-Options: DENY\n  Cache-Control: no-cache\n  Permissions-Policy: microphone=(), geolocation=()\n'
   files['checksums.txt']=Object.keys(files).sort().filter(path=>!path.startsWith('_')).map(path=>
     createHash('sha256').update(files[path]).digest('hex')+'  '+path+'\n').join('')
