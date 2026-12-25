@@ -284,12 +284,14 @@ function canStartRestore(){
 }
 function recoverySupported(){return !!clientId&&sameTab()}
 function recoveryStatus(target=mode){
-  if(lastRecoveryStatus?.slot===slot&&lastRecoveryStatus.version===savedSalt&&lastRecoveryStatus.storage===target)
-    return lastRecoveryStatus
   try{
     const state=JSON.parse(localStorage.getItem(slot+':password-recovery:'+target))
     return state?.version===savedSalt&&state.storage===target?state:null
-  }catch{return null}
+  }catch{
+    if(lastRecoveryStatus?.slot===slot&&lastRecoveryStatus.version===savedSalt&&lastRecoveryStatus.storage===target)
+      return lastRecoveryStatus
+    return null
+  }
 }
 function recoveryAccount(target=mode){
   return target==='drive'?account:recoveryStatus(target)?.account||JSON.parse(snapshot||'{}').recoveryAccount
@@ -601,7 +603,10 @@ async function cache(next,newKeys=keys,target=mode,link=anchor,access){
     checkTab()
     const existing=newKeys.salt===savedSalt?JSON.parse(snapshot||'{}').recoveryAccount:undefined
     snapshot=await saveLocal({slot,snapshot,storage:localStorage,events:next,keys:newKeys,
-      previous:events,prior:keys,access,check:checkTab,
+      previous:events,prior:keys,access,check:()=>{
+        checkTab()
+        if(keyChanged&&target==='local')checkLocalRotation(newKeys.salt)
+      },
       metadata:{mode:target,anchor:link,writer,account,recoveryAccount:existing,
         generation:cloud.grant()?.generation??JSON.parse(snapshot||'{}').generation??0}})
     if(keyChanged){
@@ -926,8 +931,9 @@ async function completeRecoveryRotation(verified){
       const pending=await unseal(queued,key,recoveryTag)
       if(!currentQueue())return
       const {storage,linked,current,next}=pending
-      checkRotation(pending,version,verified?.storage??storage,verified?.linked||recoveryAccount(storage),
-        localStorage.getItem(slot+':password-recovery:'+storage),verified?.current)
+      const statusKey=source+':password-recovery:'+storage
+      const status=localStorage.getItem(statusKey)
+      checkRotation(pending,version,verified?.storage??storage,verified?.linked||recoveryAccount(storage),status,verified?.current)
       const details={account:linked,storage,version:current.salt,proof:await journalRecoveryProof(linked,storage,current)}
       const prior=await recoveryRequest('owner',details)
       const proof=await journalRecoveryProof(linked,storage,next)
@@ -937,21 +943,50 @@ async function completeRecoveryRotation(verified){
         next:{salt:next.salt,proof,raw:prior.questions.length?next.raw:undefined}})
       if(!currentQueue())return
       checkTab()
-      recordRecovery(linked,result.questions,storage,true)
+      if(localStorage.getItem(statusKey)!==status)return
+      const saved=JSON.parse(status)
+      if(prior.revision===null&&saved?.pending&&saved.version===current.salt){
+        // A first enrollment that never reached the service has nothing to rotate.
+        localStorage.removeItem(statusKey)
+        localStorage.removeItem(rotationSlot())
+        showRecoveryStatus()
+      }else recordRecovery(linked,result.questions,storage,true)
     })
   }catch{
     if(active===keys&&source===slot)showRecoveryStatus()
   }
 }
+function checkLocalRotation(nextSalt){
+  // Another tab may have started enrollment after this tab prepared its Password change.
+  if(recoverySupported()&&recoveryStatus('local')?.account&&!localStorage.getItem(rotationSlot(nextSalt)))
+    throw Error('Password recovery changed in another tab. Try changing your Password again.')
+}
+function trackEnrollment(editor){
+  checkRecoveryEdit(editor)
+  const {storage,version,account}=editor
+  // Leave the original journal a deletion path even if the response or the tab disappears.
+  const key=slot+':password-recovery:'+storage
+  const marker=JSON.stringify({storage,version,account,pending:true})
+  try{
+    localStorage.setItem(key,marker)
+    if(localStorage.getItem(key)!==marker)throw Error()
+  }catch{throw Error('Could not save recovery settings in this browser. Check browser storage and try again.')}
+  lastRecoveryStatus=null
+  showRecoveryStatus()
+}
 function recordRecovery(linked,questions,storage=mode,rotated=false){
   const state={version:savedSalt,account:linked,storage,count:questions.length}
   lastRecoveryStatus={...state,slot}
+  const key=slot+':password-recovery:'+storage,value=JSON.stringify(state)
+  let saved=false
   try{
-    localStorage.setItem(slot+':password-recovery:'+storage,JSON.stringify(state))
-    if(rotated)localStorage.removeItem(rotationSlot())
+    localStorage.setItem(key,value)
+    saved=localStorage.getItem(key)===value
+    if(saved&&rotated)localStorage.removeItem(rotationSlot())
   }catch{}
   showRecoveryStatus()
   if(keys&&$('options').open)privacy.refreshSummary()
+  return saved
 }
 function showRecoveryStatus(){
   const state=recoveryStatus()
@@ -960,7 +995,7 @@ function showRecoveryStatus(){
   $('enrollRecovery').disabled=!supported
   $('recoveryStatus').textContent=!supported?'Unavailable here':pending?'Reconnect to finish':
     state?.count?'On · '+state.count+(state.count===1?' question':' questions'):
-    state?'Off':'Check setup'
+    state&&!state.pending?'Off':'Check setup'
 }
 function offerRecovery(reason){
   if(!$('recoveryOffer').open){
@@ -1024,12 +1059,27 @@ async function loadQuestionEditor(current){
   const {account:linked,storage,version}=editor
   const proof=linked?await journalRecoveryProof(linked,storage,current):undefined
   checkRecoveryEdit(editor)
-  let state={questions:[],revision:null}
-  if(linked&&recoverySupported())state=await recoveryRequest('owner',{account:linked,storage,version,proof})
-  checkRecoveryEdit(editor)
-  if(linked&&state.revision)recordRecovery(linked,state.questions)
-  Object.assign(editor,{current,proof,revision:state.revision})
-  recoveryUI.edit(state.questions,!!state.revision||!!grant)
+  return deletionLock(async()=>{
+    checkRecoveryEdit(editor)
+    let state={questions:[],revision:null}
+    if(linked&&recoverySupported()){
+      const key=slot+':password-recovery:'+storage
+      const before=localStorage.getItem(key)
+      state=await recoveryRequest('owner',{account:linked,storage,version,proof})
+      checkRecoveryEdit(editor)
+      if(before!==localStorage.getItem(key))throw Error('Recovery settings changed. Open Password recovery again.')
+      if(state.revision)recordRecovery(linked,state.questions)
+      else if(state.revision===null&&recoveryStatus(storage)?.pending){
+        // A confirmed absence releases an unacknowledged first attempt. Allow a fresh Google sign-in.
+        localStorage.removeItem(key)
+        lastRecoveryStatus=null
+        editor.account=recoveryAccount()||grant?.account
+        showRecoveryStatus()
+      }
+    }
+    Object.assign(editor,{current,proof,revision:state.revision})
+    recoveryUI.edit(state.questions,!!state.revision||!!grant)
+  })
 }
 function finishLocalRecovery(callback){
   let linked=false
@@ -1118,11 +1168,25 @@ const recoveryUI=recoveryPanel($,{
         return
       }
       const {source,until,current,...details}=editor
-      const result=await recoveryRequest('save',{...details,questions,raw:questions.length?current.raw:undefined})
+      const enrolling=editor.storage==='local'&&!editor.revision
+      if(enrolling){
+        if(navigator.locks)await navigator.locks.request(slot+':storage',async()=>trackEnrollment(editor))
+        else trackEnrollment(editor)
+        checkRecoveryEdit(editor)
+      }
+      let result
+      try{
+        result=await recoveryRequest('save',{...details,questions,raw:questions.length?current.raw:undefined})
+      }catch(error){
+        if(enrolling)throw Error(error.message+' Reopen Password recovery to check whether your questions were saved.')
+        throw error
+      }
       checkRecoveryEdit(editor)
-      recordRecovery(editor.account,result.questions)
+      const saved=recordRecovery(editor.account,result.questions)
       recoveryUI.close()
-      $('securityStatus').textContent=result.questions.length?'Password recovery updated.':'Online Password recovery turned off.'
+      $('securityStatus').textContent=!saved?
+        'Online recovery settings were updated, but this browser couldn’t save the status. Reopen Password recovery to check it.':
+        result.questions.length?'Password recovery updated.':'Online Password recovery turned off.'
     }))
   },
   cancel(){recoveryEditor=null}
@@ -1706,9 +1770,10 @@ function showDataRoutes(){
       synced:driveKeys.has(id),syncUnknown:driveKeys.has(id)&&!syncedRevision}
   }
   const model=chat.model()??store.featureModel('chat').model
+  const recoveryCount=recoveryStatus()?.count
   const rows=dataRoutes({drive,state,synced:state==='synced',linked:cloud.available(),renewal:!!cloud.grant()?.ticket,
     member:membership()?.state,trusted:remembered,protectedKey:faceIDReady(deviceRecord,keys),
-    recovery:recoveryStatus()?recoveryStatus().count>0:undefined,
+    recovery:recoveryCount===undefined?undefined:recoveryCount>0,
     providers,primary:providerFor(store.featureModel('food').model),targets:providerFor(store.featureModel('targets').model),
     chat:model&&providerFor(model),
     schedule:{...schedule,provider:providerFor(schedule.model),review:!scheduleAllowed(schedule)},...aiPrivacy})

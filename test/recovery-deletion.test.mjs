@@ -242,7 +242,8 @@ test('a late question response cannot reopen a closed editor or overwrite anothe
   await f.ctx.loadQuestionEditor(next)
   f.ctx.afterRequest=()=>f.signIn('other')
   await assert.rejects(f.ctx.panel.save(questions),/changed/)
-  assert(!f.values.has(statusKey))
+  assert.deepEqual(JSON.parse(f.values.get(statusKey)),{storage:'local',version:next.salt,account:f.owner,pending:true})
+  assert.equal(f.ctx.recoverySession('local'),null)
   assert.equal(f.rows().length,1)
 })
 
@@ -301,4 +302,132 @@ test('a verified reset can finish an unacknowledged rotation without unlocking t
   assert.equal(ctx.recoveryStatus().version,replacement.salt)
   assert.equal(ctx.recoveryStatus().count,1)
   assert.equal(f.rows().filter(row=>row.capsule).length,1)
+})
+
+async function firstEnrollment(){
+  const f=await fixture({enrolled:false})
+  f.ctx.navigator={onLine:true,locks:navigator.locks}
+  await f.signIn()
+  await f.ctx.loadQuestionEditor(next)
+  return f
+}
+
+test('a first local enrollment needs durable tracking before sending the journal key',async()=>{
+  for(const blocked of ['throws','ignored']){
+    const {ctx,rows,requests,values}=await firstEnrollment()
+    const write=ctx.localStorage.setItem
+    ctx.localStorage.setItem=(key,value)=>{
+      if(key!==statusKey)return write(key,value)
+      if(blocked==='throws')throw Error('Storage full')
+    }
+    await assert.rejects(ctx.panel.save(questions),/Check browser storage/)
+    assert(!values.has(statusKey))
+    assert.equal(requests.filter(([action])=>action==='save').length,0)
+    assert.equal(rows().length,0)
+    ctx.localStorage.setItem=write
+    await ctx.panel.save(questions)
+    assert.equal(ctx.recoveryStatus().count,1)
+  }
+})
+
+test('a lost first reply, expired editor, closed tab or failed final write cannot orphan recovery on deletion',async()=>{
+  for(const interruption of ['lost','expired','closed','changed','storage']){
+    const {ctx,values,owner,rows,remove,requests,confirmations,jobs}=await firstEnrollment()
+    const marker={storage:'local',version:next.salt,account:owner,pending:true}
+    const write=ctx.localStorage.setItem
+    const status={}
+    ctx.$=id=>id==='securityStatus'?status:{close(){}}
+    const original=ctx.snapshot
+    ctx.beforeRequest=action=>{
+      if(action==='save')assert.deepEqual(JSON.parse(values.get(statusKey)),marker)
+    }
+    ctx.afterRequest=action=>{
+      if(action!=='save')return
+      if(interruption==='lost')throw Error('Lost reply')
+      if(interruption==='expired')ctx.Date={now:()=>ctx.recoveryEditor.until+1}
+      if(interruption==='closed')ctx.panel.close()
+      if(interruption==='changed')values.set(root,JSON.stringify({...JSON.parse(original),writer:'other tab'}))
+      if(interruption==='storage')ctx.localStorage.setItem=()=>{throw Error('Storage full')}
+    }
+    if(interruption==='storage'){
+      await ctx.panel.save(questions)
+      assert.match(status.textContent,/Online recovery settings were updated.*browser couldn’t save.*Reopen Password recovery/)
+    }else await assert.rejects(ctx.panel.save(questions))
+    assert.deepEqual(JSON.parse(values.get(statusKey)),marker)
+    assert.equal(rows().length,1)
+    ctx.snapshot=values.get(root)
+    ctx.localStorage.setItem=write
+    ctx.lastRecoveryStatus=ctx.googleRecovery=ctx.recoveryEditor=null
+    await remove()
+    assert.equal(confirmations[0].localRecovery,true)
+    assert.deepEqual(requests.at(-1),['delete',owner,next.salt])
+    assert.equal(jobs.length,1)
+    assert.equal(rows().length,0)
+  }
+})
+
+test('an uncertain first save is checked before re-enrollment and a confirmed absence allows another account',async()=>{
+  for(const committed of [false,true]){
+    const {ctx,signIn,values,owner,rows,edits,logins}=await firstEnrollment()
+    ctx[committed?'afterRequest':'beforeRequest']=action=>{if(action==='save')throw Error('Interrupted')}
+    await assert.rejects(ctx.panel.save(questions),/Reopen Password recovery/)
+    ctx.googleRecovery=ctx.lastRecoveryStatus=null
+    ctx.afterRequest=null
+    ctx.beforeRequest=()=>{throw Error('Offline')}
+    await assert.rejects(ctx.loadQuestionEditor(next),/Offline/)
+    assert.equal(ctx.recoveryAccount(),owner)
+    ctx.beforeRequest=null
+    await ctx.loadQuestionEditor(next)
+    if(committed){
+      assert.equal(edits.at(-1)[0].length,1)
+      assert.equal(ctx.recoveryStatus().count,1)
+      assert.equal(ctx.recoveryAccount(),owner)
+      assert.equal(rows().length,1)
+    }else{
+      assert(!values.has(statusKey))
+      assert.equal(edits.at(-1)[1],false)
+      await ctx.panel.save([])
+      assert.deepEqual(logins,[['edit','local']])
+      await signIn('another')
+      await ctx.loadQuestionEditor(next)
+      await ctx.panel.save(questions)
+      assert.notEqual(ctx.recoveryAccount(),owner)
+      assert.equal(ctx.recoveryAccount(),ctx.googleRecovery.account)
+      assert.equal(rows().length,1)
+    }
+  }
+})
+
+test('rotating after an unsent first save releases the unconfirmed account when online again',async()=>{
+  const {ctx,values,rows}=await firstEnrollment()
+  ctx.beforeRequest=()=>{throw Error('Offline')}
+  await assert.rejects(ctx.panel.save(questions),/Offline/)
+  ctx.beforeRequest=null
+  ctx.navigator.onLine=false
+  await ctx.queueRecoveryRotation('local',ctx.recoveryAccount(),next,prior)
+  ctx.keys=await importMaterial(prior)
+  ctx.savedSalt=prior.salt
+  ctx.navigator.onLine=true
+  await ctx.completeRecoveryRotation()
+  assert(!values.has(statusKey))
+  assert(!values.has(root+':password-rotation:'+prior.salt))
+  assert.equal(rows().length,0)
+})
+
+test('a local password change cannot commit across first enrollment without its own rotation',async()=>{
+  const {ctx,requests}=await firstEnrollment()
+  ctx.checkLocalRotation(prior.salt)
+  const start=Promise.withResolvers(),release=Promise.withResolvers()
+  ctx.beforeRequest=async action=>{
+    if(action==='save'){start.resolve();await release.promise}
+  }
+  const saving=ctx.panel.save(questions)
+  await start.promise
+  assert.throws(()=>ctx.checkLocalRotation(prior.salt),/changed in another tab/)
+  release.resolve()
+  await saving
+  assert.equal(requests.filter(([action])=>action==='save').length,1)
+  assert.throws(()=>ctx.checkLocalRotation(prior.salt),/changed in another tab/)
+  await ctx.queueRecoveryRotation('local',ctx.recoveryAccount(),next,prior)
+  ctx.checkLocalRotation(prior.salt)
 })
