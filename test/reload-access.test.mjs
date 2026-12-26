@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {bundle} from '../build.mjs'
 import {installation,scope} from './update-worker.mjs'
-import {offerAccess,receiveAccess} from '../src/reload-access.mjs'
+import {keepForRefresh,offerAccess,receiveAccess,receiveRefresh} from '../src/reload-access.mjs'
 
 const first=bundle(''),second=bundle('',files=>{files['app.mjs']+='\n// synthetic next'})
 const key=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt'])
@@ -99,4 +99,91 @@ test('new page accepts only the matching account, protection revision, salt and 
   assert.equal(value.key.extractable,false)
   assert.deepEqual(Object.keys(value),['key','salt'])
   assert.equal(await receive(meta),undefined)
+})
+
+// One tab that closes and loads again, over the real worker.
+async function refreshing(t,{type='reload'}={}){
+  const app=installation(first)
+  Object.assign(app.source,{visibilityState:'visible',url:scope})
+  await app.cycle()
+  const values=new Map(),service={controller:app.worker}
+  const storage={getItem:key=>values.get(key)??null,setItem:(key,value)=>values.set(key,value),removeItem:key=>values.delete(key)}
+  const names=['window','document'],real=performance.getEntriesByType
+  globalThis.window=new EventTarget()
+  globalThis.document={hidden:false}
+  performance.getEntriesByType=()=>[{type}]
+  t.after(()=>{for(const name of names)delete globalThis[name];performance.getEntriesByType=real})
+  const state={access:{...active(),until:Date.now()+60000}}
+  keepForRefresh(service,()=>state.access,storage)
+  return {app,values,state,close:()=>window.dispatchEvent(new Event('pagehide')),load:()=>receiveRefresh(service,storage)}
+}
+
+test('a refresh returns the open key once, to the same tab and journal',async t=>{
+  const {app,values,close,load}=await refreshing(t)
+  const start=app.requests.length
+  close()
+  assert.equal(values.size,1)
+  assert(![...values.values()].some(value=>value.includes(meta.slot)))
+  const claim=load()
+  assert.equal(values.size,0)
+  const result=await claim(meta)
+  assert.deepEqual(Object.keys(result),['key','salt'])
+  assert.equal(result.key.extractable,false)
+  assert.equal(await claim(meta),undefined)
+  assert.equal(load(),undefined)
+  assert.equal(app.requests.length,start)
+  for(const field of Object.keys(meta)){
+    close()
+    assert.equal(await load()({...meta,[field]:'changed'}),undefined,field)
+  }
+})
+
+test('the closing page can be gone when its key arrives',async t=>{
+  const {app,close,load}=await refreshing(t)
+  const type=app.source.type
+  app.source.type=undefined
+  close()
+  app.source.type=type
+  assert(await load()(meta))
+})
+
+test('a refresh needs the Password again after the deadline, a worker restart or a locked page',async t=>{
+  const {app,values,state,close,load}=await refreshing(t)
+  close()
+  app.advance(60000)
+  assert.equal(await load()(meta),undefined)
+  close()
+  app.boot(first)
+  assert.equal(await load()(meta),undefined)
+  close()
+  app.source.visibilityState='hidden'
+  assert.equal(await load()(meta),undefined)
+  app.source.visibilityState='visible'
+  for(const access of [undefined,false,{...state.access,key:{extractable:true}}]){
+    state.access=access
+    close()
+    assert.equal(values.size,0)
+    assert.equal(load(),undefined)
+  }
+})
+
+test('reopening a closed tab or following a link is not a refresh',async t=>{
+  for(const type of ['navigate','back_forward']){
+    const {close,load,values}=await refreshing(t,{type})
+    close()
+    assert.equal(load(),undefined)
+    assert.equal(values.size,0)
+  }
+})
+
+test('the worker never keeps a refresh key longer than a minute',async t=>{
+  const {app,state,close,load}=await refreshing(t)
+  state.access.until=Date.now()+3600000
+  close()
+  app.advance(59000)
+  assert(await load()(meta))
+  state.access.until=Date.now()+7200000
+  close()
+  app.advance(60000)
+  assert.equal(await load()(meta),undefined)
 })

@@ -126,8 +126,6 @@
     <button type="button" class="ib" id="settingsClose" aria-label="Close settings"><i data-icon="X"></i></button>
   </div>
   <aside id="settingsIndex" aria-label="Settings categories">
-    <button type="button" id="lockHere" class="outline wide" aria-describedby="lockNote"><i data-icon="LockKeyhole"></i>Lock journal</button>
-    <p class="hint" id="lockNote"></p>
     <h3>Journal</h3>
     <div class="setting-group" id="journalSettings"></div>
     <h3>AI</h3>
@@ -138,8 +136,10 @@
     </div>
     <button type="button" id="adminSettings" class="link" hidden>Manage invitations</button>
     <div class="session-actions">
+      <button type="button" id="lockHere" class="link" aria-describedby="lockNote"><i data-icon="LockKeyhole"></i>Lock journal</button>
       <button type="button" id="logout" class="link">Log out</button>
     </div>
+    <p class="hint" id="lockNote"></p>
   </aside>
   <div id="settingsBody">
     <p role="alert" class="error"></p>
@@ -213,16 +213,16 @@
           <div><label class="trust"><input type="checkbox" id="maximumKeys"> Allow API key sync when connected to Drive</label></div>
         </div>
       </section>
+      <div id="autoLock">
+        <label for="lockDelay">Auto-lock (minutes)</label>
+        <input id="lockDelay" type="number" inputmode="numeric" min="0" step="1" required aria-describedby="delayHint">
+        <p id="delayHint">Locks after this many minutes without a tap, a key press or scrolling, or away from Menumoir. Unsaved work stays and is there after you unlock. Before then, refreshing the page keeps your journal open. Enter 0 to lock as soon as you leave.</p>
+      </div>
       <details id="deviceOptions">
         <summary>Device lock options<i data-icon="ChevronDown"></i></summary>
         <p id="deviceInfo"></p>
         <label class="trust"><input id="endAway" type="checkbox" aria-describedby="endAwayHint"> End session when away</label>
-        <p id="endAwayHint">Uses Lock journal, even without Face ID. Clears session keys and discards unsaved edits and temporary chats. Pending saves finish first. If the browser pauses, locking can wait until you return. With this off, Face ID auto-lock covers the screen and keeps the session in memory.</p>
-        <div id="autoLock" hidden>
-          <label for="lockDelay">Auto-lock (minutes)</label>
-          <input id="lockDelay" type="number" inputmode="numeric" min="0" step="1" required disabled aria-describedby="delayHint">
-          <p id="delayHint">Lock after this many minutes away. Enter 0 to lock immediately. Reopening a closed journal always requires verification.</p>
-        </div>
+        <p id="endAwayHint">Locks the journal fully after the auto-lock time away. Clears session keys and discards unsaved edits and temporary chats. Pending saves finish first. If the browser pauses, locking can wait until you return. With this off, auto-lock covers the screen and keeps your work.</p>
         <label class="trust"><input type="checkbox" id="hidePreview"> Hide app preview</label>
         <p>Cover the journal when you leave. Your system may capture a preview before the cover appears.</p>
       </details>
@@ -603,6 +603,7 @@
     <label for="resumeSecret">Password</label>
     <input id="resumeSecret" type="password" autocomplete="current-password" required minlength="6">
     <button class="primary wide" type="submit">Unlock</button>
+    <p class="hint">Forgot it? Refresh or reopen Menumoir, then choose Forgot password? on the start page. Unsaved work here will be lost.</p>
   </form>
   <p role="alert" class="error"></p>
 </dialog>

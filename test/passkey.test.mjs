@@ -105,7 +105,7 @@ test('Face ID auto-lock requires a current enrolled key and defaults to two minu
   assert(!faceIDReady(record,null))
   assert(!faceIDReady(record,{salt:'rekeyed'}))
   assert(!faceIDReady(deviceUpdate(record,'delete'),keys))
-  for(const saved of [null,undefined,'','bad','-1','1.5','2e2',' ','9007199254740991'])assert.equal(lockMinutes(saved),2)
+  for(const saved of [null,undefined,'','bad','-1','1.5','2e2',' ','9007199254740991'])assert.equal(lockMinutes(saved),1)
   assert.equal(lockMinutes('',null),null)
   assert.equal(lockMinutes('007'),7)
   for(const minutes of [0,1,2,3,4,5,17,36000])assert.equal(lockMinutes(String(minutes)),minutes)

@@ -50,7 +50,7 @@ test('locking covers and closes the journal in every other tab, with or without 
 test('opening a journal starts at the top, and the lock screen over open work keeps the place',()=>{
   const moves=[],nodes={},noop=()=>{}
   const ctx={document:{hidden:false},$:id=>nodes[id]??={},refreshDevice:noop,trimPhotos:noop,aiPrivacy:{},
-    apiFor:()=>({ready:()=>false}),selectedAI:noop,showConflicts:noop,refresh:noop,
+    apiFor:()=>({ready:()=>false}),selectedAI:noop,showConflicts:noop,refresh:noop,privacy:{start:noop},
     scrollTo:(...at)=>moves.push([nodes.journal.hidden,...at])}
   runInNewContext(section('function enter()','// Invite people')+';enter()',ctx)
   assert.deepEqual(moves,[[false,0,0]])
@@ -191,4 +191,34 @@ test('the lock screen keeps a mistyped Password and stays quiet when the person 
   assert.equal(focused.at(-1),'resumeSecret')
   await submit(pass,()=>resumed)
   assert(!get('screenLock').open&&!get('resumeSecret').value)
+  controls.reset()
+})
+
+test('a refresh reopens the journal without a Password, unless anything changed meanwhile',async()=>{
+  const code=section('async function reopenAfterRefresh(','async function resumeTrusted(')
+  const run=async(change={})=>{
+    const calls=[],values=new Map([[slot+':lock','marker']])
+    const ctx={slot,savedSalt:'salt',deviceRecord:null,document:{hidden:false},$:()=>({value:change.typed??''}),
+      localStorage:{getItem:key=>values.get(key)??null},lockMarker:()=>values.get(slot+':lock'),driveControls(){},
+      task:(form,work)=>work(),
+      async resumeTrusted(access,validate,verified,refreshed){validate();calls.push([access.key,verified,refreshed])},
+      afterRefresh:'none' in change?null:async expected=>{
+        calls.push({...expected})
+        if(change.lock)values.set(slot+':lock',change.lock)
+        return change.refused?undefined:{key:'key',salt:'salt'}
+      }}
+    for(const key of change.set??[])values.set(slot+key,'yes')
+    runInNewContext(code+';this.run=reopenAfterRefresh',ctx)
+    const result=await ctx.run(change.record,()=>!!change.stale)
+    assert.equal(ctx.afterRefresh,null)
+    return {result,calls,device:ctx.deviceRecord}
+  }
+  const plain=await run()
+  assert.equal(plain.result,true)
+  assert.deepEqual(plain.calls,[{slot,lock:'marker',salt:'salt',revision:null},['key',false,true]])
+  const record={verifier:'fixture',revision:'r1'},device=await run({record})
+  assert.equal(device.calls[0].revision,'r1')
+  assert.equal(device.device,record)
+  for(const change of [{none:true},{refused:true},{stale:true},{typed:'P'},{lock:'other'},{set:[':logout']},{set:[':endAway']}])
+    assert.equal((await run(change)).result,false,JSON.stringify(change))
 })

@@ -333,7 +333,7 @@ function render(){
   document.title='Menumoir · '+tabs[page][1]
   header.innerHTML=`<div class="wrap"><button type="button" class="outline skip-nav" data-do="skip-nav">Skip to main content</button>${brand}<nav>${Object.entries(tabs).map(([k,[i,t]])=>`<a href="${location.pathname}#${k}"${page===k?' class="active" aria-current="page"':''}>${icon(i,18)}${t}</a>`).join('')}</nav>
     <div class="tools"><button id="sync" data-do="sync"></button>
-    ${ib('settings','Settings','Settings')}</div></div><p id="journalName"></p>`
+    ${state.sync.sample?'':ib('lock','LockKeyhole','Lock journal')}${ib('settings','Settings','Settings')}</div></div><p id="journalName"></p>`
   syncLabel()
   if(focusedTab&&Object.hasOwn(tabs,focusedTab.slice(1)))
     header.querySelector('a[href$="'+focusedTab+'"]')?.focus({preventScroll:true})
@@ -1062,6 +1062,7 @@ const actions={
     <div class="actions sync-actions">${btn('reset-sample','Reset sample','RefreshCw','outline')}
     ${btn('logout','Exit sample','ArrowRight','link')}</div>`):preferences('yourData'),
   'reset-sample':()=>{goalText.clear();location.reload()},
+  lock:()=>document.getElementById('lockHere').click(),
   settings:()=>preferences(),
   'ai-setup':()=>preferences('aiSettings',{setup:true}),
   'ai-skip'(){

@@ -5,7 +5,7 @@ import {deviceKey} from './device.mjs'
 export function faceIDReady(record,keys){
   return !!(keys&&record?.verifier&&record.wrapped&&record.journalSalt===keys.salt)
 }
-export function lockMinutes(saved,fallback=2){
+export function lockMinutes(saved,fallback=1){
   const minutes=Number(saved)
   return /^\d+$/.test(saved)&&Number.isSafeInteger(minutes*60000)?minutes:fallback
 }
@@ -23,6 +23,10 @@ export function foregroundPrompt(visible){
   return {request(prompt){pending=prompt;run()},run,cancel(){pending=null}}
 }
 
+// Zero means at once on leaving. An open page waits at least a minute.
+export function idleLimit(minutes){
+  return Math.max(1,minutes)*60000
+}
 export function lockDue(left,minutes,now){
   return left!==null&&(now<left||now-left>=minutes*60000)
 }
@@ -31,14 +35,13 @@ const $=id=>document.getElementById(id)
 const error=(panel,message='')=>panel.querySelector('.error').textContent=message
 export function privacyControls({session,changed,checkTab,summary,manageHistory,resumed,endWhenSafe}){
   const panel=$('privacyPanel'),setup=$('devicePanel'),screen=$('screenLock')
-  let pending,left=null,timer,expiry,verifying=false,check
+  let pending,left=null,timer,expiry,verifying=false,check,active=0,idle
   const visible=()=>$('options').open&&!panel.hidden
   const setting=name=>session().slot+':'+name
   const preview=()=>localStorage.getItem(setting('preview'))!=='show'
   const delay=()=>lockMinutes(localStorage.getItem(setting('delay')))
   const strict=()=>localStorage.getItem(setting('endAway'))==='yes'
   let ending=false
-  function expires(record,keys){return strict()||faceIDReady(record,keys)}
   const prompt=foregroundPrompt(()=>!document.hidden&&document.hasFocus())
 
   function render(){
@@ -52,8 +55,7 @@ export function privacyControls({session,changed,checkTab,summary,manageHistory,
     $('configureDevice').textContent=active?'Restore '+deviceName:'Set up '+deviceName
     $('disableDevice').hidden=!active
     $('endAway').checked=strict()
-    $('autoLock').hidden=$('lockDelay').disabled=!expires(record,keys)
-    if(!minutes.disabled)minutes.value=String(delay())
+    minutes.value=String(delay())
     $('hidePreview').checked=preview()
   }
   const details=$('dataRoutes')
@@ -98,7 +100,6 @@ export function privacyControls({session,changed,checkTab,summary,manageHistory,
   const minutes=$('lockDelay')
   minutes.onkeydown=e=>{if(e.key==='Enter')minutes.blur()}
   minutes.onblur=()=>{
-    if(minutes.disabled)return
     const value=lockMinutes(minutes.value,null)
     if(value===null){
       minutes.value=String(delay())
@@ -107,6 +108,7 @@ export function privacyControls({session,changed,checkTab,summary,manageHistory,
     }
     minutes.value=String(value)
     save('delay',minutes.value)
+    watch()
   }
 
   function configure(disable){
@@ -165,9 +167,6 @@ export function privacyControls({session,changed,checkTab,summary,manageHistory,
         if(job.until<Date.now())throw Error('Confirmation expired. Cancel and start again.')
         await deviceKey(slot,disable?'forget':'protect',next,record?.revision)
         if(session().keys!==keys||session().slot!==slot)return
-        if(disable){
-          try{localStorage.removeItem(setting('delay'))}catch{}
-        }
         changed(next)
         setup.close()
         render()
@@ -210,10 +209,7 @@ export function privacyControls({session,changed,checkTab,summary,manageHistory,
   function expire(){
     if(!session().keys)return
     clearTimeout(timer)
-    if(!ending&&!strict()){
-      if(faceIDReady(session().record,session().keys))mask()
-      return
-    }
+    if(!ending&&!strict())return mask()
     prompt.cancel()
     const {keep}=session()
     mask(keep)
@@ -224,12 +220,12 @@ export function privacyControls({session,changed,checkTab,summary,manageHistory,
     if(!endWhenSafe())timer=setTimeout(expire,500)
   }
   function leave(){
-    const {keys,record}=session()
-    if(!keys)return
+    if(!session().keys)return
+    clearTimeout(idle)
     $('resumeSecret').value=''
     if(setup.open&&!pending?.busy)setup.close()
     if(preview()||strict())cover(true)
-    if(!expires(record,keys)||screen.open||left!==null)return
+    if(screen.open||left!==null)return
     minutes.blur()
     left=Date.now()
     const wait=delay()*60000
@@ -244,7 +240,7 @@ export function privacyControls({session,changed,checkTab,summary,manageHistory,
       expire()
       return
     }
-    const expired=faceIDReady(record,keys)&&left!==null&&(screen.open||lockDue(left,delay(),Date.now()))
+    const expired=keys&&left!==null&&(screen.open||lockDue(left,delay(),Date.now()))
     left=null
     if(expired){
       mask()
@@ -253,7 +249,28 @@ export function privacyControls({session,changed,checkTab,summary,manageHistory,
       })
     }else prompt.run()
     if(!screen.open)cover(false)
+    start()
   }
+  // Lock an open page that nobody uses. Work stays in memory behind the lock.
+  function idleDue(){return lockDue(active,idleLimit(delay())/60000,Date.now())}
+  function watch(){
+    clearTimeout(idle)
+    if(!session().keys||document.hidden||screen.open)return
+    if(idleDue())return mask()
+    idle=setTimeout(watch,Math.min(active+idleLimit(delay())-Date.now(),2147483647))
+  }
+  // A computer that slept can report a tap before its overdue timer runs.
+  function used(){
+    if(!session().keys||screen.open)return
+    if(idleDue())watch()
+    else active=Date.now()
+  }
+  function start(){
+    active=Date.now()
+    watch()
+  }
+  for(const name of ['pointerdown','pointermove','keydown','input','wheel','touchmove','scroll'])
+    window.addEventListener(name,used,{capture:true,passive:true})
   window.addEventListener('focus',prompt.run)
   document.addEventListener('visibilitychange',()=>document.hidden?leave():back())
   window.addEventListener('pagehide',leave)
@@ -283,6 +300,7 @@ export function privacyControls({session,changed,checkTab,summary,manageHistory,
       left=null
       screen.close()
       cover(false)
+      start()
       resumed()
     }catch(e){
       if(current.signal.aborted)return
@@ -302,6 +320,7 @@ export function privacyControls({session,changed,checkTab,summary,manageHistory,
     $('resumeHint').hidden=$('resumeDevice').hidden=false
     prompt.cancel()
     clearTimeout(timer)
+    clearTimeout(idle)
     left=null
     pending=null
     $('resumeForm').reset()
@@ -319,5 +338,11 @@ export function privacyControls({session,changed,checkTab,summary,manageHistory,
   function canContinue(){
     return !document.hidden&&document.hasFocus()&&!strict()&&!ending&&!verifying&&left===null&&!screen.open&&!setup.open
   }
-  return {show,hide,reset,leave,mask,refreshProtection,prompt,refreshSummary,canContinue}
+  // A refresh may keep the journal open only while it would not be locked.
+  // Returns when that permission ends.
+  function refreshUntil(){
+    if(!session().keys||strict()||ending||screen.open||!delay()||lockDue(left,delay(),Date.now())||idleDue())return
+    return (left??active)+delay()*60000
+  }
+  return {show,hide,reset,leave,mask,start,refreshProtection,prompt,refreshSummary,canContinue,refreshUntil}
 }

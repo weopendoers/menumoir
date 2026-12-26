@@ -92,7 +92,8 @@ test('settings details contain only their own actions, with one lock on the inde
     const index=html.match(/<aside id="settingsIndex"[\s\S]*?<\/aside>/)[0]
     assert.match(index,/id="lockHere"[^>]+aria-describedby="lockNote"/)
     assert.match(index,/id="lockNote"/)
-    assert(index.indexOf('id="lockHere"')<index.indexOf('<h3>'),'Lock journal comes before the setting groups')
+    const order=['id="appSettings"','id="lockHere"','id="logout"','id="lockNote"'].map(part=>index.indexOf(part))
+    assert.deepEqual(order,[...order].sort((a,b)=>a-b),'Lock journal and Log out share the last row')
     for(const [,id,,,,content] of panels(html)){
       const buttons=[...content.matchAll(/<button\b[^>]*>/g)]
       const ids=buttons.map(([tag])=>tag.match(/id="(\w+)"/)?.[1])

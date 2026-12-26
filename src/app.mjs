@@ -44,7 +44,7 @@ import {settingsNavigation} from './settings.mjs'
 import {setupFeedback} from './feedback.mjs'
 import {activityPanel} from './privacy-activity.mjs'
 import {usageCounts} from './usage-counts.mjs'
-import {receiveAccess} from './reload-access.mjs'
+import {keepForRefresh,receiveAccess,receiveRefresh} from './reload-access.mjs'
 import {faceIDReady,privacyControls} from './privacy-controls.mjs'
 import {deviceKey} from './device.mjs'
 import {loginSecret,loginUpdates,passphraseSetup} from './journal-passphrase.mjs'
@@ -999,8 +999,11 @@ function startScreen({skipTrust=false,selected=false,launch=false,continuation}=
   }
   if(snapshot){
     const current=snapshot,source=slot
-    deviceKey(slot,'get').then(record=>{
-      if(source!==slot||!record||current!==snapshot||keys||busy)return
+    const stale=()=>source!==slot||current!==snapshot||keys||busy
+    deviceKey(slot,'get').then(async record=>{
+      if(stale())return
+      if(launch&&await reopenAfterRefresh(record,stale))return
+      if(!record||stale())return
       if(record.verifier){
         deviceRecord=record
         passFallback=!!$('password').value
@@ -1016,9 +1019,26 @@ function startScreen({skipTrust=false,selected=false,launch=false,continuation}=
     }).catch(()=>{})
   }
 }
-async function resumeTrusted(record,validate,deviceVerified=false){
+// The person refreshed an open journal before it was due to lock.
+async function reopenAfterRefresh(record,stale){
+  const claim=afterRefresh,lock=lockMarker()
+  afterRefresh=null
+  if(!claim)return false
+  const device=record?.verifier?record:null
+  const allowed=()=>!document.hidden&&lock===lockMarker()&&!$('password').value&&!localStorage.getItem(slot+':logout')&&
+    localStorage.getItem(slot+':endAway')!=='yes'
+  const access=allowed()&&await claim({slot,lock,salt:savedSalt,revision:device?.revision??null})
+  if(!access||stale()||!allowed())return false
+  deviceRecord=device
+  driveControls()
+  await task($('login'),()=>resumeTrusted(access,()=>{
+    if(!allowed())throw Error('Enter your Password to reopen.')
+  },false,true))
+  return true
+}
+async function resumeTrusted(record,validate,deviceVerified=false,refreshed=false){
   trusted=record
-  try{await openJournal(true,false,validate,{deviceVerified})}
+  try{await openJournal(true,false,validate,{deviceVerified,refreshed})}
   finally{trusted=null;driveControls()}
 }
 $('usePass').onclick=()=>{
@@ -1071,7 +1091,7 @@ $('storage').onchange=()=>{
   if($('storage').value==='local'&&(snapshot||metadata))useBrowserPlace()
   else storageInfo()
 }
-async function openJournal(resuming=false,recover=false,validate,{creationMaterial,restore=false,skipCounts,recoveryMaterial,passwordReset,resetAccount,deviceVerified=false}={}){
+async function openJournal(resuming=false,recover=false,validate,{creationMaterial,restore=false,skipCounts,recoveryMaterial,passwordReset,resetAccount,deviceVerified=false,refreshed=false}={}){
   checkTab()
   const marker=lockMarker()
   const reopening=!!snapshot
@@ -1143,7 +1163,8 @@ async function openJournal(resuming=false,recover=false,validate,{creationMateri
   try{accounts.remember(slot)}catch{notify('This browser could not remember your last account.')}
   // Honor a legacy trust only for its original local key. Never persist a
   // new key unless this browser has completed passkey verification.
-  remembered=deviceRecord?canUseDevice():!!trusted
+  // A refresh is not lasting trust.
+  remembered=deviceRecord?canUseDevice():!!trusted&&!refreshed
   trusted=null
   if(rekeyed&&!deviceRecord){
     try{await deviceKey(slot,'delete')}
@@ -1775,6 +1796,7 @@ setInterval(()=>{if(!document.hidden)void trimPhotos()},60000)
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)void trimPhotos()})
 function enter(){
   if(document.hidden)privacy.leave()
+  else privacy.start()
   void refreshDevice()
   void trimPhotos()
   $('password').value=''
@@ -2439,6 +2461,11 @@ await updatePrivacy.verify()
 protectSchedule($('featureSettings'),protectedHere)
 protectSchedule(document.querySelector('main + dialog'),protectedHere)
 const continuation=receiveAccess(updateService)
+let afterRefresh=receiveRefresh(updateService)
+keepForRefresh(updateService,()=>{
+  const until=!invalidated&&!lost&&!pendingRemoval()&&privacy.refreshUntil()
+  return until&&{key:keys.key,salt:keys.salt,revision:deviceRecord?.revision??null,lock:lockMarker(),slot,until}
+})
 const install=setupInstall(value=>settings.status('offlineSettings',value),reloadBlocker,updatePrivacy.required,updateAccess)
 updatePrivacy.onManual=install.onManual
 $('finishAISetup').onclick=settings.close

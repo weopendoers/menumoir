@@ -213,6 +213,29 @@ function exchangeAccess(source,url,data){
   if(fresh(saved)&&saved.path===url.pathname&&data.token===saved.token&&data.build===saved.build)
     return saved.value
 }
+// A refresh of an open journal leaves its key here for a moment. Only the
+// random token kept by the same tab returns it, once and before the deadline.
+const kept=new Map(),keptLimit=60000
+function exchangeRefresh(source,data){
+  const {action,token}=data,now=Date.now()
+  if(typeof token!=='string'||token.length!==36)return
+  for(const [id,item] of kept)if(now>=item.until||now<item.created)kept.delete(id)
+  if(action==='keep'){
+    const {key,salt,revision,lock,slot}=data.access||{}
+    if(!(key instanceof CryptoKey)||key.extractable||key.type!=='secret'||key.algorithm.name!=='AES-GCM')return
+    const until=Math.min(Number(data.until),now+keptLimit)
+    if(!(until>now))return
+    if(kept.size>=8)kept.delete(kept.keys().next().value)
+    kept.set(token,{created:now,until,value:{key,salt,revision,lock,slot}})
+    setTimeout(()=>kept.delete(token),until-now)
+    return
+  }
+  if(action!=='claim'||source?.type!=='window'||source.frameType!=='top-level'||source.visibilityState!=='visible')return
+  const url=new URL(source.url),item=kept.get(token)
+  if(!item||!inScope(url)||!entries.includes(entry(url)))return
+  kept.delete(token)
+  return item.value
+}
 function expireAccess(token){
   setTimeout(()=>{if(access?.token===token)access=null},15000)
 }
@@ -456,6 +479,13 @@ async function command(data,source,progress){
 }
 self.addEventListener('message',event=>{
   const {source,data,ports}=event,reply=ports?.[0]
+  if(data?.type==='refresh-access-v1'){
+    // The closing page may already be gone, so its message can lack a source.
+    let value
+    try{value=exchangeRefresh(source,data)}catch{}
+    reply?.postMessage(value)
+    return
+  }
   if(!reply||source?.type!=='window'||source.frameType!=='top-level')return
   const url=new URL(source.url)
   if(!inScope(url)||![...entries,'update.html'].includes(entry(url)))return

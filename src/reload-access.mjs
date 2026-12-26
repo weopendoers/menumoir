@@ -1,6 +1,7 @@
-// Only the verified one-click navigation can receive the open journal key.
+// Only the verified one-click navigation or a refresh of the same tab can
+// receive the open journal key.
 // No journal material goes into the URL, history, storage or a network request.
-function exchange(worker,request){
+function exchange(worker,request,type='reload-access-v1'){
   return new Promise(resolve=>{
     const {port1,port2}=new MessageChannel()
     function finish(value){
@@ -11,7 +12,7 @@ function exchange(worker,request){
     const timer=setTimeout(finish,1200)
     port1.onmessage=event=>finish(event.data)
     port1.onmessageerror=()=>finish()
-    try{worker.postMessage({type:'reload-access-v1',...request},[port2])}catch{finish()}
+    try{worker.postMessage({type,...request},[port2])}catch{finish()}
   })
 }
 
@@ -52,5 +53,38 @@ export function receiveAccess(service){
       matches(access,expected)&&access.key?.extractable===false
     cancel()
     if(accepted)return {key:access.key,salt:access.salt}
+  }
+}
+
+// A refresh hands the key to the local service worker's memory as the page
+// closes. The tab keeps a random token, which only its own refresh can use.
+const refreshType='refresh-access-v1',refreshKey='menumoir-refresh-v1'
+export function keepForRefresh(service,current,storage=window.sessionStorage){
+  window.addEventListener('pagehide',()=>{
+    try{
+      storage.removeItem(refreshKey)
+      const worker=service?.controller,access=worker&&current()
+      if(!access||access.key?.extractable!==false)return
+      const {key,salt,revision,lock,slot,until}=access,token=crypto.randomUUID()
+      storage.setItem(refreshKey,token)
+      // The page can be gone before a reply arrives, so none is requested.
+      worker.postMessage({type:refreshType,action:'keep',token,until,access:{key,salt,revision,lock,slot}})
+    }catch{}
+  })
+}
+export function receiveRefresh(service,storage=window.sessionStorage){
+  let token
+  try{
+    token=storage.getItem(refreshKey)
+    storage.removeItem(refreshKey)
+  }catch{}
+  const worker=service?.controller
+  // Reopening a closed tab can restore its token. That is not a refresh.
+  if(!worker||!token||performance.getEntriesByType('navigation')[0]?.type!=='reload')return
+  return async expected=>{
+    const access=await exchange(worker,{action:'claim',token},refreshType)
+    token=null
+    if(!document.hidden&&access?.key?.extractable===false&&['revision','lock','salt','slot'].every(name=>access[name]===expected[name]))
+      return {key:access.key,salt:access.salt}
   }
 }

@@ -13,7 +13,7 @@ function fixture(){
   const element={value:'',hidden:false,classList:{toggle(){},add(){},remove(){}}}
   const ctx={scrollTo(){},keys:{},aiPrivacy:{manual:false},provider:'none',events:[],slot,document:{hidden:false,querySelector:()=>null},
     localStorage:{getItem:key=>saved.get(key)??null,setItem:(key,value)=>saved.set(key,value)},
-    preferences:(...args)=>opened.push(args),$:()=>element,privacy:{leave(){}},refreshDevice(){},trimPhotos(){},showConflicts(){},
+    preferences:(...args)=>opened.push(args),$:()=>element,privacy:{leave(){},start(){}},refreshDevice(){},trimPhotos(){},showConflicts(){},
     apiFor:()=>({ready:()=>false}),selectedAI:()=>'openai',refresh:async()=>{}}
   const code=app.slice(app.indexOf('function enter('),app.indexOf("$('sample').onclick"))
   runInNewContext(code+';Object.assign(this,{enter,aiOffer,skipAI})',ctx)
