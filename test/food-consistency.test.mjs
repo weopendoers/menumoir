@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {journal} from '../src/journal.mjs'
 import {combine} from '../src/core.mjs'
-import {today,addDays} from '../src/web/ui.mjs'
+import {today,addDays,row} from '../src/web/ui.mjs'
 import {reviewDay} from '../src/web/daily-review.mjs'
 import {trendData} from '../src/web/charts.mjs'
 import {yummaryView} from '../src/web/health-summaries.mjs'
@@ -27,6 +27,17 @@ test('a stale editor cannot replace, clear or consume a newer draft',async()=>{
   await assert.rejects(a.api('entry',{...meal,draft}),{status:409})
   assert.equal(a.readDraft().text,'oats and milk')
   assert.equal((await a.api('log')).entries.length,0)
+})
+test('a second text can be saved as a pending meal while the first draft stays',async()=>{
+  const a=device()
+  await a.writeDraft('pizza',time)
+  await assert.rejects(a.writeDraft('soup',time,null),{status:409})
+  await a.api('entry',{...meal,name:'soup',draft:null})
+  assert.equal(a.readDraft().text,'pizza')
+  const [soup]=(await a.api('log')).entries
+  assert.match(row(soup),/Needs estimate/)
+  assert.doesNotMatch(row(soup),/Manual entry/)
+  assert.match(row({...soup,needsEstimate:false}),/Manual entry/)
 })
 test('a resumed estimate edits its original meal and clears only the matching draft in one save',async()=>{
   const a=device()

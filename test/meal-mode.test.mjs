@@ -73,7 +73,7 @@ test('meal guidance and before/after counts reach the estimator, never target su
   assert.equal(calls[1].afterPhotos,1)
   assert.deepEqual(calls[1].images,['before.jpg','after.jpg'])
   await app.api('suggest-targets',{settings:app.modelSettings(),goal:'Fictional goal'})
-  assert.deepEqual(calls[2],{targets:true,goal:'Fictional goal',...app.modelSettings()})
+  assert.deepEqual(calls[2],{targets:true,targetRanges:true,goal:'Fictional goal',...app.modelSettings()})
   assert.equal(app.history().length,1)
 })
 

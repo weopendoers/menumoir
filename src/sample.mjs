@@ -6,9 +6,8 @@ try{
   const store=sampleJournal()
   const chat=sampleChat(store)
   const preferences=sampleSettings(store,chat)
-  const backups=()=>preferences('backups')
   const open=mount({...store,chat,preferences,aiEnabled:()=>false,
-    download:backups,exportReadable:backups,lock:()=>location.replace('./')})
+    lock:()=>location.replace('./')})
   await open()
 }catch(error){
   const status=document.getElementById('sampleStatus')

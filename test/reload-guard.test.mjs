@@ -109,7 +109,7 @@ test('detached Chat protects drafts, conversions, attachments, live replies, tem
     queueMicrotask(()=>request.onsuccess())
     return request
   }},FileReader:class{readAsDataURL(){this.result='data:image/jpeg;base64,AA==';this.onload()}},
-  confirm:()=>true}
+  confirm:()=>true,matchMedia:()=>({matches:false})}
   for(const [name,value] of Object.entries(env)){
     const previous=Object.getOwnPropertyDescriptor(globalThis,name)
     Object.defineProperty(globalThis,name,{configurable:true,value})

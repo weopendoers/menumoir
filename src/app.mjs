@@ -1,20 +1,23 @@
-import {maximumState,checkMaximum,changeMaximum,guardPersonal,maximumSuffix,maximumNotice,pausedNotice,
+import {deviceName,nameDevice} from './device-name.mjs'
+import {onlyHere,onlyHereText,waitingRevisions} from './only-here.mjs'
+import {driveKeeps,driveLoss,lossAtLogin,lossText,lossWarning,nextStep,repairLabel} from './drive-lost.mjs'
+import {maximumState,checkMaximum,restoreChoices,changeMaximum,guardPersonal,maximumSuffix,maximumNotice,pausedNotice,
   changedNotice,protectUpdates,protectSchedule} from './maximum-privacy.mjs'
-import {reserveReport,periodId} from './automatic.mjs'
+import {reserveReport,periodId,waitingNote} from './automatic.mjs'
 import {folderLink} from './drive-folder.mjs'
 import {chooseParent} from './choose-parent.mjs'
 import {readableJournal} from './exports.mjs'
 import {fingerprint,planArchive} from './yummary-transfer.mjs'
 import {activeMeals,digest,receiver,replacement} from './transfer.mjs'
 import {checkMembership,manage} from './membership.mjs'
-import {exportPortable,planPortable,portableLimit} from './portable.mjs'
-import {exportBackup,planRestore} from './journal-backup.mjs'
-import {openLocal,sameJournal,saveLocal} from './local-journal.mjs'
+import {exportPortable,planPortable} from './portable.mjs'
+import {describeBackup,exportBackup,planRestore,readBackup} from './journal-backup.mjs'
+import {markSweep,openLocal,sameJournal,saveLocal,sweepBlocks} from './local-journal.mjs'
 import {localCredentials,personalProviders} from './local-credentials.mjs'
-import {gemini} from './gemini.mjs'
+import {gemini,validateGeminiKey} from './gemini.mjs'
 import {sameTab,begin,returning,exchange,requestDeletion} from './offline-auth.mjs'
-import {profiles,keepGrant,takeGrant} from './accounts.mjs'
-import {dataDeletionUI} from './data-deletion-ui.mjs'
+import {profiles,keepGrant,takeGrant,journalName,keptAddress,otherAccount,joinQuestion} from './accounts.mjs'
+import {dataDeletionUI,unfinished} from './data-deletion-ui.mjs'
 import {deletionApplies,deletionKey,finishDeletion,pendingDeletion,startDeletion} from './deletion-flow.mjs'
 import {planLocalDeletion,purgeLocalData} from './local-deletion.mjs'
 import {clientId} from './client.mjs'
@@ -22,13 +25,13 @@ import {drive} from './drive.mjs'
 import {openAI} from './openai.mjs'
 import {reviewPreferences,reviewPrefix} from './review-preferences.mjs'
 import {reviewGroups,showReviewSettings} from './review-settings.mjs'
-import {prepareSend,cancelReview,scheduleDisclosure,delivery} from './ai-review.mjs'
+import {prepareSend,cancelReview,scheduleDisclosure,scheduleSummary,delivery} from './ai-review.mjs'
 import {runStructured} from './structured-run.mjs'
 import {connect} from './authorize.mjs'
 import {setupInstall} from './install.mjs'
 import {reloadReason,trackRequests} from './reload-guard.mjs'
 import {showPasswords} from './show-password.mjs'
-import {confirmPassphrase,verifyDevice,verifyDeviceMaterial} from './passkey.mjs'
+import {canceled,confirmPassphrase,verifyDevice,verifyDeviceMaterial} from './passkey.mjs'
 import {recoveryPanel,recoveryRequest} from './password-recovery.mjs'
 import {journalRecoveryProof} from './recovery-proof.mjs'
 import {readAIPrivacy,checkAIPrivacy,saveAIPrivacy,scheduleConsent} from './ai-privacy.mjs'
@@ -45,18 +48,21 @@ import {receiveAccess} from './reload-access.mjs'
 import {faceIDReady,privacyControls} from './privacy-controls.mjs'
 import {deviceKey} from './device.mjs'
 import {loginSecret,loginUpdates,passphraseSetup} from './journal-passphrase.mjs'
-import {journalLimit,defaultModel,availableModels,providerFor,efforts} from './api.mjs'
+import {journalLimit,defaultModel,availableModels,providerFor,efforts,validateKey} from './api.mjs'
 import {mount} from './web/app.mjs'
-import {photoCache} from './photo-cache.mjs'
+import {photoCache,rotatePhotos} from './photo-cache.mjs'
+import {replicaKeys} from './protection.mjs'
 import {chatView} from './chat.mjs'
 import {rotateChats} from './chat-history.mjs'
 import {journal,savedMeals,view} from './journal.mjs'
 import {journalSync,journalWatch,syncRetries} from './journal-sync.mjs'
 import {mealConflict} from './web/meal-conflict.mjs'
 import {settingConflict} from './web/setting-conflict.mjs'
+import {targetRanges} from './target-ranges.mjs'
 import { derive, material, importMaterial, seal, unseal, historyExtends, mergeHistory, summary } from './core.mjs'
 const $=id=>document.getElementById(id)
 const icon=id=>'<svg class="icon" aria-hidden="true"><use href="#'+id+'"/></svg>'
+nameDevice(document.body)
 document.querySelectorAll('[data-icon]').forEach(el=>el.outerHTML=icon(el.dataset.icon))
 setupFeedback()
 const pad=n=>String(n).padStart(2,'0')
@@ -70,7 +76,7 @@ const pendingRemoval=()=>pendingDeletion(localStorage)
 const retiredKey=profile=>profile+':retired-generation'
 const retired=()=>localStorage.getItem(retiredKey(slot))!==null
 let slot=accounts.previous(),account='',remembered=false
-const newDrive=()=>drive(fetch,ticket=>exchange({ticket}),(token,signal)=>chooseParent(token,signal,clientId))
+const newDrive=()=>drive(fetch,ticket=>exchange({ticket}),(token,signal,problem)=>chooseParent(token,signal,clientId,problem))
 let cloud=newDrive(),googleRecovery,resetMaterial,recoveryEditor,lastRecoveryStatus,openRecoveryAfterUnlock=false
 let aiPrivacy,editingPrivacy
 const maximum=()=>maximumState(localStorage,slot)
@@ -168,10 +174,10 @@ async function readKeys(){
   if(!maximum().keysPaused&&mode==='drive'&&anchor&&cloud.available())
     restoreKeys(await driveCredentialSnapshot())
 }
-async function restoreDeviceKeys(){
+async function restoreDeviceKeys(ids=personalProviders){
   if(protectedHere())return
   const storage=deviceCredentials(),current=keys
-  for(const id of personalProviders){
+  for(const id of ids){
     const record=storage.record(id)
     if(!record)continue
     try{
@@ -181,6 +187,13 @@ async function restoreDeviceKeys(){
       if(keys===current&&storage.current(id,record))setPersonal(id,value,{kind:'device',record,revision})
     }catch{unreadableKeys.add(id)}
   }
+}
+async function useSavedKey(id){
+  await restoreDeviceKeys([id])
+  if(personalSources.has(id)||!driveKeys.has(id))return
+  forgottenKeys.delete(id)
+  // Without Drive now, the next sync brings the key back.
+  await readKeys().catch(()=>{})
 }
 function deviceKeysChanged(id){
   const source=personalSources.get(id)
@@ -194,17 +207,31 @@ function deviceKeysChanged(id){
   privacy.refreshSummary()
   void refresh.update()
 }
+const driveKept=()=>!!(localStorage.getItem(slot+':grant')||sessionStorage.getItem(slot+':grant'))
+// Reopening still needs the Password unless this browser is trusted. Only the
+// Drive connection is kept, sealed with the journal key.
+// The address must belong to the journal on screen, not to one being joined.
+function nameJournals(){
+  try{accounts.keepAddress(slot,account===metadata?.id?metadata?.label:'')}catch{}
+}
 async function rememberDrive(){
+  nameJournals()
+  const current=slot,active=keys
+  // A write that finishes late must not bring back a removed connection.
+  const wanted=()=>{
+    if(!active||active!==keys||current!==slot||mode!=='drive'||!cloud.available()||localStorage.getItem(slot+':logout'))return false
+    try{checkTab();return true}catch{return false}
+  }
   try{
-    const grant=remembered&&mode==='drive'?cloud.grant():null
+    const grant=keys&&mode==='drive'?cloud.grant():null
     if(grant)grant.visibleDrive=true
     if(grant&&metadata?.label)grant.label=metadata.label
     if(grant?.ticket){
-      await keepGrant(localStorage,slot,keys,grant)
-      sessionStorage.removeItem(slot+':grant')
+      await keepGrant(localStorage,slot,keys,grant,wanted)
+      sessionStorage.removeItem(current+':grant')
     }else{
-      if(grant||!remembered)localStorage.removeItem(slot+':grant')
-      await keepGrant(sessionStorage,slot,keys,grant)
+      if(grant)localStorage.removeItem(slot+':grant')
+      await keepGrant(sessionStorage,slot,keys,grant,wanted)
     }
   }catch{notify('Could not keep Drive connected on this device. Reconnect after reopening.')}
 }
@@ -214,8 +241,9 @@ function forgetDrive(keepGrant=false){
   cloud.disconnect()
 }
 let anchor='',writer=crypto.randomUUID()
-let connected=false,invalidated=false,message=''
+let connected=false,invalidated=false,lost='',message=''
 let syncRequested=false,firstSync=false,syncError=''
+let driveLost=null,openHere=false
 const retries=syncRetries(()=>void requestSync())
 let events=[],keys,mode='local',snapshot='',provider='none',busy=false
 let trusted,verified,metadata,previousModel,previousMealMode,deviceRecord,passFallback=false,savedSalt
@@ -223,7 +251,7 @@ const activity=activityPanel({storage:localStorage,session:()=>({slot,keys,accou
 const privacy=privacyControls({
   checkTab,summary:showDataRoutes,resumed:()=>activity.record('unlock'),
   endWhenSafe(){
-    if(busy||store.working())return false
+    if(busy||store.working()||lostCopy())return false
     for(const dialog of document.querySelectorAll('dialog[open]'))dialog.close()
     // Without Face ID, time away in this tab must not lock one in use.
     lock({everywhere:!!deviceRecord})
@@ -231,7 +259,7 @@ const privacy=privacyControls({
     return true
   },
   manageHistory:(visible,changed)=>chat.manageHistory(visible,changed),
-  session:()=>({slot,keys,record:deviceRecord}),
+  session:()=>({slot,keys,record:deviceRecord,keep:lost?lostText():undefined}),
   changed:record=>{
     deviceRecord=record
     remembered=!!record
@@ -263,9 +291,30 @@ $('provider').onchange=()=>{
 }
 for(const effort of efforts)$('aiEffort').add(new Option(effort[0].toUpperCase()+effort.slice(1),effort))
 function locationLink(){
-  return mode==='drive'&&anchor&&verified?.anchor===anchor?folderLink(verified.folder):''
+  return mode==='drive'&&anchor&&verified?.anchor===anchor&&!verified.lost?folderLink(verified.folder):''
+}
+// The latest proof can come from another tab of the same journal.
+function currentProof(){
+  try{
+    const saved=JSON.parse(localStorage.getItem(proofSlot()))
+    if(anchor&&saved?.anchor===anchor)return saved
+  }catch{}
+  return anchor&&verified?.anchor===anchor?verified:null
+}
+function keepProof(proof){
+  verified=proof
+  try{localStorage.setItem(proofSlot(),JSON.stringify(verified))}catch{}
+}
+// Until the first confirmed sync, only the saves since then are certain.
+function hereOnly(){
+  if(mode==='local'&&!anchor&&keys)return onlyHereText(onlyHere(events,events.map(event=>event.rev)),false)
+  const proof=currentProof(),waiting=proof?.waiting
+  if(proof?.lost)return lossWarning(proof.lost,keys&&savedMeals(events).size)
+  if(!waiting?.length)return ''
+  return onlyHereText(keys?onlyHere(events,waiting):{locked:true},(keys?mode:JSON.parse(snapshot||'{}').mode)==='drive')
 }
 function displayProof(){
+  $('onlyHere').textContent=hereOnly()
   if($('options').open&&keys)settingsSummary()
   const drive=mode==='drive'&&$('target').value==='drive'
   const link=locationLink()
@@ -278,12 +327,34 @@ function displayProof(){
   $('migrationNote').hidden=!drive||!verified?.migrated
   if(!drive)return
   const current=status()
-  $('driveState').textContent=current.state==='synced'?'Synced with Google Drive':
+  const lost=current.state==='failed'&&driveLost
+  $('driveReport').classList.toggle('failed',current.state==='failed'||current.state==='blocked'||!cloud.available())
+  $('driveState').textContent=lost?nextStep(lost):current.state==='synced'?'Synced with Google Drive':
     current.state==='pending'&&!cloud.available()?'Saved locally. Sync paused.':current.message
-  $('driveLocation').textContent=link?(verified.inOpenDoers?'My Drive / OpenDoers / ':'')+verified.folderName:'Awaiting folder verification'
-  $('driveFile').textContent=link?(verified.count===1?verified.name:verified.count+' encrypted journal files'):'Sync to verify a visible copy. Existing hidden files are kept.'
+  $('driveLocation').textContent=link?(verified.inOpenDoers?'My Drive / OpenDoers / ':'')+verified.folderName:lost?lost.kind==='trash'?'In Trash':'Not in Google Drive':'Awaiting folder verification'
+  $('driveFile').textContent=link?(verified.count===1?verified.name:verified.count+' encrypted journal files'):lost?'':'Sync to verify a visible copy. Existing hidden files are kept.'
   $('driveProof').textContent=link?'Last verified on this device · '+new Date(verified.at).toLocaleString():''
-  $('verifyDrive').hidden=!cloud.available()
+  const repair=cloud.available()?repairLabel(driveLost):''
+  $('repairHere').textContent=repair
+  $('repairHere').hidden=!repair
+  $('verifyDrive').hidden=!cloud.available()||!!repair
+}
+// Only one journal here can belong to no account. Its place may still be free.
+const browserPlaceFree=()=>slot!==root&&!localStorage.getItem(root)
+// Someone else may use this browser after a log-out, or connect an empty account.
+function canStartHere(){
+  return browserPlaceFree()&&!protectedHere()&&(snapshot?!!localStorage.getItem(slot+':logout'):metadata?.count===0)
+}
+// The other journal and its Drive connection stay as they are.
+function useBrowserPlace(){
+  forgetDrive(true)
+  metadata=null
+  slot=root
+  $('login').reset()
+  $('login').querySelector('.error').textContent=''
+  startScreen({skipTrust:true})
+  $('storage').value='local'
+  storageInfo()
 }
 function canStartRestore(){
   return !snapshot&&!metadata&&!cloud.available()
@@ -323,7 +394,7 @@ async function beginRecoveryLogin(action,target){
 function driveControls(){
   const ready=cloud.available()
   const home=$('storage').value==='drive',editing=$('target').value==='drive'
-  $('logoutHome').hidden=!ready
+  $('logoutHome').hidden=!ready&&!driveKept()
   $('transfer').hidden=mode!=='drive'||!anchor||!ready
   $('adminLogin').hidden=!home||!membership()?.state.admin
   $('adminSettings').hidden=!membership()?.state.admin
@@ -331,7 +402,8 @@ function driveControls(){
   $('switchHome').hidden=!clientId||(!snapshot&&!ready)
   const fallback=accounts.back(slot)
   $('previousHome').hidden=!fallback
-  $('previousHome').textContent=fallback===root?'Open original saved journal':'Back to saved journal'
+  if(fallback)$('previousHome').textContent=keptAddress(localStorage,fallback)?
+    'Open the '+journalName(localStorage,fallback):'Open the other '+journalName(localStorage,fallback)
   const restricted=protectedHere()
   $('switchAccount').hidden=!clientId||restricted
   if(restricted)$('switchHome').hidden=true
@@ -339,7 +411,7 @@ function driveControls(){
   $('linkSettings').hidden=!editing||ready||!clientId
   $('applyStorage').hidden=$('target').value===mode||editing&&!ready
   const note=!clientId?'Google Drive is awaiting a web client ID from the site operator. You can keep a local journal.':
-    ready?'Connected to Google Drive · '+(metadata?.label||'Current account')+'.'+(cloud.grant()?.ticket?' Automatic renewal enabled.':''):''
+    ready?'Connected to Google Drive · '+(metadata?.label||'Current account')+'.'+(keys&&cloud.grant()?.ticket?' Stays connected in this browser until you log out.':''):''
   $('linkStatus').textContent=home?note:''
   $('settingsStatus').textContent=editing&&(!clientId||mode!=='drive')?note:''
   const signedOut=localStorage.getItem(slot+':logout')&&!ready&&home
@@ -347,7 +419,9 @@ function driveControls(){
     $('switchHome').hidden=true
     $('greeting').textContent='You’re logged out'
   }
-  const needsLink=home&&(!snapshot||signedOut)&&!ready
+  // The copy in this browser opens with its Password, whatever Google says.
+  const needsLink=home&&(!snapshot||signedOut&&!openHere)&&!ready
+  $('openHere').hidden=!needsLink||!snapshot
   $('open').disabled=needsLink
   $('open').hidden=needsLink
   $('linkDrive').className=snapshot?'outline':'primary'
@@ -355,7 +429,7 @@ function driveControls(){
     const visible=metadata.visibleCount
     $('linkStatus').textContent+=visible?' Found '+visible+' encrypted journal '+(visible===1?'file':'files')+' in My Drive.':
       metadata.count?' Found a private journal. Unlock to copy it to My Drive and keep the originals.':
-      ' No journal found. Your first sync uses My Drive / OpenDoers / Menumoir. You may need to select OpenDoers.'
+      ' No journal found. Your first sync uses My Drive / OpenDoers / Menumoir.'
   }
   if(home&&ready&&membership()?.state.active)$('linkStatus').textContent+=' VIP available. Choose your quota in Settings → AI.'
   if(home&&ready&&membership()?.state.unavailable&&viaInvite)$('linkStatus').textContent+=' VIP unavailable. Reconnect to try again.'
@@ -363,25 +437,41 @@ function driveControls(){
   $('deviceEntry').hidden=!device
   $('usePass').hidden=passFallback
   if(device&&!passFallback)$('open').hidden=true
-  const create=!snapshot&&(!home||metadata?.count===0)
+  const loss=home&&ready?metadata?.loss:null
+  const putBack=!snapshot&&loss?.kind==='trash'
+  $('putBack').hidden=!putBack
+  if(putBack)$('open').hidden=true
+  const create=!snapshot&&(!home||metadata?.count===0||loss?.kind==='gone')
+  const owner=home&&ready&&metadata?.label
+  $('journalOwner').textContent=owner?create&&!loss?owner+' has no Menumoir journal yet.':'Journal of '+owner:
+    snapshot&&fallback?'This browser has more than one journal. This is the '+journalName(localStorage,slot)+'.':''
+  $('journalOwner').hidden=!$('journalOwner').textContent
   $('createHint').hidden=!create||needsLink
   $('createHint').textContent='Set a Password to protect your journal. You can set up recovery after creating it.'
   $('recover').hidden=create||!snapshot&&!(home&&ready&&metadata?.count)
-  const fresh=canStartRestore()
+  const fresh=canStartRestore(),restorable=fresh||browserPlaceFree()
   $('welcomeIntro').hidden=!fresh
-  $('startRestore').hidden=!fresh
-  $('restoreStartHint').textContent=fresh?
-    'Have your encrypted journal backup (.enc) and its original Password or recovery key ready. Create a journal in this browser, then preview and merge the backup.':
-    'Open your journal, then choose Settings → Backups & export → Import backup. Use the original Password or recovery key for the backup. If you can’t open the journal, choose Forgot password?'
-  loginSecret($,!!(needsLink||create||device&&!passFallback||trusted))
-  if(deviceRecord&&!device&&!needsLink)$('storageHint').textContent='Enter your Password, then restore Face ID in Privacy & Security.'
-  $('open').firstChild.textContent=create?'Set a Password ':'Unlock '
+  $('startRestore').hidden=!restorable
+  $('restoreStartHint').textContent=restorable?
+    'Have your encrypted journal backup (.enc) ready, and the Password or recovery key it had when it was made. First create a new journal in this browser, then review and add the backup.'+(fresh?'':' The journal already here stays unchanged.'):
+    'Open this journal, then choose Settings → Backups & export → Import backup. You need the Password or recovery key the backup had when it was made. If you can’t open the journal, choose Forgot password?'
+  loginSecret($,!!(needsLink||create||putBack||device&&!passFallback||trusted))
+  if(deviceRecord&&!device&&!needsLink)$('storageHint').textContent='Enter your Password, then restore '+deviceName+' in Privacy & Security.'
+  $('open').firstChild.textContent=create?loss?'Start a new journal ':'Set a Password ':'Unlock '
   displayProof()
+  $('loginNotice').textContent=keys||retired()||pendingRemoval()?'':snapshot&&hereOnly()||(loss?lossAtLogin(loss,!!snapshot):'')
   $('linkDrive').textContent=snapshot&&!signedOut?'Reconnect Google Drive':'Connect Google Drive'
+  $('welcomeRestore').hidden=!!pendingRemoval()
+  if(!pendingRemoval())return
+  for(const id of ['linkDrive','switchHome','openHere','putBack','previousHome','logoutHome','open','deviceEntry','recover','createHint','journalOwner'])$(id).hidden=true
+  loginSecret($,true)
+  $('storageHint').textContent='You can open or create a journal here when the deletion is finished.'
 }
 function linkDrive(form,switching=false,callback=null){
   if(busy)return
-  if(callback?.deletionId||pendingRemoval())return retryDeletion(callback)
+  if(callback?.deletionId)return retryDeletion(callback)
+  // Connecting must not finish a deletion unasked. Show what is left first.
+  if(pendingRemoval())return showDeletion(pendingRemoval())
   if(protectedHere()){
     form.querySelector('.error').textContent=maximumNotice
     return
@@ -390,7 +480,7 @@ function linkDrive(form,switching=false,callback=null){
   output.textContent=''
   if(sameTab()&&!callback){
     activity.record('authorization')
-    begin(clientId,{switching,merge:!!keys&&mode==='local'&&!switching,source:slot}).catch(e=>output.textContent=e.message)
+    begin(clientId,{switching,merge:(!!keys&&mode==='local'||continueMerge)&&!switching,source:slot}).catch(e=>output.textContent=e.message)
     return
   }
   let popup
@@ -408,9 +498,32 @@ function linkDrive(form,switching=false,callback=null){
     const next=newDrive()
     next.authorize(token,seconds,ticket,generation)
     if(ticket)await next.ensure(true)
-    const info=await next.account()
-    if(callback?.expectedAccount&&callback.expectedAccount!==info.id||grant.recoveryAccount&&grant.recoveryAccount!==info.id)throw Error('Google sign-in changed. Sign in again.')
+    const info=await next.account().catch(error=>{
+      const loss=driveLoss(error)
+      if(!loss||!error.info)throw error
+      if(!loss.ids&&!localStorage.getItem(accounts.slotFor(error.info.id,[]))){
+        error.message+=' This browser has no copy of the journal in this Google account.'
+        throw error
+      }
+      // The copy here can still open, and the person decides what comes next.
+      return {...error.info,files:[],loss}
+    })
+    if(callback?.expectedAccount&&callback.expectedAccount!==info.id)
+      throw Error('You chose '+info.label+'. This journal belongs to a different Google account. Nothing was changed.')
+    if(grant.recoveryAccount&&grant.recoveryAccount!==info.id)throw Error('Google sign-in changed. Sign in again.')
     const profile=accounts.slotFor(info.id,info.files)
+    // Ask before the other account's journal is opened, cleared or created.
+    // The sign-in page reloads the app, so the callback names the journal left.
+    const from=callback?.source||slot
+    if(!keys&&!switching&&!callback?.merge&&!callback?.recoveryAction&&profile!==from&&localStorage.getItem(from)&&
+      !confirm(otherAccount({label:info.label,empty:!info.count&&!info.loss&&!localStorage.getItem(profile),last:journalName(localStorage,from)}))){
+      next.disconnect()
+      if(slot!==from){
+        slot=from
+        startScreen({skipTrust:true})
+      }
+      throw Error('Nothing was opened. To use your last journal, connect Google Drive again and choose its account.')
+    }
     const previous=JSON.parse(localStorage.getItem(profile))
     if(previous&&(previous.generation??0)!==generation){
       if((previous.generation??0)>generation)throw Error('Drive returned an older journal generation. Update the app and reconnect.')
@@ -435,7 +548,7 @@ function linkDrive(form,switching=false,callback=null){
       if(!device||device.verifier||device.salt!==savedSalt||localStorage.getItem(slot+':logout')){
         if(device?.verifier)deviceRecord=device
         continueMerge=true
-        $('storageHint').textContent='Drive connected. Unlock the local journal to review the merge.'
+        $('storageHint').textContent='Connected to '+info.label+'. Unlock this journal to continue. Nothing is copied or joined yet.'
         return
       }
       await resumeTrusted(device)
@@ -454,15 +567,19 @@ function linkDrive(form,switching=false,callback=null){
     if(keys&&mode==='drive'&&destination===slot){
       cloud=next;metadata=info;account=info.id
       setGoogleRecovery(grant)
-      await synchronize()
+      await rememberDrive()
+      await synchronize().catch(error=>{
+        if(!driveLoss(error))throw error
+        syncFailed(error)
+      })
       return
     }
     if(keys){
       if(!switching&&!confirm('Switch to '+info.label+'? This closes the current journal. Its encrypted copy will stay on this device.'))return
       $('options').close()
-      resetJournal()
+      resetJournal(true)
       refresh.reset()
-    }else if(!callback||callback.source===slot)forgetDrive()
+    }else if(!callback||callback.source===slot)forgetDrive(true)
     slot=destination
     cloud=next
     metadata=info
@@ -480,22 +597,36 @@ function linkDrive(form,switching=false,callback=null){
     if(recoveryGrant?.recoverySession&&callback?.recoveryAction==='reset')return showOnlineReset('drive')
   })
 }
-$('switchHome').onclick=()=>linkDrive($('login'),true)
-$('switchAccount').onclick=()=>linkDrive($('preferences'),true)
+$('openHere').onclick=()=>{
+  openHere=true
+  driveControls()
+  $('password').focus()
+}
+$('putBack').onclick=()=>task($('login'),async()=>{
+  await returnFromTrash(metadata.loss)
+  const info=await cloud.account()
+  if(info.count)info.protection=await cloud.protection(info.id)
+  metadata=info
+  startScreen({selected:true,skipTrust:true})
+}).then(driveControls)
+// While a browser journal is being connected, only its new account changes.
+$('switchHome').onclick=()=>linkDrive($('login'),!continueMerge)
+$('switchAccount').onclick=()=>linkDrive($('preferences'),!(mode==='local'&&cloud.available()))
 $('previousHome').onclick=()=>{
   const fallback=accounts.back(slot)
   if(!fallback||busy)return
-  forgetDrive()
+  forgetDrive(true)
   metadata=null
   slot=fallback
   $('login').reset()
+  $('login').querySelector('.error').textContent=''
   startScreen()
 }
 showPasswords(document)
 $('lockHere').onclick=()=>{
   if(busy||store.working())return
   if(refresh.unsavedGoal()&&!confirm('Lock the journal and discard your unsaved goal changes?'))return
-  lock()
+  if(lock()===false)return
   refresh.reset()
 }
 $('verifyDrive').onclick=async()=>{
@@ -525,7 +656,8 @@ async function metered(api,input,feature,automatic=false,options){
     if(!navigator.onLine)throw Error('Offline. Reconnect to use AI.')
   }
   const approval=await prepareSend(input,{api,feature,guard:validate,signal:options?.signal,
-    preferences:test?reviews():undefined,temporary:options?.temporary,directChat:feature==='chat'&&!protectedHere()})
+    preferences:test?reviews():undefined,temporary:options?.temporary,directChat:feature==='chat'&&!protectedHere(),
+    records:()=>meter.state().records})
   const result=await meter.track({model,effort,provider,feature,automatic,vip},async onUsage=>{
     try{
       const result=await (options?api.chat(input,{...options,...approval,onUsage,append(delta){
@@ -581,6 +713,7 @@ async function task(form,fn){
   busy=true
   const out=form?.querySelector('.error')
   if(out)out.textContent=''
+  if(form===$('login'))$('loginUpdate').hidden=true
   const controls=[...document.querySelectorAll('button:not(:disabled),input:not(:disabled),textarea:not(:disabled),select:not(:disabled)')]
   controls.forEach(el=>{if(!el.closest('.member'))el.disabled=true})
   document.body.setAttribute('aria-busy','true')
@@ -593,7 +726,13 @@ async function task(form,fn){
       }
       return fn()
     })
-  }catch(e){if(out)out.textContent=e.message;else notify(e.message)}
+  }catch(e){
+    if(out){
+      out.textContent=e.message
+      if(form===$('login'))$('loginUpdate').hidden=!e.outdated
+      out.scrollIntoView({block:'nearest'})
+    }else notify(e.message)
+  }
   finally{
     busy=false
     controls.forEach(el=>el.disabled=false)
@@ -603,12 +742,71 @@ async function task(form,fn){
   }
 }
 function readCache(){return localStorage.getItem(slot)||''}
+const tabChanged='Journal changed in another tab. Lock and reopen to continue.'
+// Clearing browser data removes the saved copy without telling an open page.
+// Deleting a journal in another tab closes this one first, so it never gets here.
+// A page restored later cannot know the reason, so the person decides.
+function lostCopy(){
+  if(!keys||!snapshot||retired()||deletionApplies(pendingRemoval(),slot,account))return ''
+  const saved=readCache()
+  if(!saved)return 'gone'
+  if(sameJournal(snapshot,saved))return ''
+  try{
+    const [mine,other]=[snapshot,saved].map(text=>JSON.parse(text).writer)
+    return mine&&other&&mine!==other?'replaced':''
+  }catch{return ''}
+}
+const lostText=()=>lost==='gone'?
+  'The saved copy of this journal is gone from this browser. This page may hold the only copy. Keep it open and save the journal again.':
+  'Another journal is now saved in this browser instead of this one. This page may hold the only copy. Keep it open and export an encrypted backup first.'
+const keepPage=event=>{
+  event.preventDefault()
+  event.returnValue=true
+}
+function showLost(kind){
+  lost=kind
+  $('copyLost').hidden=!lost
+  $('copyLost').querySelector('.error').textContent=''
+  $('saveAgain').hidden=$('copyLostHint').hidden=lost!=='gone'
+  $('lostBackup').hidden=lost!=='replaced'
+  if(lost){
+    $('copyLostText').textContent=lostText()
+    window.addEventListener('beforeunload',keepPage)
+  }else window.removeEventListener('beforeunload',keepPage)
+}
+// Only the person can bring the journal back, and only into an empty place.
+async function saveAgain(){
+  const journal=keys
+  await storageLock(async()=>{
+    const check=()=>{
+      if(journal!==keys||lostCopy()!=='gone')throw Error('The saved journal changed again. Try again.')
+    }
+    check()
+    restoreChoices(localStorage,slot,aiPrivacy,mode)
+    const {blob,segmented,size,...metadata}=JSON.parse(snapshot)
+    snapshot=await saveLocal({slot,snapshot:'',storage:localStorage,events,keys,metadata,check})
+  })
+  invalidated=false
+  showLost('')
+  restoreAIPrivacy()
+  void updatePrivacy.verify()
+  try{accounts.remember(slot)}catch{}
+  await refreshDevice()
+  await rememberDrive()
+  if(verified)keepProof(verified)
+  notify('Journal saved in this browser again.',true)
+  retries.reset()
+  void requestSync()
+  void refresh.update()
+}
 function checkTab(){
   if(deletionApplies(pendingRemoval(),slot,account))throw Error('This journal is being deleted.')
   if(retired())throw Error('This browser copy belongs to a deleted journal.')
+  if(lostCopy()&&!$('journal').hidden)journalChanged()
+  if(lost)throw Error(lostText())
   if(aiPrivacy)checkMaximum(localStorage,slot,aiPrivacy)
   if(invalidated||(keys?!sameJournal(snapshot,readCache()):snapshot!==readCache()))
-    throw Error('Journal changed in another tab. Lock and reopen to continue.')
+    throw Error(tabChanged)
 }
 // Changing the key, storage mode or Drive file needs the exact saved copy.
 function checkCopy(){
@@ -688,6 +886,7 @@ async function cache(next,newKeys=keys,target=mode,link=anchor,access){
     await activity.open(true)
   }
   savedSalt=keys.salt
+  if(keyChanged)try{localStorage.removeItem(slot+':grant');sessionStorage.removeItem(slot+':grant')}catch{}
   if(prior&&prior.salt!==keys.salt&&!deviceRecord&&remembered){
     remembered=false
     try{await deviceKey(slot,'delete')}
@@ -699,24 +898,48 @@ async function cache(next,newKeys=keys,target=mode,link=anchor,access){
       try{
         await deviceKey(slot,'delete',null,deviceRecord.revision)
         deviceRecord=await deviceKey(slot,'get')
-        alert('The journal key changed. Restore Face ID in Privacy & Security with your new Password and existing passkey.')
+        alert('The journal key changed. Restore '+deviceName+' in Privacy & Security with your new Password and existing passkey.')
       }catch{alert('The journal key changed. Reopen with your new Password and check device protection.')}
     }
   }
   if(access?.history||prior&&prior.salt!==keys.salt){
+    const earlier=salt=>access?.history?replicaKeys(salt,access):salt===prior?.salt&&prior
+    const moved=await rotatePhotos(slot,earlier,keys).catch(()=>false)
     chat.reset()
     void trimPhotos()
+    if(!moved)alert('Journal protection changed. Some saved photos could not be kept. Meals and messages stay.')
     try{await rotateChats(slot,prior,keys,access)}
     catch{alert('Journal protection changed. Local chat history could not be re-encrypted. The original encrypted history was left in place.')}
   }
 }
 function journalChanged(){
   if(!$('journal').hidden){
+    const now=lostCopy()
+    if(now){
+      if(now===lost)return
+      invalidated=true
+      showLost(now)
+      notify()
+      return void refresh.sync(status())
+    }
+    if(lost&&sameJournal(snapshot,readCache())){
+      // The same journal is back. Add what only this page still held.
+      invalidated=false
+      showLost('')
+      return void store.serial(()=>cache(events)).then(()=>refresh.update()).catch(error=>notify(error.message))
+    }
     if(keys&&sameJournal(snapshot,readCache()))return void store.serial(()=>{}).then(()=>refresh.update())
     invalidated=true
     notify('Another tab changed the journal. Lock and reopen before editing.')
   }
   else if(!$('welcome').hidden){
+    // A save elsewhere needs no attention here. Keep what was typed.
+    if(sameJournal(snapshot,readCache())){
+      const out=$('login').querySelector('.error')
+      snapshot=readCache()
+      if(out.textContent===tabChanged)out.textContent='This journal was just saved in another tab. Unlock again to continue.'
+      return
+    }
     $('password').value=''
     startScreen({skipTrust:true})
     $('login').querySelector('.error').textContent='Another tab changed the journal. Check the selected journal and unlock again.'
@@ -738,10 +961,11 @@ function startScreen({skipTrust=false,selected=false,launch=false,continuation}=
   savedSalt=saved.blob&&JSON.parse(saved.blob).salt
   const preferred=protectedHere()?'local':selected?'drive':saved.mode
   account=saved.account||metadata?.id||''
+  nameJournals()
   remembered=false
   anchor=saved.anchor||''
   verified=trusted=deviceRecord=null
-  passFallback=false
+  passFallback=openHere=false
   $('chatBackupStatus').textContent=$('backupStatus').textContent=''
   try{
     const last=JSON.parse(localStorage.getItem(proofSlot()))
@@ -750,19 +974,21 @@ function startScreen({skipTrust=false,selected=false,launch=false,continuation}=
   writer=saved.writer||crypto.randomUUID()
   $('storage').value=preferred||(clientId?'drive':'local')
   $('welcomeRestore').open=false
-  $('greeting').textContent=snapshot?'Unlock your journal':metadata?'Open your journal':'Set up your journal'
-  $('storage').disabled=!!snapshot||!!metadata
+  $('greeting').textContent=snapshot?'Unlock your journal':metadata&&metadata.count!==0?'Open your journal':'Set up your journal'
+  $('storage').disabled=!!(snapshot||metadata)&&!canStartHere()
   $('open').disabled=false
   storageInfo()
   $('sample').disabled=false
   const removal=pendingRemoval()
   deletionUI.setPending(removal?deletionView(removal):null)
   if(removal){
-    $('greeting').textContent='Deletion in progress'
+    $('openHere').hidden=$('putBack').hidden=true
+    $('greeting').textContent=unfinished
     $('open').hidden=$('deviceEntry').hidden=$('recover').hidden=true
     return
   }
   if(retired()){
+    $('openHere').hidden=$('putBack').hidden=true
     $('greeting').textContent='Clear the old browser copy'
     $('storageHint').textContent='This journal was deleted on another device. Enter its old recovery key or passphrase to clear the remaining encrypted data here.'
     $('open').hidden=$('open').disabled=false
@@ -799,6 +1025,9 @@ $('usePass').onclick=()=>{
   privacy.prompt.cancel()
   passFallback=true
   driveControls()
+  // The person chose the Password, so a canceled device check is no news.
+  const out=$('login').querySelector('.error')
+  if(out.textContent===canceled)out.textContent=''
   $('password').focus()
 }
 const lockMarker=()=>localStorage.getItem(slot+':lock')
@@ -830,12 +1059,18 @@ function unlockWithFaceID(continuation){
 }
 function storageInfo(){
   const use=$('storage').value==='drive'
-  $('storageHint').textContent=use?
-    'Connect Google Drive to open a synced journal or create one in My Drive / OpenDoers / Menumoir. Allow file and private app data access for sync. If asked, select your OpenDoers folder. Existing hidden journals are copied after unlock.':
+  $('storageHint').textContent=use&&driveKept()?
+    'Unlock to open this journal and sync. This browser keeps an encrypted Google Drive connection until you log out.':use?
+    'Connect Google Drive to open a synced journal or create one in My Drive / OpenDoers / Menumoir. Menumoir makes the folders for you. Allow file and private app data access for sync. Existing hidden journals are copied after unlock.':
     'Journal entries stay in this browser. Export a backup before switching devices.'
+  if($('storage').disabled)$('storageHint').textContent+=' '+(!snapshot&&metadata?.count===0?
+    'This browser already has a journal without Google Drive.':'To change where it is kept, unlock it and open Settings → Storage & sync.')
   driveControls()
 }
-$('storage').onchange=storageInfo
+$('storage').onchange=()=>{
+  if($('storage').value==='local'&&(snapshot||metadata))useBrowserPlace()
+  else storageInfo()
+}
 async function openJournal(resuming=false,recover=false,validate,{creationMaterial,restore=false,skipCounts,recoveryMaterial,passwordReset,resetAccount,deviceVerified=false}={}){
   checkTab()
   const marker=lockMarker()
@@ -854,17 +1089,24 @@ async function openJournal(resuming=false,recover=false,validate,{creationMateri
   if(recover&&target==='drive'&&!cloud.available())throw Error('Reconnect the original Google Drive account before resetting your Password.')
   const remoteSalt=metadata?.protection?.salt
   if(target==='drive'&&!resuming&&cloud.available()&&(recover||remoteSalt&&savedSalt!==remoteSalt)){
-    const result=await cloud.unlock({account,anchor,pass,recoveryMaterial,
-      check:checkTab})
-    if(snapshot){
-      const saved=await openLocal(snapshot,result.keys,undefined,result)
-      result.events=mergeHistory(result.events,saved.events)
+    try{
+      const result=await cloud.unlock({account,anchor,pass,recoveryMaterial,
+        check:checkTab})
+      if(snapshot){
+        const saved=await openLocal(snapshot,result.keys,undefined,result)
+        result.events=mergeHistory(result.events,saved.events)
+      }
+      state=result
+      anchor=result.anchor
+      rekeyed=true
+    }catch(error){
+      // The copy here also opens with its own Password. Sync then says what differs.
+      if(recover||!snapshot)throw error
+      state=await openLocal(snapshot,pass).catch(()=>{throw error})
     }
-    state=result
-    anchor||=result.files[0].id
-    rekeyed=true
   }else if(snapshot)state=await openLocal(snapshot,recoveryMaterial?await importMaterial(recoveryMaterial):trusted||pass)
   else if(target==='drive'&&!creationMaterial){
+    if(metadata?.loss?.kind==='part')cloud.acceptGone(metadata.loss.ids)
     const result=await cloud.inspect(pass)
     if(result.keys){state=result;anchor=result.files[0].id}
   }
@@ -873,8 +1115,11 @@ async function openJournal(resuming=false,recover=false,validate,{creationMateri
     state={keys:await importMaterial(creationMaterial),events:[]}
   }
   if(creationMaterial&&target==='drive'){
+    if(metadata?.loss?.kind==='gone')cloud.acceptGone(metadata.loss.ids,{newJournal:true})
     const remote=await cloud.sync({events:[],keys:state.keys,writer,check:checkTab,expected:[]})
     anchor=remote.anchor
+    delete metadata.loss
+    keepProof({...remote.verified,anchor,waiting:[]})
   }
   if(snapshot&&!anchor&&target==='drive'&&cloud.available()&&!account)
     throw Error('Choose a Google account before syncing.')
@@ -905,7 +1150,7 @@ async function openJournal(resuming=false,recover=false,validate,{creationMateri
     catch{alert('Could not clear previous device trust. Check browser storage.')}
   }
   if(mode==='drive'){
-    if(remembered&&!cloud.available()){
+    if(!cloud.available()){
       let grant
       try{grant=await takeGrant(localStorage,slot,keys)||await takeGrant(sessionStorage,slot,keys)}catch{}
       if(grant?.visibleDrive){
@@ -948,7 +1193,7 @@ async function openJournal(resuming=false,recover=false,validate,{creationMateri
       }else startRecoverySettings()
     }else if((JSON.parse(snapshot||'{}').recoveryAccount||metadata?.protection?.enabled||reopening||
         state.files?.length)&&!recoveryStatus()&&!localStorage.getItem(slot+':recovery-offer'))
-      offerRecovery('migration')
+      void checkRecoverySetup(pass)
   }
   if(recover)await completeRecoveryRotation()
   else void completeRecoveryRotation()
@@ -1124,13 +1369,28 @@ async function freshDeviceMaterial(){
   const latest=await deviceKey(source,'get')
   checkTab()
   if(document.hidden||slot!==source||lock!==lockMarker()||latest?.revision!==record.revision||
-    !canUseDevice()||value?.salt!==savedSalt)throw Error('Return to this journal and verify Face ID again.')
+    !canUseDevice()||value?.salt!==savedSalt)throw Error('Return to this journal and verify '+deviceName+' again.')
   return value
 }
 function startRecoverySettings(){
   if(!keys)return
   recoveryEditor=null
   recoveryUI.verify(canUseDevice())
+}
+// A new browser has no record of this setting. Ask the recovery service before
+// saying that nothing is set up. Without an answer, stay quiet until the next unlock.
+async function checkRecoverySetup(pass){
+  const active=keys,source=slot,storage=mode,linked=recoveryAccount()
+  if(!linked||!recoverySupported())return offerRecovery('migration')
+  if(!pass||protectedHere()||!navigator.onLine||localStorage.getItem(rotationSlot())!==null)return
+  try{
+    const current=await confirmPassphrase(pass,active)
+    const state=await recoveryRequest('owner',{account:linked,storage,version:current.salt,
+      proof:await journalRecoveryProof(linked,storage,current)})
+    if(active!==keys||source!==slot||storage!==mode||savedSalt!==current.salt||recoveryStatus())return
+    if(state.revision)recordRecovery(linked,state.questions)
+    else if(!document.querySelector('dialog[open]'))offerRecovery('migration')
+  }catch{}
 }
 function checkRecoveryEdit(editor){
   checkTab()
@@ -1212,10 +1472,12 @@ function showOnlineReset(target){
     const details={account:grant.account,session:grant.session,storage:target,version}
     const status=await recoveryRequest('questions',details)
     checkTab()
+    const synced=target==='drive'&&{label:metadata.label,copy:!!snapshot}
+    if(!status.questions.length&&synced)return recoveryUI.lost(synced)
     if(!status.questions.length)
       throw Error('No security questions are available for this journal. Use an enrolled device or your Password to open it.')
     recoveryEditor={...details,revision:status.revision,target,source:slot}
-    recoveryUI.answer(status)
+    recoveryUI.answer(status,synced)
   })
 }
 function showPasswordReset(value,linked,target){
@@ -1233,7 +1495,7 @@ const recoveryUI=recoveryPanel($,{
       if(target==='drive'&&!cloud.available()){
         const verified=await importMaterial(value)
         const grant=await takeGrant(localStorage,slot,verified)||await takeGrant(sessionStorage,slot,verified)
-        if(!grant?.visibleDrive)throw Error('Connect the original Google Drive account, then try Face ID again.')
+        if(!grant?.visibleDrive)throw Error('Connect the original Google Drive account, then try '+deviceName+' again.')
         cloud.resume(grant)
         const info=await cloud.account()
         if(info.id!==account)throw Error('Reconnect the original Google Drive account.')
@@ -1293,25 +1555,39 @@ const recoveryUI=recoveryPanel($,{
   cancel(){recoveryEditor=checkedBackup=null},
   async download(){
     checkCopy()
-    if(startOverBlock())throw Error('The selected journal changed. Close this screen and try again.')
-    downloadFile(await exportBackup(snapshot),'application/octet-stream','enc')
+    if(startOverBlock()&&!lockedOwner())throw Error('The selected journal changed. Close this screen and try again.')
+    const file=await exportBackup(snapshot)
+    checkCopy()
+    downloadFile(file,'application/octet-stream','enc')
   },
   checkBackup(file,pass){
     return task($('recoveryForm'),async()=>{
       checkCopy()
-      if(!file||file.size>journalLimit)throw Error('Choose a journal backup within the size limit.')
       let events
-      try{events=(await planRestore([],await file.text(),pass)).next}
+      try{
+        const text=await readBackup(file)
+        if(pass===undefined)return
+        events=(await planRestore([],text,pass)).next
+      }
       catch(error){
-        throw Error((error instanceof SyntaxError?'Choose an encrypted journal backup (.enc).':
-          error.wrongPassword?'That Password does not open this backup, or the file is damaged. Try again or choose another file.':
-          error.message)+' Your locked journal is unchanged.')
+        throw Error(error.message+' Your locked journal is unchanged.')
       }
       if(!recoveryUI.open)return
-      const meals=savedMeals(events).size
-      recoveryUI.checked('Backup checked. It holds '+meals+(meals===1?' meal.':' meals.'))
+      recoveryUI.checked(describeBackup(events))
       checkedBackup=events
     })
+  },
+  deleteSynced(){
+    return task($('recoveryForm'),()=>deletionLock(async()=>{
+      const id=lockedOwner(),profile=slot,before=snapshot
+      function check(){
+        checkCopy()
+        if(!id||id!==lockedOwner()||profile!==slot||before!==snapshot)
+          throw Error('Google verification expired or the journal changed. Nothing was deleted. Choose Forgot password? to try again.')
+      }
+      check()
+      await removeJournal({profile,id,check,drive:true,kind:'data',locked:true})
+    }))
   },
   startOver(restore){
     if(busy)return
@@ -1324,6 +1600,7 @@ const recoveryUI=recoveryPanel($,{
   }
 })
 // Build and verify the new encrypted journal before erasing the locked one.
+const startOverLock=(options,run)=>navigator.locks?navigator.locks.request('menumoir-start-over',options,run):run()
 async function replaceLocked(next){
   const {restore,events:content,before}=startingOver
   function check(){
@@ -1332,14 +1609,24 @@ async function replaceLocked(next){
   }
   check()
   const fresh=await importMaterial(next)
-  const built=await saveLocal({slot,snapshot:'',storage:{getItem:()=>null,setItem(){}},events:content,keys:fresh,
-    metadata:{mode:'local',anchor:'',writer:crypto.randomUUID(),account:'',generation:0}})
-  if(JSON.stringify((await openLocal(built,fresh)).events)!==JSON.stringify(content))
-    throw Error('Could not verify the new journal. Your locked journal is unchanged.')
-  const plan=await planLocalDeletion({root,slot})
-  check()
-  // Keep the privacy choices. Everything else belonged to the locked journal.
-  await purgeLocalData({root,slot,plan,replacement:built,keep:[maximumSuffix.slice(1),'ai-privacy']})
+  await startOverLock({},async()=>{
+    const old=JSON.parse(before)
+    try{markSweep(JSON.parse(old.blob).salt,fresh.salt)}
+    catch{if(old.segmented)throw Error('Browser storage is full. Free some space and try again. Your locked journal is unchanged.')}
+    try{
+      const built=await saveLocal({slot,snapshot:'',storage:{getItem:()=>null,setItem(){}},events:content,keys:fresh,
+        metadata:{mode:'local',anchor:'',writer:crypto.randomUUID(),account:'',generation:0}})
+      if(JSON.stringify((await openLocal(built,fresh)).events)!==JSON.stringify(content))
+        throw Error('Could not verify the new journal. Your locked journal is unchanged.')
+      const plan=await planLocalDeletion({root,slot,locked:true})
+      check()
+      // Keep the privacy choices. Everything else belonged to the locked journal.
+      await purgeLocalData({root,slot,plan,replacement:built,keep:[maximumSuffix.slice(1),'ai-privacy']})
+    }finally{
+      // Clears the old blocks, or the unused new ones. The next start retries.
+      await sweepBlocks().catch(()=>{})
+    }
+  })
   counts.clear()
   forgetDrive()
   metadata=null
@@ -1354,13 +1641,17 @@ async function replaceLocked(next){
 // Erasing without the Password is limited to journals that can be saved first
 // and leave nothing behind that needs their key to remove.
 function startOverBlock(){
-  if(keys||!snapshot||retired()||pendingRemoval())return 'Reopen Menumoir and try again.'
-  const saved=JSON.parse(snapshot)
+  if(keys||retired()||pendingRemoval())return 'Reopen Menumoir and try again.'
+  const saved=JSON.parse(snapshot||'{}')
   if(saved.mode!=='local')return 'Your encrypted files stay in Google Drive. Check another device where this journal is still open.'
   if(recoveryAccount('local')||localStorage.getItem(rotationSlot())!==null)
     return 'Use the linked Google account to reset it.'
-  if(saved.segmented)return 'This journal is too large to copy while locked. Check another tab or device where it is still open.'
   return ''
+}
+// The account of a locked Drive journal, right after its owner signed in.
+function lockedOwner(){
+  return !keys&&!retired()&&!pendingRemoval()&&sameTab()&&$('storage').value==='drive'&&cloud.available()&&
+    recoverySession('drive')?.account===account&&metadata?.id===account?account:''
 }
 $('passwordRecovery').oncancel=e=>{if(busy)e.preventDefault()}
 $('protect').oncancel=e=>{if(busy)e.preventDefault()}
@@ -1369,7 +1660,8 @@ $('recover').onclick=()=>{
   if(busy)return
   privacy.prompt.cancel()
   const blocked=startOverBlock()
-  recoveryUI.choices({face:canUseDevice(),google:recoverySupported(),drive:$('storage').value==='drive',fresh:!blocked,blocked})
+  recoveryUI.choices({face:canUseDevice(),google:recoverySupported(),drive:$('storage').value==='drive',
+    linked:!!recoveryAccount('local')||localStorage.getItem(rotationSlot())!==null,fresh:!blocked,blocked})
 }
 $('enrollRecovery').onclick=startRecoverySettings
 $('security').onclick=()=>{
@@ -1383,8 +1675,9 @@ function setupNewPassphrase(restore=false){
     'Set a Password for the restored journal. The backup keeps its original credential.':
     'Use this Password to unlock your journal.'})
 }
-const setupPassphrase=passphraseSetup($,({create,restore,recovered,currentPass,newPass,skipCounts})=>
-  task($('protection'),async()=>{
+const setupPassphrase=passphraseSetup($,async({create,restore,recovered,currentPass,newPass,skipCounts})=>{
+  let wrongCurrent
+  await task($('protection'),async()=>{
     checkTab()
     const next=await material(newPass)
     if(startingOver)return replaceLocked(next)
@@ -1406,7 +1699,13 @@ const setupPassphrase=passphraseSetup($,({create,restore,recovered,currentPass,n
         passwordReset:{next,newPass}})
     }else{
       if(!keys)throw Error('Unlock the journal before changing your Password.')
-      const current=await confirmPassphrase(currentPass,keys)
+      let current
+      try{current=await confirmPassphrase(currentPass,keys)}
+      catch(error){
+        if(!error.wrongPassword)throw error
+        wrongCurrent=error.message
+        return
+      }
       if(mode==='drive'){
         if(!cloud.available()||!anchor)throw Error('Reconnect Google Drive first.')
         await synchronize()
@@ -1434,16 +1733,28 @@ const setupPassphrase=passphraseSetup($,({create,restore,recovered,currentPass,n
     void showPhotoSettings()
     $('securityStatus').scrollIntoView({block:'nearest'})
   })
-)
+  return {wrongCurrent}
+})
+$('loginUpdate').onclick=()=>{
+  $('password').value='' // It did its job, and a reload never waits for it.
+  $('installLink').click()
+}
 $('login').onsubmit=e=>{
   e.preventDefault()
   if(busy||pendingRemoval())return
   if(retired())return task($('login'),clearRetiredBrowserCopy)
   if(!$('createHint').hidden)return setupNewPassphrase()
-  return task($('login'),openJournal)
+  return task($('login'),()=>openJournal().catch(error=>{
+    // A correct Password for another journal looks wrong here.
+    if(error.wrongPassword&&!$('journalOwner').hidden)
+      error.message+=accounts.back(slot)?' You are opening the '+journalName(localStorage,slot)+'.':' Check above that this is the right journal.'
+    throw error
+  }))
 }
 $('startRestore').onclick=()=>{
-  if(!busy&&canStartRestore())setupNewPassphrase(true)
+  if(busy)return
+  if(!canStartRestore()&&browserPlaceFree())useBrowserPlace()
+  if(canStartRestore())setupNewPassphrase(true)
 }
 async function trimPhotos(){
   if(!keys||invalidated)return
@@ -1469,6 +1780,8 @@ function enter(){
   $('password').value=''
   $('welcome').hidden=true
   $('journal').hidden=false
+  // The page was still scrolled to the Password field.
+  scrollTo(0,0)
   provider=!aiPrivacy.manual&&apiFor(selectedAI()).ready()?selectedAI():'none'
   showConflicts()
   void refresh()
@@ -1490,8 +1803,11 @@ function endSession(){
   refresh.reset()
   location.replace(location.pathname)
 }
+$('saveAgain').onclick=()=>task($('copyLost'),saveAgain)
+$('lostBackup').onclick=()=>preferences('backups')
 $('logoutHome').onclick=$('logout').onclick=()=>task(keys?$('preferences'):$('login'),async()=>{
-  if(keys&&!confirm((refresh.unsavedGoal()?'Your unsaved goal changes will be lost. ':'')+'Log out and remove the saved journal key and Drive connection from this browser? Your encrypted records and any encrypted browser API keys stay here. Restoring Face ID requires your original passkey. Google stays signed in.'))return
+  const only=lost?lostText():hereOnly()
+  if((keys||only)&&!confirm((only&&only+' ')+(keys&&refresh.unsavedGoal()?'Your unsaved goal changes will be lost. ':'')+'Log out and remove the Google Drive connection and any saved journal key from this browser? Your encrypted records and any encrypted browser API keys stay here.'+(keptAddress(localStorage,slot)?' The shortened address '+keptAddress(localStorage,slot)+' stays too, because the journal stays.':'')+' Restoring '+deviceName+' requires your original passkey. Google stays signed in.'))return
   try{revokeSchedule()}catch{}
   localStorage.setItem(slot+':logout',crypto.randomUUID())
   localStorage.removeItem(slot+':grant')
@@ -1504,7 +1820,7 @@ $('logoutHome').onclick=$('logout').onclick=()=>task(keys?$('preferences'):$('lo
 window.addEventListener('storage',event=>{
   if(event.key===slot+':logout'&&event.newValue)endSession()
   if(!event.key||event.key===slot+maximumSuffix||event.key===slot+':ai-privacy'){
-    if(keys&&aiPrivacy&&maximum().epoch!==aiPrivacy.epoch){
+    if(keys&&!lostCopy()&&aiPrivacy&&maximum().epoch!==aiPrivacy.epoch){
       invalidated=true
       stopSync()
       forgetDrive()
@@ -1575,6 +1891,7 @@ window.addEventListener('pageshow',event=>{
 let seenLock=null
 function lock({everywhere=true}={}){
   if(busy||store.working())throw Error('Please wait for the current action to finish.')
+  if(lost&&!confirm(lostText()+' Lock anyway? Anything that is not saved elsewhere is lost.'))return false
   if(!deviceRecord){
     void deviceKey(slot,'delete').catch(()=>alert('Could not clear device trust. Export a backup before clearing site data.'))
   }
@@ -1584,7 +1901,7 @@ function lock({everywhere=true}={}){
 }
 function closeJournal(){
   $('options').close()
-  resetJournal(!!deviceRecord&&remembered)
+  resetJournal(true)
   startScreen({skipTrust:true})
 }
 // Another tab locked this journal. Cover it at once. Keep it open behind the
@@ -1621,7 +1938,7 @@ function resetJournal(keepGrant=false){
   $('featureSettings').replaceChildren()
   if($('autoNotice').open)$('autoNotice').close('cancel')
   attempted.clear()
-  autoMessage=''
+  autoMessage=autoOffer=''
   nextCheck=0
   clearTransfer()
   trusted=metadata=googleRecovery=resetMaterial=lastRecoveryStatus=null
@@ -1630,13 +1947,14 @@ function resetJournal(keepGrant=false){
   aiPrivacy=editingPrivacy=null
   store.release()
   $('lastUsage').textContent=$('checkResult').textContent=''
+  showLost('')
   keys=null;events=[];connected=invalidated=false
   notify();mode='local';$('preferences').reset()
   $('conflicts').replaceChildren()
   $('journal').hidden=true
   $('welcome').hidden=false
   document.title='Menumoir'
-  $('login').reset();$('login').querySelector('.error').textContent=''
+  $('login').reset();$('login').querySelector('.error').textContent='';$('loginUpdate').hidden=true
 }
 async function synchronize(pass,{expected}={}){
   if(protectedHere())throw Error(maximumNotice)
@@ -1647,7 +1965,7 @@ async function synchronize(pass,{expected}={}){
   if(!navigator.onLine)throw Error('Offline. Reconnect to sync.')
   const run=async()=>{
     checkTab()
-    const merged=await cloud.sync({events,keys,pass,writer,anchor,check:checkTab,expected})
+    const merged=await cloud.sync({events,keys,pass,writer,anchor,account,check:checkTab,expected})
     checkTab()
     if(historyExtends(events,merged.events)||mode!=='drive'||merged.keys!==keys||anchor!==merged.anchor)
       await cache(merged.events,merged.keys,'drive',merged.anchor)
@@ -1672,26 +1990,68 @@ async function safeSync(){
 }
 function syncFailed(error){
   connected=false
+  if(lost)return // The page already says what to do.
   if(!cloud.available())forgetDrive()
+  const loss=driveLoss(error)
+  if(loss){
+    driveLost=loss
+    // Keep this for the locked page. The next confirmed sync replaces it.
+    if(anchor)keepProof({...currentProof(),anchor,lost:{kind:loss.kind,...(loss.what?{what:loss.what}:{})}})
+  }
   const seconds=canSync()?retries.failed(error):undefined
-  const action=seconds?' Retrying in '+seconds+' seconds.':
+  const action=seconds?' Retrying in '+(seconds<120?seconds+' seconds.':seconds/60+' minutes.'):
     retries.blocked()?' Automatic retries paused. Choose Sync now after checking the problem.':''
-  syncError='Saved locally. Drive sync failed. '+error.message+action
-  notify(syncError)
+  syncError=loss?lossText(loss,savedMeals(events).size):'Saved locally. Drive sync failed. '+error.message+action
+  notify(syncError,!!loss) // The notice with its button already says it.
+  showDriveLoss()
 }
 
 function recordProof(merged){
+  driveLost=null
+  if(metadata)delete metadata.loss
+  showDriveLoss()
   activity.record('sync')
   if(merged.verified.migrated)activity.record('backup')
-  verified={...merged.verified,anchor:merged.anchor}
-  try{localStorage.setItem(proofSlot(),JSON.stringify(verified))}catch{}
+  const proof={...merged.verified,anchor:merged.anchor}
+  keepProof({...proof,waiting:waitingRevisions(currentProof()?.waiting,events,merged.events)})
 }
 function stopSync(){
   background.cancel()
   retries.reset()
   firstSync=syncRequested=false
   syncError=''
+  driveLost=null
+  showDriveLoss()
 }
+function showDriveLoss(){
+  $('driveLost').hidden=!driveLost
+  $('driveLostText').textContent=driveLost?lossText(driveLost,savedMeals(events).size):''
+  $('driveLostHint').hidden=!['gone','part'].includes(driveLost?.kind)
+  $('repairDrive').hidden=!repairLabel(driveLost)
+  $('repairDrive').textContent=repairLabel(driveLost)
+}
+async function returnFromTrash({ids,what}){
+  try{await cloud.putBack(ids)}catch(error){
+    throw Error(error.retryable?error.message:'Google did not put it back. Open Trash in Google Drive and restore the '+what+' there.')
+  }
+}
+// The only way to a new Drive copy or out of Trash. It starts with the person's press.
+async function repairDrive(){
+  const loss=driveLost,out=$('driveLost').querySelector('.error')
+  if(!repairLabel(loss)||!canSync()||busy)return
+  out.textContent=''
+  if(loss.kind==='trash'){
+    try{await returnFromTrash(loss)}catch(error){
+      out.textContent=$('settingsStatus').textContent=error.message
+      return
+    }
+  }else cloud.acceptGone(loss.ids)
+  driveLost=null // Answered. An upload that breaks off goes on without asking again.
+  showDriveLoss()
+  await requestSync(true)
+  driveControls()
+}
+$('repairDrive').onclick=$('repairHere').onclick=repairDrive
 function canSync(){
   return keys&&mode==='drive'&&!protectedHere()&&!invalidated&&!retired()&&!deletionApplies(pendingRemoval(),slot,account)&&cloud.available()&&navigator.onLine
 }
@@ -1716,21 +2076,39 @@ function requestSync(manual=false){
   return pending
 }
 
-function status(){
+let chatsWaiting=false
+// With several journals here, name the open one. Its full address comes from the
+// unlocked connection and is never saved.
+function openJournalName(){
+  if(!keys||!accounts.back(slot))return ''
+  if(mode!=='drive')return 'Journal only in this browser'
+  if(account===metadata?.id&&metadata?.label)return 'Journal of '+metadata.label
+  const address=keptAddress(localStorage,slot)
+  return address?'Journal of '+address+', not connected':'Google Drive journal, account not connected'
+}
+const status=()=>({...syncStatus(),owner:openJournalName()})
+function syncStatus(){
   const drive=mode==='drive'
   const folder=locationLink()
-  if(invalidated)return {drive,folder,state:'blocked',message:'Another tab changed the journal. Lock and reopen before editing.'}
+  if(invalidated)return {drive,folder,state:'blocked',message:lost?lostText():'Another tab changed the journal. Lock and reopen before editing.'}
   if(drive&&!cloud.available())return {drive,folder,state:'pending',message:'Saved locally. Reconnect Drive in Settings → Storage & sync.'}
   if(drive&&!navigator.onLine)return {drive,folder,state:'offline',message:'Saved locally. Offline. Sync resumes when connected.'}
   if(drive&&syncError)return {drive,folder,state:'failed',message:syncError}
   const state=drive?(background.running()?'syncing':connected?'synced':'pending'):'local'
+  if(state==='synced'&&chatsWaiting)return {drive,folder,state:'pending',message:'Your meals are synced. Open Chat to choose which chats to keep.'}
   return {drive,folder,state,message:message||(drive?'Drive sync pending.':'This browser only.')}
 }
+const savedHere=new Set()
 async function save(changes){
   if(!keys)throw Error('Unlock the journal first.')
+  const proof=currentProof()
+  // Before the save, so an interruption can never leave a meal uncounted.
+  if(anchor)keepProof({...proof,anchor,waiting:waitingRevisions(proof?.waiting,changes,[])})
   await cache([...events,...changes])
+  for(const {rev} of changes)savedHere.add(rev)
   connected=false
   showConflicts()
+  retries.wake()
   if(mode==='drive')void requestSync()
   else notify('Saved in this browser.',true)
 }
@@ -1757,11 +2135,13 @@ function showConflicts(){
     const shown=displayedConflicts.get(previous)
     if(shown?.length===list.length&&list.every((item,i)=>item===shown[i]))return
     const box=node('section','','meal-conflict')
-    box.innerHTML=(list.some(({value})=>value?.type==='setting')?settingConflict:mealConflict)(list)
+    const kind=list.find(({value})=>value?.type==='setting')?.value.kind
+    if(kind)box.dataset.setting=kind
+    box.innerHTML=kind?settingConflict(list,targetRanges(events),savedHere):mealConflict(list,savedHere)
     box.querySelectorAll('button').forEach((button,i)=>{
       button.onclick=()=>{
-        if(busy||!confirm('Use this version across devices?'))return
-        void store.resolveConflict(list,list[i]).then(refresh).catch(error=>notify(error.message))
+        if(busy||!confirm(button.textContent+' on all your devices? The other version'+(list.length>2?'s':'')+' will no longer be used.'))return
+        void store.resolveConflict(list,list[i]).then(refresh).then(()=>refresh.chosen(kind)).catch(error=>notify(error.message))
       }
     })
     displayedConflicts.set(box,list)
@@ -1779,12 +2159,19 @@ function switchInfo(){
   $('driveChatSync').checked=false
   const drive=$('target').value==='drive'
   driveControls()
-  $('drivePassBox').hidden=!drive||mode==='drive'
-  $('applyStorage').textContent=drive?'Merge with Google Drive':'Stop Drive sync'
+  const keeps=driveKeeps(currentProof()),joining=drive&&mode!=='drive',found=joining&&!anchor&&cloud.available()?metadata?.count:null
+  $('drivePassBox').hidden=!joining||found===0
+  $('applyStorage').textContent=drive?found===0?'Copy to Google Drive':anchor?'Continue syncing':found?'Merge with Google Drive':'Sync with Google Drive':'Stop Drive sync'
   if(!drive)$('drivePass').value=''
-  $('switchHint').textContent=protectedHere()?maximumNotice:drive?mode==='drive'?'Syncs automatically when you save or unlock.':
-    'Merge the encrypted journal with Drive. For an existing file, enter its Password or older recovery key below. It will also unlock the merged journal. For a new file leave it blank.':
-    mode==='drive'?'Keep an encrypted copy in this browser. Your Drive file stays intact.':'Clearing site data erases this journal.'
+  $('switchHint').textContent=protectedHere()?maximumNotice:drive?mode==='drive'?(cloud.available()?'Syncs when you save, while Google Drive is connected.':'Google Drive is not connected. Connect it to sync.'):
+    found===0?metadata.label+' has no Menumoir journal yet. This journal will be copied there.':
+    found?metadata.label+' already has a journal. Enter its Password below. You will see what it holds before anything is joined.':
+    currentProof()?.lost?.kind==='other'?'Google Drive now holds another journal. Enter its Password below. You will see what it holds before anything is joined.':
+    anchor?'Continue syncing this journal with Google Drive. If you changed its Password on another device, enter the new one below.':
+    'Connect Google Drive first. You will see what the account holds before anything is joined.':
+    mode==='drive'?('Your journal stays in this browser. '+keeps).trim():
+    keeps?keeps+' New meals are only in this browser. Clearing browser data erases them.':
+    'Clearing site data erases this journal.'
   if(!drive||mode==='drive'||anchor||!keys||protectedHere()||maximum().paused)return
   void chat.migrationCount().then(count=>{
     if(!count||review!==storageChatCheck||!$('options').open||$('target').value!=='drive')return
@@ -1897,6 +2284,10 @@ async function changeProtection(action){
   }
   try{
     check()
+    if(action==='enable'){
+      await updatePrivacy.ready()
+      check()
+    }
     if(action==='enable'&&mode==='drive'&&!confirm('Switch this journal to this browser only and enable Maximum Privacy? This keeps the current local copy and stops Drive sync here. Other devices, Drive files, keys and online Password recovery for the Drive copy remain in place. Export a backup before clearing browser data.'))return
     if(action==='paused'&&!confirm('Resume your previous Chat history settings? Eligible saved chats can sync when connected to Drive.'))return
     if(action==='keysPaused'&&!confirm('Allow encrypted API keys to sync again with Drive? Anyone who can open your synced journal could use them.'))return
@@ -1979,7 +2370,9 @@ const settings=settingsNavigation({
       showRecoveryStatus()
       $('maximumError').textContent=$('deletionNotice').textContent=''
       showMaximum()
-      $('deleteAccount').hidden=mode!=='drive'&&!JSON.parse(snapshot||'{}').account
+      const linked=!!JSON.parse(snapshot||'{}').account
+      $('deleteBrowserCopy').hidden=mode==='drive'||!linked
+      $('deleteAccount').hidden=mode!=='drive'&&!linked
       void activity.refresh()
     }
     if(id==='aiSettings')loadAISettings()
@@ -2005,7 +2398,8 @@ const settings=settingsNavigation({
   leave(id){
     if(id==='privacyPanel'){privacy.hide();activity.hide()}
     if(id==='aiSettings'){
-      $('apiKey').value=''
+      $('apiKey').value=$('aiReason').textContent=''
+      keyError('')
       $('setupIntro').hidden=$('finishAISetup').hidden=true
       welcomeSetup=false
     }
@@ -2028,7 +2422,7 @@ const settings=settingsNavigation({
 })
 privacyShortcuts(settings.go)
 function openWork(doc){
-  return reloadReason(doc,{
+  return lost?lostText():reloadReason(doc,{
     busy,writing:store.working(),syncing:background.running(),ai:autoRunning||manualAI.running(),
     transfer:!!recipient,targets:refresh.pendingTargets(),goal:refresh.unsavedGoal(),chat:chat.reloadState()
   })
@@ -2063,10 +2457,12 @@ function loadReviews(){
 function settingsSummary(){
   reviewSummary()
   const id=selectedAI(),api=apiFor(id)
-  $('lockNote').textContent='Locks this journal in every open tab. Unsaved work in other tabs stays there until you unlock them.'+
-    (remembered&&!deviceRecord?' Locking clears device trust. You’ll need your Password or older recovery key next time.':'')
+  const only=hereOnly()
+  $('lockNote').textContent=(only&&only+' ')+'Locks this journal in every open tab. Unsaved work in other tabs stays there until you unlock them.'+
+    (remembered&&!deviceRecord?' Locking clears device trust. You’ll need your Password or older recovery key next time.':'')+
+    (mode==='drive'&&cloud.grant()?.ticket?' Google Drive stays connected for your next unlock. On a shared computer, choose Log out.':'')
   settings.status('yourData',mode==='drive'?'Google Drive':'This browser')
-  settings.status('privacyPanel',faceIDReady(deviceRecord,keys)?'Face ID':deviceRecord?.verifier?'Restore':'Face ID off')
+  settings.status('privacyPanel',faceIDReady(deviceRecord,keys)?deviceName:deviceRecord?.verifier?'Restore':deviceName+' off')
   settings.status('aiSettings',aiPrivacy.manual?'Manual only':!api.ready()?'Not connected':
     api.managed?'OpenAI VIP':id==='gemini'?'Gemini':'OpenAI')
   const guidance=store.mealMode(),schedule=store.scheduleNow()
@@ -2108,7 +2504,7 @@ function loadStorage(){
   $('journalSize').textContent='Encrypted journal · '+(bytes/1048576).toFixed(2)+' MiB'+
     (saved.segmented?' · Stored in IndexedDB':'')+(bytes>=journalLimit*0.8?' · Near capacity. Export a backup now.':'')
 }
-function preferences(page,{setup=false,restore=false}={}){
+function preferences(page,{setup=false,restore=false,reason=''}={}){
   settings.status('photoSettings','Checking…')
   void showPhotoSettings()
   $('securityStatus').textContent=''
@@ -2124,12 +2520,14 @@ function preferences(page,{setup=false,restore=false}={}){
   driveControls()
   settingsSummary()
   settings.open(page)
+  $('aiReason').textContent=reason
 }
 // A background sync redraws the key settings. The result stays for the key and model it tested.
 let checked={}
 const checking=api=>({api,version:api?.credentialVersion?.(),model:$('aiModel').value})
 $('testKey').onclick=()=>task($('preferences'),async()=>{
   const result=$('checkResult')
+  result.className=''
   const api=apiFor(editingAI(),true)
   checked=checking(api)
   result.textContent='Checking the selected API…'
@@ -2140,13 +2538,25 @@ $('testKey').onclick=()=>task($('preferences'),async()=>{
     $('aiStatus').textContent=''
     result.textContent=(api.managed?'VIP access works.':'Your key works.')+' The test estimate was '+reply.amounts.kcal+' kcal.'
     $('lastUsage').textContent=api.usage()
-  }catch(error){result.textContent='';throw error}
-  finally{reviewSummary()}
+  }catch(error){
+    // Say it beside the button. Only a canceled check leaves the key unchecked.
+    result.className='error'
+    result.textContent=error.message
+    if(error.name!=='ReviewCanceled')$('aiStatus').textContent=''
+  }finally{
+    reviewSummary()
+    result.scrollIntoView({block:'nearest'}) // It can stand below the visible part.
+  }
 })
 let editKey=false
+function keyError(message){
+  $('apiKeyError').textContent=message
+  $('apiKey').setAttribute('aria-invalid',String(!!message))
+}
 function resetKeyForm(){
   editKey=false
   $('apiKey').value=''
+  keyError('')
   $('sessionKey').checked=true
 }
 function keyInfo(){
@@ -2202,7 +2612,12 @@ $('editKey').onclick=()=>{
   if(editKey)resetKeyForm()
   else editKey=true
   keyInfo()
-  if(editKey)$('apiKey').focus()
+  if(!editKey)return
+  // Keep the new key where the current one is saved, unless the person changes it.
+  const kind=personalSources.get(editingAI())?.kind
+  if(kind==='device'&&!$('deviceKeyBox').hidden)$('deviceKey').checked=true
+  else if(kind==='drive'&&!$('syncKeyBox').hidden)$('syncKey').checked=true
+  $('apiKey').focus()
 }
 async function saveModel(){
   const model=$('aiModel').value,effort=$('aiEffort').value
@@ -2233,13 +2648,23 @@ function changeKey(action){
   if(action==='device'&&!confirm('Remove this encrypted key from this browser? Any separate Drive copy stays in Drive.'))return
   if(action==='drive'&&!confirm('Remove this encrypted key from Drive? Other devices forget it on their next sync. Revoke it with the provider to invalidate all copies.'))return
   const value=action==='connect'?$('apiKey').value.trim():''
+  if(action==='connect'){
+    // Say what is wrong beside the field, where the key can be corrected.
+    try{
+      (id==='gemini'?validateGeminiKey:validateKey)(value)
+      keyError('')
+    }catch(error){
+      keyError(error.message)
+      $('apiKey').focus()
+      return
+    }
+  }
   const destination=$('deviceKey').checked?'device':$('syncKey').checked?'drive':'tab'
   const current=keys
   task($('preferences'),async()=>{
     checkTab()
     checkAIPrivacy(localStorage,slot,editingPrivacy)
     $('aiStatus').textContent=''
-    if(action==='connect')(id==='gemini'?gemini():openAI()).configure(value)
     revokeSchedule()
     if(action==='connect'){
       if(destination==='device'){
@@ -2274,25 +2699,36 @@ function changeKey(action){
       if(personalSources.get(id)?.kind===action){
         clearPersonal(id)
         forgottenKeys.add(id)
+        // A key saved earlier works again at once, as it would after the next unlock.
+        if(action==='tab')await useSavedKey(id)
       }
     }
     resetKeyForm()
     refreshKeyStatus()
     $('setupIntro').hidden=api.ready()||!welcomeSetup
     $('finishAISetup').hidden=!api.ready()||!welcomeSetup
-    $('aiStatus').textContent=action==='connect'?'Key added, not checked yet. Tap Test API below to check it.':'Key removed.'
+    $('aiStatus').textContent=action==='connect'?'Key added, not checked yet. Tap Test API below to check it.':
+      action==='tab'&&api.ready()?'Key removed. Your saved key is in use again.':'Key removed.'
     privacy.refreshSummary()
   }).then(()=>{
     if($('aiSettings').hidden||!$('options').open)return
     if(action==='connect'&&!$('finishAISetup').hidden)$('finishAISetup').focus()
-    else if(action!=='connect'&&!$('keyBox').hidden)$('apiKey').focus()
+    else if(action==='connect'){if(!$('checkBox').hidden)$('testKey').focus()}
+    else $($('keyBox').hidden?'editKey':'apiKey').focus()
   })
 }
 $('connectKey').onclick=()=>changeKey('connect')
+$('apiKey').oninput=()=>keyError('')
+$('apiKey').onkeydown=event=>{
+  if(event.key!=='Enter'||event.isComposing)return
+  event.preventDefault()
+  if(event.repeat)return
+  changeKey('connect')
+}
 $('forget').onclick=()=>changeKey('tab')
 $('forgetDeviceKey').onclick=()=>changeKey('device')
 $('forgetDriveKey').onclick=()=>changeKey('drive')
-// Ordinary choices save in their own section. Only Use key may submit a credential.
+// Ordinary choices save in their own section. Only Use key, or Return in its field, may submit a credential.
 function saveAIChoice(){
   const id=editingAI(),ready=apiFor(id,true)?.ready()
   const control=document.activeElement
@@ -2371,8 +2807,27 @@ $('mealMode').onchange=event=>{
   }).then(()=>control.focus())
 }
 $('preferences').onsubmit=e=>e.preventDefault()
-async function prepareDriveMerge(pass){
-  const remote=await cloud.inspect(pass||keys,anchor)
+async function prepareDriveMerge(pass,linked){
+  // A linked journal continues. Only an unlinked one can meet another journal.
+  const label=metadata.label,locked=()=>
+    Error(label+' already has a journal with its own Password. Enter that Password to see what it holds. Nothing was joined.')
+  const salt=metadata.protection?.salt
+  if(!anchor&&!pass&&salt&&salt!==keys.salt)throw locked()
+  const here=savedMeals(events).size
+  const decline=()=>{throw Object.assign(Error('Nothing was joined. Your journal stays in this browser. To use another account, connect Google Drive again.'),{declined:true})}
+  const look=()=>cloud.inspect(pass||keys,anchor,linked)
+  const remote=await look().catch(async error=>{
+    const loss=driveLoss(error)
+    if(!pass&&(loss?.kind==='other'||!anchor&&error.locked))throw locked()
+    if(!loss?.ids)throw error
+    if(!confirm(lossText(loss,here)))decline()
+    if(loss.kind==='trash')await returnFromTrash(loss)
+    else cloud.acceptGone(loss.ids,{newJournal:!anchor&&loss.kind==='gone'})
+    return look()
+  })
+  // The linked file can make way for a journal with another Password.
+  const joins=!anchor||pass&&remote.anchor!==anchor
+  if(joins&&remote.files.length&&!confirm(joinQuestion({label,there:savedMeals(remote.events).size,here,theirPassword:!!pass})))decline()
   return {expected:remote.events}
 }
 $('applyStorage').onclick=()=>task($('preferences'),async()=>{
@@ -2383,16 +2838,19 @@ $('applyStorage').onclick=()=>task($('preferences'),async()=>{
     if(!metadata||!cloud.available())throw Error('Connect Google Drive first.')
     const old=account
     account=metadata.id
-    const merge=async()=>{
-      const pass=$('drivePass').value
-      await synchronize(pass,await prepareDriveMerge(pass))
-    }
+    const pass=$('drivePass').value
     const count=$('driveChatSync').checked?storageChatCount:0
     try{
+      const reviewed=await prepareDriveMerge(pass,anchor?old:'')
+      const merge=()=>synchronize(pass,reviewed)
       if(anchor)await merge()
       else await chat.migrateToDrive(count,merge)
     }catch(error){
-      if(mode==='local'){account=old;switchInfo()}
+      if(mode==='local'){
+        account=old
+        if(error.declined){forgetDrive();metadata=null;$('drivePass').value=''}
+        switchInfo()
+      }
       else loadStorage()
       throw error
     }
@@ -2466,8 +2924,7 @@ function exportReadable(format){
     checkTab()
     downloadFile(readableJournal(events,format),format==='csv'?'text/csv;charset=utf-8':'application/json',format)
   }catch(error){
-    if($('options').open)$('preferences').querySelector('.error').textContent=error.message
-    else alert(error.message)
+    $('preferences').querySelector('.error').textContent=error.message
   }
 }
 $('exportCsv').onclick=()=>exportReadable('csv')
@@ -2494,17 +2951,25 @@ function reviewImport(id){
   $('maximumError').textContent='To import saved chats, turn off Maximum Privacy and resume Chat history here. Then try the import again.'
   $(maximum().enabled?'maximumPrivacy':'maximumResume').focus()
 }
-let restorePlan,restoringChats,transferring
-$('backup').onchange=$('chatBackup').onchange=$('portableFile').onchange=e=>{
-  if(!e.target.files.length)return
-  transferring=e.target===$('portableFile')
-  restoringChats=e.target===$('chatBackup')
-  $('restoreTitle').textContent=restoringChats?'Import encrypted chats':'Import encrypted backup'
-  if(transferring){
-    $('restoreTitle').textContent='Review account transfer'
-    $('portableStatus').textContent=''
+let restorePlan,restoreText,restoringChats,transferring
+$('backup').onchange=$('chatBackup').onchange=$('portableFile').onchange=async({target})=>{
+  const file=target.files[0]
+  if(!file)return
+  const [kind,status]={portableFile:['transfer',$('portableStatus')],chatBackup:['chats',$('chatBackupStatus')],backup:['journal',$('backupStatus')]}[target.id]
+  status.textContent=''
+  try{restoreText=await readBackup(file,kind)}
+  catch(error){
+    target.value=''
+    status.textContent='Could not import “'+file.name+'”. '+error.message
+    return
   }
-  if(restoringChats)$('chatBackupStatus').textContent=''
+  if(!keys||!$('options').open||target.files[0]!==file)return
+  restorePlan=undefined
+  transferring=kind==='transfer'
+  restoringChats=kind==='chats'
+  $('restoreFile').textContent='File: '+file.name
+  $('restoreTitle').textContent=restoringChats?'Import encrypted chats':'Import encrypted backup'
+  if(transferring)$('restoreTitle').textContent='Review account transfer'
   $('restoreFields').hidden=false
   $('restorePass').required=true
   $('restoreSubmit').textContent=transferring?'Review transfer':'Review backup'
@@ -2513,7 +2978,9 @@ $('backup').onchange=$('chatBackup').onchange=$('portableFile').onchange=e=>{
 }
 $('restore').oncancel=e=>{if(busy)e.preventDefault()}
 $('restore').onclose=()=>{
-  restorePlan=undefined
+  // A late close event must not clear a file chosen since.
+  if($('restore').open)return
+  restorePlan=restoreText=undefined
   $('portableFile').value=$('chatBackup').value=$('backup').value=$('restorePass').value=$('restorePreview').textContent=''
 }
 $('restoreForm').onsubmit=async e=>{
@@ -2522,11 +2989,8 @@ $('restoreForm').onsubmit=async e=>{
   await task($('restoreForm'),async()=>{
     checkTab()
     if(!restorePlan){
-      const file=$(transferring?'portableFile':restoringChats?'chatBackup':'backup').files[0]
-      const pass=$('restorePass').value
+      const data=restoreText,pass=$('restorePass').value
       $('restorePass').value=''
-      if(!file||file.size>(transferring?portableLimit:journalLimit))throw Error('Choose a backup within the journal size limit.')
-      const data=await file.text()
       if(transferring){
         if(!keys)throw Error('Unlock the destination first.')
         const plan=await planPortable(events,keys,chat,data,pass)
@@ -2539,12 +3003,7 @@ $('restoreForm').onsubmit=async e=>{
         $('restoreSubmit').textContent=plan.changed?'Merge transfer':'Verify copies'
         return
       }
-      let plan
-      try{plan=restoringChats?await chat.review(data,pass):await planRestore(events,data,pass)}
-      catch(error){
-        if(!restoringChats&&error instanceof SyntaxError)throw Error('Choose an encrypted journal backup (.enc).')
-        throw error
-      }
+      const plan=restoringChats?await chat.review(data,pass):await planRestore(events,data,pass)
       checkTab()
       if(!plan.commit){
         const status=$(restoringChats?'chatBackupStatus':'backupStatus')
@@ -2560,7 +3019,7 @@ $('restoreForm').onsubmit=async e=>{
       $('restorePass').required=false
       $('restoreFields').hidden=true
       $('restorePreview').textContent=plan.message
-      $('restoreSubmit').textContent=restoringChats?'Merge chats':'Merge backup'
+      $('restoreSubmit').textContent=restoringChats?'Merge chats':'Add to journal'
       return
     }
     if(restorePlan.before!==snapshot)throw Error('Journal changed. Cancel and review the backup again.')
@@ -2596,14 +3055,11 @@ $('restoreForm').onsubmit=async e=>{
     }
     await restorePlan.commit({check:checkTab,save,read})
     showConflicts()
+    $('restoreIntro').hidden=true
+    $('backupStatus').textContent=restorePlan.done
     $('restore').close()
-    if(!$('restoreIntro').hidden){
-      $('restoreIntro').hidden=true
-      $('backupStatus').textContent='Journal restored and verified. Close Settings to see your nutrient totals, or choose Import chats for a separate chat backup.'
-      $('backupStatus').focus()
-    }else $('options').close()
+    $('backupStatus').focus()
     if(mode==='drive')void requestSync()
-    else notify('Backup merged.',true)
   })
   if($('restore').open){
     if(restorePlan)$('restoreForm').querySelector('[data-close]').focus()
@@ -2706,10 +3162,17 @@ $('replaceMeals').onclick=()=>task($('preferences'),async()=>{
   const contents=plan.packet?' reports · '+plan.summary:' meals'
   $('receipt').textContent='Verified on Drive · '+plan.count+contents+' · SHA-256 '+plan.hash+' · Backup verified · '+backup
 })
-let autoSession=0,autoRunning=false,autoMessage='',nextCheck=0
+let autoSession=0,autoRunning=false,autoMessage='',autoOffer='',nextCheck=0
 const attempted=new Map()
-function autoStatus(message){
+function autoStatus(message,offer=''){
   autoMessage=message
+  autoOffer=offer
+  const card=$('autoOffer')
+  if(card){
+    card.hidden=!offer
+    card.querySelector('p').textContent=offer
+    card.querySelector('button').onclick=()=>void reviewAuto()
+  }
   const label=$('autoStatus')
   if(label){label.hidden=!message;label.textContent=message}
 }
@@ -2722,7 +3185,7 @@ function scheduleRoutes(){
     const source=personalSources.get(id)
     const connection=api.managed?'vip':source?.kind==='drive'?syncedRevision:tabId+':'+api.credentialVersion()
     if(!connection)continue
-    const route={provider,background,repair,connection,drive:mode==='drive',notice:scheduleDisclosure(model,api,repair)}
+    const route={provider,background,repair,connection,drive:mode==='drive',notice:scheduleDisclosure(model,api,repair),summary:scheduleSummary(model,api,repair)}
     if(!api.managed&&source?.kind==='device'){
       if(!deviceCredentials().current(id,source.record))continue
       route.deviceRevision=source.revision
@@ -2763,7 +3226,7 @@ const background=journalSync({
     const check=()=>{guard();checkTab()}
     const run=async()=>{
       check()
-      return cloud.sync({events:snapshotEvents,keys,writer,anchor,check,interactive})
+      return cloud.sync({events:snapshotEvents,keys,writer,anchor,account,check,interactive})
     }
     // Fetch the independent key file alongside the journal. Apply it only
     // after the account, session and merged journal have passed their checks.
@@ -2810,7 +3273,7 @@ const background=journalSync({
   }
 })
 function autoCheck(){
-  autoStatus(autoMessage)
+  autoStatus(autoMessage,autoOffer)
   if(protectedHere()||autoRunning||!keys||busy||firstSync||background.running()||invalidated||document.hidden||document.querySelector('dialog[open]'))return
   const session=autoSession
   autoRunning=true
@@ -2821,40 +3284,57 @@ function autoCheck(){
     autoStatus('AI summaries paused. Check Drive and your AI settings. Review usage before retrying in Archive.')
   }).finally(()=>{autoRunning=false})
 }
+// Opens only when someone asks for it on the Yummary page.
+async function reviewAuto(){
+  const session=autoSession,current=()=>session===autoSession&&keys&&!invalidated
+  const dialog=$('autoNotice'),{schedule,reports}=store.automatic()
+  const route=scheduleRoutes()[schedule.model]
+  if(!route||dialog.open)return
+  const accept=$('autoAccept'),choice=$('autoRemember')
+  accept.checked=false
+  dialog.querySelector('details').open=false
+  choice.innerHTML=route.deviceRevision?rememberScheduleField('due'):''
+  accept.onchange=()=>{choice.hidden=!accept.checked}
+  accept.onchange()
+  $('autoState').textContent=(schedule.autoAI?'Paused in this browser until you review it.':'This is off.')+
+    ' '+reports.length+(reports.length===1?' summary is':' summaries are')+' due now.'
+  $('autoSummary').textContent=route.summary
+  $('autoInfo').textContent=schedule.model+' · '+schedule.effort+' thinking. '+
+    (schedule.periods?.join(', ')||'Daily, weekly, monthly, quarterly and annual')+' · '+schedule.time+' '+schedule.zone+'. '+
+    (schedule.autoAI?'Review this schedule and connection before resuming automatic AI in this browser.':
+      'First use covers periods due in the past seven days.')
+  $('autoDisclosure').textContent=route.notice+' '+autoDisclosure
+  dialog.returnValue='cancel'
+  const closed=new Promise(resolve=>dialog.onclose=resolve)
+  dialog.showModal()
+  await closed
+  if(!current()||document.hidden||$('screenLock').open||dialog.returnValue==='cancel')return
+  const enabled=dialog.returnValue==='save'&&accept.checked
+  const remember=enabled&&choice.querySelector('input')?.checked===true
+  try{
+    await store.serial(()=>{if(current())return store.autoChoice(enabled,schedule,route,remember)})
+  }catch(error){
+    if(current())notify(error.message)
+    return
+  }
+  if(!current())return
+  autoStatus('')
+  nextCheck=0
+  // This also starts the check that writes the summaries that are due.
+  void refresh()
+}
 async function catchUp(session){
   const current=()=>session===autoSession&&keys&&!invalidated
   const visible=()=>current()&&!document.hidden&&!document.querySelector('dialog[open]')
   const {schedule,reports,conflicts}=store.automatic()
-  if(schedule.autoAI===false)return autoStatus('')
-  if(conflicts)return autoStatus('Resolve conflicting edits to resume automatic summaries.')
-  if(!reports.length)return autoStatus('')
-  if(mode==='drive'&&(!connected||!cloud.available()))return autoStatus('Waiting for Google Drive sync before requesting AI summaries.')
-  if(!readyForAI(schedule))return autoStatus(navigator.onLine?'Local summaries available. Connect the scheduled AI provider in Settings → AI.':'Offline. AI summaries will wait for a connection.')
+  const syncing=mode==='drive'&&(!connected||!cloud.available()),ready=readyForAI(schedule)
+  const note=waitingNote({schedule,conflicts,due:reports.length,syncing,ready,online:navigator.onLine})
+  if(note||schedule.autoAI===false||!reports.length||conflicts||syncing||!ready)return autoStatus(note)
   if(Date.now()<nextCheck)return
   if(!scheduleAllowed(schedule)){
-    const dialog=$('autoNotice')
     const route=scheduleRoutes()[schedule.model]
-    if(!route)return
-    const accept=$('autoAccept'),choice=$('autoRemember')
-    accept.checked=false
-    choice.innerHTML=route.deviceRevision?rememberScheduleField('due'):''
-    accept.onchange=()=>{choice.hidden=!accept.checked}
-    accept.onchange()
-    $('autoInfo').textContent=reports.length+' due now · '+schedule.model+' · '+schedule.effort+' thinking. '+
-      (schedule.periods?.join(', ')||'Daily, weekly, monthly, quarterly and annual')+' · '+schedule.time+' '+schedule.zone+'. '+
-      (schedule.autoAI?'Review this schedule and connection before resuming automatic AI in this browser.':
-        'First use covers periods due in the past seven days.')
-    $('autoDisclosure').textContent=route.notice+' '+autoDisclosure
-    dialog.returnValue='cancel'
-    const closed=new Promise(resolve=>dialog.onclose=resolve)
-    dialog.showModal()
-    await closed
-    if(!current()||document.hidden||$('screenLock').open)return
-    if(dialog.returnValue==='cancel'){nextCheck=Date.now()+60000;return}
-    const enabled=dialog.returnValue==='save'&&accept.checked
-    const remember=enabled&&choice.querySelector('input')?.checked===true
-    await store.serial(()=>{if(current())return store.autoChoice(enabled,schedule,route,remember)})
-    if(!enabled||!visible())return
+    return autoStatus('',!route?'':schedule.autoAI?'Automatic AI summaries are paused in this browser. Review them to continue.':
+      'AI can write these summaries for you by itself. This is off, and each summary '+(route.provider==='vip'?'uses VIP quota.':'costs money.'))
   }
   for(const report of reports){
     if(!visible())break
@@ -2889,6 +3369,11 @@ async function catchUp(session){
     missing.includes('reserved')?'A summary was already requested. Sync for results or check usage before retrying in Archive.':'')
 }
 const chat=chatView({
+  onWaiting(waiting){
+    if(chatsWaiting===waiting)return
+    chatsWaiting=waiting
+    refresh.sync(status())
+  },
   profile:()=>({slot,keys,cache:photos(),paused:maximum().paused}),
   drive:()=>mode==='drive',
   driveAnchor:()=>!!anchor,
@@ -2933,22 +3418,20 @@ function journalRequest(path,data){
   return store.api(path,data)
 }
 const manualAI=trackRequests(journalRequest)
-const refresh=mount({...store,api:manualAI.request,chat,photos,autoCheck,preferences,aiOffer,skipAI,lock,exportReadable,asksFirst,aiEnabled:(feature='food')=>!aiPrivacy?.manual&&apiFor(providerFor(store.featureModel(feature).model)).ready(),download:()=>{
-  $('download').click()
-}})
+const refresh=mount({...store,api:manualAI.request,chat,photos,autoCheck,preferences,aiOffer,skipAI,lock,asksFirst,aiEnabled:(feature='food')=>!aiPrivacy?.manual&&apiFor(providerFor(store.featureModel(feature).model)).ready()})
 
 const deletionUI=dataDeletionUI({onRequest:confirmDeletion,onRetry:()=>retryDeletion()})
 let deletionGrant='',deletionRunning=false
 function deletionView(job,{working=false,error='',complete=false}={}){
   const remoteDone=complete||job.phase==='browser'
   const offline=job.drive&&!remoteDone&&!navigator.onLine
-  const remote=remoteDone?'done':offline?'offline':error?'failed':working?'working':'pending'
+  const remote=remoteDone?'done':offline?'offline':job.needsSignIn&&!working?'signin':error?'failed':working?'working':'pending'
   const local=complete?'done':job.phase!=='browser'?'pending':error?'failed':working?'working':'pending'
   const reporting=job.receipt?.legacyYummary?
     'Some older report reservations cannot be linked to individual accounts.': ''
-  return {scope:{kind:job.kind,drive:job.drive,vip:job.drive||job.localRecovery},steps:{local,drive:remote,vip:remote},
+  return {scope:{kind:job.kind,drive:job.drive,vip:job.drive||job.localRecovery,driveStays:job.driveStays},steps:{local,drive:remote,vip:remote},
     busy:working,message:error||reporting,
-    retry:!complete&&!working&&(job.needsSignIn||job.phase==='begin'&&!deletionGrant?'Connect Google Drive and continue':true)}
+    retry:!complete&&!working&&(job.needsSignIn||job.phase==='begin'&&!deletionGrant?'Sign in and finish deleting':true)}
 }
 function showDeletion(job,options){
   const view=deletionView(job,options)
@@ -2997,7 +3480,10 @@ async function confirmDeletion(kind){
   if(busy||deletionRunning)return deletionNotice('Please wait for the current action to finish.')
   if(pendingRemoval())return retryDeletion()
   const profile=slot,active=keys,before=snapshot,record=JSON.parse(snapshot),id=record.account||account
-  const drive=record.mode==='drive'||!!record.account
+  const stopped=record.mode!=='drive'&&!!record.account
+  const driveStays=kind==='browser'
+  if(driveStays&&!stopped)return deletionNotice('Stop Drive sync in Storage & sync first, then try again. Nothing was deleted.')
+  const drive=record.mode==='drive'||stopped&&!driveStays
   const linked=drive?null:recoveryAccount('local')
   const queued=drive?null:localStorage.getItem(rotationSlot())
   const status=drive?null:localStorage.getItem(slot+':password-recovery:local')
@@ -3015,37 +3501,48 @@ async function confirmDeletion(kind){
   }
   if(kind==='account'&&!drive)return deletionNotice('This journal has no online account. Choose Delete all personal data.')
   if(drive&&!sameTab())
-    return deletionNotice('Synced data can only be deleted at menumoir.weopendoers.org. Open this journal there, then delete it in Settings. Nothing was deleted.')
+    return deletionNotice(stopped?'This also deletes your files in Google Drive, which works only at menumoir.weopendoers.org. To keep them, choose Delete only from this browser. Nothing was deleted.':
+      'Synced data can only be deleted at menumoir.weopendoers.org. Open this journal there, then delete it in Settings. Nothing was deleted.')
   if(drive&&!id)
     return deletionNotice('Reconnect the original Google account in Storage & sync, then try again. Nothing was deleted.')
-  const confirmation=await deletionUI.confirm({kind,drive,vip:drive||!!recovery,localRecovery:recovery,
-    online:navigator.onLine,label:drive?metadata?.label:undefined})
+  const confirmation=await deletionUI.confirm({kind:driveStays?'data':kind,drive,driveStays,vip:drive||!!recovery,localRecovery:recovery,
+    onlyHere:driveStays?hereOnly().split('. ')[0]:'',
+    driveLost:driveStays&&currentProof()?.lost?lossWarning(currentProof().lost,savedMeals(events).size,''):'',online:navigator.onLine,label:drive?metadata?.label:undefined})
   if(!confirmation)return
   await task({querySelector:()=>$('deletionNotice')},()=>deletionLock(async()=>{
     check()
     if(recovery)await deleteLocalRecovery(confirmation.passphrase,active,linked,queued,status,check)
-    const prepare=async()=>{
-      check()
-      const related=id?[root,root+':account:'+id].filter(other=>
-        other!==profile&&JSON.parse(localStorage.getItem(other))?.account===id):[]
-      const plans=[]
-      for(const selected of [profile,...related])
-        plans.push(await planLocalDeletion({root,slot:selected,keys}))
-      check()
-      const job=startDeletion(localStorage,{slot:profile,account:id,drive,kind,plans,localRecovery:recovery})
-      counts.clear()
-      deletionGrant=cloud.grant()?.ticket||''
-      return job
-    }
-    const job=await (navigator.locks?navigator.locks.request(profile+':storage',prepare):prepare())
-    // Also close journals in older tabs, which recognize the existing logout signal.
-    for(const plan of job.plans)localStorage.setItem(plan.slot+':logout',job.id)
-    $('options').close()
-    resetJournal(true)
-    refresh.reset()
-    startScreen({skipTrust:true})
-    await runDeletion(job)
+    await removeJournal({profile,id,check,drive,kind:driveStays?'data':kind,localRecovery:recovery,driveStays})
   }))
+}
+// One path for unlocked journals and for a locked one after a fresh sign-in.
+async function removeJournal({profile,id,check,locked=false,...details}){
+  const prepare=async()=>{
+    check()
+    const related=id?[root,root+':account:'+id].filter(other=>
+      other!==profile&&JSON.parse(localStorage.getItem(other))?.account===id):[]
+    const plans=[]
+    for(const selected of [profile,...related])
+      plans.push(await planLocalDeletion({root,slot:selected,keys,locked}))
+    // Without the key, saved blocks are cleared after the journal is gone.
+    if(locked)for(const {slot} of plans){
+      const saved=JSON.parse(localStorage.getItem(slot)||'{}')
+      if(saved.segmented)markSweep(JSON.parse(saved.blob).salt)
+    }
+    check()
+    const job=startDeletion(localStorage,{slot:profile,account:id,plans,...details})
+    counts.clear()
+    deletionGrant=cloud.grant()?.ticket||''
+    return job
+  }
+  const job=await (navigator.locks?navigator.locks.request(profile+':storage',prepare):prepare())
+  // Also close journals in older tabs, which recognize the existing logout signal.
+  for(const plan of job.plans)localStorage.setItem(plan.slot+':logout',job.id)
+  $('options').close()
+  resetJournal()
+  refresh.reset()
+  startScreen({skipTrust:true})
+  await runDeletion(job)
 }
 function checkDeletionReply(reply,job){
   if(reply.operationId!==job.id||reply.mode!==job.kind||
@@ -3078,7 +3575,7 @@ async function runDeletion(job){
           const needsSignIn=reply.needsSignIn===true
           localStorage.setItem(deletionKey,JSON.stringify({...current,needsSignIn,
             deletionTicket:reply.deletionTicket||current.deletionTicket}))
-          if(needsSignIn)throw Error('Old Drive sessions have been revoked. Connect the same Google account to finish deleting its files.')
+          if(needsSignIn)throw Error('Sign in once more with the same Google account to delete the files.')
           throw Error('Drive or account cleanup still needs attention. Retry to continue.')
         }
         return {receipt:deletionReceipt(reply)}
@@ -3095,6 +3592,7 @@ async function runDeletion(job){
     slot=accounts.previous()
     startScreen({skipTrust:true})
     showDeletion(finished,{complete:true})
+    void startOverLock({ifAvailable:true},lock=>lock&&sweepBlocks()).catch(()=>{})
   }catch(error){
     if(error.reconnect){
       deletionGrant=''
@@ -3121,6 +3619,13 @@ function retryDeletion(callback){
           const reply=checkDeletionReply(result.deletion,job)
           localStorage.setItem(deletionKey,JSON.stringify({...job,phase:'server',needsSignIn:false,deletionTicket:reply.deletionTicket}))
         }else{
+          // Google may return a different account. Keep the job for its own.
+          const next=newDrive()
+          next.authorize(result.token,result.seconds,result.ticket,result.generation)
+          const chosen=await next.identity()
+          next.disconnect()
+          if(chosen.id!==job.account)
+            throw Error('You chose '+chosen.label+'. The files to delete belong to a different Google account. Nothing of '+chosen.label+' was deleted. Connect again and choose the account of the deleted journal.')
           deletionGrant=result.ticket
           localStorage.setItem(deletionKey,JSON.stringify({...job,needsSignIn:false}))
         }
@@ -3141,7 +3646,8 @@ async function retireBrowserCopy(profile,previous,next,info){
     localStorage.removeItem(retiredKey(profile))
   }
   $('options').close()
-  resetJournal()
+  localStorage.removeItem(profile+':grant') // It belongs to the deleted journal.
+  resetJournal(true)
   refresh.reset()
   slot=profile
   cloud=next
@@ -3164,16 +3670,28 @@ window.addEventListener('storage',event=>{
   if(event.key!==retiredKey(slot)&&(event.key!==deletionKey||!deletionApplies(job,slot,account)))return
   if(!job&&!retired())return
   $('options').close()
-  resetJournal(true)
+  resetJournal()
   refresh.reset()
   startScreen({skipTrust:true})
 })
 function pull(){
   if(canSync()&&!background.running())void requestSync()
 }
-window.addEventListener('online',()=>{pull();void completeRecoveryRotation()})
+// The person may have restored a folder in the meantime. Looking again never
+// makes a new copy by itself.
+function pageShown(){
+  if(document.hidden)return
+  if(driveLost)retries.reset()
+  pull()
+}
+window.addEventListener('online',()=>{retries.wake();pull();void completeRecoveryRotation()})
 window.addEventListener('offline',()=>{refresh.sync(status());privacy.refreshSummary()})
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)void pull()})
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden)return
+  if(lostCopy())journalChanged()
+  pageShown()
+})
+window.addEventListener('focus',()=>driveLost?pageShown():void probe())
 const probe=journalWatch({
   current:()=>!document.hidden&&!busy&&connected&&!invalidated&&keys&&mode==='drive'&&
     !protectedHere()&&!background.running()&&!retries.blocked()&&navigator.onLine?cloud:null,
@@ -3185,14 +3703,18 @@ const probe=journalWatch({
     displayProof()
   }
 })
+void startOverLock({ifAvailable:true},lock=>lock&&sweepBlocks()).catch(()=>{})
 let ticks=0
 setInterval(()=>{
   if(document.hidden)return
+  if(lostCopy())journalChanged()
   if(++ticks%6===0)pull()
   else void probe()
 },20000)
 try{
   const pending=returning()
+  // Come back to the journal whose Password was forgotten, not the last opened.
+  if(pending?.recoveryAction&&accounts.saved(pending.source))slot=pending.source
   startScreen({skipTrust:!!pending,launch:!pending,continuation})
   if(pending?.recoveryOnly)finishLocalRecovery(pending)
   else if(pending)linkDrive($('login'),pending.switching,pending)

@@ -1,3 +1,4 @@
+import {deviceName} from './device-name.mjs'
 import {available,confirmPassphrase,registerDevice,protectDevice,verifyDevice} from './passkey.mjs'
 import {deviceKey} from './device.mjs'
 
@@ -30,7 +31,7 @@ const $=id=>document.getElementById(id)
 const error=(panel,message='')=>panel.querySelector('.error').textContent=message
 export function privacyControls({session,changed,checkTab,summary,manageHistory,resumed,endWhenSafe}){
   const panel=$('privacyPanel'),setup=$('devicePanel'),screen=$('screenLock')
-  let pending,left=null,timer,expiry,verifying=false
+  let pending,left=null,timer,expiry,verifying=false,check
   const visible=()=>$('options').open&&!panel.hidden
   const setting=name=>session().slot+':'+name
   const preview=()=>localStorage.getItem(setting('preview'))!=='show'
@@ -44,11 +45,11 @@ export function privacyControls({session,changed,checkTab,summary,manageHistory,
     const {record,keys}=session()
     const active=!!record?.verifier,ready=faceIDReady(record,keys)
     $('deviceState').textContent=ready?'On':active?'Verify again':'Off'
-    $('deviceInfo').textContent=ready?'Face ID starts automatically when you reopen a locked journal. Turning it off requires your Password or older recovery key and a fresh system check.':
-      active?'Restore Face ID with your Password or older recovery key and original passkey.':
-      'Protect a local key and unlock with Face ID. Your system may allow a device passcode or another screen lock.'
+    $('deviceInfo').textContent=ready?deviceName+' starts automatically when you reopen a locked journal. Turning it off requires your Password or older recovery key and a fresh system check.':
+      active?'Restore '+deviceName+' with your Password or older recovery key and original passkey.':
+      'Unlock with '+deviceName+' instead of typing your Password. This device may also accept its own passcode, PIN or password.'
     $('configureDevice').hidden=ready
-    $('configureDevice').textContent=active?'Restore Face ID':'Set up Face ID'
+    $('configureDevice').textContent=active?'Restore '+deviceName:'Set up '+deviceName
     $('disableDevice').hidden=!active
     $('endAway').checked=strict()
     $('autoLock').hidden=$('lockDelay').disabled=!expires(record,keys)
@@ -78,7 +79,7 @@ export function privacyControls({session,changed,checkTab,summary,manageHistory,
       if(ok||!visible()||current!==session().keys||session().record)return
       $('configureDevice').hidden=true
       $('deviceState').textContent='Unavailable'
-      $('deviceInfo').textContent='Face ID is unavailable here. Use a compatible device, browser and passkey.'
+      $('deviceInfo').textContent=deviceName+' is unavailable here. Use a compatible device, browser and passkey.'
     })
   }
   function save(name,value){
@@ -110,9 +111,9 @@ export function privacyControls({session,changed,checkTab,summary,manageHistory,
 
   function configure(disable){
     pending={...session(),disable}
-    $('deviceTitle').textContent=disable?'Turn off Face ID':pending.record?'Restore Face ID':'Set up Face ID'
+    $('deviceTitle').textContent=disable?'Turn off '+deviceName:pending.record?'Restore '+deviceName:'Set up '+deviceName
     $('deviceSteps').textContent=disable?'Confirm your Password or older recovery key, then verify with your device. Next time you open the journal, enter your Password or older recovery key.':
-      'Confirm your Password or older recovery key, then verify with your device. Keep your offline copy. Your password manager may sync the passkey.'
+      'Confirm your Password or older recovery key, then let this device check that it is you with '+deviceName+'. Keep your Password written down somewhere safe.'
     $('deviceSecret').hidden=false
     $('devicePass').required=true
     $('deviceNext').textContent='Confirm Password or recovery key'
@@ -147,14 +148,14 @@ export function privacyControls({session,changed,checkTab,summary,manageHistory,
         expiry=setTimeout(()=>{if(job===pending){setup.close();error(panel,'Confirmation expired. Please start again.')}},120000)
         $('devicePass').required=false
         $('deviceSecret').hidden=true
-        $('deviceSteps').textContent=record?'Verify with your existing passkey to '+(disable?'turn off':'restore')+' Face ID.':'Create a passkey, then verify it once before Face ID turns on.'
-        $('deviceNext').textContent=record?'Verify with Face ID':'Create passkey'
+        $('deviceSteps').textContent=record?'Verify with your existing passkey to '+(disable?'turn off':'restore')+' '+deviceName+'.':'Next, this device saves a passkey, which lets it open your journal after checking that it is you. Your password manager may sync it.'
+        $('deviceNext').textContent=record?'Verify with '+deviceName:'Create passkey'
       }else if(job.until<Date.now()){
         throw Error('Confirmation expired. Cancel and start again.')
       }else if(!record&&!job.created){
         job.created=await registerDevice()
         check()
-        $('deviceSteps').textContent='Verify your new passkey to finish setup. Face ID is still off.'
+        $('deviceSteps').textContent='Confirm once more to finish. '+deviceName+' is still off.'
         $('deviceNext').textContent='Verify and turn on'
       }else{
         let next
@@ -192,7 +193,7 @@ export function privacyControls({session,changed,checkTab,summary,manageHistory,
       $('resumeForm').reset()
       $('resumeForm').hidden=device
       $('resumePass').hidden=!device
-      hint??=device?'Use Face ID to return to your journal.':'Enter your Password to return to your journal.'
+      hint??=device?'Use '+deviceName+' to return to your journal.':'Enter your Password to return to your journal.'
       error(screen)
       screen.showModal()
     }
@@ -214,7 +215,9 @@ export function privacyControls({session,changed,checkTab,summary,manageHistory,
       return
     }
     prompt.cancel()
-    mask()
+    const {keep}=session()
+    mask(keep)
+    if(keep)return
     ending=true
     $('resumeHint').hidden=$('resumeDevice').hidden=$('resumePass').hidden=$('resumeForm').hidden=true
     error(screen,'Ending this session after pending work finishes…')
@@ -258,6 +261,9 @@ export function privacyControls({session,changed,checkTab,summary,manageHistory,
   screen.oncancel=e=>e.preventDefault()
   $('resumePass').onclick=()=>{
     prompt.cancel()
+    // Choosing the Password ends a running device check. That is not a failure.
+    check?.abort()
+    error(screen)
     $('resumeForm').hidden=false
     $('resumePass').hidden=true
     $('resumeSecret').focus()
@@ -267,17 +273,27 @@ export function privacyControls({session,changed,checkTab,summary,manageHistory,
     prompt.cancel()
     verifying=true
     error(screen)
-    const {record,slot,keys}=session()
+    const {record,slot,keys}=session(),current=check=new AbortController()
+    let wrong=false
     try{
       if(pass!==undefined)await confirmPassphrase(pass,keys)
-      else await verifyDevice(slot,record)
+      else await verifyDevice(slot,record,undefined,current.signal)
+      if(current.signal.aborted)return
       if(ending||keys!==session().keys||record!==session().record||document.hidden)return
       left=null
       screen.close()
       cover(false)
       resumed()
-    }catch(e){error(screen,e.message)}
-    finally{verifying=false;$('resumeSecret').value=''}
+    }catch(e){
+      if(current.signal.aborted)return
+      error(screen,e.message)
+      wrong=e.wrongPassword
+      if(wrong)$('resumeSecret').focus()
+    }finally{
+      verifying=false
+      // Keep a mistyped Password so it can be corrected, and one being typed now.
+      if(!wrong&&!current.signal.aborted)$('resumeSecret').value=''
+    }
   }
   $('resumeDevice').onclick=()=>resume()
   $('resumeForm').onsubmit=e=>{e.preventDefault();void resume($('resumeSecret').value)}

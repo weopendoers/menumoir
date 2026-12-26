@@ -1,5 +1,6 @@
 import {change} from './core.mjs'
 import {fingerprint} from './yummary-transfer.mjs'
+import {joinTargets,splitTargets,targetRanges} from './target-ranges.mjs'
 
 const uuid=hex=>[hex.slice(0,8),hex.slice(8,12),'8'+hex.slice(13,16),'a'+hex.slice(17,20),hex.slice(20,32)].join('-')
 
@@ -54,8 +55,12 @@ export async function reportEvents(history,reports){
   const edits=new Map(history.map(e=>[e.rev,e.edited]))
   const goals=history.filter(e=>e.value?.kind==='goal').sort((a,b)=>a.rev.localeCompare(b.rev))
   const settings=history.filter(e=>e.value?.kind==='goals').sort((a,b)=>a.rev.localeCompare(b.rev))
+  const savedRanges=targetRanges(history)
   const result=[]
-  for(const report of reports){
+  for(const current of reports){
+    const {amounts,ranges}=splitTargets(current.targetSnapshot??{})
+    // Older clients reject a report whose snapshot holds a new range.
+    const report=Object.keys(ranges).length?{...current,targetSnapshot:amounts,targetRanges:ranges}:current
     const {goal,...rest}=report
     const source=goal&&goals.findLast(e=>e.value.data===goal)
     const data=source?{...rest,goalRevision:source.rev}:report
@@ -65,7 +70,8 @@ export async function reportEvents(history,reports){
     }
     const inputs=new Set([data.stamp,data.removedStamp].filter(Boolean).flatMap(value=>value.split(',')))
     if(source)inputs.add(source.rev)
-    const targets=settings.findLast(e=>JSON.stringify(e.value.data)===JSON.stringify(data.targetSnapshot))
+    const targets=settings.findLast(e=>
+      JSON.stringify(joinTargets(e.value.data,savedRanges.get(e.rev)))===JSON.stringify(current.targetSnapshot))
     if(targets)inputs.add(targets.rev)
     const edited=[...inputs].map(rev=>edits.get(rev)).sort().at(-1)??data.due+'T00:00:00.000Z'
     const local={...data,generatedAt:edited,sourceRevision:inputs.size,localRules:1}

@@ -1,4 +1,7 @@
 // Keep the active meal view mounted so retaining a draft never replays an AI request.
+// Leaving may not stop a charge, so say so while an AI request is running.
+export const sentRequest=lost=>({title:'Leave while AI is working?',keep:'Keep waiting',discard:'Leave anyway',
+  detail:'A request that was already sent may still cost money. If you leave now, you lose '+lost+'.'})
 export function mealDismissal(dialog){
   let changed,waiting,notice,prompt,decision
   const beforeUnload=event=>{
@@ -7,12 +10,13 @@ export function mealDismissal(dialog){
       event.returnValue=true
     }
   }
-  function track(check,busy,{detail='Your unsaved meal changes will be lost.',field}={}){
+  function track(check,busy,{detail='Your unsaved meal changes will be lost.',field,back,
+    title='Discard unsaved changes?',keep='Keep editing',discard='Discard changes'}={}){
     if(check&&!changed)window.addEventListener('beforeunload',beforeUnload)
     if(!check&&changed)window.removeEventListener('beforeunload',beforeUnload)
     changed=check
     waiting=busy
-    notice={detail,field}
+    notice={detail,field,back,title,keep,discard}
   }
   function removePrompt(){
     if(!prompt)return
@@ -38,11 +42,11 @@ export function mealDismissal(dialog){
     prompt.setAttribute('role','alertdialog')
     prompt.setAttribute('aria-labelledby','meal-discard-title')
     prompt.setAttribute('aria-describedby','meal-discard-detail')
-    prompt.innerHTML=`<h2 id="meal-discard-title">Discard unsaved changes?</h2>
+    prompt.innerHTML=`<h2 id="meal-discard-title">${notice.title}</h2>
       <p id="meal-discard-detail">${detail}</p>
       <div class="actions">
-        <button type="button" class="primary" autofocus>Keep editing</button>
-        <button type="button" class="outline danger" data-discard>Discard changes</button>
+        <button type="button" class="primary" autofocus>${notice.keep}</button>
+        <button type="button" class="outline danger" data-discard>${notice.discard}</button>
       </div>`
     const retain=()=>{
       removePrompt()
@@ -60,5 +64,7 @@ export function mealDismissal(dialog){
     document.body.append(prompt)
     prompt.showModal()
   }
-  return {track,clear,leave,active:()=>!!changed}
+  // Back and Escape return one step where the view has one. Close leaves the meal.
+  const back=close=>notice.back?notice.back():leave(close)
+  return {track,clear,leave,back,dismissPrompt:removePrompt,active:()=>!!changed}
 }

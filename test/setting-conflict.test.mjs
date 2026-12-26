@@ -21,10 +21,11 @@ test('target conflicts name nutrients, units, ranges and limits and mark targets
   const html=settingConflict(list)
   assert.match(html,/<h2>Daily targets conflict<\/h2>/)
   assert.deepEqual(differences(html),[
-    {Protein:'80 g','Soluble fiber':'5–10 g',Sodium:'No custom target','Trans fat':'No custom target'},
-    {Protein:'95 g','Soluble fiber':'No custom target',Sodium:'Limit 2,000 mg','Trans fat':'Aim near 0 g'}])
+    {Protein:'80 g','Soluble fiber':'5–10 g',Sodium:'No target','Trans fat':'No target'},
+    {Protein:'95 g','Soluble fiber':'No target',Sodium:'Limit 2,000 mg','Trans fat':'Aim near 0 g'}])
   assert.match(html,/Full details for Version 1.*?<dt>Fiber<\/dt>\s*<dd>30 g/s)
   assert.match(html,/>Keep Version 1<\/button>.*>Keep Version 2<\/button>/s)
+  assert.match(html,/aria-label="Keep Version 1, Daily targets"/)
   assert.doesNotMatch(html,/[{}"]protein|solubleFiber/)
 })
 
@@ -48,8 +49,17 @@ test('goal, schedule, AI, draft and report conflicts use the names shown in the 
   for(const [kind,first,left,right,expected] of cases){
     const html=settingConflict(conflict(kind,first,left,right).list)
     assert.deepEqual(differences(html),expected,kind)
+    if(kind==='report')assert.match(html,/aria-label="Keep Version 2, Yummary, Weekly · 2026-02-02 – 2026-02-08"/)
     assert.doesNotMatch(html,/undefined|\[object|<b>/)
   }
+})
+
+test('a schedule choice says whether automatic AI is on even when both versions agree',()=>{
+  const schedule={time:'06:00',zone:'UTC',model:'gpt-6-luna',effort:'low',periods:['daily'],autoAI:false}
+  const html=settingConflict(conflict('schedule',schedule,{...schedule,time:'07:30'},{...schedule,periods:['daily','weekly']}).list)
+  assert.deepEqual(differences(html),[{'Start time':'07:30',Summaries:'Daily'},{'Start time':'06:00',Summaries:'Daily, Weekly'}])
+  // It stands above the marked differences, not among them.
+  assert.equal(html.match(/<dt>Automatic AI<\/dt>\s*<dd>Off<\/dd><\/div><\/dl><div class="meal-conflict-differences">/g).length,2)
 })
 
 test('a deleted draft and an unreadable older setting can still be compared and resolved',async()=>{
@@ -62,4 +72,12 @@ test('a deleted draft and an unreadable older setting can still be compared and 
   const store=journal({history:()=>saved,model:()=>null,save:async changes=>{saved=combine(saved,changes)}})
   await store.resolveConflict(list,list[0])
   assert.deepEqual(view(saved).values.goals,{fiber:30})
+})
+
+test('saving targets or a schedule with two versions waiting is refused with the next step',async()=>{
+  const {events}=conflict('goals',{fiber:25},{fiber:30},{fiber:35})
+  const store=journal({history:()=>events,save(){assert.fail('Nothing may be saved')},status:()=>({}),model:()=>({model:'gpt-6-luna',effort:'low'})})
+  assert.deepEqual((await store.api('state?view=goal')).undecided,['goals'])
+  await assert.rejects(store.api('goals',{changes:{protein:82},expected:{protein:null}}),
+    error=>error.status===409&&/Choose which one to keep/.test(error.message))
 })

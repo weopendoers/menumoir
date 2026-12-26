@@ -1,4 +1,4 @@
-import {esc,icon,num} from './ui.mjs'
+import {amount,esc,icon,num} from './ui.mjs'
 import {nutrients} from './nutrients.mjs'
 
 const count=(n,unit)=>num(n)+' '+(n===1?unit:unit==='entry'?'entries':unit+'s')
@@ -18,9 +18,9 @@ export function sourcesView({sources,meals},key){
     <h2>Where your nutrients come from</h2>
     <div class="seg" role="group" aria-label="Nutrient source">${Object.keys(sources).map(k=>
       `<button type="button" data-source-key="${k}" aria-pressed="${key===k}" class="${key===k?'active':''}">${nutrients[k].name}</button>`).join('')}</div>
-    ${items.length?ranked(items.map(f=>bar(f.name,f.percent/100,num(f.percent)+'%',f.id))):
+    ${items.length?ranked(items.map(f=>bar(f.name,f.percent/100,amount(f.percent)+'%',f.id))):
       '<p>No recorded amounts to attribute to an individual food.</p>'}
-    <p class="foot">${known?'Share of '+num(total)+' '+nutrient.unit+' recorded. ':''}Values available for ${known} of ${count(meals,'entry')}. Matched to one food in ${count(attributed,'entry')}. Mixed dishes are never split between ingredients.</p>
+    <p class="foot">${known?'Share of '+amount(total)+' '+nutrient.unit+' recorded. ':''}Values available for ${known} of ${count(meals,'entry')}. Matched to one food in ${count(attributed,'entry')}. Mixed dishes are never split between ingredients.</p>
   </section>`
 }
 export function profileView(profile,analysis,sourceKey='protein'){
@@ -30,10 +30,11 @@ export function profileView(profile,analysis,sourceKey='protein'){
   const frequent=foods[0]
   const pairs=combinations.filter(c=>c.records>=2)
   const intro=frequent&&loggedDays===1?'Only one day was logged. More days are needed to identify a pattern.':frequent?`${frequent.name} appeared on ${frequent.days} of ${count(loggedDays,'logged day')}. ${count(foods.length,'food')} matched across ${count(groups.length,'group')}.`:
-    'No current AI food cards for this period. Open Yummary → Archive → Weekly and generate or update a completed week with AI.'
+    'No current AI food cards for this period. Generate or update a completed week with AI to add them.'
   return `<section class="card profile-intro">
       <h2>${icon('Salad')}Your eating habits</h2>
       <p>${esc(frequent&&analysis?.foodProfile||intro)}</p>
+      ${frequent?'':'<button type="button" class="outline" data-do="weekly-archive" aria-haspopup="dialog">Open weekly reports</button>'}
       <p class="foot">${frequent&&analysis?.foodProfile?'AI summary · ':''}Weekly AI cards cover ${recognizedMeals} of ${count(meals,'entry')}. Counts use linked entries and can be incomplete. Pending, missing and outdated weeks do not add foods.</p>
     </section>
     ${frequent?`<div class="profile-grid">

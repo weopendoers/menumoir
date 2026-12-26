@@ -1,3 +1,5 @@
+// Shown beside the field that needs a time zone.
+export const zoneProblem='Choose a time zone from the list, such as Los Angeles or Pacific Time.'
 function requireValue(valid,message){if(!valid)throw Error(message)}
 function offsetString(ms) {
   const minutes = Math.abs(ms / 60000)
@@ -9,13 +11,13 @@ function offsetString(ms) {
 const formatters = new Map()
 function formatter(zone) {
   if (formatters.has(zone)) return formatters.get(zone)
-  requireValue(typeof zone === 'string' && /^(?:UTC|GMT|[A-Za-z_]+\/[A-Za-z0-9_+/-]+)$/.test(zone), 'Choose a time zone from the list, such as Los Angeles or Pacific Time.')
+  requireValue(typeof zone === 'string' && /^(?:UTC|GMT|[A-Za-z_]+\/[A-Za-z0-9_+/-]+)$/.test(zone), zoneProblem)
   try {
     const format = new Intl.DateTimeFormat('sv-SE', { timeZone: zone, dateStyle: 'short', timeStyle: 'medium' })
     formatters.set(zone, format)
     return format
   } catch {
-    requireValue(false, 'Choose a time zone from the list, such as Los Angeles or Pacific Time.')
+    requireValue(false, zoneProblem)
   }
 }
 

@@ -36,8 +36,20 @@ test('history lists dates and offers search only when the list is long',()=>{
   assert.match(long.innerHTML,/Dated<small>Jan 2, 2025<\/small>/)
   assert.match(long.innerHTML,/Search chats/)
   const search=value=>long.querySelector('.search input').oninput({target:{value}})
+  assert.match(long.innerHTML,/aria-label="Delete Dated"/)
+  assert.match(long.innerHTML,/aria-label="Rename Chat 4"/)
+  assert.equal(long.querySelector('.chat-limit-note').hidden,true,'Keep all has no limit to explain')
+  const asked=[],previous=globalThis.confirm
+  globalThis.confirm=text=>{asked.push(text);return false}
+  long.querySelector('.chat-list').onclick({target:{closest:()=>({dataset:{remove:'4'}})}})
+  globalThis.confirm=previous
+  assert.deepEqual(asked,['Delete “Chat 4”?'])
   search(' MISO ')
   assert.deepEqual(rows.map(r=>r.hidden),[true,true,true,true,false,true])
+  search('salty, miso')
+  assert.deepEqual(rows.map(r=>r.hidden),[true,true,true,true,false,true],'Words match in any order')
+  search('question Jan 2, 2025')
+  assert.deepEqual(rows.map(r=>r.hidden),[false,true,true,true,true,true],'The day shown in the list counts too')
   search('nothing like this')
   assert.equal(long.querySelector('.chat-none').textContent,'No chats match.')
   search('')

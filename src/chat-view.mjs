@@ -12,17 +12,20 @@ import {historySwipe} from './chat-swipe.mjs'
 
 const hasHistory=history=>!!(history.chats.length||history.deleted?.length||history.changed||history.limit!==5)
 
-export function chatView({profile,provider,read,check,drive=()=>false,driveAnchor=()=>false,syncHistory,historyStore,pausedNotice}){
+const connectProblems=['Choose a connected model before sending.','Choose Connect AI and enable a provider first.']
+export function chatView({profile,provider,read,check,drive=()=>false,driveAnchor=()=>false,syncHistory,historyStore,pausedNotice,onWaiting}){
   let session,encode
   const firstLocal=()=>!drive()&&!driveAnchor()
   const current=(autoSync=true)=>session??=createChat(profile(),{provider,read,check,photoJpeg:file=>encode(file),
-    drive,firstLocal,syncHistory,autoSync,historyStore,pausedNotice})
+    drive,firstLocal,syncHistory,autoSync,historyStore,pausedNotice,onWaiting})
   return {
     show(main,photoJpeg){
       encode=photoJpeg
       const view=current()
-      if(!main.contains(view.root))main.replaceChildren(view.root)
+      const entered=!main.contains(view.root)
+      if(entered)main.replaceChildren(view.root)
       view.show()
+      if(entered)view.typeNow()
     },
     sync(){if(drive())current().sync()},
     refreshPhotos(items){session?.refreshPhotos(items)},
@@ -52,7 +55,7 @@ export function chatView({profile,provider,read,check,drive=()=>false,driveAncho
     reset(){session?.dispose();session=encode=null}
   }
 }
-function createChat({slot,keys,cache,paused=false,sendNotice},{provider,read,check,photoJpeg,drive,firstLocal,syncHistory,autoSync,historyStore,pausedNotice}){
+function createChat({slot,keys,cache,paused=false,sendNotice},{provider,read,check,photoJpeg,drive,firstLocal,syncHistory,autoSync,historyStore,pausedNotice,onWaiting}){
   const gallery=chatPhotos(cache)
   const selection=chatSelection(provider)
   const root=document.createElement('section')
@@ -114,6 +117,7 @@ function createChat({slot,keys,cache,paused=false,sendNotice},{provider,read,che
   function refresh(){
     if(disposed)return
     const connection=selection.current()
+    if(connection.ready&&connectProblems.includes(error.textContent))error.textContent=''
     showModels(root,selection,connection,busy(),refresh)
     const note=find('.temporary-note')
     if(note)note.hidden=loading||!temporary()
@@ -121,14 +125,21 @@ function createChat({slot,keys,cache,paused=false,sendNotice},{provider,read,che
     find('.history').disabled=paused||busy()||!store
     find('.send').hidden=!!request
     find('.stop').hidden=!request
-    for(const el of root.querySelectorAll('.new-chat,.temporary,.context,.chat-sharing,.photo-menu,.attach,.camera,.send,.chat-attachments button,textarea'))el.disabled=busy()
+    for(const el of root.querySelectorAll('.temporary,.context,.chat-sharing,.photo-menu,.attach,.camera,.send,.chat-attachments button'))el.disabled=busy()
+    // During a reply New chat stays pressable, so it can say why it waits.
+    find('.new-chat').disabled=busy()&&!request
+    find('.new-chat').setAttribute('aria-disabled',String(!!request))
+    // Saving and syncing keep the message box usable, so typed words are never dropped.
+    input.disabled=!!request
     if(paused)find('.temporary').disabled=true
     find('.send').disabled=busy()||!input.value.trim()&&!images.length
     find('.temporary').title=paused?pausedNotice:!history?.limit?'Saving disabled in Chat history':temporary()?'Leave temporary chat':'Start temporary chat'
     const attention=drive()&&(local||syncFailed)
     find('.history').classList.toggle('attention',attention)
     find('.history').title=paused?pausedNotice:attention?'Chat history · Check Drive sync':'Chat history'
-    find('.chat-held').hidden=!held||!drive()||local
+    const waiting=!!held&&drive()&&!local
+    find('.chat-held').hidden=!waiting
+    onWaiting?.(waiting)
     find('.chat-held button').disabled=busy()
     // Imports and sync also use this session. Read the journal only for display.
     if(shown)showSharing()
@@ -218,7 +229,7 @@ function createChat({slot,keys,cache,paused=false,sendNotice},{provider,read,che
     if(!chat.turns.length){
       feed.innerHTML=`<div class="chat-welcome"><img src="/harvest.svg" alt="">
         <h2>${chat.temporary?'Temporary chat':'What’s on your mind?'}</h2>
-        <p class="temporary-note" hidden>This conversation stays out of your history. Usage &amp; cost records request metadata only.</p></div>`
+        <p class="temporary-note" hidden>This conversation stays out of your history. Usage &amp; cost records only that you sent a request, with its date, model and cost.</p></div>`
     }
     for(const turn of chat.turns)bubble(turn)
     bottom()
@@ -236,7 +247,12 @@ function createChat({slot,keys,cache,paused=false,sendNotice},{provider,read,che
     render()
     return true
   }
-  find('.new-chat').onclick=()=>pick(fresh(false))
+  // With a mouse, typing can start at once. On phones this would open the keyboard.
+  const typeNow=()=>{if(matchMedia('(pointer:fine)').matches&&!document.querySelector('dialog[open]'))input.focus({preventScroll:true})}
+  find('.new-chat').onclick=()=>{
+    if(request)status.textContent='Wait for this reply or choose Stop. Then start a new chat.'
+    else if(pick(fresh(false)))typeNow()
+  }
   find('.temporary').onclick=()=>{
     if(!history?.limit){find('.history').click();return}
     if(!chat.turns.length){chat.temporary=!chat.temporary;render()}
@@ -396,7 +412,7 @@ function createChat({slot,keys,cache,paused=false,sendNotice},{provider,read,che
     refresh()
   }
   function showHistory(){
-    historyDialog(dialog,history,saveHistory,pick,{drive:drive(),local,status:location()})
+    historyDialog(dialog,history,saveHistory,pick,{opened:typeNow,drive:drive(),local,status:location()})
     refresh()
   }
   const historyButton=find('.history')
@@ -459,7 +475,7 @@ function createChat({slot,keys,cache,paused=false,sendNotice},{provider,read,che
     const {ready,label,client,model,effort,names}=selection.current()
     if(!ready){
       refresh()
-      error.textContent=Object.keys(names).length?'Choose a connected model before sending.':'Choose Connect AI and enable a provider first.'
+      error.textContent=connectProblems[Object.keys(names).length?0:1]
       return
     }
     if(!navigator.onLine){error.textContent='Reconnect to send. Your message is still here.';return}
@@ -698,7 +714,7 @@ function createChat({slot,keys,cache,paused=false,sendNotice},{provider,read,che
       }
     }
   }
-  return {root,show(){shown=true;refresh()},refreshPhotos,sync,migrationCount,stageMigration,approveMigration,backup,review,
+  return {root,typeNow,show(){shown=true;refresh()},refreshPhotos,sync,migrationCount,stageMigration,approveMigration,backup,review,
     // The chat root can be detached while another tab in the app is visible.
     reloadState(){
       const saved=history?.chats.find(c=>c.id===chat.id)
@@ -731,6 +747,7 @@ function createChat({slot,keys,cache,paused=false,sendNotice},{provider,read,che
       policy?.close()
       gallery.reset()
       disposed=true
+      onWaiting?.(false)
       request?.abort()
       dialog.close()
       images=[]

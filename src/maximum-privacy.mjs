@@ -58,6 +58,15 @@ export async function changeMaximum({storage,slot,previous,action,manualOnly,mak
   return checkMaximum(storage,slot,next)
 }
 
+// A cleared browser forgets these choices. Bring back only what limits sharing.
+// Whether Maximum Privacy was on is unknown here, so a local journal gets it.
+export function restoreChoices(storage,slot,{manual,epoch},mode){
+  if(epoch)storage.setItem(slot+maximumSuffix,JSON.stringify(
+    {enabled:mode==='local',paused:true,photosPaused:true,keysPaused:true,epoch}))
+  storage.setItem(slot+':ai-privacy',JSON.stringify(
+    {background:false,personal:true,manual,repair:false,explicit:true,...(epoch?{epoch}:{})}))
+}
+
 // Update mode belongs to the installation, shared by all journals and routes.
 export function manualRequired(storage,root){
   try{
@@ -69,9 +78,15 @@ export function manualRequired(storage,root){
   }catch{return true}
 }
 
+// Only the saved offline copy can stop automatic updates.
+export async function savedApp(service){
+  const worker=service?.controller||(await service?.getRegistration?.().catch(()=>{}))?.active
+  if(!worker)throw Error('Maximum Privacy works only after this browser saves Menumoir for offline use. Allow this site to store data, reload while online and try again.')
+  return worker
+}
+
 export async function manualUpdates(service,choice=requestChoice){
-  const worker=service?.controller||(await service?.getRegistration?.())?.active
-  if(!worker)throw Error('Reopen Menumoir online to verify manual update checks, then try again.')
+  const worker=await savedApp(service)
   const state=await choice(worker,'status')
   const next=state.mode==='manual'?state:await choice(worker,'mode',state,{mode:'manual'})
   if((service.controller&&service.controller!==worker)||next.mode!=='manual')throw Error('Manual update checks could not be verified. Try again.')
@@ -97,7 +112,7 @@ export function protectUpdates(storage,root,select,service){
       display()
     }
   },true)
-  const policy={display,verify,manualOnly,required}
+  const policy={display,verify,manualOnly,required,ready:()=>savedApp(service)}
   async function manualOnly(){
     const next=await manualUpdates(service)
     if(next)policy.onManual?.(next)

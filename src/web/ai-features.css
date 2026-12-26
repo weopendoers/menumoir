@@ -23,7 +23,7 @@
 #featureSettings .ai-effort select,.ai-model .ai-effort select{margin:0}
 .report-settings{container-type:inline-size}
 .report-settings .hint,.ai-periods small{display:block;font-size:14px;line-height:1.5;color:var(--muted)}
-.schedule-time{display:grid;grid-template-columns:minmax(140px,1fr) minmax(0,2fr);gap:0 12px;align-items:end}
+.schedule-time{display:grid;grid-template-columns:minmax(140px,1fr) minmax(0,2fr);gap:0 12px;align-items:start}
 .schedule-time .native-field,.schedule-time input[data-zone]{height:48px}
 .report-settings input[data-zone]{font-size:16px}
 @container (max-width:479px){
@@ -40,3 +40,4 @@
 .ai-periods small{text-align:right;font-size:13px;font-weight:400}
 .ai-disclosure strong{font-size:14px;display:block;margin-top:16px}
 .ai-disclosure .hint{margin:8px 0}
+.ai-disclosure summary{min-height:44px;font-size:14px;font-weight:600;color:var(--green);cursor:pointer}

@@ -3,7 +3,8 @@ const origin = 'https://menumoir.weopendoers.org'
 const scope = 'https://www.googleapis.com/auth/drive.file'
 const folder = 'application/vnd.google-apps.folder'
 const cancelText = 'Folder selection canceled. Choose OpenDoers to continue syncing.'
-const failure = 'Could not confirm the Drive folder. Reconnect the same Google account and try again.'
+const failure = 'Google did not confirm the folder. Try again.'
+const retry = message => Object.assign(Error(message), { pickAgain: true })
 const hex = data => Array.from(new Uint8Array(data), n => n.toString(16).padStart(2, '0')).join('')
 const hash = text => crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
 
@@ -31,34 +32,43 @@ export async function confirmFolder({ state, verifier }, data, token, signal, se
   const options = { cache: 'no-store', credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer',
     signal: AbortSignal.any([signal, AbortSignal.timeout(35000)]) }
   try {
-    const current = await send('https://www.googleapis.com/drive/v3/about?fields=user(permissionId)', {
+    const current = await send('https://www.googleapis.com/drive/v3/about?fields=user(permissionId,emailAddress)', {
       ...options, headers: { Authorization: 'Bearer ' + token }
     })
-    const owner = current.ok && (await current.json()).user?.permissionId
+    const user = current.ok && (await current.json()).user, owner = user?.permissionId
     if (typeof owner !== 'string' || !owner) throw Error()
     signal.throwIfAborted()
     const result = await send('/oauth/session', { ...options, method: 'POST', referrerPolicy: 'strict-origin',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ folderSelection: true, verifier, code: data.code }) })
-    if (!result.ok || (await result.json()).accountId !== owner) throw Error()
+    if (!result.ok) throw Error()
+    if ((await result.json()).accountId !== owner)
+      throw retry('That folder is in a different Google account. Choose the folder in ' + (user.emailAddress || 'the account you connected') + '.')
     signal.throwIfAborted()
     return data.id
-  } catch {
+  } catch (error) {
     signal.throwIfAborted()
-    throw Error(failure)
+    throw error.pickAgain ? error : retry(failure)
   }
 }
 
-export async function chooseParent(token, signal, clientId) {
+// Shows the previous problem, if any, inside the folder step.
+export async function chooseParent(token, signal, clientId, problem) {
   if (location.origin !== origin || !clientId || !window.BroadcastChannel)
     throw Error('Open Menumoir on its official site in an up-to-date browser to select a Drive folder.')
-  const attempt = await folderRequest(clientId)
-  signal.throwIfAborted()
-  const data = await promptFolder(attempt, signal)
-  return confirmFolder(attempt, data, token, signal)
+  while (true) {
+    const attempt = await folderRequest(clientId)
+    signal.throwIfAborted()
+    const data = await promptFolder(attempt, signal, problem)
+    try { return await confirmFolder(attempt, data, token, signal) }
+    catch (error) {
+      if (!error.pickAgain) throw error
+      problem = error.message
+    }
+  }
 }
 
-function promptFolder({ state, url }, signal) {
+function promptFolder({ state, url }, signal, problem) {
   return new Promise((resolve, reject) => {
     const channel = new BroadcastChannel(state)
     const dialog = document.createElement('dialog')
@@ -71,13 +81,18 @@ function promptFolder({ state, url }, signal) {
       return el
     }
     add('h2', 'Choose your OpenDoers folder').id = 'drive-destination-title'
+    if (problem) {
+      const alert = add('p', problem)
+      alert.className = 'error'
+      alert.setAttribute('role', 'alert')
+    }
     add('p', 'Select OpenDoers directly in My Drive using the same Google account. Google will ask you to allow Menumoir to use this folder.')
-    const help = add('p', 'No OpenDoers folder yet? ')
+    const help = add('p', 'Not sure which one? ')
     const link = add('a', 'Open My Drive', help)
     link.href = 'https://drive.google.com/drive/my-drive'
     link.target = '_blank'
     link.rel = 'noopener noreferrer'
-    help.append(' and check first. If it’s missing, create one private folder named OpenDoers, then return here.')
+    help.append(' and look for the OpenDoers folder with Menumoir inside.')
     const status = add('p', 'Google opens in a new tab.')
     status.setAttribute('role', 'status')
     const actions = add('div', '')

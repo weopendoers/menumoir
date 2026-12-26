@@ -1,3 +1,5 @@
+import {addDays,today} from './web/ui.mjs'
+
 // Read a whole search such as "Dec 23", "12/23" or "23 décembre 2026" as a
 // date. Numbers follow the visitor's usual order. The other order is used only
 // when theirs is impossible, so an ambiguous date never matches two days.
@@ -61,7 +63,34 @@ function namedDate(q,{names}){
   return dateMatch(fullYear(years[0]),month,days[0]&&Number(days[0]))
 }
 
-export function dateSearch(q,locale=globalThis.navigator?.language||english){
+// Today and yesterday, in English and the visitor's language.
+function relativeDay(q,locale,now){
+  const word=clean(q)
+  const back=[0,1].find(days=>[locale,english].some(tag=>
+    clean(new Intl.RelativeTimeFormat(tag,{numeric:'auto'}).format(-days,'day'))===word))
+  if(back===undefined)return null
+  const wanted=addDays(now,-back)
+  return date=>date.startsWith(wanted)
+}
+
+// A weekday such as "Wed", "Wednesdays" or "mercredi", in English and the visitor's language.
+// Very short names, such as "Do" or a single character, also mean other things.
+const weekdays=new Map()
+export function weekdaySearch(q,locale=globalThis.navigator?.language||english){
+  if(!weekdays.has(locale))weekdays.set(locale,Array.from({length:7},(_,day)=>{
+    const names=[locale,english].flatMap(tag=>['long','short'].map(weekday=>
+      clean(new Intl.DateTimeFormat(tag,{timeZone:'UTC',weekday}).format(Date.UTC(2023,0,1+day)))))
+    return names.filter(name=>name.length>(/[a-z]/.test(name)?2:1))
+  }))
+  const word=clean(q),stem=word.replace(/s$/,'')
+  const list=weekdays.get(locale)
+  let day=list.findIndex(names=>names.includes(word))
+  // English plurals and longer short forms: Sundays, Tues, Weds, Thurs.
+  if(day<0)day=list.findIndex(names=>names.slice(-2).includes(stem)||stem==='thur'&&names.includes('thu'))
+  return day<0?null:date=>new Date(date.slice(0,10)).getUTCDay()===day
+}
+
+export function dateSearch(q,locale=globalThis.navigator?.language||english,now=today()){
   const rules=convention(locale)
-  return numericDate(q.normalize('NFKC').trim(),rules)||namedDate(q,rules)
+  return relativeDay(q,locale,now)||numericDate(q.normalize('NFKC').trim(),rules)||namedDate(q,rules)
 }

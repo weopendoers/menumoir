@@ -37,13 +37,13 @@ test('focused meal fields and the repeated-hour question stay clear of the butto
   const room=Number(css.match(/dialog:has\(\.meal-editor\) \{ scroll-padding-bottom: (\d+)px/)[1])
   // Two rows of 44px buttons, their gap and the bar's own padding.
   assert.ok(room>=2*44+8+29)
-  assert.match(css,/dialog:has\(\.target-feedback\)\{scroll-padding-bottom:210px\}/)
+  assert.match(css,/dialog:has\(\.target-feedback\)\{scroll-padding-bottom:160px\}/)
   assert.match(css,/\.offset select\{[^}]*margin-top:8px/)
 })
 
 test('Food log hints follow each selected or cleared date without changing the local filter values',async t=>{
   const from={value:'',nextElementSibling:{}},to={value:'',nextElementSibling:{}},main={}
-  const elements={main,header:{},dialog:new EventTarget(),'#archiveWarning':{},'#log-from':from,'#log-to':to,
+  const elements={main,header:new EventTarget(),dialog:new EventTarget(),'#archiveWarning':{},'#log-from':from,'#log-to':to,
     '#results':{isConnected:true,setAttribute(){},removeAttribute(){}}}
   globalThis.window={}
   globalThis.location={hash:'#log',pathname:'/'}
@@ -76,7 +76,7 @@ test('each section arrow follows its own section, not an open one around it',()=
 test('reversed Food log dates search the same days and explain the order',async t=>{
   const from={value:'',nextElementSibling:{}},to={value:'',nextElementSibling:{}}
   const results={isConnected:true,setAttribute(){},removeAttribute(){}}
-  const elements={main:{},header:{},dialog:new EventTarget(),'#archiveWarning':{},'#log-from':from,'#log-to':to,'#results':results}
+  const elements={main:{},header:new EventTarget(),dialog:new EventTarget(),'#archiveWarning':{},'#log-from':from,'#log-to':to,'#results':results}
   globalThis.window={}
   globalThis.location={hash:'#log',pathname:'/'}
   globalThis.document={querySelector:s=>elements[s],addEventListener(){}}
@@ -110,14 +110,19 @@ test('short text links keep a finger-sized tap area',()=>{
   const css=bundle('')['style.css']
   const rule=css.match(/[^}]*#recoveryOffer \.link[^{]*\{([^}]*)\}/)
   assert.match(rule[1],/min-height:44px/)
-  for(const link of ['.log-filters button','.chat-dialog .link','.target-feedback .link'])assert(rule[0].includes(link),link)
+  for(const link of ['.log-filters button','.chat-dialog .link'])assert(rule[0].includes(link),link)
   assert.match(css,/\.chat-sharing\{[^}]*padding:13px 0/)
   assert.match(css,/\.hero \.ref:after,\.hero \.nutrient-name:after\{content:"";position:absolute;inset:-13px 0\}/)
 })
 
 test('the Yummary notice shares the centered column of the page',()=>{
   const css=bundle('')['style.css']
-  assert.match(css,/\.summaries-heading,\.summary-cards,#autoStatus\{max-width:850px;margin-inline:auto\}/)
+  assert.match(css,/\.summaries-heading,\.summary-cards,#autoStatus,#autoOffer\{max-width:850px;margin-inline:auto\}/)
   // The visible notice is a stronger rule, so it must leave the side margins alone.
   assert.doesNotMatch(css.match(/#autoStatus:not\(\[hidden\]\)\{([^}]*)\}/)[1],/margin(-inline)?:/)
+})
+
+test('routine syncing does not use the warning colour of a problem',()=>{
+  const css=bundle('')['style.css']
+  assert.match(css,/#sync:not\(\.synced,\.syncing\)\{color:var\(--clay\)\}/)
 })

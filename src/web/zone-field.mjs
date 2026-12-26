@@ -1,4 +1,5 @@
-import {esc,zone as here} from './ui.mjs'
+import {zoneProblem} from './time.mjs'
+import {esc,markField,zone as here} from './ui.mjs'
 
 // Show time zones by city and everyday name. Records keep the IANA name.
 const renamed={Calcutta:'Kolkata',Katmandu:'Kathmandu',Kiev:'Kyiv',Rangoon:'Yangon',Saigon:'Ho Chi Minh City',
@@ -102,4 +103,15 @@ export function bindZone(input,current){
     const id=zoneId(input.value,current)
     if(known(id))input.value=zoneLabel(id)
   }
+}
+
+// Mark a zone that was not understood and move there. Typing clears the mark.
+export function checkZone(input,current){
+  const id=zoneId(input.value,current)
+  if(id===current||known(id))return true
+  markField(input,zoneProblem)
+  input.addEventListener('input',()=>markField(input),{once:true})
+  input.focus()
+  input.closest('label').scrollIntoView({block:'nearest'})
+  return false
 }

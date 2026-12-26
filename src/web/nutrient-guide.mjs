@@ -52,7 +52,7 @@ export const guide = {
 const copy = {
   en: {
     title:'Nutrient guide',
-    context:'Targets and label references give you a point of comparison. Limits are ceilings. Look for patterns over several days. Missing values mean unknown.',
+    context:'Targets and references give you a point of comparison. Limits are ceilings. Look for patterns over several days. Missing values mean unknown.',
     groups:categories,
     sources:'Sources', fda:'FDA Daily Values', nih:'NIH nutrient fact sheets',
   },

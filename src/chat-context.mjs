@@ -42,7 +42,7 @@ export function sharedJournal({values,entries},choice,day=today()){
   if(choice.goal&&values.goal){data.goal=values.goal;labels.push('Goal')}
   if(choice.targets&&known(values.goals||{}).length){
     data.dailyTargets=quantities(values.goals)
-    for(const [k,v] of Object.entries(data.dailyTargets))v.kind=nutrients[k].kind||'target'
+    for(const [k,v] of Object.entries(data.dailyTargets))v.kind=Array.isArray(v.value)?'range':nutrients[k].kind||'target'
     labels.push('Daily targets')
   }
   const {period,detail}=choice

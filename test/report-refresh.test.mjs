@@ -271,7 +271,7 @@ test('local summaries follow a changed target without saving another version',as
   await setGoals(app,{fiber:30})
   const {selected}=await app.api(yummary(jan))
   assert.equal(selected.stale,false)
-  assert.match(yummaryView(selected),/5 g, below your goal \(30 g\)/)
+  assert.match(yummaryView(selected),/5 g, below your target \(30 g\)/)
   assert.doesNotMatch(yummaryView(selected),/28 g|have changed/)
   assert.match(yummaryView(selected),/Current daily targets.*Fiber · 30 g/s)
   assert.equal(app.reportWrites(),writes)
@@ -313,4 +313,33 @@ test('a changed target marks an AI report but never requests another one',async 
   assert.equal((await app.api(history(jan))).canRefresh,true)
   assert(!app.automatic().reports.some(r=>r.kind==='daily'&&r.from===jan))
   assert.equal(requests,1)
+})
+
+test('an imported report that rounded a trace amount to zero is not marked as changed',async()=>{
+  const trace=(day,iron)=>change([],crypto.randomUUID(),{
+    name:'Fictional oats',notes:'',source:'manual',local:day+'T09:00',zone:'UTC',amounts:{kcal:100,iron},
+  })
+  const seed=[trace(dec,0.004),trace(jan,0.3)],path=archive('daily',jan)
+  const source=device(seed)
+  await source.api('state')
+  const {stamp,...base}=(await source.api(path)).report
+  assert.equal(base.previous.metrics.iron[0],0.004)
+  base.previous.metrics.iron[0]=0
+  const imported={...base,model:'Fixture',effort:'medium',analysis:{overview:'Preserved AI text',patterns:[],nextSteps:[]}}
+  const app=device(combine(seed,await importReports(view(seed).entries,[{report:imported,stale:false}])))
+  assert.equal((await app.api(path)).stale,false)
+})
+
+test('Yummary opens on the latest period that still has meals',async t=>{
+  t.mock.timers.enable({apis:['Date'],now:Date.parse('2025-01-03T12:00:00Z')})
+  const october=meal('2024-10-10',140),november=meal('2024-11-10',180)
+  const app=device([october,november])
+  const open=async(from='')=>(await app.api('state?view=summaries&kind=monthly&from='+from)).selected
+  assert.equal((await open()).report.from,'2024-11-01')
+  const [row]=(await app.api(daily('2024-11-10'))).entries
+  await app.api('remove',row)
+  const selected=await open()
+  assert.equal(selected.report.from,'2024-10-01')
+  assert.equal(selected.newer,'2024-11-01')
+  assert.equal((await open('2024-11-01')).report.from,'2024-11-01')
 })

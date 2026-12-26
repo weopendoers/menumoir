@@ -2,9 +2,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {runInNewContext} from 'node:vm'
-import {change} from '../src/core.mjs'
+import {change,importMaterial} from '../src/core.mjs'
 import {savedMeals} from '../src/journal.mjs'
-import {photoCache,prune} from '../src/photo-cache.mjs'
+import {photoCache,prune,rotatePhotos} from '../src/photo-cache.mjs'
+import {replicaKeys} from '../src/protection.mjs'
 import {chatPhotos} from '../src/chat-photos.mjs'
 import {priorWithPhotos} from '../src/chat-context.mjs'
 import {chatPayload} from '../src/chat-stream.mjs'
@@ -30,7 +31,7 @@ async function fixture(){
     return {state:structuredClone(state),item,data:rows.get(item?.key)?.[preview?'thumbs':'full']}
   }
   const open=(slot='a',salt='s')=>photoCache(slot,{key,salt},io,()=>now)
-  return {cache:open(),open,db:()=>databases.get('a'),advance:n=>now+=n}
+  return {cache:open(),open,io,db:()=>databases.get('a'),advance:n=>now+=n}
 }
 test('compressed photos and thumbnails are separate encrypted records, scoped to one local journal',async()=>{
   const {cache,db,open}=await fixture()
@@ -125,6 +126,35 @@ test('follow-ups include only eligible photos and never serialize them into save
   assert(!JSON.stringify(saved).includes(image))
 })
 
+test('a new Password keeps saved photos, their dates and their time limits',async()=>{
+  const {io,db}=await fixture()
+  const keys=await Promise.all(['a','b','c'].map(async salt=>({salt,key:await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt'])})))
+  let now=100*day
+  const open=key=>photoCache('a',key,io,()=>now),from=key=>salt=>salt===key.salt&&key
+  await open(keys[0]).put('meal','m','m',[testFile])
+  await open(keys[0]).put('chat','c','turn',[testFile,testFile],[new Blob(['tiny']),new Blob(['tiny'])])
+  const before=(await open(keys[0]).inspect()).items,stored=[...db().rows.keys()]
+  now+=day/2
+  assert.equal(await rotatePhotos('a',from(keys[0]),keys[1],io),true)
+  assert(stored.every(key=>!db().rows.has(key)))
+  const next=open(keys[1]),moved=(await next.inspect()).items
+  assert.deepEqual(moved.map(({kind,owner,id,at,size})=>({kind,owner,id,at,size})),before.map(({kind,owner,id,at,size})=>({kind,owner,id,at,size})))
+  const [photo]=await next.get('meal','m','m')
+  assert.equal(await photo.text(),await testFile.text())
+  assert.equal(photo.lastModified,100*day)
+  assert.equal((await next.get('chat','c','turn')).length,2)
+  assert.equal(await (await next.get('chat','c','turn',true))[1].text(),'tiny')
+  // A device that catches up later holds the earlier keys in its journal access.
+  const raw=btoa('x'.repeat(32)),salt=btoa('d'.repeat(16)),old=await importMaterial({salt,raw})
+  // A reset has no open session. Its journal access holds the key that opened it.
+  assert.equal(await rotatePhotos('a',salt=>replicaKeys(salt,{keys:keys[1],history:[]}),old,io),true)
+  assert.equal(await rotatePhotos('a',id=>replicaKeys(id,{keys:keys[2],history:[{salt,raw}]}),keys[2],io),true)
+  assert.equal((await open(keys[2]).get('meal','m','m')).length,1)
+  now+=day/2
+  assert.deepEqual((await open(keys[2]).inspect()).items.map(row=>row.kind),['chat'])
+  // Without the earlier key nothing is claimed to be kept.
+  assert.equal(await rotatePhotos('a',from(keys[0]),keys[1],io),false)
+})
 test('independent cache toggles preserve a concurrent opt-out in another tab',async()=>{
   const {cache,open}=await fixture()
   const other=open()
@@ -160,4 +190,10 @@ test('photos stay while a meal has competing versions and go once the meal is de
   ctx.events=[...ctx.events,change(ctx.events,edited.id,twins[0].value),change(ctx.events,erased.id,null)]
   await ctx.trimPhotos()
   assert.deepEqual(await owners(),[edited.id])
+})
+
+test('every key change moves the photos before anything opens them with the new key',()=>{
+  const cache=app.slice(app.indexOf('async function cache('),app.indexOf('function journalChanged('))
+  const change=cache.slice(cache.indexOf('if(access?.history||prior&&prior.salt!==keys.salt){'))
+  assert.match(change,/replicaKeys\(salt,access\)[^]*rotatePhotos\(slot,earlier,keys\)[^]*chat\.reset\(\)[^]*trimPhotos\(\)/)
 })

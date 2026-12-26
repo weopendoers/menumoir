@@ -4,6 +4,7 @@ import {favoriteMeals,starMeal,unstarMeals} from './meal-favorites.mjs'
 import {frequentMeals,mealKey,newestMealFirst,reusePage,searchMeals} from './meal-search.mjs'
 import {mealReferences,maxReferences} from './meal-references.mjs'
 import {usableSetting} from './journal-settings.mjs'
+import {joinTargets,targetChanges,targetRanges} from './target-ranges.mjs'
 import {removalIndex,reportEvents,sourceIndex} from './report-archive.mjs'
 import {foodIndex,guideData,foodRevision,validWeek} from './food-cards.mjs'
 import {autoApproved} from './privacy-summary.mjs'
@@ -21,6 +22,8 @@ import {buildHealthReports,analyzeHealthReport,reportKinds,reportPeriod,reportCa
 
 const date=e=>e.local.slice(0,10)
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b)
+// Reports once kept averages at two decimals. A finer trace amount is not a change.
+const coarse=value=>JSON.parse(JSON.stringify(value),(key,v)=>typeof v==='number'?Number(v.toFixed(2)):v)
 const unique=list=>[...new Set(list)]
 const settings=['goal','goals','schedule','photo','draft']
 export const idOf=key=>'00000000-0000-4000-8000-'+String(settings.indexOf(key)+1).padStart(12,'0')
@@ -40,17 +43,19 @@ export function view(events){
     current.set(item.id,item)
   }
   const entries=[],reports=[],values={},unusable=new Set()
+  const ranges=targetRanges(events)
   const goalHistory=new Map(events.filter(e=>e.value?.kind==='goal'&&usableSetting(e.value)).map(e=>[e.rev,e.value.data]))
   for(const {id,rev,value} of current.values()){
     if(!value||conflicts.has(id))continue
     if(value.type==='setting'){
       if(!usableSetting(value)){unusable.add(value.kind);continue}
       if(value.kind==='report'){
-        const {goalRevision,...report}=value.data
+        const {goalRevision,targetRanges:saved,...report}=value.data
+        if(saved)report.targetSnapshot=joinTargets(report.targetSnapshot,saved)
         if(goalRevision)report.goal=goalHistory.get(goalRevision)??''
         reports.push(report)
       }
-      else values[value.kind]=value.data
+      else values[value.kind]=value.kind==='goals'?joinTargets(value.data,ranges.get(rev)):value.data
     }else{
       const {amounts,...meal}=value
       if(!meal.offset){
@@ -66,6 +71,13 @@ export function view(events){
 }
 // Includes meals waiting for a conflict choice, even if one version deletes them.
 export const savedMeals=events=>new Set(choices(events).filter(e=>e.value?.amounts).map(e=>e.id))
+// The days of each meal that has several versions and no choice yet.
+function waitingMeals(events,conflicts){
+  const days=new Map()
+  if(conflicts.size)for(const {id,value} of choices(events))
+    if(conflicts.has(id)&&value?.amounts)days.set(id,[...days.get(id)||[],value.local.slice(0,10)])
+  return [...days.values()]
+}
 export function journal({history,save,adopt,sync,status,analyze,model,scheduleRoutes,scheduleSaved,record,connectedModels=()=>({...modelNames,...geminiNames}),reserve=async()=>true,checkBudget=()=>{},deferReports=()=>false}){
   let previous,cache,index,removals,checked,archiveWarning=''
   let pickerFavorites,pickerFrequent,frequentEnd
@@ -183,9 +195,13 @@ export function journal({history,save,adopt,sync,status,analyze,model,scheduleRo
       change(history(),idOf('schedule'),{type:'setting',kind:'schedule',data:scheduleNow()}))
     await save(updates)
   }
+  function checkChosen(id){
+    if(read().conflicts.has(id))
+      throw Object.assign(Error('Two versions are waiting at the top of your journal. Choose which one to keep, then save again.'),{status:409})
+  }
   const setting=async(kind,data)=>{
     const id=idOf(kind)
-    check(!read().conflicts.has(id))
+    checkChosen(id)
     await save([change(history(),id,data==null?null:{type:'setting',kind,data})])
   }
   const draftKey=idOf('draft')
@@ -388,7 +404,7 @@ export function journal({history,save,adopt,sync,status,analyze,model,scheduleRo
       if(!changed&&!checkComparison&&!retargeted)return {stale:false}
       const saved=versions.find(r=>currentLocal(r)&&!otherTargets(r))
       const localReport=saved??liveReport(report)
-      if(changed||checkComparison&&!same(report.previous,localReport.previous))
+      if(changed||checkComparison&&!same(coarse(report.previous),coarse(localReport.previous)))
         return {stale:true,retargeted,localReport,liveLocal:!saved,reportConflicts:!!conflicts.size}
       if(!retargeted)return {stale:false}
       // An AI report keeps its own targets. Only its reader may ask for a new one.
@@ -413,10 +429,12 @@ export function journal({history,save,adopt,sync,status,analyze,model,scheduleRo
       case 'state':{
         const result={archiveWarning:archiveWarning||warning,revision:revision(),sync:status(),goals,goalNote,
           reportSchedule:schedule,reportRoutes:scheduleRoutes?.(),reportDefaults:photo,reportModels:models(),reportEfforts:efforts,
-          hasSummaryArchive:reports.length>0}
+          hasSummaryArchive:reports.length>0,undecided:settings.filter(kind=>conflicts.has(idOf(kind))),
+          waiting:waitingMeals(history(),conflicts)}
         switch(p.get('view')){
           case 'daily':
             result.entries=entries.filter(e=>date(e)===day)
+            result.hasMeals=entries.length>0
             result.overview=overviewState(history())
             break
           case 'trends':
@@ -428,7 +446,12 @@ export function journal({history,save,adopt,sync,status,analyze,model,scheduleRo
             const kind=reportKinds.includes(requested)?requested:'daily'
             const list=versionsOf(kind)
             const dates=unique(list.map(r=>r.from))
-            const i=dates.includes(from)?dates.indexOf(from):0
+            // Without a chosen date, skip periods whose meals were all deleted or moved.
+            const filled=dates.findIndex(start=>{
+              const {to}=list.find(r=>r.from===start)
+              return entries.some(e=>date(e)>=start&&date(e)<=to)
+            })
+            const i=dates.includes(from)?dates.indexOf(from):Math.max(filled,0)
             const versions=periodVersions(list,dates[i])
             const report=versions[0]
             const selected={kind,report,older:dates[i+1],newer:dates[i-1],...await reportStatus(report,versions)}
@@ -534,7 +557,8 @@ export function journal({history,save,adopt,sync,status,analyze,model,scheduleRo
       case 'goals':{
         for(const [k,v] of Object.entries(data.expected))check(same(goals[k]??null,v))
         const next=Object.fromEntries(Object.entries({...goals,...data.changes}).filter(([,v])=>v!=null))
-        await setting('goals',next)
+        checkChosen(idOf('goals'))
+        await save(targetChanges(history(),idOf('goals'),next))
         return {goals:next}
       }
       case 'report-schedule':
@@ -550,7 +574,7 @@ export function journal({history,save,adopt,sync,status,analyze,model,scheduleRo
         const settings=featureModel('targets')
         check(same(settings,data.settings))
         validateModel(settings.model,settings.effort)
-        return analyze({targets:true,goal:data.goal,...settings})
+        return analyze({targets:true,targetRanges:true,goal:data.goal,...settings})
       }
       case 'photo':{
         const token=session,guidanceMode=mealMode(),photo=featureModel('food')
@@ -613,7 +637,9 @@ export function journal({history,save,adopt,sync,status,analyze,model,scheduleRo
       check(current.length>1&&current.length===list.length&&current.every(e=>list.some(old=>old.rev===e.rev)))
       const selected=current.find(e=>e.rev===item.rev)
       check(selected)
-      await save([change(history(),item.id,selected.value)])
+      const {value,rev}=selected
+      await save(value?.kind==='goals'?targetChanges(history(),item.id,joinTargets(value.data,targetRanges(history()).get(rev))):
+        [change(history(),item.id,value)])
     })
   }
   return {modelSettings,featureModel,featureConfig,setModel,mealMode,setMealMode,scheduleNow,scheduleRevision,automatic,autoChoice,prepareAuto:report=>prepare(report,true),

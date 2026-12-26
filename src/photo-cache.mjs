@@ -58,6 +58,47 @@ const fullKey='full',thumbKey='thumb'
 const params=(slot,item,preview,index,iv)=>({name:'AES-GCM',iv,
   additionalData:new TextEncoder().encode(JSON.stringify(['Menumoir:photos:v1',slot,item.kind,item.owner,item.id,item.key,preview,index]))})
 
+async function encrypt(slot,item,keys,files,preview){
+  const parts=[]
+  for(const [index,file] of files.entries()){
+    const iv=crypto.getRandomValues(new Uint8Array(12))
+    const bytes=await crypto.subtle.encrypt(params(slot,item,preview,index,iv),keys.key,await file.arrayBuffer())
+    item.size+=iv.length+bytes.byteLength
+    parts.push({iv,bytes})
+  }
+  return parts
+}
+const decrypt=(slot,item,keys,data,preview)=>Promise.all(data.map(({iv,bytes},index)=>
+  crypto.subtle.decrypt(params(slot,item,preview,index,iv),keys.key,bytes)))
+
+// A new Password brings a new key. Move each photo to it with its original
+// date, before anything opens the cache with the new key and drops the rest.
+// keyFor finds the earlier key by its salt. Returns false if a photo had to stay behind.
+export async function rotatePhotos(slot,keyFor,keys,io=transaction){
+  const {state}=await io(slot,()=>({}))
+  let complete=true
+  for(const old of state.items){
+    if(old.salt===keys.salt)continue
+    try{
+      const source=await keyFor(old.salt)
+      if(!source){complete=false;continue}
+      const item={...old,key:crypto.randomUUID(),salt:keys.salt,size:0},write={}
+      for(const [name,preview] of [['full',false],['thumbs',true]]){
+        const {data}=await io(slot,saved=>({item:saved.items.find(row=>row.key===old.key),preview}))
+        if(!data)throw Error('Photo unavailable.')
+        const files=(await decrypt(slot,old,source,data,preview)).map(bytes=>new Blob([bytes]))
+        write[name]=await encrypt(slot,item,keys,files,preview)
+      }
+      await io(slot,saved=>{
+        if(!saved.items.some(row=>row.key===old.key))return {}
+        saved.items=saved.items.map(row=>row.key===old.key?item:row)
+        return {item,write}
+      })
+    }catch{complete=false}
+  }
+  return complete
+}
+
 export function photoCache(slot,keys,io=transaction,now=Date.now,guard=()=>{},paused=false){
   async function change({drop,settings,find,write,preview}={}){
     return io(slot,state=>{
@@ -78,19 +119,9 @@ export function photoCache(slot,keys,io=transaction,now=Date.now,guard=()=>{},pa
     // Reanalyzing a cached meal must not restart its 24-hour clock.
     const at=kind==='meal'?Math.min(now(),...files.map(f=>f.lastModified??now())):now()
     const item={kind,owner,id,key:crypto.randomUUID(),salt:keys.salt,at,size:0}
-    async function encrypt(list,preview){
-      const parts=[]
-      for(const [index,file] of list.entries()){
-        const iv=crypto.getRandomValues(new Uint8Array(12))
-        const bytes=await crypto.subtle.encrypt(params(slot,item,preview,index,iv),keys.key,await file.arrayBuffer())
-        item.size+=iv.length+bytes.byteLength
-        parts.push({iv,bytes})
-      }
-      return parts
-    }
     if(!files.length)return change({drop:row=>matches(item,row)})
     if(!(await change()).state[kind])return false
-    const write={full:await encrypt(files,false),thumbs:await encrypt(thumbs,true)}
+    const write={full:await encrypt(slot,item,keys,files,false),thumbs:await encrypt(slot,item,keys,thumbs,true)}
     if(item.size>limits[kind].bytes){
       await change({drop:row=>matches(item,row)})
       return false
@@ -102,10 +133,8 @@ export function photoCache(slot,keys,io=transaction,now=Date.now,guard=()=>{},pa
     if(paused)return []
     const {item,data}=await change({find:{kind,owner,id},preview})
     if(!item||!data)return []
-    return Promise.all(data.map(async({iv,bytes},index)=>{
-      const plain=await crypto.subtle.decrypt(params(slot,item,preview,index,iv),keys.key,bytes)
-      return new File([plain],'photo.jpg',{type:'image/jpeg',lastModified:item.at})
-    }))
+    return (await decrypt(slot,item,keys,data,preview)).map(plain=>
+      new File([plain],'photo.jpg',{type:'image/jpeg',lastModified:item.at}))
   }
   return {get,put,
     async inspect(){

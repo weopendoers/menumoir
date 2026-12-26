@@ -11,6 +11,7 @@ import {recoveryRequest} from '../src/password-recovery.mjs'
 import {deletionKey,startDeletion,pendingDeletion} from '../src/deletion-flow.mjs'
 import {planLocalDeletion} from '../src/local-deletion.mjs'
 import {recoveryDB} from './recovery-db.mjs'
+import {lossWarning} from '../src/drive-lost.mjs'
 
 const app=readFileSync(new URL('../src/app.mjs',import.meta.url),'utf8')
 const section=(start,end)=>app.slice(app.indexOf(start),app.indexOf(end))
@@ -31,7 +32,7 @@ async function fixture({enrolled=true}={}){
   const values=new Map(),requests=[],confirmations=[],jobs=[]
   const localStorage={getItem:key=>values.get(key)??null,setItem:(key,value)=>values.set(key,value),removeItem:key=>values.delete(key)}
   const edits=[],logins=[]
-  const ctx={
+  const ctx={currentProof:()=>null,hereOnly:()=>'2 meals are not in Google Drive. Do not clear browser data without an encrypted backup.',
     counts:createCounts({product:'menumoir',allowed:()=>false},{localStorage}),
     db:env.PASSWORD_RECOVERY_DB,send,
     googleRecovery:null,recoveryEditor:null,openRecoveryAfterUnlock:false,canUseDevice:()=>false,
@@ -329,6 +330,53 @@ test('rediscovering an existing enrollment keeps deletion linked when the status
   assert.equal(rows().length,0)
 })
 
+test('a new browser asks the service before it says that recovery is not set up',async()=>{
+  const {ctx,values,owner,requests}=await firstEnrollment()
+  await ctx.panel.save(questions)
+  const offers=[],document={querySelector:()=>null}
+  Object.assign(ctx,{document,protectedHere:()=>false,offerRecovery:reason=>offers.push(reason)})
+  const fresh=()=>{
+    values.delete(statusKey)
+    ctx.lastRecoveryStatus=ctx.googleRecovery=null
+    ctx.snapshot=JSON.stringify({...JSON.parse(ctx.snapshot),recoveryAccount:owner})
+    requests.length=0
+  }
+  fresh()
+  await ctx.checkRecoverySetup(pass)
+  assert.deepEqual(offers,[])
+  assert.equal(JSON.parse(values.get(statusKey)).count,1)
+  assert.deepEqual(requests,[['owner',owner,next.salt]])
+  // Offline, with Maximum Privacy or without the Password, nothing is claimed or sent.
+  for(const state of [{navigator:{onLine:false}},{protectedHere:()=>true},{}]){
+    fresh()
+    const before={navigator:ctx.navigator,protectedHere:ctx.protectedHere}
+    Object.assign(ctx,state)
+    await ctx.checkRecoverySetup(Object.keys(state).length?pass:'')
+    Object.assign(ctx,before)
+    assert.equal(requests.length,0)
+  }
+  // No answer from the service is not an answer.
+  ctx.beforeRequest=()=>{throw Error('Fictional failure')}
+  await ctx.checkRecoverySetup(pass)
+  ctx.beforeRequest=undefined
+  // A journal locked in the meantime gets neither a record nor a question.
+  fresh()
+  const {keys}=ctx
+  ctx.afterRequest=()=>{ctx.keys=null}
+  await ctx.checkRecoverySetup(pass)
+  Object.assign(ctx,{keys,afterRequest:undefined})
+  assert.deepEqual(offers,[])
+  assert(!values.has(statusKey))
+  // Nothing on the service: offer the setup, but never over open work.
+  ctx.db.prepare('DELETE FROM password_recovery').run()
+  document.querySelector=()=>({})
+  await ctx.checkRecoverySetup(pass)
+  assert.deepEqual(offers,[])
+  document.querySelector=()=>null
+  await ctx.checkRecoverySetup(pass)
+  assert.deepEqual(offers,['migration'])
+})
+
 test('a damaged local status can be verified again before deletion',async()=>{
   const {ctx,rows,values,signIn,edits,remove,jobs}=await firstEnrollment()
   await ctx.panel.save(questions)
@@ -592,15 +640,18 @@ test('a rejected change cannot remove a replacement rotation for the same salt',
   assert.equal(values.get(key),replacement)
 })
 
+const owner='a'.repeat(64)
 test('a deletion that cannot start says why beside the buttons and deletes nothing',async()=>{
   const cases=[[{busy:true},'data',/Please wait/],[{deletionRunning:true},'data',/Please wait/],[{keys:null},'data',/Unlock your journal/],
     [{},'account',/no online account/],[{drive:true},'data',/menumoir\.weopendoers\.org.*Nothing was deleted/],
     [{drive:true},'account',/menumoir\.weopendoers\.org.*Nothing was deleted/],[{drive:true,official:true},'data',/Reconnect the original Google account.*Nothing was deleted/],
+    [{stopped:true},'data',/deletes your files in Google Drive.*Delete only from this browser/],[{stopped:true},'account',/deletes your files in Google Drive/],
+    [{},'browser',/Stop Drive sync/],[{drive:true},'browser',/Stop Drive sync/],
     [{status:'damaged'},'data',/check your recovery settings/]]
-  for(const [{drive,status,...state},kind,message] of cases){
+  for(const [{drive,stopped,status,...state},kind,message] of cases){
     const f=await fixture({enrolled:false}),{ctx,values}=f
-    if(drive){
-      ctx.snapshot=JSON.stringify({...JSON.parse(ctx.snapshot),mode:'drive'})
+    if(drive||stopped){
+      ctx.snapshot=JSON.stringify({...JSON.parse(ctx.snapshot),...(drive?{mode:'drive'}:{account:owner})})
       values.set(root,ctx.snapshot)
     }
     if(status)values.set(statusKey,status)
@@ -610,4 +661,32 @@ test('a deletion that cannot start says why beside the buttons and deletes nothi
     assert(ctx.notice.shown)
     assert.deepEqual([f.confirmations,f.jobs,values.get(root)],[[],[],ctx.snapshot])
   }
+})
+
+test('after Drive sync stops, the copy here can go alone and the full deletion still covers Drive',async()=>{
+  for(const official of [false,true]){
+    const f=await fixture({enrolled:false}),{ctx,values}=f
+    ctx.snapshot=JSON.stringify({...JSON.parse(ctx.snapshot),account:owner})
+    values.set(root,ctx.snapshot)
+    ctx.official=official
+    await ctx.confirmDeletion('browser')
+    assert.equal(f.confirmations[0].drive,false)
+    assert.equal(f.confirmations[0].driveStays,true)
+    assert.equal(f.confirmations[0].onlyHere,'2 meals are not in Google Drive')
+    assert.equal(f.confirmations[0].driveLost,'')
+    const {drive,driveStays,kind,phase,plans}=f.jobs[0]
+    assert.deepEqual([drive,driveStays,kind,phase,plans.length,plans[0].slot],[false,true,'data','browser',1,root])
+  }
+  const lost=await fixture({enrolled:false})
+  lost.ctx.snapshot=JSON.stringify({...JSON.parse(lost.ctx.snapshot),account:owner})
+  lost.values.set(root,lost.ctx.snapshot)
+  Object.assign(lost.ctx,{currentProof:()=>({lost:{kind:'gone'}}),lossWarning,savedMeals:()=>new Map([['a',{}]]),events:[]})
+  await lost.ctx.confirmDeletion('browser')
+  assert.equal(lost.confirmations[0].driveLost,'Your Drive copy is gone. Your 1 meal is only in this browser.')
+  const f=await fixture({enrolled:false}),{ctx,values}=f
+  ctx.snapshot=JSON.stringify({...JSON.parse(ctx.snapshot),account:owner})
+  values.set(root,ctx.snapshot)
+  Object.assign(ctx,{official:true,metadata:null})
+  await ctx.confirmDeletion('data')
+  assert.deepEqual([f.confirmations[0].drive,f.jobs[0].drive,f.jobs[0].phase],[true,true,'begin'])
 })

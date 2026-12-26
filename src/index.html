@@ -46,29 +46,34 @@
   <form class="panel" id="login">
     <div class="eyebrow"><i data-icon="ShieldCheck"></i> Encrypted journal</div>
     <h2 id="greeting">Set up your journal</h2>
+    <p id="loginNotice" role="status"></p>
     <label for="storage">Storage</label>
     <select id="storage"><option value="local">This browser only</option><option value="drive">Google Drive</option></select>
     <p class="hint" id="storageHint"></p>
     <button type="button" id="linkDrive" class="outline" hidden>Connect Google Drive</button>
     <button type="button" id="switchHome" class="link" hidden>Switch Google account</button>
     <button type="button" id="logoutHome" class="link" hidden>Log out</button>
-    <button type="button" id="previousHome" class="link" hidden>Back to saved journal</button>
+    <button type="button" id="previousHome" class="link" hidden></button>
     <p class="hint" id="linkStatus" role="status"></p>
+    <button type="button" id="putBack" class="primary wide" hidden>Put it back from Trash</button>
+    <button type="button" id="openHere" class="outline wide" hidden>Open the copy in this browser</button>
+    <p id="journalOwner" hidden></p>
     <div id="deviceEntry" hidden>
       <button type="button" id="deviceOpen" class="primary wide">Unlock with Face ID</button>
       <p class="hint">Tap to retry if Face ID doesn’t open.</p>
       <button type="button" class="link" id="usePass">Use Password</button>
     </div>
+    <p role="alert" class="error"></p>
+    <button type="button" id="loginUpdate" class="outline wide" hidden>Update Menumoir</button>
     <div id="secretFields"><label for="password">Password</label>
     <input id="password" name="passphrase" type="password" autocomplete="current-password" autocapitalize="none" spellcheck="false" minlength="6" aria-describedby="passHint">
     <p class="hint" id="passHint">Enter your Password or an older recovery key, including hyphens.</p></div>
     <p class="hint" id="createHint" hidden>Choose a Password to protect your journal.</p>
     <button type="button" class="link" id="recover" hidden>Forgot password?</button>
-    <p role="alert" class="error"></p>
     <button id="open" disabled class="primary wide">Open journal <i data-icon="ArrowRight"></i></button>
     <div id="deletionPending" hidden>
       <p id="deletionPendingMessage" class="hint" role="status"></p>
-      <button type="button" class="outline wide" id="deletionResume" aria-haspopup="dialog">View deletion status</button>
+      <button type="button" class="primary wide" id="deletionResume" aria-haspopup="dialog">Finish deleting</button>
     </div>
     <button type="button" id="adminLogin" class="link" hidden>Manage invitations</button>
     <button type="button" id="sample" disabled class="outline wide">Explore with sample meals</button>
@@ -88,16 +93,26 @@
   <div class="source-links"><!--CURRENT_SOURCE--></div>
 </section>
 <header></header>
-<section id="journal" hidden><div id="message" role="status"></div><div id="budgetNotice" hidden><span role="status"></span> <button type="button" class="link">Dismiss</button></div><div id="archiveWarning" role="status" hidden></div><div id="conflicts"></div></section>
+<section id="journal" hidden><section id="copyLost" role="alert" hidden><p id="copyLostText"></p>
+  <p id="copyLostHint" class="hint">Meals, goals and summaries come back. Saved chats, photos and API keys do not. Did you remove this journal on purpose? Then lock it instead.</p>
+  <button type="button" id="saveAgain" class="primary">Save this journal again</button>
+  <button type="button" id="lostBackup" class="primary">Open Backups &amp; export</button><p class="error"></p></section><section id="driveLost" role="alert" hidden><p id="driveLostText"></p>
+  <p id="driveLostHint" class="hint">Did you delete it on purpose? Then stop Drive sync in Settings → Storage &amp; sync.</p>
+  <button type="button" id="repairDrive" class="primary"></button><p class="error"></p></section><div id="message" role="status"></div><div id="budgetNotice" hidden><span role="status"></span> <button type="button" class="link">Dismiss</button></div><div id="archiveWarning" role="status" hidden></div><div id="conflicts"></div></section>
 <main></main><dialog></dialog><div id="toast" role="status"></div>
 <dialog id="autoNotice" aria-labelledby="autoTitle">
   <form method="dialog">
     <h2 id="autoTitle">Automatic Yummary</h2>
-    <p id="autoInfo"></p>
-    <label class="trust"><input id="autoAccept" type="checkbox" aria-describedby="autoDisclosure"> Auto-generate AI summaries</label>
+    <p id="autoState"></p>
+    <p id="autoSummary"></p>
+    <details>
+      <summary>All details</summary>
+      <p class="hint" id="autoInfo"></p>
+      <p class="hint" id="autoDisclosure"></p>
+    </details>
+    <label class="trust"><input id="autoAccept" type="checkbox" autofocus aria-describedby="autoSummary autoDisclosure"> Auto-generate AI summaries</label>
     <div id="autoRemember" hidden></div>
-    <p class="hint" id="autoDisclosure"></p>
-    <p class="hint">Automatic requests run while the journal is open. Change this anytime in Yummary → Schedule.</p>
+    <p class="hint">Change this anytime in Yummary → Schedule.</p>
     <button type="submit" value="save" class="primary wide">Save and continue</button>
     <button type="submit" value="local" class="link">Keep local summaries only</button>
   </form>
@@ -132,6 +147,7 @@
       <label for="target">Journal location</label>
       <select id="target"><option value="local">This browser only</option><option value="drive">Google Drive</option></select>
       <p class="hint" id="journalSize"></p>
+      <p id="onlyHere" role="status"></p>
       <p class="hint" id="switchHint"></p>
       <button class="outline" type="button" id="linkSettings" hidden>Connect Google Drive</button>
       <p id="settingsStatus" role="status" class="hint"></p>
@@ -147,6 +163,7 @@
         <p id="driveProof"></p>
         <div class="row">
           <a id="driveFolder" target="_blank" rel="noopener noreferrer" hidden>Open in Google Drive ↗</a>
+          <button type="button" id="repairHere" class="primary" hidden></button>
           <button type="button" id="verifyDrive" class="outline">Sync now</button>
         </div>
         <p id="migrationNote" hidden>Encrypted history copied and verified. Your original hidden files are still in Drive.</p>
@@ -180,6 +197,7 @@
       <section aria-label="Maximum Privacy">
         <label class="trust"><input type="checkbox" id="maximumPrivacy" aria-describedby="maximumScope maximumStatus"> Maximum Privacy</label>
         <p id="maximumStatus" role="status"></p>
+        <p role="alert" id="maximumError"></p>
         <p id="maximumScope" class="hint">Keep new journal entries in this browser and review every AI request.</p>
         <details>
           <summary>What Maximum Privacy changes<i data-icon="ChevronDown"></i></summary>
@@ -194,7 +212,6 @@
           <div><label class="trust"><input type="checkbox" id="maximumPhotos"> Resume previous photo cache settings</label></div>
           <div><label class="trust"><input type="checkbox" id="maximumKeys"> Allow API key sync when connected to Drive</label></div>
         </div>
-        <p role="alert" id="maximumError"></p>
       </section>
       <details id="deviceOptions">
         <summary>Device lock options<i data-icon="ChevronDown"></i></summary>
@@ -283,6 +300,7 @@
           <summary>Keys &amp; account access<i data-icon="ChevronDown"></i></summary>
           <p>Lock, log out or reload to clear keys in use. If you chose to save a key in this browser or sync it to Drive, it can load again after unlock. Use Provider &amp; model to remove each saved copy. Older revisions and other devices can retain copies. Revoke exposed keys at the provider.</p>
           <p>Manage security questions under Google recovery. Earlier backups may still open with old credentials. Logging out removes saved access here. It leaves the journal, Google sign-in and system passkey in place.</p>
+          <p>While this browser holds two or more journals, it keeps a shortened Google address for each Google Drive journal, such as se…@example.org. The locked page shows it. Log out keeps it, because the journal stays. It is removed with the journal, or when only one journal is left.</p>
           <div data-privacy-tools="aiSettings"></div>
         </details>
         <details>
@@ -315,6 +333,7 @@
         <h3>Data &amp; account</h3>
       <div class="privacy-links">
         <button type="button" id="deletePersonalData" aria-haspopup="dialog"><i data-icon="Trash2"></i>Delete all personal data<i data-icon="ChevronRight"></i></button>
+        <button type="button" id="deleteBrowserCopy" aria-haspopup="dialog" hidden><i data-icon="Trash2"></i>Delete only from this browser<i data-icon="ChevronRight"></i></button>
         <button type="button" id="deleteAccount" aria-haspopup="dialog"><i data-icon="Trash2"></i>Delete account<i data-icon="ChevronRight"></i></button>
       </div>
       <p id="deletionNotice" class="error" role="alert"></p>
@@ -369,6 +388,7 @@
         <p>AI estimates nutrients from a meal photo or description. It is optional. You can log meals by hand and set up AI later in Settings.</p>
         <button type="button" class="outline wide" id="skipAI">Continue without AI</button>
       </div>
+      <p id="aiReason" role="status"></p>
       <div id="keyHelp" class="hint" hidden>
         <p>An API key is a private code that lets Menumoir use your own account with an AI provider. The provider charges that account for use.</p>
         <p>Get a key from <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener noreferrer">OpenAI</a> or <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google Gemini</a>. Then choose the same provider below and paste your key.</p>
@@ -376,12 +396,13 @@
       <label for="provider">AI provider</label>
       <select id="provider"><option value="none">Manual only</option><option value="openai">OpenAI API</option><option value="gemini">Google Gemini API</option></select>
       <label class="trust" id="memberChoice" hidden><input type="checkbox" id="useBenefit"> Use VIP OpenAI quota</label>
-      <p class="hint" id="aiCost">Chat sends directly unless Maximum Privacy is on. Other manual requests ask first unless you choose “Don’t ask again”. AI requests can use API credits or VIP quota. Usage &amp; cost saves request metadata in your encrypted journal, including for temporary chats.</p>
+      <p class="hint" id="aiCost">Chat sends directly unless Maximum Privacy is on. Other manual requests ask first unless you choose “Don’t ask again”. AI requests can cost money. They use your API key, or VIP access if you have it. Usage &amp; cost keeps a record of each request, such as its date, model and cost, in your encrypted journal. This includes temporary chats, but never what they say.</p>
       <p id="model" class="hint"></p>
       <p id="aiStatus" role="status" class="hint"></p>
       <p class="hint" id="lastUsage"></p>
       <div id="keyBox" hidden><label id="apiKeyLabel" for="apiKey">OpenAI API key</label>
-        <input type="password" id="apiKey" autocomplete="off" placeholder="sk-…">
+        <input type="password" id="apiKey" autocomplete="off" placeholder="sk-…" enterkeyhint="done" aria-describedby="apiKeyError">
+        <p id="apiKeyError" class="error" role="alert"></p>
         <div class="key-privacy">
           <strong>Your key, your control.</strong>
           <p>Your API key is sent directly to your AI provider. OpenDoers does not store it. You can save it encrypted in this browser or choose Google Drive separately.</p>
@@ -406,15 +427,16 @@
         </div>
         <p class="hint">A higher thinking level can help with hard questions. It takes longer and can cost more. Set individual models and the Yummary schedule under AI features.</p>
       </div>
+      <button type="button" class="outline" id="editKey" hidden>Replace key</button>
+      <button type="button" class="outline" id="forget" hidden>Forget tab key</button>
+      <button type="button" class="outline" id="forgetDeviceKey" hidden>Remove browser key</button>
+      <button type="button" class="outline" id="forgetDriveKey" hidden>Remove Drive key</button>
+      <!-- Last, so the next step takes the place of Use key instead of a button that removes the key. -->
       <div id="checkBox" hidden>
         <p class="hint">Test with a fictional banana. No meal is saved.</p>
         <button type="button" class="outline" id="testKey">Test API</button>
         <p role="status" id="checkResult"></p>
       </div>
-      <button type="button" class="outline" id="editKey" hidden>Replace key</button>
-      <button type="button" class="outline" id="forget" hidden>Forget tab key</button>
-      <button type="button" class="outline" id="forgetDeviceKey" hidden>Remove browser key</button>
-      <button type="button" class="outline" id="forgetDriveKey" hidden>Remove Drive key</button>
       <button type="button" class="primary wide" id="finishAISetup" hidden>Back to journal</button>
     </section>
     <section id="guidanceSettings" data-category="intelligence" data-title="Meal guidance" data-symbol="Utensils" hidden>
@@ -495,9 +517,10 @@
   <p class="error" role="alert"></p>
   <button type="button" class="outline" id="feedbackDone" data-close hidden>Done</button>
 </dialog>
-<dialog id="dataDeletion" aria-labelledby="deletionTitle" aria-describedby="deletionDescription">
+<dialog id="dataDeletion" aria-labelledby="deletionTitle" aria-describedby="deletionDescription deletionBackup">
   <h2 id="deletionTitle"></h2>
   <p id="deletionDescription"></p>
+  <p id="deletionBackup">To keep a copy, choose Cancel and save a backup in Settings → Backups &amp; export first.</p>
   <p id="deletionAccountLabel" class="hint" hidden></p>
   <p id="deletionNetwork" class="hint" hidden></p>
   <div id="deletionVerification" hidden>
@@ -528,10 +551,11 @@
 <dialog id="restore" aria-labelledby="restoreTitle">
   <form id="restoreForm">
     <h2 id="restoreTitle">Import encrypted backup</h2>
+    <p id="restoreFile"></p>
     <div id="restoreFields">
       <label for="restorePass">Backup Password or recovery key</label>
       <input id="restorePass" type="password" autocomplete="off" required autofocus>
-      <p>Use the original Password or recovery key for this file. Review the changes before merging.</p>
+      <p>Use the original Password or recovery key for this file. You can review what it adds first.</p>
     </div>
     <p id="restorePreview" role="status"></p>
     <p class="error" role="alert"></p>
@@ -609,7 +633,7 @@
     <div id="recoveryErase" hidden>
       <button type="button" id="recoveryDownload" class="outline wide">Download encrypted copy</button>
       <p id="recoveryDownloaded" class="hint" role="status"></p>
-      <label class="trust"><input type="checkbox" id="recoveryConsent"> Erase the locked journal and its saved chats and photos from this browser</label>
+      <label class="trust"><input type="checkbox" id="recoveryConsent"> <span id="recoveryConsentText"></span></label>
     </div>
     <div id="recoveryVerify" hidden>
       <label for="recoveryPassword">Current Password</label>
@@ -626,6 +650,7 @@
     <button type="button" id="addQuestion" class="outline wide" hidden>Add a question</button>
     <p id="recoveryError" class="error" role="alert"></p>
     <button type="submit" id="recoveryNext" class="primary wide" hidden></button>
+    <button type="button" class="link" id="recoveryUnanswered" hidden>I don’t know the answer</button>
   </form>
 </dialog>
 <dialog id="protect" aria-labelledby="protectionTitle">
@@ -635,7 +660,8 @@
     <p id="rotationNote" class="hint" hidden>Sync and back up your devices first. Old backups still need their original Password or recovery key. Set up Face ID again after the change. Re-enter any API keys you saved in this browser.</p>
     <div id="currentBox" hidden>
       <label for="currentPass">Current Password</label>
-      <input id="currentPass" name="currentPassphrase" type="password" autocomplete="current-password" autocapitalize="none" spellcheck="false">
+      <input id="currentPass" name="currentPassphrase" type="password" autocomplete="current-password" autocapitalize="none" spellcheck="false" aria-describedby="currentError">
+      <p id="currentError" class="field-error" role="alert"></p>
     </div>
     <div>
       <label for="newPass">New Password</label>
@@ -656,6 +682,8 @@
   <div class="caption"><h2 id="installTitle">Install Menumoir</h2><button type="button" class="ib" data-close aria-label="Close"><i data-icon="X"></i></button></div>
   <div id="installContent">
     <p role="status" id="installStatus">Preparing offline access…</p>
+    <button type="button" class="primary" id="reloadNow" hidden>Reload now</button>
+    <p role="alert" id="reloadRefused" class="error"></p>
     <section id="appUpdates" hidden aria-label="App updates">
       <div id="updateProgress" hidden>
         <span role="status" id="updatePhase"></span> <span id="updateCount"></span>

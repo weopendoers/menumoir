@@ -4,12 +4,13 @@ import {bar,groupOptions,icon} from './ui.mjs'
 import {nutrientProgress} from './nutrient-progress.mjs'
 
 const icons={kcal:'Flame',protein:'Drumstick',carbs:'Wheat',fat:'Droplet',water:'Droplet',caffeine:'Coffee'}
-function progressBar(progress,color){
-  return progress.percent==null?'':bar(progress.percent,color,progress.partial)
+// One color for every amount. Only a limit that was passed looks different.
+function progressBar(progress,color='var(--metric-1)'){
+  return progress.percent==null?'':bar(progress.percent,progress.over?'var(--high)':color,progress.partial)
 }
 
-function progressDetails({difference,coverage}){
-  return (difference?'<small class="progress-difference">'+difference+'</small>':'')+
+function progressDetails({difference,coverage,over}){
+  return (difference?'<small class="progress-difference'+(over?' over-limit">'+icon('CircleAlert',14):'">')+difference+'</small>':'')+
     (coverage?'<small class="progress-coverage">'+coverage+'</small>':'')
 }
 
@@ -21,11 +22,11 @@ export function highlights(rows,goals,{primary,secondary}){
       <span style="color:${color}">${icon(icons[k]||'Leaf',main?21:17)}</span>${n.name}</button>`
     if(main)return `<div class="energy">${label}
       <div class="big${amount.length>6?' compact':''}">${amount} <span>${n.unit}</span></div>
-      ${progressBar(progress,color)}<button data-do="goals" class="ref">${caption||'Set daily target'} ${icon('Settings2',14)}
+      ${progressBar(progress)}<button data-do="goals" class="ref">${caption||'Set daily target'} ${icon('Settings2',14)}
       ${percent==null||percent>100?'':'<b>'+Math.round(percent)+'%'+(progress.partial?' recorded':'')+'</b>'}</button>${progressDetails(progress)}</div>`
     return `<div class="secondary-progress"><div class="macro${n.name.length>12||amount.length>6||n.kind?' long-metric':''}">${label}
       <span class="metric-amount"><strong>${amount}</strong> ${n.unit}</span></div>
-      ${progressBar(progress,color)}${caption?'<small class="target-caption">'+caption+'</small>':''}${progressDetails(progress)}</div>`
+      ${progressBar(progress)}${caption?'<small class="target-caption">'+caption+'</small>':''}${progressDetails(progress)}</div>`
   }
   return `<section class="hero">
     <button class="link customize" data-do="customize" aria-haspopup="dialog">${icon('Settings2',16)}Customize</button>
@@ -55,7 +56,7 @@ export function selectMetric(keys,index,key){
   return next
 }
 
-export function customize({overview,trends,sample,modal,dialog,api,refresh,toast}){
+export function customize({overview,trends,sample,modal,dialog,api,refresh,toast,track}){
   const current=trends||overview,section=trends?'Trends':'Overview'
   const keysOf=layout=>trends?[...layout]:ordered(layout)
   const name=k=>k==='count'?'Meal count':N[k].name
@@ -77,6 +78,9 @@ export function customize({overview,trends,sample,modal,dialog,api,refresh,toast
   const form=dialog.querySelector('form'),slots=form.querySelector('.layout-slots')
   const save=form.querySelector('[type=submit]')
   save.disabled=conflict
+  const initial=keys.join()
+  track(()=>keys.join()!==initial||conflict&&!save.disabled,()=>form.inert,
+    {detail:'Your unsaved layout changes will be lost.'})
   function paint(focus){
     const remaining=Object.keys(N).filter(k=>!keys.includes(k))
     const count=trends&&!keys.includes('count')
@@ -136,6 +140,7 @@ export function customize({overview,trends,sample,modal,dialog,api,refresh,toast
       const layout=trends?keys:{primary:keys[0],secondary:keys.slice(1,4),additional:keys.slice(4)}
       await api(trends?'trends':'overview',{previous:current.revisions,layout})
       if(!form.isConnected||!dialog.open)return
+      track(null)
       dialog.close()
       await refresh(true)
       document.querySelector(trends?'[data-do=customize-trends]':'[data-do=customize]')?.focus({preventScroll:true})

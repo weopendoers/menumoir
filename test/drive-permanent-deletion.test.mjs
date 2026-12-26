@@ -193,17 +193,9 @@ test('deletion and account recreation reuse one publisher without touching sibli
   assert.equal(m.files.has(before.anchor),false)
   assert.deepEqual(m.files.get(original.id),original)
   assert.deepEqual(m.files.get(sibling.id),sibling)
-  // Reconnecting the same account may require granting access again.
-  m.files.delete(original.id)
-  let selected=0
-  const api=m.client(1,async()=>{
-    selected++
-    m.files.set(original.id,structuredClone(original))
-    return original.id
-  })
+  const api=m.client(1,async()=>assert.fail('The folder is still there'))
   const after=await api.sync(state)
   const again=await m.client(1).sync({...state,anchor:after.anchor})
-  assert.equal(selected,1)
   assert.equal(again.verified.folder,after.verified.folder)
   assert.notEqual(after.anchor,before.anchor)
   assert.notEqual(after.verified.folder,before.verified.folder)

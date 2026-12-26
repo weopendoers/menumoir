@@ -302,6 +302,14 @@
       "changes": "In Settings → Privacy & Security → Usage counts, review Basic usage counts and Return visits. Turning off basic counts stops both.",
       "privacy": "Basic counts can start on for new journals in parts of the US. Skip them at setup. Existing journals with sharing off stay off. Return visits still need permission. Counts exclude journal content and identifiers.",
       "cost": "Usage counts use a small amount of network data and no AI credits or VIP quota."
+    },
+    {
+      "version": 40,
+      "displayVersion": "2",
+      "title": "Menumoir stays connected and keeps your journal safer",
+      "changes": "Menumoir makes its Google Drive folders by itself again. There is nothing to create or choose. Google Drive stays connected after you unlock, until you log out. If your Drive copy is lost, Menumoir says how many meals are only in this browser and can make a new copy when you agree. It asks before opening another Google account’s journal or joining two journals. Forgot the Password of a synced journal? See whether it can be reset, or start again. Search meals and chats by words in any order, dates or weekdays. Daily targets accept a range for most nutrients. Automatic summaries wait on the Yummary page instead of interrupting. Pressing Back twice no longer risks losing a typed meal.",
+      "privacy": "The Drive connection is stored encrypted and works only after you unlock. Log out on shared computers. With two or more journals in one browser, the locked page shows a shortened Google address, such as se…@example.org. Cached photos stay after a Password change, encrypted with the new key. In a new browser, Menumoir checks with its recovery service whether security questions are set up. Capitals and extra spaces in answers no longer matter. You can delete a journal only from this browser and keep your Drive files.",
+      "cost": "No new charges. Before you send an AI request, Menumoir can show a rough cost, including photos. Automatic AI summaries stay off until you approve them. Your provider still charges for the AI requests you send."
     }
   ]
 }

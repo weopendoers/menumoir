@@ -53,11 +53,11 @@ node scripts/read-backup.mjs chats /path/to/history.chats.enc --write-json /priv
 
 ## Restore into a separate browser
 
-Use a fresh profile at the hosted app or in the isolated rehearsal with fictional data. On the welcome screen, expand **Restore a local backup**, choose **Create journal for restore**. Set a new journal Password for this browser. Keep the original key or Password to open the backup. Keep the original installation intact. In **Settings → Backups & export**, use **Import backup → Review backup → Merge backup** for journal files. If the preview shows recovered follow-up details, check the affected meals and their saved manual protections after reopening. Verify meals, pending entries, goals, daily totals, reports and conflicts. Check the imported schedule before enabling any paid AI.
+Use a fresh profile at the hosted app or in the isolated rehearsal with fictional data. On the welcome screen, expand **Restore a local backup**, choose **Create journal for restore**. Set a new journal Password for this browser. Keep the original key or Password to open the backup. Keep the original installation intact. In **Settings → Backups & export**, use **Import backup → Review backup → Add to journal** for journal files. If the preview shows recovered follow-up details, check the affected meals and their saved manual protections after reopening. Verify meals, pending entries, goals, daily totals, reports and conflicts. Check the imported schedule before enabling any paid AI.
 
 Use **Import chats → Review backup → Merge chats** for conversations. Compare the counts and the destination shown. Cancel if anything looks unexpected. If needed, increase **Chat history → Save conversations** before merging. The default is five. Deleted IDs prevent an older backup from reviving conversations. Review an older copy separately using the offline reader if you need to see its text. Importing into a journal with chat sync enabled propagates changes and deletions to Drive. Browser-only imports stay local until you enable chat sync.
 
-Lock, reload and unlock with the new journal Password. Compare the same records again. Import the same files a second time and expect no additions. A failed local write, changed tab or changed preview calls for a fresh review. Keep backups and free space elsewhere if storage runs low. The file limit is 96 MiB. Drive chat sync has a smaller 3,500,000-byte limit.
+Lock, reload and unlock with the new journal Password. Compare the same records again. Import the same files a second time and expect no additions. A failed local write, changed tab or changed preview calls for a fresh review. Keep backups and free space elsewhere if storage runs low. The file limit is 96 MiB, or 192 MiB for a locked copy of a large journal. Drive chat sync has a smaller 3,500,000-byte limit.
 
 ## Understand the formats
 
@@ -66,12 +66,29 @@ Lock, reload and unlock with the new journal Password. Compare the same records 
 | File | Contents and limits |
 | --- | --- |
 | Journal v1 `.enc` | Full revision history, including edits, deletions, settings, drafts, reports and usage metadata. Each revision has an immutable `rev`, stable record `id`, `parents`, `edited` and `value`. A null value marks deletion. Conflicting heads stay out of totals until resolved. |
+| Locked copy of a large journal `.enc` | Made only by **Forgot password? → Download encrypted copy** when the browser keeps the journal in blocks, above about 2 MB. Holds the same history, still encrypted with the forgotten Password. See [the block format](#locked-copy-of-a-large-journal). |
 | Journal JSON | Current resolved `entries`, `units`, `goalNote`, `goals`, `reportSchedule`, `reports` and optional `aiUsage`. Omits drafts, incompatible items, layout, history and deleted records. Meal CSV is a spreadsheet view with units in headers and no stable IDs. Use JSON for joins. |
 | Chat v1 `.chats.enc` and chat JSON | Saved `chats` with IDs, titles, selection settings (`choice`), activity times and `turns`. Each turn carries its ID, time, question (`text`), answer, photo count and optional stopped flag. Older histories can have sequence numbers in place of millisecond timestamps. `deleted` contains IDs only. The file records the source limit, while import preserves the destination limit. |
 
 Match selected meal IDs in `choice.ids` with `entries[].id`. A deleted or absent meal can leave a selection without a match. Use `local` with `offset` for the instant and `zone` for the recorded time zone. A missing or unknown offset can leave a repeated local hour ambiguous. Match `nutrients` keys to `units[key].unit`. Absent or null amounts are unknown. Zero is a measurement. The [round-trip test](../test/chat-backup.test.mjs) reconstructs two selected breakfasts totaling 52 kcal across a repeated clock hour.
 
 Both encrypted files use the existing [v1 envelope](../src/core.mjs) with separate authenticated purposes for the [journal](../src/journal-backup.mjs) and [chats](../src/chat-backup.mjs). Chat import merges immutable turns by ID, rejects contradictory turn contents and uses independent rename and selection timestamps. Deletions win. Neither backup includes device trust, recovery material, saved API credentials, temporary conversations or photos. Text may describe images or contain anything you wrote. Usage metadata for temporary requests stays in the journal. Readable exports cannot restore revision history.
+
+### Locked copy of a large journal
+
+The app cannot join the encrypted blocks of a locked journal into one v1 file without its Password. It copies them as they are into one JSON object. **Forgot password? → Restore a backup**, **Import backup** and `read-backup.mjs journal` accept the file with the Password that was in use when it was made. An unlocked journal of any size still exports the v1 file.
+
+| Field | Meaning |
+| --- | --- |
+| `type` | `menumoir-journal-blocks-v1` |
+| `count`, `size` | Number of blocks, and the total characters of the index and all block texts |
+| `hash` | SHA-256 in hex of the UTF-8 JSON array `[type, index, size, [[id, hash], ...]]`, with the blocks in file order |
+| `index` | A v1 envelope as text, sealed for `Menumoir:journal-index:v1`. It decrypts to an ordered list of `{id, count, size}` |
+| `blocks` | `{id, hash, data}`, sorted by `id`. `hash` is the SHA-256 of `data`, a v1 envelope as text sealed for `Menumoir:journal-part:v1:` followed by its `id` |
+
+The file contains no key, Password, account or readable record. Block count, sizes and random IDs are visible. Readers check the limits, fields, order, count and every hash before trying the Password, then decrypt the index and its blocks in index order. Blocks the index does not name are leftovers of earlier saves or another local copy with the same key. They are ignored.
+
+Versions without this format refuse the file as a wrong or invalid backup and change nothing. Use a current version or the reader above. Keep a copy of the source with the file if you plan to store it for long.
 
 ## Stop using a host
 

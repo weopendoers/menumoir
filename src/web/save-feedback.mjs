@@ -10,7 +10,7 @@ function storageFeedback(sync){
       'Reconnect Drive in Settings → Storage & sync.':'Drive sync pending.'
     case 'offline':return 'Offline. Drive sync resumes when connected.'
     case 'failed':return 'Drive sync failed. Open Settings → Storage & sync.'
-    case 'blocked':return 'Another tab changed the journal. Lock and reopen before editing.'
+    case 'blocked':return sync.message
     default:return 'Couldn’t check storage status.'
   }
 }

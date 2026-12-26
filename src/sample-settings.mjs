@@ -1,3 +1,4 @@
+import {deviceName} from './device-name.mjs'
 import {showPasswords} from './show-password.mjs'
 import {providerFor} from './api.mjs'
 import {showReviewSettings} from './review-settings.mjs'
@@ -109,7 +110,7 @@ export function sampleSettings(store,chat){
   $('recoveryStatus').textContent='Sample only'
   privacyShortcuts(settings.go)
   for(const [id,status] of Object.entries({
-    yourData:'In memory',privacyPanel:'Face ID off',featureSettings:'On demand',
+    yourData:'In memory',privacyPanel:deviceName+' off',featureSettings:'On demand',
     usageSettings:'$0.00',reviewSettings:'Ask every time',repairSettings:'Local only',processingSettings:'Unavailable',
     photoSettings:'0 MB',offlineSettings:'Online only'
   }))settings.status(id,status)

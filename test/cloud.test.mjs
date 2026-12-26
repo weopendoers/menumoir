@@ -1,10 +1,11 @@
-import {authorizedDrive,publisher,insert,listing} from './drive-fixture.mjs'
+import {authorizedDrive,publisher,insert,listing,describeFile} from './drive-fixture.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {exchange} from '../src/offline-auth.mjs'
 import {drive} from '../src/drive.mjs'
 import {scheduleConsent} from '../src/ai-privacy.mjs'
 import {openAI} from '../src/openai.mjs'
-import {derive,material,importMaterial,change,seal,openJournalFile,sameHistory,summary} from '../src/core.mjs'
+import {derive,mergeHistory,material,importMaterial,change,seal,openJournalFile,sameHistory,summary} from '../src/core.mjs'
 
 const local='2026-12-19T09:15'
 const meal={name:'Synthetic oats',local,zone:'UTC',amounts:{kcal:185},notes:'Fictional',source:'manual'}
@@ -16,7 +17,7 @@ const food=crypto.randomUUID()
 function mock(beforePatch){
   const files=authorizedDrive(),sessions=[],uploads=[],downloads=[]
   let pending
-  let fail=0,lostReply=false
+  let fail=0,lostReply=false,onRequest
   function saved(id,body){
     if(files.get(id).appProperties?.role==='journal'){
       uploads.push({id,bytes:body.length})
@@ -33,6 +34,13 @@ function mock(beforePatch){
     if(url.includes('/about?'))return Response.json({user:{permissionId:'synthetic-owner'}})
     const u=new URL(url),id=u.pathname.split('/').pop()
     assert.equal(u.origin,'https://www.googleapis.com')
+    await onRequest?.(opts.method||'GET',u,opts.body)
+    if(u.pathname.startsWith('/drive/v3/files/')&&!files.has(id))return new Response('',{status:404})
+    if(opts.method==='DELETE'){files.delete(id);return new Response(null,{status:204})}
+    if(opts.method==='PATCH'&&!u.pathname.startsWith('/upload/')&&!u.searchParams.has('addParents')){
+      describeFile(files.get(id),JSON.parse(opts.body))
+      return Response.json({id})
+    }
     if(opts.method){
       assert(!opts.body.includes(meal.name)&&!opts.body.includes(pass))
       if(u.searchParams.get('uploadType')==='resumable'&&opts.method!=='PUT'){
@@ -77,10 +85,11 @@ function mock(beforePatch){
       if(file.appProperties?.role==='journal')downloads.push({id,bytes:file.contents.length})
       return new Response(file.contents,{headers:{etag:'"'+file.version+'"'}})
     }
+    if(id!=='files')return Response.json({id,trashed:!!files.get(id).trashed})
     return Response.json({files:listing(files,u)})
   }
   const client=chooseParent=>{const api=drive(request,undefined,chooseParent);api.authorize('testing',3600);return api}
-  return {files,client,sessions,uploads,downloads,fail:n=>{fail=n},loseReply:()=>{lostReply=true}}
+  return {files,client,sessions,uploads,downloads,fail:n=>{fail=n},on:fn=>{onRequest=fn},loseReply:()=>{lostReply=true}}
 }
 
 const changesFile=(m,writer)=>[...m.files.values()].find(f=>f.appProperties?.writer===writer+'-tail')
@@ -469,14 +478,248 @@ test('migration verifies one visible merged copy, keeps hidden history, and sepa
   assert.equal((await client().credentialSnapshot(unlocked.keys)).values.gemini,'fake-provider-key')
 })
 
+test('a missing folder is named after what is really in Trash, never as an unchanged local copy',async()=>{
+  const {files,client}=mock(),a=client(),A=initial()
+  Object.assign(A,await a.sync(A))
+  const root=files.get(A.verified.folder),parent=files.get(root.parents[0]),journal=files.get(A.anchor)
+  const inside=[...files.values()].filter(f=>f.parents?.[0]===root.id)
+  // An older folder in Trash with the same marker must not be blamed.
+  files.set('old',{...journal,id:'old',trashed:true,explicitlyTrashed:true})
+  const trash=(list,explicit)=>{for(const f of list)Object.assign(f,{trashed:true,explicitlyTrashed:explicit})}
+  const said=async()=>(await a.sync(A).then(()=>'',error=>error.message))
+  trash([root],true)
+  trash(inside,false)
+  assert.equal(await said(),'The Menumoir folder is in Trash in Google Drive.')
+  trash([parent],true)
+  trash([root],false)
+  assert.equal(await said(),'The OpenDoers folder is in Trash in Google Drive.')
+  for(const f of [root,...inside])files.delete(f.id)
+  parent.trashed=false
+  assert.equal(await said(),'The Menumoir copy in Google Drive is gone. It is not in Trash.')
+})
+
+// A folder that was deleted for good takes everything inside along. The hidden
+// links and settings of the account stay.
+function wipe(files){
+  for(const file of [...files.values()])if(file.parents?.[0]!=='appDataFolder'&&file.name!=='OpenDoers')files.delete(file.id)
+}
+const failed=run=>run.then(()=>assert.fail('It must not go on'),error=>error)
+const others=['Rice','Soup'].map(name=>change([],crypto.randomUUID(),{...meal,name}))
+async function twoDevices(){
+  const m=mock(),A={...initial(),account:''},a=m.client()
+  A.account=(await a.identity()).id
+  A.events=[change([],food,meal)]
+  Object.assign(A,await a.sync(A))
+  const B={...initial(),account:A.account,anchor:A.anchor,events:A.events},b=m.client()
+  await b.sync(B)
+  return {...m,A,a,B,b}
+}
+
+test('a folder that is gone for good is made again only after a yes, with every meal, and says so once',async()=>{
+  const {files,A,a,client}=await twoDevices(),before=A.anchor
+  A.events=[...A.events,others[0]]
+  wipe(files)
+  const kept=structuredClone(files)
+  const error=await failed(a.sync(A))
+  assert.deepEqual(error.gone,{all:true,ids:[before]})
+  assert(error.missing&&!error.retryable)
+  assert.deepEqual(files,kept,'Nothing is written before the person agrees')
+  a.acceptGone(error.gone.ids)
+  const made=await a.sync(A)
+  assert.notEqual(made.anchor,before)
+  assert.equal(made.events.length,2)
+  const fresh=await client().inspect(pass)
+  assert(sameHistory(fresh.events,A.events))
+  assert.deepEqual([...files.values()].filter(f=>f.appProperties?.role==='reference').map(f=>f.appProperties.journal),[made.anchor],'The stale link is gone')
+  Object.assign(A,made)
+  await a.sync(A)
+})
+
+test('a device that returns later adds its own meals to the new copy',async()=>{
+  const {files,A,a,B,b}=await twoDevices()
+  B.events=[...B.events,others[1]]
+  wipe(files)
+  a.acceptGone((await failed(a.sync(A))).gone.ids)
+  Object.assign(A,await a.sync(A))
+  Object.assign(B,await b.sync(B))
+  assert.equal(B.anchor,A.anchor)
+  assert.equal(B.events.length,2)
+  assert.equal((await a.sync(A)).events.length,2)
+})
+
+test('another account, or a journal with another Password, never takes over a linked one',async()=>{
+  const {files,A,a,B,b,client}=await twoDevices()
+  B.events=[...B.events,others[1]]
+  wipe(files)
+  const c=client(),other=await derive('Another fictional one')
+  c.acceptGone((await failed(c.account())).gone.ids,{newJournal:true})
+  const made=await c.sync({events:[],keys:other,writer:crypto.randomUUID(),check,expected:[]})
+  const kept=structuredClone(files)
+  const error=await failed(b.sync(B))
+  assert(error.other)
+  assert.match(error.message,/another journal with its own Password/)
+  assert.deepEqual(files,kept)
+  // With the new Password, the person can join both.
+  const joined=await b.sync({...B,pass:'Another fictional one'})
+  assert.equal(joined.events.length,2)
+  assert.equal(joined.keys.salt,other.salt)
+  assert.equal(joined.anchor,made.anchor)
+  await assert.rejects(client().sync({...A,account:'0'.repeat(64)}),/does not contain the linked journal/)
+  await assert.rejects(client().sync({...A,account:undefined}),/does not contain the linked journal/)
+})
+
+test('an interrupted rebuild goes on, on this device or another',async()=>{
+  for(const [method,role] of [['POST','root'],['POST','journal'],['POST','reference'],['DELETE','']]){
+    const {files,A,a,B,b,on}=await twoDevices()
+    B.events=[...B.events,others[1]]
+    A.events=[...A.events,others[0]]
+    wipe(files)
+    a.acceptGone((await failed(a.sync(A))).gone.ids)
+    on((verb,url,body)=>{if(verb===method&&(!role||body?.includes('"role":"'+role+'"')))throw Error('Connection lost')})
+    assert.equal((await failed(a.sync(A))).retryable,true,role||method)
+    on()
+    // The other device may arrive first. It asks too, unless the copy is complete.
+    const second=await b.sync(B).catch(async error=>{
+      assert(error.gone,role||method)
+      b.acceptGone(error.gone.ids)
+      return b.sync(B)
+    })
+    Object.assign(B,second)
+    Object.assign(A,await a.sync(A))
+    Object.assign(B,await b.sync(B))
+    assert.equal(A.events.length,3)
+    assert(sameHistory(A.events,B.events))
+    assert.equal([...files.values()].filter(f=>f.appProperties?.role==='root').length,1)
+  }
+})
+
+test('two devices that rebuild at the same moment end with one folder and every meal',async t=>{
+  // Two devices do not share the lock that two tabs have.
+  Object.defineProperty(navigator,'locks',{value:undefined,configurable:true})
+  t.after(()=>delete navigator.locks)
+  const {files,A,a,B,b,on}=await twoDevices()
+  A.events=[...A.events,others[0]]
+  B.events=[...B.events,others[1]]
+  wipe(files)
+  for(const [api,journal] of [[a,A],[b,B]])api.acceptGone((await failed(api.sync(journal))).gone.ids)
+  // Neither sees the other's folder before it makes its own.
+  let waiting=0,release
+  const both=new Promise(resolve=>{release=resolve})
+  on(async(verb,url,body)=>{
+    if(verb!=='POST'||!body.includes('"role":"root"'))return
+    if(++waiting===2)release()
+    await both
+  })
+  const results=await Promise.allSettled([a.sync(A),b.sync(B)])
+  on()
+  for(const {status,reason} of results)if(status==='rejected')assert(reason.retryable||/setup changed|Multiple/.test(reason.message),reason.message)
+  assert([...files.values()].filter(f=>f.appProperties?.role==='root').length<=1)
+  for(let i=0;i<2;i++)for(const [api,journal] of [[a,A],[b,B]]){
+    const done=await api.sync(journal).catch(error=>{assert(error.gone);api.acceptGone(error.gone.ids);return api.sync(journal)})
+    Object.assign(journal,done)
+  }
+  assert.equal(A.events.length,3)
+  assert(sameHistory(A.events,B.events))
+  assert.equal([...files.values()].filter(f=>f.appProperties?.role==='root').length,1)
+})
+
+test('only some missing files are replaced, and what Drive still has is kept',async()=>{
+  const {files,A,a,B,b,client}=await twoDevices()
+  B.events=[...B.events,others[1]]
+  Object.assign(B,await b.sync(B))
+  // The large first file is gone. The other device's changes are still there.
+  files.delete(A.anchor)
+  const error=await failed(a.sync(A))
+  assert.deepEqual(error.gone,{all:false,ids:[A.anchor]})
+  a.acceptGone(error.gone.ids)
+  const made=await a.sync(A)
+  assert(sameHistory(made.events,B.events))
+  assert(sameHistory((await client().inspect(pass)).events,B.events))
+})
+
+test('chats return to a new copy with the meals',async()=>{
+  const {mergeChats,revise}=await import('../src/chat-merge.mjs')
+  const {files,A,a,client}=await twoDevices()
+  const history=revise(mergeChats(),{limit:5,chats:[{id:'thread',title:'Synthetic',choice:{prior:0},turns:[{id:'one',at:1,text:'Question',answer:'Answer'}]}]})
+  await a.syncChats({...A,folder:A.verified.folder,history})
+  wipe(files)
+  a.acceptGone((await failed(a.sync(A))).gone.ids)
+  Object.assign(A,await a.sync(A))
+  await a.syncChats({...A,folder:A.verified.folder,history})
+  const read=await client().syncChats({...A,folder:A.verified.folder,history:mergeChats()})
+  assert.deepEqual(read.chats.map(chat=>chat.id),['thread'])
+})
+
+test('a folder in Trash is put back with every file, and a moved one is never replaced',async()=>{
+  const {files,A,a}=await twoDevices()
+  const root=files.get(A.verified.folder)
+  Object.assign(root,{trashed:true,explicitlyTrashed:true})
+  const inside=[...files.values()].filter(f=>f.parents?.[0]===root.id)
+  for(const f of inside)Object.assign(f,{trashed:true,explicitlyTrashed:false})
+  const error=await failed(a.sync(A))
+  assert.deepEqual(error.trash,{what:'Menumoir folder',ids:[root.id]})
+  assert.equal(error.gone,undefined)
+  await a.putBack(error.trash.ids)
+  for(const f of inside)f.trashed=false // Google does this with the folder.
+  assert.equal((await a.sync(A)).anchor,A.anchor)
+  files.get(A.anchor).parents=['elsewhere']
+  const moved=await failed(a.sync(A))
+  assert(moved.missing&&!moved.gone&&!moved.trash)
+})
+
+test('the Password and API keys follow a new copy, and a changed Password is not overruled',async()=>{
+  const {files,A,a,B,b,client}=await twoDevices()
+  await a.credentialSnapshot(A.keys,{provider:'gemini',key:'fake-provider-key'})
+  const next='A newer fictional one'
+  const rekeyed=await a.protect({account:A.account,anchor:A.anchor,currentPass:pass,newPass:next,keys:A.keys,check})
+  wipe(files)
+  b.acceptGone((await failed(b.sync(B))).gone.ids)
+  assert.match((await failed(b.sync(B))).message,/changed on another device/)
+  A.keys=rekeyed
+  a.acceptGone((await failed(a.sync(A))).gone.ids)
+  Object.assign(A,await a.sync(A))
+  const later=await client().unlock({account:A.account,anchor:B.anchor,pass:next,check})
+  assert.equal(later.anchor,A.anchor)
+  assert.equal(later.events.length,1)
+  assert.equal((await client().credentialSnapshot(later.keys)).values.gemini,'fake-provider-key')
+})
+
+test('a new journal after a lost one sets the old settings aside',async()=>{
+  const {files,A,a,client}=await twoDevices()
+  await a.credentialSnapshot(A.keys,{provider:'gemini',key:'fake-provider-key'})
+  await a.protect({account:A.account,anchor:A.anchor,currentPass:pass,newPass:'A newer fictional one',keys:A.keys,check})
+  wipe(files)
+  const c=client(),other=await derive('Another fictional one')
+  c.acceptGone((await failed(c.account())).gone.ids,{newJournal:true})
+  await c.sync({events:[],keys:other,writer:crypto.randomUUID(),check,expected:[]})
+  assert.equal((await client().inspect('Another fictional one')).events.length,0)
+  assert.deepEqual((await client().credentialSnapshot(other)).values,{})
+  assert.equal([...files.values()].filter(f=>/ replaced \d{4}-/.test(f.name)&&f.appProperties.menumoir).length,2,'Delete all personal data still finds them')
+})
+
+test('a deleted account is refused before a missing copy can be offered',async()=>{
+  const {files,A}=await twoDevices()
+  wipe(files)
+  const api=drive(async(url)=>{
+    if(url.includes('/about?'))return Response.json({user:{permissionId:'synthetic-owner'}})
+    const u=new URL(url),id=u.pathname.split('/').pop()
+    return id==='files'?Response.json({files:listing(files,u)}):new Response('',{status:404})
+  },async()=>{throw Object.assign(Error('Google sign-in ended.'),{revoked:true})})
+  api.authorize('testing',3600,'ticket')
+  const error=await failed(api.sync(A))
+  assert.equal(error.gone,undefined)
+  assert(error.revoked)
+  assert.equal(api.available(),false)
+})
+
 test('missing, moved or shared visible data blocks writes even on a fresh device',async()=>{
   const {files,client}=mock(),a=client(),A=initial()
   Object.assign(A,await a.sync(A))
   const f=files.get(A.anchor),root=files.get(A.verified.folder)
   const count=files.size
   f.trashed=true
-  await assert.rejects(client().account(),/missing or moved/)
-  await assert.rejects(a.sync(A),/missing or moved/)
+  await assert.rejects(client().account(),error=>error.missing&&/^[a-f0-9]{64}$/.test(error.info.id)&&/The Menumoir journal file is in Trash/.test(error.message))
+  await assert.rejects(a.sync(A),/The Menumoir journal file is in Trash/)
   f.trashed=false
   f.parents=['another']
   await assert.rejects(a.sync(A),/missing or moved/)
@@ -678,7 +921,7 @@ test('lost acknowledgements reconcile both change creation and update without wr
   const tail=changesFile(m,A.writer)
   assert([...m.files.values()].some(f=>f.appProperties?.journal===tail.id))
   tail.trashed=true
-  await assert.rejects(m.client().sync(A),/missing or moved/)
+  await assert.rejects(m.client().sync(A),/The Menumoir journal file is in Trash/)
   assert.equal(m.uploads.length,3)
 })
 
@@ -751,6 +994,42 @@ test('Drive only marks network, timeout, stale precondition, rate limit and serv
     await assert.rejects(cloud.sync(initial()),error=>
       !!error.retryable===[0,408,412,429,500,503].includes(status))
   }
+})
+
+test('a full Drive and a busy Google are temporary, a refusal is not',async()=>{
+  const reply=reason=>Response.json({error:{code:403,errors:[{domain:'global',reason}]}},{status:403})
+  for(const [reason,text,retryable] of [['storageQuotaExceeded',/^Your Google Drive is full\./,true],
+    ['rateLimitExceeded',/busy/,true],['userRateLimitExceeded',/busy/,true],
+    ['insufficientFilePermissions',/refused access/,false],['appNotAuthorizedToFile',/refused access/,false],
+    ['domainPolicy',/refused access/,false],['dailyLimitExceeded',/refused access/,false],['madeUp',/refused access/,false]]){
+    const cloud=drive(async()=>reply(reason))
+    cloud.authorize('synthetic',3600)
+    await assert.rejects(cloud.sync(initial()),error=>text.test(error.message)&&!!error.retryable===retryable,reason)
+  }
+})
+
+test('a renewal without an answer is temporary, a refused one is not',async()=>{
+  for(const [status,retryable] of [[0,true],[429,true],[500,true],[503,true],[400,false],[401,false],[403,false]]){
+    const send=async()=>{
+      if(!status)throw new TypeError('network')
+      return new Response(null,{status})
+    }
+    await assert.rejects(exchange({ticket:'synthetic'},send),error=>!!error.retryable===retryable&&!/^network$/.test(error.message),String(status))
+  }
+})
+
+test('a download that breaks off is temporary',async()=>{
+  const {files,client}=mock(),a=client(),A=initial()
+  Object.assign(A,await a.sync(A))
+  const broken=drive(async(url,options)=>{
+    const u=new URL(url)
+    if(u.searchParams.get('alt')==='media'){
+      return new Response(new ReadableStream({start:stream=>stream.error(Error('cut'))}))
+    }
+    return Response.json({files:listing(files,u)})
+  })
+  broken.authorize('synthetic',3600)
+  await assert.rejects(broken.sync(A),error=>error.retryable===true)
 })
 
 test('Drive preserves old settings outside the current schema across a second writer and backup',async()=>{
@@ -984,80 +1263,114 @@ test('an existing custom location is preserved and unrelated or shared parents a
   }
 })
 
-test('a hidden OpenDoers folder needs one explicit selection before the first write, never on reads',async()=>{
-  const {files,client}=mock(),A=initial()
-  const folder=files.get('publisher')
-  files.delete(folder.id)
-  let selections=0
-  const api=client(async(token,signal)=>{
-    assert.equal(token,'testing')
-    assert.equal(signal.aborted,false)
+test('the first sync makes My Drive / OpenDoers / Menumoir by itself, never on reads',async()=>{
+  for(const interactive of [true,false]){
+    const {files,client}=mock(),A=initial()
+    files.clear()
+    const never=()=>client(async()=>assert.fail('Nobody has to choose a folder'))
+    const api=never()
+    assert.equal((await api.account()).count,0)
+    assert.deepEqual((await api.inspect(keys)).events,[])
     assert.equal(files.size,0)
-    if(++selections===1)throw Error('Folder selection canceled.')
-    files.set(folder.id,structuredClone(folder))
-    return folder.id
-  })
-  assert.equal((await api.account()).count,0)
-  assert.deepEqual((await api.inspect(keys)).events,[])
-  assert.equal(selections,0)
-  await assert.rejects(client().sync(A),/OpenDoers/)
-  await assert.rejects(api.sync(A),/selection canceled/)
-  assert.equal(files.size,0)
-  Object.assign(A,await api.sync(A))
-  const root=files.get(A.verified.folder)
-  assert.deepEqual(root.parents,[folder.id])
-  assert.equal(root.appProperties.publisher,folder.id)
-  assert.equal(selections,2)
-  assert.deepEqual(files.get(folder.id),folder)
-  A.events.push(change([],food,meal))
-  const again=await client().sync(A)
-  assert.equal(again.verified.folder,root.id)
-  await client().backup(A.events,keys,A.anchor,check)
-  assert.deepEqual((await client().inspect(keys,A.anchor)).events,A.events)
-  const find=role=>[...files.values()].find(f=>f.appProperties?.role===role)
-  assert.deepEqual(find('backup').parents,[find('backups').id])
-  assert.deepEqual(find('backups').parents,[root.id])
-  assert.deepEqual([...files.values()].filter(f=>f.name==='OpenDoers'),[folder])
+    Object.assign(A,await api.sync({...A,interactive}))
+    assert.equal(A.verified.inOpenDoers,true)
+    const named=name=>[...files.values()].filter(f=>f.name===name)
+    const [parent]=named('OpenDoers'),root=files.get(A.verified.folder)
+    assert.deepEqual(parent.parents,['root'])
+    assert.equal(parent.shared,false)
+    assert.deepEqual([root.name,root.parents,root.appProperties.publisher],['Menumoir',[parent.id],parent.id])
+    A.events.push(change([],food,meal))
+    assert.equal((await never().sync(A)).verified.folder,root.id)
+    await client().backup(A.events,keys,A.anchor,check)
+    assert.deepEqual((await client().inspect(keys,A.anchor)).events,A.events)
+    assert.deepEqual([named('OpenDoers').length,named('Menumoir').length,named('Backups').length],[1,1,1])
+  }
 })
 
-test('wrong, inaccessible, unsafe or competing selections never receive a journal',async()=>{
+test('an OpenDoers folder in Trash or with someone else is never reused for a new journal',async()=>{
+  const {files,client}=mock()
+  files.get('publisher').trashed=true
+  const {verified}=await client().sync(initial())
+  assert.notEqual(files.get(verified.folder).parents[0],'publisher')
+  assert.equal(files.get('publisher').trashed,true)
+  for(const patch of [{shared:true},{ownedByMe:false}]){
+    const {files,client}=mock()
+    Object.assign(files.get('publisher'),patch)
+    await assert.rejects(client().sync(initial()),/OpenDoers folder private/)
+    assert.equal(files.size,1)
+  }
+  files.clear()
+  for(const id of ['one','two'])files.set(id,publisher(id))
+  await assert.rejects(client().sync(initial()),/Multiple OpenDoers/)
+  assert.equal(files.size,2)
+})
+
+test('two devices that start at the same moment end with one OpenDoers folder',async t=>{
+  t.mock.method(Math,'random',()=>0)
+  const {files,client}=mock()
+  files.clear()
+  const A=initial(),B=initial(),live=name=>[...files.values()].filter(f=>f.name===name&&!f.trashed)
+  for(const {status,reason} of await Promise.allSettled([client().sync(A),client().sync(B)]))
+    if(status==='rejected')assert.equal(reason.retryable,true,reason.message)
+  Object.assign(A,await client().sync(A))
+  await client().sync(B)
+  assert.deepEqual([live('OpenDoers').length,live('Menumoir').length],[1,1])
+  assert.equal(files.get(A.verified.folder).parents[0],live('OpenDoers')[0].id)
+})
+
+// An existing journal whose surrounding folder Google no longer shows.
+async function withoutAccess(){
+  const m=mock(),A=initial()
+  Object.assign(A,await m.client().sync(A))
+  const folder=m.files.get('publisher')
+  m.files.delete(folder.id)
+  A.events.push(change([],food,meal))
+  return {...m,A,folder,journal:()=>m.files.get(A.anchor).contents}
+}
+
+test('wrong, inaccessible or unsafe selections never receive a journal',async()=>{
   for(const patch of [{name:'Other'},{parents:['nested']},{trashed:true},{mimeType:'application/vnd.google-apps.shortcut'},
     {shared:true},{ownedByMe:false},{shared:undefined},{ownedByMe:undefined},{id:'other-account'}]){
-    const {files,client}=mock()
-    files.clear()
-    const selected={...publisher(),...patch}
-    const api=client(async()=>{
+    const {files,client,A,folder,journal}=await withoutAccess(),before=journal(),count=files.size
+    const problems=[]
+    const api=client(async(token,signal,problem)=>{
+      if(problems.push(problem)===3)throw Error('Folder selection canceled.')
+      const selected={...folder,...patch}
       files.set(selected.id,selected)
       return 'publisher'
     })
-    await assert.rejects(api.sync(initial()),/OpenDoers/)
-    assert.deepEqual([...files.values()],[selected])
+    // The step stays open with the reason until the person cancels, unless
+    // the folder itself is unsafe.
+    await assert.rejects(api.sync(A),/selection canceled|folder private/)
+    assert.equal(problems[0],undefined)
+    for(const problem of problems.slice(1))assert.match(problem,/not the right folder.*named OpenDoers directly in My Drive/)
+    assert.equal(journal(),before)
+    assert.equal(files.size,count+1)
   }
-  const {files,client}=mock()
-  files.set('other',publisher('other'))
-  await assert.rejects(client().sync(initial()),/Multiple OpenDoers/)
-  assert.equal(files.size,2)
-  files.clear()
+})
+
+test('a wrong folder can be corrected in the same step',async()=>{
+  const {files,client,A,folder}=await withoutAccess()
+  let picks=0
   const api=client(async()=>{
-    files.set('other',publisher('other'))
-    files.set('publisher',publisher())
-    return 'publisher'
+    if(++picks===1)return 'holiday-photos'
+    files.set(folder.id,folder)
+    return folder.id
   })
-  await assert.rejects(api.sync(initial()),/Multiple OpenDoers/)
-  assert.equal(files.size,2)
+  assert.equal((await api.sync(A)).verified.inOpenDoers,true)
+  assert.equal(picks,2)
 })
 
 test('an account switch aborts selection and ignores a late folder ID',async()=>{
-  const {files,client}=mock()
-  files.clear()
+  const {files,client,A,folder,journal}=await withoutAccess(),before=journal()
   const api=client(async(token,signal)=>{
     api.authorize('testing',3600,undefined,1)
     assert.equal(signal.aborted,true)
-    files.set('publisher',publisher())
-    return 'publisher'
+    files.set(folder.id,folder)
+    return folder.id
   })
-  await assert.rejects(api.sync(initial()),/Connect Google Drive/)
-  assert.deepEqual(files,authorizedDrive())
+  await assert.rejects(api.sync(A),/Connect Google Drive/)
+  assert.equal(journal(),before)
 })
 
 test('a pinned journal blocks moved or revoked parents, then resumes in the same folder',async()=>{
@@ -1082,18 +1395,19 @@ test('a pinned journal blocks moved or revoked parents, then resumes in the same
   assert.deepEqual((await client().inspect(keys,A.anchor)).events,A.events)
 })
 
-test('a second setup during folder selection cannot create a competing app folder',async()=>{
-  const {files,client}=mock(),A=initial()
+test('a device that finds another setup under way steps back, then joins the same folder',async t=>{
+  t.mock.method(Math,'random',()=>0)
+  const {files,client}=mock(),A=initial(),B=initial()
   files.clear()
-  const delayed=client(async()=>{
-    files.set('publisher',publisher())
-    await client().sync(A)
-    return 'publisher'
-  })
-  await assert.rejects(delayed.sync(A),/setup changed/)
-  const result=await client().sync(A)
-  assert.equal(result.verified.inOpenDoers,true)
-  assert.equal([...files.values()].filter(f=>f.name==='Menumoir').length,1)
+  let other
+  const slow={...A,check(){other??=client().sync(B)}}
+  const results=await Promise.allSettled([client().sync(slow)])
+  results.push(...await Promise.allSettled([other]))
+  for(const {status,reason} of results)if(status==='rejected')assert.equal(reason.retryable,true,reason.message)
+  const live=name=>[...files.values()].filter(f=>f.name===name&&!f.trashed)
+  const first=await client().sync(A),second=await client().sync(B)
+  assert.equal(first.verified.folder,second.verified.folder)
+  assert.deepEqual([live('OpenDoers').length,live('Menumoir').length],[1,1])
 })
 
 test('legacy journals moved as a unit continue to work with an inaccessible publisher',async()=>{
@@ -1148,29 +1462,21 @@ test('a protected journal can regain its parent before unlock, rekey and interru
 })
 
 test('background sync defers selection to a manual retry after cancellation or lost access',async()=>{
-  const {files,client}=mock(),A=initial()
-  const folder=files.get('publisher')
-  files.delete(folder.id)
+  const {files,client,A,folder}=await withoutAccess()
   let chosen=0
   const api=client(async()=>{
     if(++chosen===1)throw Error('Canceled')
     files.set(folder.id,folder)
     return folder.id
   })
+  const unchanged=structuredClone(files)
   await assert.rejects(api.sync(A),/Canceled/)
   for(let i=0;i<2;i++)await assert.rejects(api.sync({...A,interactive:false}),/Sync now/)
   assert.equal(chosen,1)
-  assert.equal(files.size,0)
-  Object.assign(A,await api.sync(A))
-  files.delete(folder.id)
-  A.events.push(change([],food,meal))
-  const unchanged=structuredClone(files)
-  await assert.rejects(api.sync({...A,interactive:false}),/Sync now/)
-  assert.equal(chosen,2)
   assert.deepEqual(files,unchanged)
   await api.sync(A)
   await api.sync({...A,interactive:false})
-  assert.equal(chosen,3)
+  assert.equal(chosen,2)
   assert.deepEqual((await client().inspect(keys,A.anchor)).events,A.events)
 })
 

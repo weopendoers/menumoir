@@ -49,10 +49,11 @@ export function journalSync({serial,history,exchange,commit,failed,updated}){
   return {request,running:()=>!!active,cancel:()=>{active=null}}
 }
 
-// Only a fresh inventory and merge can retry a journal exchange. Timers,
-// visibility events and new local saves share the same retry budget.
+// Only a fresh inventory and merge can retry a journal exchange. Temporary
+// failures retry with growing waits until they end. Any other error pauses
+// until the person acts, because a retry could do harm.
 export function syncRetries(request,clock=globalThis){
-  const delays=[15,30,60,120]
+  const delays=[15,30,60,120,300,600]
   let attempts=0,timer,paused=false
   function reset(){
     clock.clearTimeout(timer)
@@ -62,18 +63,23 @@ export function syncRetries(request,clock=globalThis){
   }
   function failed(error){
     if(paused||timer!==undefined)return
-    if(!error.retryable||attempts>=delays.length){
+    if(!error.retryable){
       paused=true
       return
     }
-    const seconds=delays[attempts++]
+    const seconds=delays[Math.min(attempts++,delays.length-1)]
     timer=clock.setTimeout(()=>{
       timer=undefined
       request()
     },seconds*1000)
     return seconds
   }
-  return {failed,reset,blocked:()=>paused||timer!==undefined}
+  // A new save or connection ends the wait, but never a pause.
+  function wake(){
+    clock.clearTimeout(timer)
+    timer=undefined
+  }
+  return {failed,reset,wake,blocked:()=>paused||timer!==undefined}
 }
 
 // Between full checks, a visible, caught-up journal only needs a hint that

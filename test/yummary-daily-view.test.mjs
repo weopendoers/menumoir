@@ -112,3 +112,50 @@ test('Archive keeps manual generation recoverable and ignores late results after
   assert.equal(body['aria-busy'],'false')
   assert.equal(body.textContent,undefined)
 })
+
+test('Nutrients to review leads with calories, then own targets, and says how many more there are',()=>{
+  const goals={kcal:2650,solubleFiber:[6,10],protein:90}
+  const amounts={kcal:200,protein:10,fiber:2,solubleFiber:1,potassium:100,calcium:50,iron:1,magnesium:20,sodium:900}
+  const rows=Array.from({length:7},(_,i)=>({local:'2026-12-'+(14+i)+'T12:00',name:'Rice',notes:'',nutrients:amounts}))
+  const made=buildHealthReports({entries:rows,goals},new Date('2026-12-21T08:00Z'),'2026-12-21T08:00','06:00')
+  for(const id of ['daily/2026-12-15','weekly/2026-12-14']){
+    const html=reportContent(made[id])
+    const review=html.slice(html.indexOf('Nutrients to review'),html.indexOf('Suggestions'))
+    const [shown,more]=review.split('<details class="more-flags">')
+    const names=part=>[...part.matchAll(/<strong>([^<]+)/g)].map(match=>match[1])
+    assert.equal(names(shown)[0],'Calories')
+    assert.deepEqual(names(shown).slice(1,3).sort(),['Protein','Soluble fiber'])
+    assert.equal(names(shown).length,5)
+    assert.match(more,new RegExp('Show '+names(more).length+' more<'))
+    assert.equal(new Set(names(review)).size,8)
+  }
+  const high=buildHealthReports({entries:[{...rows[0],nutrients:{kcal:200,protein:10,sodium:4000}}],goals},
+    new Date('2026-12-21T08:00Z'),'2026-12-21T08:00','06:00')['daily/2026-12-14']
+  assert.match(reportContent(high),/<strong>Calories.*?<strong>Sodium.*?<strong>Protein/s)
+  assert.doesNotMatch(reportContent(high),/more-flags/)
+})
+
+test('Yummary rounds averages and names food groups people recognise',()=>{
+  const day=(date,protein)=>({local:date+'T12:00',name:'Rice bowl with tofu',notes:'',nutrients:{protein,iron:0.25,sodium:1234.56}})
+  const rows=[day('2026-12-14',72.4),day('2026-12-14',72.4),day('2026-12-15',73.32)]
+  const html=reportContent(buildHealthReports({entries:rows,goals:{}},new Date('2026-12-21T08:00Z'),'2026-12-21T08:00','06:00')['weekly/2026-12-14'])
+  assert.match(html,/Protein · 109\.1 g/)
+  assert.match(html,/Sodium · 1,852 mg/)
+  assert.match(html,/Iron · 0\.38 mg/)
+  assert.match(html,/1\.5 meals per logged day/)
+  assert.match(html,/Food groups in your log: beans, lentils or tofu on 2 days\./)
+})
+
+test('Yummary keeps unknown, zero and trace amounts apart, also in comparisons',()=>{
+  const day=(date,solubleFiber)=>({local:date+'T12:00',name:'Oats',notes:'',nutrients:{solubleFiber,iron:0,omega3EpaDha:0.004}})
+  const made=buildHealthReports({entries:[day('2026-12-13',0.0002),day('2026-12-14',0.0004)],goals:{calcium:5,copper:0.004}},
+    new Date('2026-12-21T08:00Z'),'2026-12-21T08:00','06:00')
+  const html=reportContent(made['daily/2026-12-14'])
+  assert.match(html,/Soluble fiber · &#60;0\.01 g/)
+  assert.match(html,/Omega-3 \(EPA \+ DHA\) · &#60;0\.01 mg/)
+  assert.match(html,/Iron · 0 mg/)
+  assert.match(html,/Calcium · Unknown/)
+  assert.match(html,/Copper · 0\.004 mg/)
+  assert.equal(made['daily/2026-12-14'].coverage.find(row=>row.key==='solubleFiber').average,0.0004)
+  assert.match(html,/Soluble fiber<small>g<\/small><\/th>\s*<td>&#60;0\.01/)
+})

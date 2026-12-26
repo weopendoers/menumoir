@@ -14,9 +14,9 @@ export function pendingDeletion(storage){
   return job
 }
 
-export function startDeletion(storage,{slot,account,drive,kind,plans,localRecovery=false},id=crypto.randomUUID()){
+export function startDeletion(storage,{slot,account,drive,kind,plans,localRecovery=false,driveStays=false},id=crypto.randomUUID()){
   if(pendingDeletion(storage))throw Error('Finish the pending deletion first.')
-  const job={id,slot,account,drive,kind,plans,localRecovery,phase:drive?'begin':'browser'}
+  const job={id,slot,account,drive,kind,plans,localRecovery,...(driveStays&&{driveStays}),phase:drive?'begin':'browser'}
   storage.setItem(deletionKey,JSON.stringify(job))
   return job
 }

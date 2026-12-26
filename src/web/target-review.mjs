@@ -1,23 +1,26 @@
-import {categories,nutrients} from './nutrients.mjs'
+import {categories,nutrients,takesRange} from './nutrients.mjs'
 import {esc,icon,readTargetInput,targetInputError,targetInputValue,markField} from './ui.mjs'
+import {sentRequest} from './meal-dismissal.mjs'
 import {modelNames,geminiNames,providerFor} from '../api.mjs'
 
 const needsVerification=({key,value,fromGoal})=>value!=null&&value!==nutrients[key].reference&&fromGoal!==true
+
+const changeCount=(total,changes)=>total+' reviewed · '+changes+' change'+(changes===1?'':'s')
 
 export function targetReview(targets,goals){
   const rows=targets.map(target=>{
     const {key,value,reason}=target
     const {group,name,limit,unit,kind,reference}=nutrients[key]
     const current=goals[key]??reference
-    const range=kind==='range'
+    const range=kind==='range'||Array.isArray(value)
     const title=name+(limit?' limit':range?' range':kind==='minimize'?' · aim low':'')
     const changed=value!=null&&targetInputValue(current)!==targetInputValue(value)
     const verify=needsVerification(target)
-    const source=value==null?'No suggested value':value===reference?'Label reference':
+    const source=value==null?'No suggested value':value===reference?'Reference':
       verify?'Check against your goal':'From your goal'
-    const status=goals[key]!=null?'Current: '+targetInputValue(current)+' '+unit:
+    const status=goals[key]!=null?'Your target: '+targetInputValue(current)+' '+unit:
       changed&&reference!=null?'Reference: '+reference+' '+unit:''
-    const type='type="text" autocomplete="off" '+(range?'placeholder="Min–max"':'inputmode="decimal" placeholder="—"')
+    const type='type="text" autocomplete="off" '+(takesRange(key)?'':'inputmode="decimal" ')+'placeholder="'+(kind==='range'?'Min–max':'—')+'"'
     return {group,changed,reason,verify,html:`<div class="suggested-row">
       <label class="trust"><input type="checkbox" name="use.${key}" ${!changed?'disabled':goals[key]==null&&!verify?'checked':''}>
         <span>${title}<small>${source}${status?'<br>'+status:''}</small></span></label>
@@ -34,8 +37,8 @@ export function targetReview(targets,goals){
       ${items.map(row=>row.html).join('')}</details>`
   }).join('')
   return `<form id="reviewTargets" novalidate>
-    <p><strong>${rows.length} reviewed · ${changes} proposed change${changes===1?'':'s'}</strong></p>
-    <p>Edit any value to select it. Existing custom targets stay unchecked. Blank fields stay unchanged.</p>
+    <p><strong id="changeCount">${changeCount(rows.length,changes)}</strong></p>
+    <p>Edit any value to select it. Your existing targets stay unchecked. Blank fields stay unchanged.</p>
     ${verify?'<p>Check the nutrient, amount and unit for suggestions marked “Check against your goal”. Select them individually to apply them.</p>':''}
     <label class="trust"><input type="checkbox" id="allChanges">${verify?'Select all verified changes':'Select all changes'}</label>
     ${groups}
@@ -58,16 +61,18 @@ function bindReview({form,targets,goals,api,dialog,refresh,toast,track}){
     const selectedForBulk=bulk.filter(item=>item.box.checked).length
     const selected=items.filter(item=>item.box.checked).length
     all.disabled=!available
-    all.closest('label').hidden=!available
     all.checked=!!available&&selectedForBulk===available
     all.indeterminate=selectedForBulk>0&&selectedForBulk<available
+    // Counts edits too, so it never disagrees with the button.
+    form.querySelector('#changeCount').textContent=changeCount(items.length,items.filter(item=>!item.box.disabled).length)
     submit.disabled=!selected
     submit.textContent=selected?'Apply selected ('+selected+')':'Apply selected'
     alert.textContent=''
   }
   count()
-  track(()=>items.some(({input})=>input.value!==input.defaultValue),undefined,
-    {detail:'Your edits to these suggestions will be lost.'})
+  // The answer may already be billed, so even an untouched review asks before it is lost.
+  track(()=>true,()=>form.inert,{title:'Leave these suggestions?',keep:'Keep reviewing',discard:'Discard suggestions',
+    detail:'Your saved targets stay the same. Getting suggestions again sends a new request, which can cost money.'})
   form.oninput=event=>{
     if(event.target===all){
       for(const {box} of bulk)if(!box.disabled)box.checked=all.checked
@@ -111,14 +116,18 @@ function bindReview({form,targets,goals,api,dialog,refresh,toast,track}){
   }
 }
 
-export async function suggestTargets({api,modal,dialog,aiEnabled,asksFirst,preferences,refresh,toast,track}){
+export async function suggestTargets({api,modal,dialog,aiEnabled,featureModel,asksFirst,preferences,refresh,toast,track,clear}){
   const goal=document.querySelector('#personal-goal')
   if(!goal?.value.trim()){
     goal?.focus()
     toast('Write your nutrition goal first.')
     return
   }
-  if(!aiEnabled('targets')){preferences('aiSettings');return}
+  if(!aiEnabled('targets')){
+    const provider=providerFor(featureModel('targets').model)==='gemini'?'Google Gemini':'OpenAI'
+    preferences('aiSettings',{reason:'Target suggestions need AI. Connect '+provider+' here, then close Settings and choose Suggest daily targets again.'})
+    return
+  }
   const text=goal.value
   const {defaults,overrides}=await api('ai-features')
   const settings=overrides.targets||defaults
@@ -147,6 +156,8 @@ export async function suggestTargets({api,modal,dialog,aiEnabled,asksFirst,prefe
       status.textContent=waiting
       dialog.querySelector('[role=alert]').textContent=''
     }else request.textContent='Getting suggestions…'
+    // Leaving drops an answer that may already be billed, so ask first.
+    track(()=>true,undefined,sentRequest('the suggestions'))
     try{
       const {note,targets}=await api('suggest-targets',{goal:text,settings})
       if(!dialog.open||!request.isConnected)return
@@ -158,6 +169,7 @@ export async function suggestTargets({api,modal,dialog,aiEnabled,asksFirst,prefe
       dialog.querySelector('[data-do=close]').focus({preventScroll:true})
     }catch(err){
       if(!request.isConnected)return
+      clear()
       // Canceling a paid repair is different: the first request was already sent.
       if(reviewed&&err.name==='ReviewCanceled'&&!err.repeat){
         dialog.close()

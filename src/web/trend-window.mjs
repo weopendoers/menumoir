@@ -12,6 +12,8 @@ export function trendRange(value){
   if(presets.some(([n])=>String(n)===value))return Number(value)
   if(/^\d+D?$/.test(value)){
     const days=parseInt(value,10)
+    // A custom window that matches a fixed preset selects that preset.
+    if([7,30,90].includes(days))return days
     if(days>0&&days<=available(today()))return days+'D'
   }
   throw Error('Choose a valid number of days.')
@@ -47,11 +49,11 @@ export function trendHeading({start,end,days},range){
       <button class="link" data-do="customize-trends" aria-haspopup="dialog">${icon('Settings2',16)}Customize</button>
       ${range&&end!==today()?'<button class="link" data-shift="today">Today</button>':''}
     </div>
-    ${range?`<div class="trend-dates" data-days="${days}">
+    <div class="trend-dates" data-days="${days}">
       ${arrow(-1,'One day earlier','ChevronLeft')}
       <button data-window aria-haspopup="dialog" title="Change time window">${icon('CalendarDays',16)}${label}</button>
       ${arrow(1,'One day later','ChevronRight')}
-    </div>`:`<small>${label}</small>`}
+    </div>
     <div class="seg" role="group" aria-label="Time window">
       ${presets.map(([n,text])=>`<button data-range="${n}" aria-pressed="${range===n}" class="${range===n?'active':''}">${text}</button>`).join('')}
       <button data-window aria-haspopup="dialog" aria-pressed="${custom}" class="${custom?'active':''}">${custom?days+'D':'Custom'}</button>

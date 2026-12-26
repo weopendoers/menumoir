@@ -36,6 +36,11 @@ function periods(day){
   ]
 }
 
+export function currentPeriod(kind,day){
+  const [,from,to]=periods(day).find(period=>period[0]===kind)
+  return {from,to}
+}
+
 function merge(parts){
   const combined={days:[],meals:0,first:0,last:0,habits:{},flags:new Map(),coverageGap:false}
   for(const part of parts){
@@ -87,7 +92,7 @@ function recurringShortfalls(days,goals,focus){
     const average=complete.reduce((sum,day)=>sum+day.values[key],0)/complete.length
     if(lowDays<3||lowDays/complete.length<2/3||average>=bound)return []
     return [{key,bound,average,lowDays,completeDays:complete.length,
-      targetSource:Object.hasOwn(goals,key)?'custom target':'daily reference'}]
+      targetSource:Array.isArray(target)?'range minimum':Object.hasOwn(goals,key)?'custom target':'daily reference'}]
   }).sort((a,b)=>
     Number(focus.keys.includes(b.key))-Number(focus.keys.includes(a.key))||
     Number(priorityShortfalls.has(b.key))-Number(priorityShortfalls.has(a.key))||
@@ -256,7 +261,7 @@ export function summaryPrompt(report,childSummaries=[],entries=[],includeProfile
       nutrient:nutrients[key].name,unit:nutrients[key].unit,average,knownDays:known,completeDays:complete,
       target:targetSnapshot[key]??nutrients[key].reference,
       targetSource:Object.hasOwn(targetSnapshot,key)?'custom target':nutrients[key].reference!=null?'daily reference':undefined,
-      targetKind:nutrients[key].kind,
+      targetKind:Array.isArray(targetSnapshot[key])?'range':nutrients[key].kind,
     })),
     aboveTargets:findings.filter(flag=>flag.direction==='high').map(flagFacts),
     dailyShortfalls:kind==='daily'&&!pendingMeals?findings.filter(flag=>flag.direction==='low').map(flagFacts):[],

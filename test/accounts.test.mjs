@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {profiles,keepGrant,takeGrant} from '../src/accounts.mjs'
+import {profiles,keepGrant,takeGrant,journalName,shortAddress} from '../src/accounts.mjs'
 import {derive,seal,unseal} from '../src/core.mjs'
 import {drive} from '../src/drive.mjs'
 const a='a'.repeat(64),b='b'.repeat(64)
@@ -24,7 +24,14 @@ test('old anchor stays with A, a different passphrase and device key open only B
   assert.equal(disk.getItem(root),existing)
   await assert.rejects(unseal(JSON.parse(existing).blob,'fiction-B'))
   assert.deepEqual((await unseal(JSON.parse(disk.getItem(other)).blob,'fiction-B')).events,[])
+  // The account is verified, so its copy opens even when Drive lost the file.
+  assert.equal(p.choose(b,[]),other)
+  const saved=disk.getItem(other)
+  disk.setItem(other,JSON.stringify({...JSON.parse(saved),account:undefined}))
   assert.throws(()=>p.choose(b,[]),/missing/)
+  disk.setItem(other,JSON.stringify({...JSON.parse(saved),account:a}))
+  assert.throws(()=>p.choose(b,[{id:'second'}]),/missing/)
+  disk.setItem(other,saved)
   assert.equal(p.choose(a,[{id:'first'}]),root)
 })
 test('an unlinked local journal cannot be silently claimed by another Google account',()=>{
@@ -72,6 +79,18 @@ test('Drive account lookup uses the existing grant, stable identity and scoped j
   assert.equal(first.count,1)
   assert.match(first.id,/^[a-f0-9]{64}$/)
 })
+test('locked journals are told apart without an account address',()=>{
+  const disk=storage()
+  disk.setItem('here',JSON.stringify({mode:'local'}))
+  disk.setItem('drive',JSON.stringify({mode:'drive',anchor:'one',account:a}))
+  assert.equal(journalName(disk,'here'),'journal kept only in this browser')
+  assert.equal(journalName(disk,'drive'),'Google Drive journal')
+  disk.setItem('drive:verification',JSON.stringify({anchor:'one',at:'2026-02-03T10:00:00.000Z'}))
+  assert.match(journalName(disk,'drive'),/^Google Drive journal, last synced here .*2026/)
+  // Another file's sync time must not describe this journal.
+  disk.setItem('drive:verification',JSON.stringify({anchor:'two',at:'2026-02-03T10:00:00.000Z'}))
+  assert.equal(journalName(disk,'drive'),'Google Drive journal')
+})
 
 test('first setup excludes saved journals even when a different Drive account was selected',()=>{
   const disk=storage(),p=profiles('browser',disk)
@@ -83,4 +102,36 @@ test('first setup excludes saved journals even when a different Drive account wa
   disk.setItem('browser','saved')
   assert.equal(p.hasSaved(),true)
   assert.equal(profiles('browser',{get length(){throw Error('blocked')}}).hasSaved(),true)
+})
+
+test('an address is shortened to two characters at most and never kept whole',()=>{
+  for(const [label,short] of [['second-person@example.org','se…@example.org'],['ab@example.org','a…@example.org'],['a@example.org','…@example.org'],
+    ['😀😀😀@example.org','😀😀…@example.org'],['Account abc123',''],['',''],[undefined,'']])assert.equal(shortAddress(label),short)
+})
+
+test('shortened addresses exist only beside another journal and only for Drive journals',()=>{
+  const disk=storage(),p=profiles('old',disk),other='old:account:'+b,kept=()=>[disk.getItem('old:address'),disk.getItem(other+':address')]
+  disk.setItem('old',JSON.stringify({mode:'drive',account:a,anchor:'one'}))
+  p.keepAddress('old','first-person@example.org')
+  assert.deepEqual(kept(),[null,null])
+  disk.setItem(other,JSON.stringify({mode:'drive',account:b,anchor:'two'}))
+  p.keepAddress('old','first-person@example.org')
+  p.keepAddress(other,'second-person@example.org')
+  assert.deepEqual(kept(),['fi…@example.org','se…@example.org'])
+  for(let i=0;i<disk.length;i++)assert.doesNotMatch(disk.getItem(disk.key(i)),/first-person|second-person/)
+  // Unknown for now, for example while locked: keep what is there.
+  p.keepAddress(other,'')
+  assert.deepEqual(kept(),['fi…@example.org','se…@example.org'])
+  assert.equal(journalName(disk,'old'),'Google Drive journal of fi…@example.org')
+  // Two that look the same also need the last sync.
+  disk.setItem('old:verification',JSON.stringify({anchor:'one',at:'2026-02-03T10:00:00.000Z'}))
+  p.keepAddress(other,'fine@example.org')
+  assert.match(journalName(disk,'old'),/^Google Drive journal of fi…@example\.org, last synced here .*2026/)
+  // A journal that left Drive, then a browser with one journal.
+  disk.setItem('old',JSON.stringify({mode:'local'}))
+  p.keepAddress('old','first-person@example.org')
+  assert.deepEqual(kept(),[null,'fi…@example.org'])
+  disk.removeItem('old')
+  p.pruneAddresses()
+  assert.deepEqual(kept(),[null,null])
 })

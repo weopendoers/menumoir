@@ -19,10 +19,10 @@ const groups={
   offlineSettings:[]
 }
 const actions={
-  yourData:['linkSettings','switchAccount','verifyDrive','applyStorage'],
-  privacyPanel:['configureDevice','disableDevice','security','enrollRecovery','privacyChats','clearActivity','countsDecline','deletePersonalData','deleteAccount'],
+  yourData:['linkSettings','switchAccount','repairHere','verifyDrive','applyStorage'],
+  privacyPanel:['configureDevice','disableDevice','security','enrollRecovery','privacyChats','clearActivity','countsDecline','deletePersonalData','deleteBrowserCopy','deleteAccount'],
   backups:['download','import','driveBackup','downloadChats','importChats','exportJson','exportCsv','receive','receiveReports','chooseTransfer','replaceMeals'],
-  aiSettings:['skipAI','connectKey','testKey','editKey','forget','forgetDeviceKey','forgetDriveKey','finishAISetup'],
+  aiSettings:['skipAI','connectKey','editKey','forget','forgetDeviceKey','forgetDriveKey','testKey','finishAISetup'],
   guidanceSettings:['foodChoice'],
   featureSettings:[],
   usageSettings:[],
@@ -52,8 +52,8 @@ test('both routes keep every settings control in one category and cache the navi
   }
   assert.ok(files['sw.js'].includes('settings.mjs'))
   assert.match(files['web/app.mjs'],/ib\('settings','Settings','Settings'\)/)
-  assert.match(files['web/app.mjs'],/providers:.*preferences\('aiSettings'\)/)
-  assert.match(files['web/target-review.mjs'],/preferences\('aiSettings'\)/)
+  assert.match(files['web/app.mjs'],/providers:.*preferences\('aiSettings'[,)]/)
+  assert.match(files['web/target-review.mjs'],/preferences\('aiSettings'[,)]/)
 })
 
 test('privacy puts unlock and recovery first and keeps disclosures closed',()=>{

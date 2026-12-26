@@ -24,13 +24,14 @@ export function loginUpdates(refresh){
 
 export function passphraseSetup($,save){
   const dialog=$('protect'),form=$('protection'),error=form.querySelector('.error')
-  const next=$('newPass'),repeat=$('repeatPass'),current=$('currentPass')
+  const next=$('newPass'),repeat=$('repeatPass'),current=$('currentPass'),currentError=$('currentError')
   let pending
-  for(const input of [next,repeat,current])input.oninput=()=>{error.textContent=''}
+  for(const input of [next,repeat,current])input.oninput=clear
+  function clear(){error.textContent=currentError.textContent=''}
   function reset(){
     pending=null
     form.reset()
-    error.textContent=''
+    clear()
   }
   function cancel(){
     reset()
@@ -57,7 +58,7 @@ export function passphraseSetup($,save){
     event.preventDefault()
     const job=pending
     if(!job||!dialog.open||job.busy)return
-    error.textContent=''
+    clear()
     const newPass=next.value
     if(Array.from(newPass.trim()).length<6){
       error.textContent='Use at least 6 characters for your new Password.'
@@ -75,8 +76,14 @@ export function passphraseSetup($,save){
     const skip=$('skipCounts')
     const setup=$('countsSetup').hidden?{}:{skipCounts:skip.checked}
     skip.disabled=true
-    try{await save({create,restore,recovered,currentPass,newPass,...setup})}
-    finally{job.busy=false;skip.disabled=false}
+    try{
+      const {wrongCurrent}=await save({create,restore,recovered,currentPass,newPass,...setup})||{}
+      if(wrongCurrent&&job===pending&&dialog.open){
+        currentError.textContent=wrongCurrent
+        current.focus()
+        current.select()
+      }
+    }finally{job.busy=false;skip.disabled=false}
   }
   function leave(){
     $('password').value=''

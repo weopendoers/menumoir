@@ -117,7 +117,7 @@ export function setupUpdates(report,show,reloadBlocker=()=>'',manualRequired=()=
   }
   if(!service||!window.isSecureContext){
     confirmLaunch()
-    report('Unavailable','Use HTTPS and a supported browser for offline access and version choices.')
+    report('Unavailable','To get the latest version, reload while online. Offline access and version choices need HTTPS and a supported browser.',true)
     return
   }
   banner.querySelector('button').onclick=show
@@ -368,7 +368,7 @@ export function setupUpdates(report,show,reloadBlocker=()=>'',manualRequired=()=
       worker?.addEventListener('statechange',check)
       check()
       if(registration.active&&!service.controller)report('Reopen','Save edits and reopen to use the installed version.')
-    }).catch(()=>report('Unavailable','Offline access unavailable. Enable site storage and reload.'))
+    }).catch(()=>report('Unavailable','To get the latest version, reload while online. To use Menumoir offline, allow site storage in this browser.',true))
   }
   // The worker notifies other windows only. Adopt the confirmed revision here
   // without starting a poll. Queue a status refresh if another action is busy.

@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
 import {estimate} from '../src/api.mjs'
 import {readTargetPlan} from '../src/daily-targets.mjs'
 import {openAI} from '../src/openai.mjs'
@@ -103,16 +104,16 @@ function reviewForm(html){
     elements['use.'+key]={name:'use.'+key,checked:box.includes('checked'),disabled:box.includes('disabled')}
     elements['n.'+key]={name:'n.'+key,value,defaultValue:value}
   }
-  const submit={},alert={},label={},all={closest:()=>label}
-  const controls={'[type=submit]':submit,'[role=alert]':alert,'#allChanges':all}
-  return {elements,submit,all,isConnected:true,querySelector:selector=>controls[selector]}
+  const submit={},alert={},all={},total={}
+  const controls={'[type=submit]':submit,'[role=alert]':alert,'#allChanges':all,'#changeCount':total}
+  return {elements,submit,all,total,inert:false,isConnected:true,querySelector:selector=>controls[selector]}
 }
 
 test('the full suggestion flow saves only checked rows and leaves uncertain rows out of bulk selection',async t=>{
   const goal='I want 30 g of fiber each day.'
   const result=reply({fiber:30,sodium:30},[{key:'sodium',reason:'The model claims the goal specified sodium.'}])
   const stored={calcium:1200}
-  let providerCalls=0,saves=0,form,html
+  let providerCalls=0,saves=0,form,html,tracked
   const ai=openAI(async()=>{
     providerCalls++
     return Response.json(envelope(JSON.stringify(result)))
@@ -126,7 +127,7 @@ test('the full suggestion flow saves only checked rows and leaves uncertain rows
     return {'#requestTargets':request,'#reviewTargets':form,'[data-do=close]':{focus(){}}}[selector]
   }}
   const settings={model:'gpt-6-luna',effort:'low'}
-  const openSuggestions=()=>suggestTargets({dialog,aiEnabled:()=>true,asksFirst:()=>false,refresh:async()=>{},toast(){},track(){},modal(_title,content){
+  const openSuggestions=()=>suggestTargets({dialog,aiEnabled:()=>true,asksFirst:()=>false,refresh:async()=>{},toast(){},clear(){},track:(...args)=>{tracked=args},modal(_title,content){
     if(content.includes('id="reviewTargets"')){html=content;form=reviewForm(html)}
   },async api(path,data){
     if(path==='ai-features')return {defaults:settings,overrides:{}}
@@ -143,8 +144,21 @@ test('the full suggestion flow saves only checked rows and leaves uncertain rows
   assert.equal(saves,0)
   assert.match(html,/name="use.fiber" checked>\s*<span>Fiber<small>From your goal/)
   assert.match(html,/name="use.sodium" >\s*<span>Sodium limit<small>Check against your goal/)
-  assert.match(html,/name="use.calcium" >\s*<span>Calcium<small>Label reference<br>Current: 1200 mg/)
+  assert.match(html,/name="use.calcium" >\s*<span>Calcium<small>Reference<br>Your target: 1200 mg/)
   assert.equal(form.submit.textContent,'Apply selected (1)')
+  assert.match(form.total.textContent,/ reviewed · 3 changes$/)
+  const zinc=form.elements['n.zinc'],before=zinc.value
+  Object.assign(zinc,{closest:()=>({querySelector(){}}),removeAttribute(){}})
+  const edit=value=>{zinc.value=value;form.oninput({target:zinc})}
+  edit('9')
+  assert.match(form.total.textContent,/ reviewed · 4 changes$/)
+  assert.equal(form.submit.textContent,'Apply selected (2)')
+  edit(before)
+  assert.match(form.total.textContent,/ reviewed · 3 changes$/)
+  const [unsaved,busy,{title,discard,detail}]=tracked
+  assert.equal(unsaved(),true,'An untouched paid answer still asks before it is lost')
+  assert.equal(busy(),false)
+  assert.match(title+discard+detail,/Leave these suggestions\?Discard suggestions.*new request, which can cost money/)
   form.all.checked=true
   form.oninput({target:form.all})
   const sodium=form.elements['use.sodium']
@@ -178,20 +192,22 @@ test('a request that opens the send review has no second introduction and can be
   t.after(()=>{globalThis.document=previousDocument})
   for(const [name,repeat,skipped] of [['ReviewCanceled',false,false],['ReviewCanceled',true,false],['Error',false,false],['Error',false,true]]){
     const pages=[],toasts=[],asked=[],nodes={}
-    let requests=0
+    let requests=0,guarded=false
     const node=()=>({isConnected:true,textContent:'',focus(){}})
     const dialog={open:true,close(){this.open=false},querySelector(s){
       if(s==='[role=status]'&&!pages.at(-1).includes('role="status"'))return null
       return nodes[s]??=node()
     }}
     await suggestTargets({dialog,aiEnabled:()=>true,asksFirst:feature=>{asked.push(feature);return !skipped},
-      toast:text=>toasts.push(text),modal:(_,html)=>pages.push(html),async api(path){
+      toast:text=>toasts.push(text),track:()=>{guarded=true},clear:()=>{guarded=false},modal:(_,html)=>pages.push(html),async api(path){
         if(path==='ai-features')return {defaults:{model:'gpt-6-luna',effort:'low'},overrides:{}}
         if(path==='state?view=goal')return {goals:{}}
         requests++
+        assert.ok(guarded,'Leaving asks while the request runs')
         throw Object.assign(Error('Fictional stop'),{name,repeat})
       }})
     assert.deepEqual(asked,['targets'])
+    assert.equal(guarded,false,'Nothing is running, so leaving needs no question')
     const request=nodes['#requestTargets']
     if(skipped){
       assert.equal(requests,0,'A skipped review still needs the explicit button')
@@ -209,4 +225,25 @@ test('a request that opens the send review has no second introduction and can be
     await request.onclick()
     assert.equal(requests,2)
   }
+})
+
+test('asking for suggestions without a connected provider opens its settings and says why',async t=>{
+  const previousDocument=globalThis.document
+  globalThis.document={querySelector:()=>({value:'Fictional goal'})}
+  t.after(()=>{globalThis.document=previousDocument})
+  const opened=[]
+  for(const model of ['gpt-6-luna','gemini-3.8-flash'])
+    await suggestTargets({aiEnabled:()=>false,featureModel:()=>({model}),preferences:(...args)=>opened.push(args),
+      api:()=>assert.fail('No request before a provider is connected')})
+  assert.deepEqual(opened.map(([page])=>page),['aiSettings','aiSettings'])
+  assert.match(opened[0][1].reason,/need AI\. Connect OpenAI here.*Suggest daily targets again/)
+  assert.match(opened[1][1].reason,/Connect Google Gemini here/)
+  const app=readFileSync(new URL('../src/app.mjs',import.meta.url),'utf8')
+  assert.match(app,/settings\.open\(page\)\n  \$\('aiReason'\)\.textContent=reason/)
+})
+
+test('the row that selects all changes keeps its place when the first amount is edited',()=>{
+  const source=readFileSync(new URL('../src/web/target-review.mjs',import.meta.url),'utf8')
+  assert.match(source,/all\.disabled=!available/)
+  assert.doesNotMatch(source,/all\.closest\('label'\)\.hidden/)
 })

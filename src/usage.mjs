@@ -24,6 +24,22 @@ export function estimateCost({input,output,cached=0,write=0,rates}){
   return ((input-cached-write)*rates.input+cached*rates.cached+write*rates.write+output*rates.output)/1e6
 }
 
+// A rough amount before sending: the most that recent requests of this kind
+// cost, or the ceiling set by the text, photos and reply limit.
+// Photos are at most 1600 pixels wide and high. OpenAI counts up to 50 x 50
+// patches at 1.2 tokens, Gemini 1120 tokens. See docs/ai-usage.md.
+const photoTokens=model=>model.startsWith('gemini-')?1120:3000
+export function roughCost(records,{model,effort,feature,phase},{bytes,limit,photos},at=new Date().toISOString()){
+  const recent=records.filter(r=>r.model===model&&r.effort===effort&&r.feature===feature&&r.phase===phase&&
+    !r.vip&&r.status==='complete'&&r.cost!=null).sort((a,b)=>b.at.localeCompare(a.at)).slice(0,5)
+  if(recent.length)return {count:recent.length,
+    cost:Math.max(...recent.map(r=>estimateCost({...r,rates:priceAt(model,at,r.input)})))}
+  // Text never has more tokens than bytes. Cache writes are the dearest input.
+  const input=bytes+photos*photoTokens(model),rates=priceAt(model,at,input)
+  if(!rates||!limit)return
+  return {count:0,cost:(input*Math.max(rates.input,rates.write)+limit*rates.output)/1e6}
+}
+
 export class BudgetError extends Error {}
 
 // As with Overview, old v1 clients retain historical settings but see no

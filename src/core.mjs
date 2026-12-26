@@ -42,10 +42,11 @@ export function openJournalFile(text,secret){
 }
 const cannotUnlock=()=>Object.assign(Error('Cannot unlock this journal. Its data may be damaged or protected by a different Password. Nothing was overwritten.'),{locked:true})
 // Use where a person typed the Password, so the likely cause comes first.
+export const wrongPassword=()=>Object.assign(Error('That Password is not correct. Try again.'),{wrongPassword:true})
 export async function withPassword(open){
   try{return await open()}
   catch(error){
-    if(error.locked)throw Object.assign(Error('That Password is not correct. Try again. Nothing was overwritten.'),{wrongPassword:true})
+    if(error.locked)throw wrongPassword()
     throw error
   }
 }
@@ -53,7 +54,7 @@ export async function withPassword(open){
 export function readRecords(read){
   try{return read()}
   catch(cause){
-    throw Error('This version of Menumoir cannot read part of this journal. The Password is not the problem. Update Menumoir and try again. Nothing was overwritten.',{cause})
+    throw Object.assign(Error('This version of Menumoir cannot read part of this journal. The Password is not the problem. Update Menumoir first: go online and open Install & updates on the unlock page. It shows the next step. Nothing was overwritten.',{cause}),{outdated:true})
   }
 }
 async function readEnvelope(text,secret,purpose,merge) {

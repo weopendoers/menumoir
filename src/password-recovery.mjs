@@ -1,10 +1,12 @@
+import {deviceName} from './device-name.mjs'
+
 const messages={
-  denied:'Access could not be verified. Use the Password or Face ID for this journal.',
+  denied:'Access could not be verified. Use the Password or '+deviceName+' for this journal.',
   expired:'Google verification expired. Sign in again.',
   unavailable:'Online recovery is unavailable. Please try again when connected.',
   changed:'Recovery settings changed. Close this screen and open Password recovery again.',
   questions:'Enter a distinct question and answer for each new or edited question.',
-  answer:'That answer didn’t match. Try again or choose a different question.',
+  answer:'That answer didn’t match. Try it the way you first typed it, or choose a different question.',
   cooldown:'Too many attempts. Wait before trying another security question.'
 }
 
@@ -22,10 +24,10 @@ export async function recoveryRequest(action,details,send=fetch){
 }
 const retryTime=value=>new Date(value*1000).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'})
 
-export function recoveryPanel($,{choose,verify,answer,save,cancel,download,checkBackup,startOver}){
+export function recoveryPanel($,{choose,verify,answer,save,cancel,download,checkBackup,startOver,deleteSynced}){
   const dialog=$('passwordRecovery'),form=$('recoveryForm'),error=$('recoveryError')
   const list=$('recoveryFields'),choices=$('recoveryChoices'),submit=$('recoveryNext')
-  let step,restoring
+  let step,restoring,synced
   function show(name,title,info,label){
     step=name
     form.reset()
@@ -34,6 +36,8 @@ export function recoveryPanel($,{choose,verify,answer,save,cancel,download,check
     choices.hidden=name!=='choose'
     $('recoveryErase').hidden=name!=='erase'
     $('recoveryConsent').required=name==='erase'
+    $('recoveryDownload').hidden=name!=='erase'
+    $('recoveryUnanswered').hidden=true
     $('recoveryBackup').hidden=name!=='backup'
     $('recoveryBackupFile').required=$('recoveryBackupPass').required=name==='backup'
     $('recoveryVerify').hidden=name!=='verify'
@@ -44,6 +48,7 @@ export function recoveryPanel($,{choose,verify,answer,save,cancel,download,check
     $('addQuestion').hidden=name!=='edit'
     submit.hidden=!label
     submit.textContent=label||''
+    submit.className='primary wide'
     $('recoveryTitle').textContent=title
     $('recoveryIntro').textContent=info
     if(!dialog.open)dialog.showModal()
@@ -98,18 +103,47 @@ export function recoveryPanel($,{choose,verify,answer,save,cancel,download,check
     $('addQuestion').disabled=list.children.length>=3
   }
   $('addQuestion').onclick=()=>{if(list.children.length<3)row().focus()}
+  // Offered only after Google confirmed the account of this locked journal.
+  function lost(details,forgotten=false){
+    synced=details
+    show('lost',forgotten?'Start again without this journal':'This Password cannot be reset',
+      (forgotten?'Without the right answer or the Password, nobody can open this journal, including OpenDoers. ':
+        details.label+' has no security questions for this journal. Without the Password, nobody can open it, including OpenDoers. ')+
+      'First look for another device or browser where it still opens. You can keep using it there. '+
+      'If there is none, you can delete the journal and start a new one. To keep everything as it is, choose Cancel.','Delete and start again')
+    submit.className='outline wide'
+  }
+  $('recoveryUnanswered').onclick=()=>lost(synced,true)
+  function eraseSynced(){
+    show('erase','Delete the locked journal','This deletes the journal of '+synced.label+' for good, also from your other devices when they next connect. '+
+      'Meals that are only on one device are lost too. '+(synced.copy?'Download an encrypted copy first. If you remember its Password, you can import that copy later. ':'')+
+      'Google asks you to sign in once more before the files in Google Drive are deleted.','Delete journal')
+    $('recoveryDownloaded').textContent=''
+    $('recoveryDownload').hidden=!synced.copy
+    submit.className='outline danger wide'
+    $('recoveryConsentText').textContent='Delete this journal with its chats and photos from Google Drive and this browser'
+    $('recoveryConsent').focus()
+  }
   function erase(restore,checked=''){
     restoring=restore
+    synced=null
     $('recoveryDownloaded').textContent=''
     show('erase',restore?'Restore a backup':'Start a new journal',checked+'Download an encrypted copy of the locked journal first. If you remember its Password, you can import that copy later. '+
       'Next, set a Password for the '+(restore?'restored':'new')+' journal. Nothing is erased until then.','Continue')
+    $('recoveryConsentText').textContent='Erase the locked journal and its saved chats and photos from this browser'
     $('recoveryDownload').focus()
   }
   $('recoveryRestore').onclick=()=>{
-    show('backup','Restore a backup','Choose your encrypted journal backup and check it first. The locked journal stays as it is.','Check backup')
+    show('backup','Restore a backup','You need the backup file (.enc) and the Password it had when it was made. Menumoir checks both first. The locked journal stays as it is.','Check backup')
     $('recoveryBackupFile').focus()
   }
-  $('recoveryBackupFile').onchange=$('recoveryBackupPass').oninput=()=>{error.textContent=''}
+  $('recoveryBackupPass').oninput=()=>{error.textContent=''}
+  $('recoveryBackupFile').onchange=async({target})=>{
+    error.textContent=''
+    if(!target.files.length)return
+    await checkBackup(target.files[0])
+    if(dialog.open)target.focus()
+  }
   $('recoveryFresh').onclick=()=>erase(false)
   $('recoveryDownload').onclick=async()=>{
     error.textContent=''
@@ -124,11 +158,12 @@ export function recoveryPanel($,{choose,verify,answer,save,cancel,download,check
   $('recoveryAnswer').oninput=()=>$('recoveryError').textContent=''
   form.onsubmit=e=>{
     e.preventDefault()
+    if(step==='lost')return eraseSynced()
     if(step==='verify')return verify($('recoveryPassword').value)
     if(step==='backup')return checkBackup($('recoveryBackupFile').files[0],$('recoveryBackupPass').value)
       .then(()=>{if(dialog.open)$(step==='erase'?'recoveryDownload':'recoveryBackupPass').focus()})
     if(step==='erase'){
-      if($('recoveryConsent').checked)return startOver(restoring)
+      if($('recoveryConsent').checked)return synced?deleteSynced():startOver(restoring)
       error.textContent='Select the checkbox to confirm.'
       return
     }
@@ -140,16 +175,19 @@ export function recoveryPanel($,{choose,verify,answer,save,cancel,download,check
   }
   return {
     close,
-    choices({face,google,drive,fresh,blocked}){
-      const reset=face||google
+    choices({face,google,drive,linked,fresh,blocked}){
+      const reset=face||google&&(drive||linked)
       show('choose',reset?'Reset password':'Forgot your Password?',!reset?'':drive?
-        'Use Face ID on this device or sign in to Google and answer a security question. For synced journals, connect the original Google Drive account.':
-        'Use Face ID on an enrolled device that still holds your journal key, or sign in to the linked Google account and answer a security question.')
+        (face?'Use '+deviceName+' on this device, or sign in with the Google account of this journal. ':'Sign in with the Google account of this journal. ')+
+          'Google can reset the Password only if you set up security questions earlier. If there are none, Menumoir tells you and offers a new start. Nothing is deleted by signing in.':
+        'Use '+deviceName+' on an enrolled device that still holds your journal key, or sign in to the linked Google account and answer a security question.')
       $('recoveryFace').hidden=!face
       $('recoveryGoogle').hidden=!google
+      // An older browser may have failed to save that Google was linked.
+      $('recoveryGoogle').textContent=drive||linked?'Continue with Google':'I set up security questions with Google'
       $('recoveryLost').textContent='Without the Password'+(reset?' or a reset':'')+
         ', nobody can read the entries in this journal, including OpenDoers. '+(reset?'':'No reset method is set up on this device. ')+
-        (fresh?'You can restore a backup or start a new journal.':blocked)
+        (fresh?'You can restore a backup if you know the Password it had when it was made, or start a new journal.':blocked)
       $('recoveryRestore').hidden=$('recoveryFresh').hidden=!fresh
     },
     checked:summary=>erase(true,summary+' '),
@@ -158,16 +196,19 @@ export function recoveryPanel($,{choose,verify,answer,save,cancel,download,check
       $('recoveryFaceVerify').hidden=!face
       $('recoveryPassword').focus()
     },
-    answer({questions,retryAt}){
+    lost,
+    answer({questions,retryAt},details){
+      synced=details
       show('answer','Reset password','Choose one of the security questions you set for this journal.','Verify answer')
       $('recoverySelect').replaceChildren(...questions.map(({id,question})=>new Option(question,id)))
+      $('recoveryUnanswered').hidden=!details
       if(retryAt)error.textContent='Too many attempts. Try again after '+retryTime(retryAt)+'.'
       $('recoveryAnswer').focus()
     },
     edit(questions,canLink){
       show('edit','Password recovery',canLink?
-        'Add up to three questions. For an online reset, sign in with the linked Google account and answer any one. Use answers only you know. Menumoir stores salted answer verifiers and an encrypted journal key.':
-        'Your journal has no online recovery questions. Link Google to add security questions, or set up Face ID in Privacy & Security.',
+        'Add up to three questions. For an online reset, sign in with the linked Google account and answer any one. Use answers only you know. Capitals and extra spaces don’t matter. Menumoir stores salted answer verifiers and an encrypted journal key.':
+        'Your journal has no online recovery questions. Link Google to add security questions, or set up '+deviceName+' in Privacy & Security.',
         canLink?'Save questions':'Link Google')
       $('addQuestion').hidden=!canLink
       for(const item of questions)row(item)
