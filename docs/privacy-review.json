@@ -1,13 +1,73 @@
 {
   "evidence": {
-    "base": "e74570ff73862c23a982a02718a19f54ede189df",
-    "digest": "80e00903f0815657aa9ae22c54516ec2c8b5f5d4ebbfbfcd5f1162d66d277fff",
+    "base": "63d858c028390ff96d64e1384c50a194f6b98626",
+    "digest": "70554277d6d3de5ae963ab05373b037d0fd7579d0be3ba22a7e2d958f336807c",
     "changes": [
+      {
+        "path": "src/accounts.mjs",
+        "change": "modified",
+        "categories": [
+          "permissions",
+          "storage",
+          "defaults"
+        ]
+      },
+      {
+        "path": "src/app.mjs",
+        "change": "modified",
+        "categories": [
+          "encryption",
+          "storage",
+          "aiPromptsAndFields",
+          "defaults"
+        ]
+      },
+      {
+        "path": "src/counts.mjs",
+        "change": "modified",
+        "categories": [
+          "network",
+          "permissions",
+          "storage",
+          "aiPromptsAndFields",
+          "defaults",
+          "costs"
+        ]
+      },
+      {
+        "path": "src/index.html",
+        "change": "modified",
+        "categories": [
+          "permissions",
+          "storage",
+          "defaults",
+          "costs"
+        ]
+      },
+      {
+        "path": "src/journal-passphrase.mjs",
+        "change": "modified",
+        "categories": [
+          "storage",
+          "defaults"
+        ]
+      },
+      {
+        "path": "src/privacy.html",
+        "change": "modified",
+        "categories": [
+          "permissions",
+          "storage",
+          "defaults",
+          "costs"
+        ]
+      },
       {
         "path": "src/release-notes.json",
         "change": "modified",
         "categories": [
-          "defaults",
+          "permissions",
+          "storage",
           "costs",
           "release"
         ]
@@ -16,15 +76,27 @@
         "path": "src/ui.css",
         "change": "modified",
         "categories": [
-          "other"
+          "costs"
+        ]
+      },
+      {
+        "path": "src/usage-counts.mjs",
+        "change": "modified",
+        "categories": [
+          "defaults",
+          "costs"
         ]
       }
     ]
   },
   "disclosure": {
-    "costs": "Only the release note mentions costs. The layout fix makes no additional service requests and changes no AI billing or VIP quota behavior.",
-    "defaults": "Usage counts remain off by default and optional. The release note describes the existing choice without changing stored consent or any other setting.",
-    "other": "The feedback width now applies only to the dialog. The privacy page keeps its existing Feedback heading and bookmark without inheriting a viewport-based width. No form fields or data flows change.",
-    "release": "Menumoir 1.18.1 advances the release sequence to 38 and keeps data compatibility at 1. The update changes only presentation and release information."
+    "aiPromptsAndFields": "Only fixed labels can be counted. No journal fields, photos, prompts, AI output, credentials or error messages are included. Matching app and counter code leaves AI behavior unchanged.",
+    "costs": "The policy check and counts use small network requests. OpenDoers covers service costs. Settings, checkbox styles and release notes change no AI charges, automatic billing or VIP quota.",
+    "defaults": "Basic counts can start on in parts of the US only after successful first setup in a new browser profile with a visible skip option. Failed checks send no counts. Prior journals without a valid grant stay off. Existing valid consent is honored. Maximum Privacy, data deletion and replacement turn both choices off.",
+    "encryption": "The creation form passes a separate skip choice to the counter. Password processing, encrypted journal records and backup formats are unchanged. Count settings and activity markers are local browser preferences outside the encrypted journal.",
+    "network": "Only the unlocked main app uses /_od/count on the same origin. A regional eligibility check returns yes or no. Basic counts cover visits, referral groups, save outcomes and Favorites. Cloudflare sees connection metadata and groups device and browser types. Return visits add session, activity, installation and first-use labels. OpenDoers keeps daily totals for 90 days without raw event logs.",
+    "permissions": "Return visits require permission. Basic counts can be declined during setup or stopped later, including when paused. Global Privacy Control and Do Not Track suppress requests. The sample and VIP page send no counts. No Google scopes, device permissions or account access change.",
+    "release": "Version 1.19 advances the release sequence to 39 with compatibility 1. Verify the separate same-origin Worker supports the regional check and both levels before rollout. Earlier clients have only the previous control.",
+    "storage": "The setup check looks only for existing journal slots. All journals here share od.basic.v2 for the basic setting and od.basic.off.v2 for refusal. Return visits use od.counts.v1 for dated permission and od.counts.days.v1 for activity times, periods and flags. Turning off returns or checking an expired 180-day grant clears return data. Turning off basic counts leaves only a refusal. These keys stay outside backups and sync."
   }
 }

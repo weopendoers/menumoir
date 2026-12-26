@@ -7,6 +7,13 @@ export function profiles(root,storage){
     const key=storage.getItem(root+':active')
     return valid(key)&&storage.getItem(key)?key:root
   }
+  // A new Drive account can share this browser with an older, inactive journal.
+  function hasSaved(){
+    try{
+      for(let i=0;i<storage.length;i++)if(valid(storage.key(i)))return true
+      return false
+    }catch{return true}
+  }
   const slotFor=(id,files)=>{
     if(!/^[a-f0-9]{64}$/.test(id))throw Error('Could not identify this Drive account.')
     const legacy=read(root)
@@ -32,7 +39,7 @@ export function profiles(root,storage){
     return [previous(),storage.getItem(root+':return'),root]
       .find(key=>key!==current&&valid(key)&&storage.getItem(key))
   }
-  return {previous,slotFor,choose,remember,back}
+  return {previous,slotFor,choose,remember,back,hasSaved}
 }
 
 // Trusted devices can renew access with a sealed ticket. Bind it to this

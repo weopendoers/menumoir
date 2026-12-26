@@ -359,7 +359,7 @@ html.covered{overflow:hidden}
 #retentionCenter a{display:inline;color:var(--green);text-decoration:underline}
 #retentionCenter p,#dataRoutes p,#activityPanel p,#usageCounts p{color:var(--soft)}
 #activityState,#countsState{margin-left:auto;font-size:13px;background:var(--mint);padding:2px 10px;border-radius:12px}
-#activityPanel .trust,#usageCounts .trust{min-height:44px}
+#activityPanel .trust,#usageCounts .trust,#countsSetup .trust{min-height:44px}
 .activity-actions{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 12px}
 #activityPanel .activity-actions p{font-size:13px;flex:1 1 120px}
 #settingsBody #clearActivity{color:var(--danger);font-size:14px}

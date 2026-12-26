@@ -227,10 +227,13 @@
       </details>
       <details id="usageCounts">
         <summary>Usage counts <span id="countsState">Off</span><i data-icon="ChevronDown"></i></summary>
-        <p id="countsScope">Help OpenDoers improve Menumoir by counting visits, returns, how you arrived, installs, successful or failed saves and use of Favorites. No journal content, URLs or account IDs are sent.</p>
-        <p id="countsRetention">Cloudflare handles requests and sees your IP address. OpenDoers keeps daily totals for 90 days. For 180 days this browser remembers your choice and activity times across all Menumoir journals here. Turn this off to stop sharing and clear those local details.</p>
-        <label class="trust"><input type="checkbox" id="countsEnabled" disabled aria-describedby="countsScope countsRetention countsStatus"> Share usage counts</label>
+        <p id="countsScope">Help OpenDoers count visits, referral sources, device and browser types, successful or failed saves and use of Favorites. No journal content, URLs or account IDs are sent.</p>
+        <p id="countsRetention">Cloudflare sees your IP address. OpenDoers keeps daily totals for 90 days. Basic counts can start on for new journals in parts of the US. Turn them off to stop both counts for all Menumoir journals in this browser.</p>
+        <label class="trust"><input type="checkbox" id="countsBasic" disabled aria-describedby="countsScope countsRetention countsStatus"> Basic usage counts</label>
+        <p id="countsReturns">With basic counts on, you can also count return visits, sessions, first use and installs. This saves activity times and markers here for up to 180 days. Turn this off to clear them.</p>
+        <label class="trust"><input type="checkbox" id="countsEnabled" disabled aria-describedby="countsReturns countsRetention countsStatus"> Return visits</label>
         <p id="countsStatus" class="hint" role="status">Unavailable in the sample.</p>
+        <button type="button" id="countsDecline" class="outline" hidden>Keep counts off</button>
       </details>
       <details id="dataRoutes">
         <summary>Where your data goes<i data-icon="ChevronDown"></i></summary>
@@ -256,7 +259,7 @@
         </details>
         <details>
           <summary>What OpenDoers can access<i data-icon="ChevronDown"></i></summary>
-          <p>Usage counts are optional and off by default. Review or stop them under Usage counts in Privacy &amp; Security.</p>
+          <p>Basic usage counts can start on for new journals in parts of the US. Counting return visits requires your permission. Review or stop both under Usage counts in Privacy &amp; Security.</p>
           <p>Hosting can reveal your IP address and request times. The hosted sign-in service handles Google codes and tokens that allow access to app files. It does not normally read your journal. With recovery enabled, someone controlling that service with access to those files could decrypt the journal.</p>
           <p>Each authenticated membership request asks Google for your Drive account ID and email again. This includes status checks, invitations, VIP requests and report reservations. The Pages service checks administrator access and sends an account hash and admin flag to the Worker. VIP requests expose submitted content and replies to the service.</p>
           <p>For Drive journals, the app sends a hashed period identifier to Menumoir before both manual and automatic AI requests for Yummary. This applies even with your own API key. The reservation excludes the key and journal content. Cloudflare D1 stores a combined account and period hash and the reservation time. An existing reservation blocks another automatic request for that period. A manual retry is possible after five minutes and may cost extra.</p>
@@ -640,6 +643,10 @@
       <p class="hint" id="passphraseHint">Use at least 6 characters. Short or common passwords are easier to guess. Save your Password somewhere safe.</p>
       <label for="repeatPass">Confirm Password</label>
       <input id="repeatPass" name="confirmPassphrase" type="password" autocomplete="new-password" autocapitalize="none" spellcheck="false" required>
+    </div>
+    <div id="countsSetup" hidden>
+      <p id="countsSetupInfo" class="hint">In parts of the US, OpenDoers counts visits and feature use by default. No journal content or IDs. Change this in Settings → Privacy &amp; Security. <a href="./privacy.html#usage-counts" target="_blank" rel="noreferrer">How counts work</a></p>
+      <label class="trust"><input type="checkbox" id="skipCounts" aria-describedby="countsSetupInfo"> Skip basic usage counts</label>
     </div>
     <p class="error" role="alert"></p>
     <button type="submit" id="protectNext" class="primary wide">Create journal</button>

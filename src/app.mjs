@@ -836,7 +836,7 @@ function storageInfo(){
   driveControls()
 }
 $('storage').onchange=storageInfo
-async function openJournal(resuming=false,recover=false,validate,{creationMaterial,restore=false,recoveryMaterial,passwordReset,resetAccount,deviceVerified=false}={}){
+async function openJournal(resuming=false,recover=false,validate,{creationMaterial,restore=false,skipCounts,recoveryMaterial,passwordReset,resetAccount,deviceVerified=false}={}){
   checkTab()
   const marker=lockMarker()
   const reopening=!!snapshot
@@ -930,7 +930,7 @@ async function openJournal(resuming=false,recover=false,validate,{creationMateri
   seenLock=marker
   followLock() // Another tab can lock the journal while this one is opening.
   if(!keys)return
-  counts.start()
+  counts.start(skipCounts)
   if(merge){
     preferences('yourData')
     $('target').value='drive'
@@ -1378,18 +1378,19 @@ $('security').onclick=()=>{
     'The new Password will unlock this browser’s journal.'})
 }
 function setupNewPassphrase(restore=false){
-  setupPassphrase.start({create:true,restore,info:restore?
+  const offerCounts=!restore&&!accounts.hasSaved()&&counts.canDefault()
+  setupPassphrase.start({create:true,restore,offerCounts,info:restore?
     'Set a Password for the restored journal. The backup keeps its original credential.':
     'Use this Password to unlock your journal.'})
 }
-const setupPassphrase=passphraseSetup($,({create,restore,recovered,currentPass,newPass})=>
+const setupPassphrase=passphraseSetup($,({create,restore,recovered,currentPass,newPass,skipCounts})=>
   task($('protection'),async()=>{
     checkTab()
     const next=await material(newPass)
     if(startingOver)return replaceLocked(next)
     if(create){
       if(restore&&!canStartRestore())throw Error('A journal is already selected. Open it to import the backup.')
-      await openJournal(false,false,undefined,{creationMaterial:next,restore})
+      await openJournal(false,false,undefined,{creationMaterial:next,restore,skipCounts})
       setupPassphrase.cancel()
       if(restore){
         localStorage.setItem(slot+':recovery-offer','seen')

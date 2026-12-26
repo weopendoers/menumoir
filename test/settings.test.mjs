@@ -20,7 +20,7 @@ const groups={
 }
 const actions={
   yourData:['linkSettings','switchAccount','verifyDrive','applyStorage'],
-  privacyPanel:['configureDevice','disableDevice','security','enrollRecovery','privacyChats','clearActivity','deletePersonalData','deleteAccount'],
+  privacyPanel:['configureDevice','disableDevice','security','enrollRecovery','privacyChats','clearActivity','countsDecline','deletePersonalData','deleteAccount'],
   backups:['download','import','driveBackup','downloadChats','importChats','exportJson','exportCsv','receive','receiveReports','chooseTransfer','replaceMeals'],
   aiSettings:['skipAI','connectKey','testKey','editKey','forget','forgetDeviceKey','forgetDriveKey','finishAISetup'],
   guidanceSettings:['foodChoice'],
@@ -60,7 +60,7 @@ test('privacy puts unlock and recovery first and keeps disclosures closed',()=>{
   for(const route of ['index.html','vip/index.html']){
     const panel=panels(files[route]).find(match=>match[1]==='privacyPanel')[5]
     const order=['deviceState','recoveryOptions','security','enrollRecovery','maximumPrivacy',
-      'deviceOptions','privacyChats','activityPanel','dataRoutes','retentionCenter']
+      'deviceOptions','privacyChats','activityPanel','usageCounts','dataRoutes','retentionCenter']
     let previous=-1
     for(const id of order){
       const index=panel.indexOf('id="'+id+'"')

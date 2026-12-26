@@ -225,3 +225,22 @@ test('v1 rotation preserves old backup access, handles local commit failure and 
   assert.equal((await planRestore(reopened.events,file,next)).added,0)
   assert.deepEqual((await openLocal(saved,next)).events,events)
 })
+
+test('only first setup offers skipping counts and it submits the choice before opening',async()=>{
+  const choices=[]
+  const {$,setup,submit}=form(input=>choices.push(input.skipCounts))
+  for(const options of [{},{create:true,restore:true},{create:true,replace:true}]){
+    setup.start({...options,offerCounts:true})
+    assert($('countsSetup').hidden)
+    setup.cancel()
+  }
+  for(const skip of [true,false]){
+    setup.start({create:true,offerCounts:true})
+    assert(!$('countsSetup').hidden)
+    $('newPass').value=$('repeatPass').value='Fictional setup password'
+    $('skipCounts').checked=skip
+    await submit()
+    setup.cancel()
+  }
+  assert.deepEqual(choices,[true,false])
+})

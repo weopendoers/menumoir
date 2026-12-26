@@ -74,7 +74,7 @@ The encrypted meal and readable JSON include the original description when avail
 
 ### Privacy & Security
 
-**Usage counts** start off. In **Settings → Privacy & Security**, you can opt in to share generic visit, installation, save outcome and Favorites counts with OpenDoers. This choice applies to this browser, expires after 180 days and can be turned off at any time. [What the app sends and keeps](src/privacy.html#usage-counts)
+In **Settings → Privacy & Security → Usage counts**, review **Basic usage counts** and **Return visits**. Basic counts of visits, save outcomes and Favorites can start on for new journals in parts of the US. Skip them during setup. Older journals with sharing off stay off. Return visits require your permission. Turn off Basic usage counts to stop both for this browser. [What the app sends and keeps](src/privacy.html#usage-counts)
 
 Start with the [Privacy Center](docs/privacy-center.md) for access, retention, deletion and links to the source saved here. Choose [Maximum Privacy](docs/maximum-privacy.md) for local use or [end the session when away](docs/device-lock.md) to drop open keys. For a new account, [transfer your encrypted journal and saved chats](docs/account-transfer.md). You can [check the release signature locally](docs/verify-in-app.md) or [build a fixed personal copy](docs/independent-release.md).
 

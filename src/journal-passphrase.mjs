@@ -37,13 +37,14 @@ export function passphraseSetup($,save){
     dialog.close()
   }
   dialog.onclose=()=>{if(!dialog.open)reset()}
-  function start({create=false,restore=false,recovered=false,requireCurrent=true,replace=false,info}){
+  function start({create=false,restore=false,recovered=false,requireCurrent=true,replace=false,offerCounts=false,info}){
     reset()
     pending={create,restore,recovered}
     const action=create?'Set a journal Password':recovered?'Reset password':'Change password'
     $('protectionTitle').textContent=action
     $('protectionInfo').textContent=info
     $('rotationNote').hidden=create
+    $('countsSetup').hidden=!create||restore||replace||!offerCounts
     $('currentBox').hidden=create||!requireCurrent
     current.required=!$('currentBox').hidden
     $('protectNext').classList.toggle('danger',replace)
@@ -71,8 +72,11 @@ export function passphraseSetup($,save){
     const currentPass=current.required?current.value:''
     job.busy=true
     const {create,restore,recovered}=job
-    try{await save({create,restore,recovered,currentPass,newPass})}
-    finally{job.busy=false}
+    const skip=$('skipCounts')
+    const setup=$('countsSetup').hidden?{}:{skipCounts:skip.checked}
+    skip.disabled=true
+    try{await save({create,restore,recovered,currentPass,newPass,...setup})}
+    finally{job.busy=false;skip.disabled=false}
   }
   function leave(){
     $('password').value=''

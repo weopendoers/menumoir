@@ -294,6 +294,14 @@
       "changes": "The Feedback heading now fits the privacy page on phones without making the page scroll sideways.",
       "privacy": "This layout fix leaves data sharing and your privacy choices unchanged. Usage counts remain optional and off by default.",
       "cost": "No new charges, AI requests or VIP quota use."
+    },
+    {
+      "version": 39,
+      "displayVersion": "1.19",
+      "title": "Separate controls for usage counts and return visits",
+      "changes": "In Settings → Privacy & Security → Usage counts, review Basic usage counts and Return visits. Turning off basic counts stops both.",
+      "privacy": "Basic counts can start on for new journals in parts of the US. Skip them at setup. Existing journals with sharing off stay off. Return visits still need permission. Counts exclude journal content and identifiers.",
+      "cost": "Usage counts use a small amount of network data and no AI credits or VIP quota."
     }
   ]
 }

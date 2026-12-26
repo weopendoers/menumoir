@@ -6,7 +6,7 @@ import {drive} from '../src/drive.mjs'
 const a='a'.repeat(64),b='b'.repeat(64)
 function storage(){
   const values=new Map()
-  return {getItem:k=>values.get(k)??null,setItem:(k,v)=>values.set(k,v),removeItem:k=>values.delete(k)}
+  return {get length(){return values.size},key:i=>[...values.keys()][i],getItem:k=>values.get(k)??null,setItem:(k,v)=>values.set(k,v),removeItem:k=>values.delete(k)}
 }
 test('old anchor stays with A, a different passphrase and device key open only B',async()=>{
   const disk=storage(), root='old',p=profiles(root,disk)
@@ -71,4 +71,16 @@ test('Drive account lookup uses the existing grant, stable identity and scoped j
   assert.equal((await cloud.account()).id,first.id)
   assert.equal(first.count,1)
   assert.match(first.id,/^[a-f0-9]{64}$/)
+})
+
+test('first setup excludes saved journals even when a different Drive account was selected',()=>{
+  const disk=storage(),p=profiles('browser',disk)
+  assert.equal(p.hasSaved(),false)
+  disk.setItem('browser:account:'+a,'saved')
+  assert.equal(p.previous(),'browser')
+  assert.equal(p.hasSaved(),true)
+  disk.removeItem('browser:account:'+a)
+  disk.setItem('browser','saved')
+  assert.equal(p.hasSaved(),true)
+  assert.equal(profiles('browser',{get length(){throw Error('blocked')}}).hasSaved(),true)
 })
