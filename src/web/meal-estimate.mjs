@@ -2,11 +2,14 @@ import {referenceControl} from './meal-picker.mjs'
 import {modelFields,bindModel,modelLabel} from './ai-features.mjs'
 import {applyUpdate,mealContext} from '../meal-follow-up.mjs'
 import {answerText,questionList} from './meal-guidance.mjs'
+import {sentRequest} from './meal-dismissal.mjs'
 import {historyView} from './meal-review.mjs'
 import {nutrients as N} from './nutrients.mjs'
 import {maxPhotos,maxJpegBytes,maxMealDescription} from './photo-limits.mjs'
 import {$,amount,esc,icon} from './ui.mjs'
 
+// Sent and kept in the history when earlier photos are the only evidence.
+const fromEarlierPhotos='Estimate the whole meal again from the earlier photos. Nothing was added.'
 const compressed=new WeakSet(),leftovers=new WeakSet()
 // Only before/reference photos are eligible for reuse. A comparison must
 // never silently turn an earlier leftover into a new full serving.
@@ -76,7 +79,7 @@ function photoDialog({files=[],time=null,description='',draft=null,entry=null,ov
   const initial=flow.initial??{files:[...files],references:referenceIds(),include:follow?.include,protect:follow?.protect}
   let savedDescription=flow.savedDescription??(follow?'':description.trim())
   let {failed=false,clarified}=flow
-  let estimating=false,savingDraft=false
+  let estimating=false,sending=false,savingDraft=false,draftTaken=false
   watchConnection()
   const fixed=entry?.followUp?.fixed||[]
   modal(follow?'Follow up':logging?'Log food':'Estimate a meal',`
@@ -130,7 +133,12 @@ function photoDialog({files=[],time=null,description='',draft=null,entry=null,ov
     files.length!==initial.files.length||files.some((file,i)=>file!==initial.files[i])||
     Boolean(follow?.include)!==Boolean(initial.include)||(follow?.protect!==false)!==(initial.protect!==false)
   const changed=()=>flow.entryChanged||hasNewInput()||referenceIds()!==initial.references
-  const watch=()=>meal.track(changed,()=>savingDraft)
+  const backToEntry=entry&&(()=>meal.leave(()=>showEntry({...priorEntry,draft,references}),{check:hasNewInput,
+    detail:sending?waitingNotice().detail:follow?'Only this follow-up will be lost. The meal and its amounts stay.':
+      'Only these new details will be lost. The meal stays.'}))
+  const waitingNotice=()=>sentRequest(follow?'the updated estimate and this follow-up. The meal and its amounts stay':
+    entry?'the new estimate and these details. The meal stays':'the estimate and anything you have not saved')
+  const watch=()=>meal.track(changed,()=>savingDraft,{back:backToEntry,...(sending?waitingNotice():{})})
   watch()
   for(const button of form.querySelectorAll('[data-answer]'))button.onclick=()=>{
     const next=withAnswer(notes.value,entry.questions,button)
@@ -165,17 +173,24 @@ function photoDialog({files=[],time=null,description='',draft=null,entry=null,ov
   const savePending=form.querySelector('#save-pending')
   const backEntry=form.querySelector('#back-entry')
   const discard=form.querySelector('#discard-draft')
-  if(backEntry)backEntry.onclick=()=>meal.leave(()=>showEntry({...priorEntry,draft,references}),{check:hasNewInput,
-    detail:follow?'Only this follow-up will be lost. The meal and its amounts stay.':
-      'Only these new details will be lost. The meal stays.'})
+  if(backEntry)backEntry.onclick=backToEntry
+  // The description names the meal and stays in its notes when it says more.
+  const describedEntry=()=>{
+    const text=notes.value.trim(),name=text.split(/[.!?\n]/)[0].trim().slice(0,120)
+    return {...(time??timestamp()),id:pendingId,draft,references,name,notes:text,
+      photoDraft:{files:photoGroups(files).before,description:text}}
+  }
   if(savePending)savePending.onclick=()=>{
     if(savingDraft||estimating||savePending.disabled)return
-    const text=notes.value.trim()
-    const before=photoGroups(files).before
-    const name=text.split(/[.!?\n]/)[0].trim().slice(0,120)||(before.length?'Meal photo':'Pending meal')
-    showEntry({...(time??timestamp()),id:pendingId,draft,references,name,notes:text,needsEstimate:true,
-      photoDraft:{files:before,description:text}},true)
+    const described=describedEntry()
+    showEntry({...described,name:described.name||(described.photoDraft.files.length?'Meal photo':'Pending meal'),needsEstimate:true},true)
   }
+  form.addEventListener('manualentry',()=>{
+    if(savingDraft)return
+    if(estimating||!notes.value.trim()&&!files.length)return meal.leave(()=>editor())
+    const described=describedEntry()
+    showEntry({...described,notes:described.notes===described.name?'':described.notes},true)
+  })
   const list=form.querySelector('ul')
   const status=form.querySelector('.photo-count')
   const alert=form.querySelector('[role=alert]')
@@ -215,14 +230,14 @@ function photoDialog({files=[],time=null,description='',draft=null,entry=null,ov
     form.querySelector('#leftover-hint').hidden=!files.length
     const missingCorrection=entry?.assumptions?.some(item=>notes.value.trim()==='Correction to “'+item+'” —')
     const ready=renderAvailability()
-    analyze.disabled=!ready||!files.length&&(missingCorrection||!notes.value.trim()&&!(follow&&references.length))
+    analyze.disabled=!ready||!files.length&&(missingCorrection||!notes.value.trim()&&!(follow&&(references.length||follow.include)))
     if(saveDraft){
       saveDraft.hidden=!notes.value.trim()&&!draft
       saveDraft.disabled=!notes.value.trim()
     }
     if(discard)discard.hidden=!draft
     if(savePending){
-      savePending.hidden=ready&&!failed
+      savePending.hidden=ready&&!failed&&!draftTaken
       savePending.disabled=!notes.value.trim()&&!before.length
       savePending.className=ready?'outline':'primary'
     }
@@ -323,7 +338,16 @@ function photoDialog({files=[],time=null,description='',draft=null,entry=null,ov
       showError('')
       status.textContent=draftMessage()
     }catch(error){
-      if(form.isConnected)showError(error.status===409?'A saved draft already exists or changed. Resume it before saving again.':error.message)
+      if(form.isConnected){
+        draftTaken=error.status===409&&!!resumeDraft()
+        if(draftTaken){
+          // The saved draft holds other text. Never replace or clear it from here.
+          draft=null
+          savedDescription=''
+        }
+        showError(!draftTaken?error.message:'Another text draft is already saved. It was not changed. '+
+          (entry?'Copy this text if you want to keep it.':'To keep this text too, choose Review pending entry, then Save as pending.'))
+      }
     }finally{
       savingDraft=false
       if(form.isConnected){
@@ -348,7 +372,6 @@ function photoDialog({files=[],time=null,description='',draft=null,entry=null,ov
     showError('')
     form.querySelector('.meal-question + button')?.remove()
     status.textContent='Estimating nutrients…'
-    let sending=false
     try{
       const upload=new FormData()
       const description=notes.value.trim()
@@ -356,8 +379,9 @@ function photoDialog({files=[],time=null,description='',draft=null,entry=null,ov
         upload.append('references',referenceIds())
         if(entry?.id)upload.append('exclude',entry.id)
       }
-      if(description)upload.append('description',description)
       const earlier=follow?.include?follow.files:[]
+      const request=description||(earlier.length&&!files.length&&!references.length?fromEarlierPhotos:'')
+      if(request)upload.append('description',request)
       const current=follow?.protect===false?{...entry,followUp:{...entry.followUp,fixed:[]}}:entry
       if(follow)upload.append('meal',JSON.stringify(mealContext({...current,previousPhotos:earlier.length})))
       const {before,after}=photoGroups(files)
@@ -376,7 +400,11 @@ function photoDialog({files=[],time=null,description='',draft=null,entry=null,ov
       }
       upload.append('settings',JSON.stringify(featureModel('food')))
       sending=true
-      const result=await api('photo',upload)
+      watch()
+      const result=await api('photo',upload).finally(()=>{
+        // The answer or its error replaces any open question about leaving.
+        if(dialog.open&&form.isConnected)meal.dismissPrompt()
+      })
       if(dialog.open&&form.isConnected){
         if(result.mode==='clarify'){
           for(const control of form.elements)control.disabled=false
@@ -410,7 +438,7 @@ function photoDialog({files=[],time=null,description='',draft=null,entry=null,ov
         if(follow){
           // A reference-only turn needs a readable history label, without
           // storing selected entries or inventing a user description.
-          const text=description||(!files.length?'Reassess using the selected references.':'')
+          const text=request||(!files.length?'Reassess using the selected references.':'')
           const updated=applyUpdate(current,result,text,files.length)
           const all=[...follow.files,...prepared.slice(earlier.length)].slice(-maxPhotos)
           showEntry({...current,...updated,previous:{...priorEntry,references},references,referenceUse:result.referenceUse,usage:result.usage,questions:[],assumptions:[],
@@ -442,7 +470,10 @@ function photoDialog({files=[],time=null,description='',draft=null,entry=null,ov
       update(false)
       if(availability()!=='ready')return
       showError(sending||err.name==='Error'?(err.message||'Could not reach meal analysis.'):'Could not prepare the update. Check the meal details and photos.')
-    }finally{estimating=false}
+    }finally{
+      estimating=sending=false
+      if(dialog.open&&form.isConnected)watch()
+    }
   }
 }
 async function photoSettings(back,watch){

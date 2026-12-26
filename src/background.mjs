@@ -35,8 +35,8 @@ async function poll(request,key,id,signal,onUsage){
     catch{signal?.throwIfAborted();if(i<3)continue;throw failed()}
     if(response.status===429||response.status>=500)continue
     if(!response.ok)throw failed()
-    const reply=await response.json()
-    if(reply.id!==id)throw failed()
+    const reply=await response.json().catch(()=>null)
+    if(reply?.id!==id)throw failed()
     if(reply.status==='completed')return reply
     if(!['queued','in_progress'].includes(reply.status)){
       const tokens=openAIUsage(reply.usage)

@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
 import {change,combine,derive,seal,unseal,summary} from '../src/core.mjs'
 import {journal} from '../src/journal.mjs'
 import {journalSync,syncRetries} from '../src/journal-sync.mjs'
@@ -226,7 +227,7 @@ test('a provider waiting for a response cannot block a local meal save',async()=
   assert.equal(events.length,1)
 })
 
-test('background sync waits, stops after four retries and resets on manual sync or session change',()=>{
+test('temporary failures retry with growing waits, a save tries at once and other errors stay paused',()=>{
   const calls=[],jobs=new Map()
   let id=0
   const retries=syncRetries(()=>calls.push('sync'),{
@@ -234,7 +235,7 @@ test('background sync waits, stops after four retries and resets on manual sync 
     clearTimeout(key){jobs.delete(key)}
   })
   const network={retryable:true}
-  for(const seconds of [15,30,60,120]){
+  for(const seconds of [15,30,60,120,300,600,600,600]){
     assert.equal(retries.failed(network),seconds)
     assert(retries.blocked())
     retries.failed(network)
@@ -245,17 +246,28 @@ test('background sync waits, stops after four retries and resets on manual sync 
     job.fn()
     assert(!retries.blocked())
   }
-  assert.equal(calls.length,4)
-  assert.equal(retries.failed(network),undefined)
-  assert(retries.blocked())
-  assert.equal(jobs.size,0)
+  assert.equal(calls.length,8)
   retries.reset()
   assert.equal(retries.failed(network),15)
+  retries.wake()
+  assert(!retries.blocked())
+  assert.equal(jobs.size,0)
+  assert.equal(retries.failed(network),30,'Saving often does not shorten the waits')
   retries.reset()
   assert.equal(jobs.size,0)
-  retries.failed(Error('Local storage full'))
+  retries.failed(Error('Sync paused. Keep the Menumoir folder private.'))
   assert(retries.blocked())
   assert.equal(jobs.size,0)
+  retries.wake()
+  assert(retries.blocked(),'A save never ends a pause that protects the journal')
+  retries.reset()
+  assert(!retries.blocked())
+})
+
+test('a saved meal and a new connection end the wait in the app',()=>{
+  const app=readFileSync(new URL('../src/app.mjs',import.meta.url),'utf8')
+  assert.match(app,/async function save\(changes\)[^]*?await cache\([^]*?retries\.wake\(\)\n {2}if\(mode==='drive'\)void requestSync\(\)/)
+  assert.match(app,/addEventListener\('online',\(\)=>\{retries\.wake\(\);pull\(\)/)
 })
 
 test('version hints only wake the same idle session and never confirm a sync',async()=>{

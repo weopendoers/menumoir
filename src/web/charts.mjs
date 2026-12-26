@@ -1,5 +1,5 @@
 import {nutrients as N} from './nutrients.mjs'
-import {icon,num,addDays,short,monthDay,esc,total,completeNutrient,groupOptions,groupByDay,dayName} from './ui.mjs'
+import {icon,num,addDays,short,monthDay,esc,total,completeNutrient,groupOptions,groupByDay,dayName,today} from './ui.mjs'
 import {recordedAmount,dayCountLabel,loggedCoverage} from './nutrient-display.mjs'
 import {trendHeading,windowStart} from './trend-window.mjs'
 
@@ -103,10 +103,13 @@ export function charts(entries,end,range,metric,goals={},trends={layout:['kcal']
   const multi=keys.length>1
   const {unit}=data
   const hint=unit==='day'?'':'Each bar shows the daily average for '+(unit.endsWith('s')?unit:'one '+unit)+'. '
+  // A meal logged in a time zone ahead of this device can already belong to tomorrow.
+  const later=range&&end===today()?entries.filter(entry=>entry.local.slice(0,10)>end).length:0
   const message=incompatible?'Update Menumoir to edit your Trends layout.':
     conflicts.length?'Different charts were saved on your devices. Open Customize to choose a layout.':''
   return `${trendHeading(data,range)}
     ${message?`<p class="trend-warning" role="status">${message}</p>`:''}
+    ${later?`<p>${plural(later,'meal')} dated after today ${later===1?'is':'are'} not shown. Choose All to include ${later===1?'it':'them'}.</p>`:''}
     <p class="trend-hint">${hint}${range?'Swipe or drag a chart to shift dates. ':''}Select a column for details.</p>
     <div class="trend-charts${multi?' multiple':''}">
       ${keys.map((key,i)=>chartCards(i?forMetric(data,key):data,range,key,goals,multi,i===keys.length-1)).join('')}
@@ -147,7 +150,7 @@ function chartCards(data,range,key,goals,multi,last){
   const average=mean(known),high=known.length?peak(known):null
   const guides=dailyGuides(key,goals[key]??metric.reference)
   const legend=guides.length?`<div class="daily-guide">
-    <span>${goals[key]!=null?'Current target':'Daily reference'}</span>
+    <span>${goals[key]!=null?'Your target':'Reference'}</span>
     ${guides.map(({amount,tone,label})=>`<strong class="${tone}">${label} ${guideNumber(amount)} ${metric.unit}</strong>`).join('')}
   </div>`:''
   const top=Math.max(peak(items),...guides.map(g=>g.amount))

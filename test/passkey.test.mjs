@@ -37,7 +37,7 @@ test('passkey protects the same non-exportable journal key and binds it to one p
 })
 
 test('wrong passphrase, missing PRF, cancellation and failed user verification cannot unlock',async()=>{
-  await assert.rejects(confirmPassphrase('wrong one',keys),/Incorrect/)
+  await assert.rejects(confirmPassphrase('wrong one',keys),{wrongPassword:true,message:'That Password is not correct. Try again.'})
   const {client,record}=await setup()
   const canceled=async()=>{throw new DOMException('declined','NotAllowedError')}
   await assert.rejects(registerDevice({create:canceled}),/canceled/)

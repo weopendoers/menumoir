@@ -205,3 +205,18 @@ test('a replacement takes the slot in one write and a full browser keeps the old
   assert.equal(f.storage.getItem(root+':maximum-privacy'),'synthetic')
   assert.equal(f.storage.getItem(root+':device-credential:openai'),null)
 })
+
+test('removing a journal removes its shortened address, and the last one left loses its own',async()=>{
+  const f=fixture(account),disk=f.storage,third=root+':account:'+'c'.repeat(64)
+  for(const slot of [root,account,third]){
+    disk.setItem(slot,JSON.stringify({mode:'drive',blob:'fictional'}))
+    disk.setItem(slot+':address','se…@example.org')
+  }
+  const kept=()=>[root,account,third].map(slot=>disk.getItem(slot+':address')!==null)
+  const remove=async slot=>purgeLocalData({...fixture(slot).args,storage:disk,plan:await planLocalDeletion({root,slot,locked:true,storage:disk})})
+  await remove(account)
+  assert.deepEqual(kept(),[true,false,true])
+  await remove(third)
+  assert.deepEqual(kept(),[false,false,false])
+  assert(disk.getItem(root))
+})

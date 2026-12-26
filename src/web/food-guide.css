@@ -1,4 +1,5 @@
-dialog:has(>.food-guide){width:min(650px,94vw);scroll-padding-top:72px}
+/* One height for every search, tab and food, so nothing moves under the pointer. */
+dialog:has(>.food-guide){width:min(650px,94vw);height:min(760px,90dvh);scroll-padding-top:72px}
 dialog:has(>.food-guide)>.caption{position:sticky;top:-25px;z-index:1;background:var(--dialog-bg);margin:-25px 0 0;padding:19px 0 10px}
 .food-guide{overflow-wrap:anywhere}
 .fg-toolbar,.fg-item{display:flex;align-items:center;justify-content:space-between;gap:10px}

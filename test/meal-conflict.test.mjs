@@ -1,5 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {runInNewContext} from 'node:vm'
 import {change,combine,derive,seal,summary,unseal} from '../src/core.mjs'
 import {journal} from '../src/journal.mjs'
 import {editTime,mealConflict} from '../src/web/meal-conflict.mjs'
@@ -28,10 +30,49 @@ test('equal-time meal versions reveal changes to follow-up text alone',()=>{
   assert.equal(html.split(`<time datetime="${time}">${editTime(time)}</time>`).length,3)
   assert.match(html,/<button type="button"[^>]*>Keep Version 1<\/button>/)
   assert.match(html,/<button type="button"[^>]*>Keep Version 2<\/button>/)
-  const full=[...html.matchAll(/<details><summary>Full details for Version (\d) .*?<\/summary>(.*?)<\/details>/gs)]
+  const full=[...html.matchAll(/<details><summary[^>]*>Full details for Version (\d) .*?<\/summary>(.*?)<\/details>/gs)]
   assert.deepEqual(full.map(match=>match[1]),['1','2'])
   for(const [, ,details] of full)assert.match(details,/A shared recipe.*185 kcal.*Oats with water/s)
   for(const id of [base.id,base.rev,left.rev,right.rev])assert(!html.includes(id))
+})
+
+test('a version is marked as from this device only when it was saved here, and buttons name their meal',()=>{
+  const left=version(meal),right=version({...meal,amounts:{kcal:95}}),list=conflict([base,left,right])
+  const cards=(html=mealConflict(list))=>html.split('<article').slice(1)
+  for(const card of cards())assert.doesNotMatch(card,/this device/)
+  const marked=cards(mealConflict(list,new Set([right.rev]))),at=list.findIndex(item=>item.rev===right.rev)
+  assert.match(marked[at],/Modified on this device · <time/)
+  assert.doesNotMatch(marked[1-at],/this device/)
+  assert.match(marked[0],/aria-label="Keep Version 1, Test oats, 2026-12-19 10:00:00 · America\/Los_Angeles · UTC-08:00">Keep Version 1</)
+  assert.match(marked[1],/summary aria-label="Full details for Version 2, Test oats/)
+  // Each button carries the name in its own version. A deletion names the meal it removes.
+  const names=html=>[...html.matchAll(/<button[^>]*aria-label="([^"]*?), 2026/g)].map(match=>match[1]).sort()
+  assert.deepEqual(names(compare(version({...meal,name:'Oats with berries'}),version({...meal,name:'Oats, half eaten'}))).map(text=>text.replace(/Version \d, /,'')).sort(),
+    ['Keep Oats with berries','Keep Oats, half eaten'])
+  const renamed=conflict([base,version({...meal,name:'Oats with berries'}),version({...meal,name:'Oats, half eaten'})])
+  cards(mealConflict(renamed)).forEach((card,index)=>assert.equal(card.split(', '+renamed[index].value.name+', 2026-12-19').length,3))
+  assert.match(names(compare(version(meal),version(null))).join(),/Keep deletion \(Version \d\), Test oats/)
+  // Text from a meal never leaves the attribute.
+  const name='"><b>Oats'
+  assert.doesNotMatch(compare(version({...meal,name}),version({...meal,name,notes:''})),/<b>/)
+})
+
+test('the question names the choice and says the other version is dropped',async()=>{
+  const app=readFileSync(new URL('../src/app.mjs',import.meta.url),'utf8')
+  const code=app.slice(app.indexOf('const savedHere='),app.indexOf('let usageRefresh,'))+
+    app.slice(app.indexOf('const displayedConflicts='),app.indexOf("for(const el of document.querySelectorAll('[data-close]'))"))
+  const asked=[],shown=[],boxes=[],mine=version({...meal,amounts:{kcal:95}})
+  const ctx={anchor:'',currentProof:()=>null,retries:{wake(){}},events:[base,version(meal)],keys:{},mode:'local',busy:false,spendingNotice(){},usageRefresh:null,aiPrivacy:null,summary,nowDay:()=>day,
+    cache:async next=>{ctx.events=next},notify(){},targetRanges:()=>new Map(),settingConflict(){},
+    mealConflict:(list,here)=>{shown.push(list.map(({rev})=>here.has(rev)));return ''},
+    confirm:text=>{asked.push(text);return false},$:()=>({open:false,children:boxes,append:box=>boxes.push(box)}),
+    node:()=>{const buttons=[{textContent:'Keep Version 1'},{textContent:'Keep deletion (Version 2)'}];return {dataset:{},buttons,querySelectorAll:()=>buttons}}}
+  runInNewContext(code+';this.save=save',ctx)
+  await ctx.save([mine])
+  assert.equal(shown[0].filter(Boolean).length,1)
+  for(const button of boxes[0].buttons)button.onclick()
+  assert.deepEqual(asked,['Keep Version 1 on all your devices? The other version will no longer be used.',
+    'Keep deletion (Version 2) on all your devices? The other version will no longer be used.'])
 })
 
 test('a protection-only edit shows the changed nutrient without repeating its amount',()=>{

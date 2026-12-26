@@ -1,4 +1,4 @@
-import {dateSearch} from './date-search.mjs'
+import {textSearch} from './text-search.mjs'
 // Sort once when the journal changes. A local timestamp, not the date of
 // the last edit, determines the order for every search and page.
 export const newestMealFirst=(a,b)=>b.local.localeCompare(a.local)||a.id.localeCompare(b.id)
@@ -8,12 +8,12 @@ export function mealKey({name,notes,nutrients}){
 }
 
 function* matches(entries,{q,from,to,before,exclude,picker}){
-  const dated=q?dateSearch(q):null
+  const found=q?textSearch(q):null
   for(const meal of entries){
     if(picker&&(meal.needsEstimate||meal.id===exclude))continue
     const day=meal.local.slice(0,10)
     if(from&&day<from||to&&day>to||before&&day>=before)continue
-    if(q&&!dated?.(day)&&![meal.name,meal.notes,meal.zone,meal.local].join(' ').toLowerCase().includes(q))continue
+    if(found&&!found([meal.name,meal.notes,meal.zone].join(' '),meal.local))continue
     yield meal
   }
 }

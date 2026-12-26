@@ -71,7 +71,8 @@ function managed(send,relay){
   member.state.active=true
   return member.managed
 }
-const meter={track:(_,run)=>run()}
+const state=()=>({records:[]})
+const meter={state,track:(_,run)=>run()}
 for(const route of ['openai','gemini','vip'])test(route+' preview and transport share only current numbered references',async()=>{
   const google=route==='gemini',model=google?'gemini-3.8-flash':defaultModel
   const relay=[],requests=[],views=[],events=[]
@@ -129,7 +130,7 @@ test('removing a reference during retry review or a queued usage write blocks di
     })
     api.configure(key)
     await assert.rejects(runStructured({...referenceUpdate,model:defaultModel},{api,feature:'followUp',enabled:true,
-      meter:{track(_,run){if(removeAt==='queue')removed=true;return run()}},
+      meter:{state,track(_,run){if(removeAt==='queue')removed=true;return run()}},
       review(view){if(removeAt==='retry'&&view.title==='Retry original request')removed=true},
       validate(){},dispatch(){},beforeSend(){if(removed)throw Error('Reference unavailable')}
     }),/Reference unavailable/)

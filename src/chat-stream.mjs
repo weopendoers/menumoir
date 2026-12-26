@@ -46,8 +46,8 @@ export async function* deltas(response,gemini=false,created,onUsage,managed=fals
   if(!response.ok||!response.body){
     if(response.body)report(await response.json().catch(()=>null))
     if(response.status===429)throw Error('Rate limit or quota reached. Check usage before retrying.')
-    if([401,403].includes(response.status))throw Error('Check your account and model access in Settings → AI.')
-    throw Error('Chat request failed. Check model access and usage before retrying.')
+    if([401,403].includes(response.status))throw Error('The AI provider refused this request. Check your key, or choose another model in Settings → AI.')
+    throw Error('The reply could not be loaded. The request may still be billed. Try again later, or choose another model.')
   }
   const reader=response.body.getReader(),decoder=new TextDecoder()
   let buffer='',sent=false,finished=false,stopped=false

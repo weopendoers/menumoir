@@ -4,9 +4,9 @@ import {providerFor,readResult} from './api.mjs'
 import {formatter,repairSource,unusable} from './response-repair.mjs'
 
 function formatInput(input,source){
-  const {guidanceMode,includeProfile,weeklyFoods}=input
+  const {guidanceMode,includeProfile,weeklyFoods,targetRanges}=input
   const kind=input.targets?'targets':input.summary?'summary':input.meal?'update':'meal'
-  return {source,kind,guidanceMode,includeProfile,weeklyFoods,leftovers:!!input.afterPhotos,
+  return {source,kind,guidanceMode,includeProfile,weeklyFoods,targetRanges,leftovers:!!input.afterPhotos,
     ...(input.references?.length?{withReferences:true,referenceOnly:referenceOnly(input)}:{})}
 }
 
@@ -24,7 +24,8 @@ export async function runStructured(input,{api,meter,feature,automatic,enabled,v
       if(!recorded||credential!==api.credentialVersion?.())
         throw Error('AI access or usage changed. Check usage before trying again.')
     }
-    const options=await prepareSend(data,{api,feature,phase,enabled,automatic,drive,guard,preferences,review,dispatch})
+    const options=await prepareSend(data,{api,feature,phase,enabled,automatic,drive,guard,preferences,review,dispatch,
+      records:()=>meter.state().records})
     // Meal references use a read-only version check, unlike the one-time
     // report reservation. Repeat it on retry and after queued usage writes.
     const validateRequest=()=>{guard();options.checkReview?.()}

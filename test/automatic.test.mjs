@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {journal,view} from '../src/journal.mjs'
 import {combine,change} from '../src/core.mjs'
-import {candidates,reserveReport} from '../src/automatic.mjs'
+import {candidates,reserveReport,waitingNote} from '../src/automatic.mjs'
 import {reportKinds} from '../src/web/reports.mjs'
 import {reportContent} from '../src/web/health-summaries.mjs'
 import {fixtureDB} from './memory-db.mjs'
@@ -183,4 +183,17 @@ test('remembered browser approvals do not replay a lost report or suppress a lat
   assert.deepEqual([attempts,accepted,saved],[1,1,0])
   await request('reopened',false,true)
   assert.deepEqual([attempts,accepted,saved],[2,2,1])
+})
+
+test('only a journal with automatic AI on is told why its AI summaries wait',()=>{
+  const waiting={conflicts:0,due:2,syncing:false,ready:false,online:true}
+  for(const autoAI of [undefined,false])for(const change of [{},{conflicts:1},{syncing:true},{online:false}])
+    assert.equal(waitingNote({...waiting,...change,schedule:{autoAI}}),'')
+  const note=change=>waitingNote({...waiting,...change,schedule:{autoAI:true}})
+  assert.match(note(),/Connect the scheduled AI provider/)
+  assert.match(note({online:false}),/^Offline/)
+  assert.match(note({syncing:true}),/Google Drive sync/)
+  assert.match(note({conflicts:1,due:0}),/^Resolve conflicting edits/)
+  assert.equal(note({due:0}),'')
+  assert.equal(note({ready:true}),'')
 })

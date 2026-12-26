@@ -25,7 +25,7 @@ test('amounts, references, customized limits, ranges and flexible values keep th
     ['solubleFiber',10,[5,10],'Your range 5–10 g','Within range'],
     ['solubleFiber',12,[5,10],'Your range 5–10 g','2 g above range'],
     ['transFat',1,0,'Your target · aim near 0 g','1 g above target'],
-    ['monoFat',2,4,'Flexible target 4 g','2 g below target'],
+    ['monoFat',2,4,'Your target 4 g','2 g below target'],
     ['water',75,undefined,'',''],
   ]){
     const result=progress(key,value,target)
@@ -41,8 +41,9 @@ test('per-nutrient coverage and pending estimates qualify comparisons in either 
   for(const scope of ['overview','all']){
     const html=nutrientList(rows,['kcal','sodium','iron','sugar'],scope,{kcal:100})
     assert.match(html,/Your target 100 kcal/)
-    assert.match(html,/Partial · 1 estimate pending/)
-    assert.match(html,/Partial · Recorded in 1 of 2 meals · 1 estimate pending/)
+    assert.match(html,/coverage">Partial</)
+    assert.match(html,/Partial · Recorded in 1 of 2 meals</)
+    assert.doesNotMatch(html,/pending/)
     assert.match(html,/100 mg over limit in recorded meals/)
     assert.match(html,/Recorded in 0 of 2 meals/)
     assert.match(html,/progress-value">— <small>g/)
@@ -107,4 +108,20 @@ test('meal lists and changes show a trace amount as the nutrient card does, neve
 test('exact half percentages all round up',()=>{
   for(const [value,shown] of [[570,29],[1470,74],[530,27],[1670,84],[565,28],[0,0],[2000,100]])
     assert.match(highlights([meal({kcal:value})],{kcal:2000},{primary:'kcal',secondary:[]}),new RegExp('<b>'+shown+'%</b>'),String(value))
+})
+
+test('a limit has a bar, and only passing it is marked with a sign as well as a color',()=>{
+  const layout={primary:'sodium',secondary:['protein'],additional:[]}
+  for(const view of [rows=>highlights(rows,{sodium:1500,protein:[90,120]},layout),
+    rows=>nutrientList(rows,['sodium','protein'],'overview',{sodium:1500,protein:[90,120]})]){
+    const fine=view([meal({sodium:1200,protein:100})])
+    assert.match(fine,/width:80%/)
+    assert.doesNotMatch(fine,/over-limit|--high|CircleAlert|--metric-2\)"><\/i>/)
+    const over=view([meal({sodium:2630,protein:100})])
+    assert.match(over,/over-limit"><svg[^>]*><use href="\/icons\.svg#CircleAlert"\/><\/svg>1,130 mg over limit</)
+    assert.equal(over.match(/background-color:var\(--high\)/g).length,1)
+    assert.match(view([meal({sodium:1600}),meal({})]),/over-limit/)
+    assert.doesNotMatch(view([meal({sodium:1500,protein:150})]),/over-limit|--high/)
+  }
+  assert(nutrientProgress([meal({caffeine:5})],'caffeine',{caffeine:0}).over)
 })

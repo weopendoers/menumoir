@@ -134,7 +134,7 @@ test('a foreground version hint sees new, changed and missing journal files with
   assert.equal(await reader.journalChanged(after.verified.count),true)
   original.trashed=true
   assert.equal(await reader.journalChanged(after.verified.count),true)
-  await assert.rejects(reader.sync({...options,anchor}),/missing or moved/)
+  await assert.rejects(reader.sync({...options,anchor}),/The Menumoir journal file is in Trash/)
 })
 
 test('a checkpoint rollover during a read cannot confirm an incomplete journal',async()=>{

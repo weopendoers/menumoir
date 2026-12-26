@@ -1,8 +1,8 @@
-import {material,importMaterial,seal,unseal} from './core.mjs'
+import {material,importMaterial,seal,unseal,wrongPassword} from './core.mjs'
 
 const random=()=>crypto.getRandomValues(new Uint8Array(32))
 const unsupported='This browser or passkey cannot protect local keys. Use a device that supports passkey encryption (PRF).'
-const canceled='Device verification was canceled or unavailable. Try again.'
+export const canceled='Device verification was canceled or unavailable. Try again.'
 const context=(slot,record)=>JSON.stringify(['Menumoir device v1',slot,record.id,record.input])
 const encode=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes)))
 const decode=text=>Uint8Array.from(atob(text),c=>c.charCodeAt(0))
@@ -21,7 +21,7 @@ export async function confirmPassphrase(pass,keys){
   const tag='Menumoir device confirmation v1'
   const proof=await seal(true,keys,tag)
   try{await unseal(proof,await importMaterial(value),tag)}
-  catch{throw Error('Incorrect Password or older recovery key. Try again.')}
+  catch{throw wrongPassword()}
   return value
 }
 
@@ -42,10 +42,10 @@ export async function registerDevice(credentials=navigator.credentials){
 
 // Local key possession, not a server sign-in. The PRF output never leaves
 // this operation. A successful prompt alone cannot decrypt the saved key.
-async function wrappingKey(record,credentials){
+async function wrappingKey(record,credentials,signal){
   let result
   try{
-    result=await credentials.get({publicKey:{
+    result=await credentials.get({signal,publicKey:{
       challenge:random(),userVerification:'required',timeout:60000,
       allowCredentials:[{type:'public-key',id:decode(record.id),transports:['internal']}],
       extensions:{prf:{eval:{first:decode(record.input)}}}
@@ -69,8 +69,8 @@ export async function protectDevice(slot,record,value,credentials=navigator.cred
   return {id:record.id,input:record.input,verifier,wrapped,journalSalt:value.salt,revision:crypto.randomUUID()}
 }
 
-export async function verifyDeviceMaterial(slot,record,credentials=navigator.credentials){
-  const wrapping=await wrappingKey(record,credentials)
+export async function verifyDeviceMaterial(slot,record,credentials=navigator.credentials,signal){
+  const wrapping=await wrappingKey(record,credentials,signal)
   const tag=context(slot,record)
   try{
     await unseal(record.verifier,wrapping,tag+' check')
@@ -78,7 +78,7 @@ export async function verifyDeviceMaterial(slot,record,credentials=navigator.cre
   }catch{throw Error('Device key unavailable. Use your Password or older recovery key.')}
 }
 
-export async function verifyDevice(slot,record,credentials){
-  const value=await verifyDeviceMaterial(slot,record,credentials)
+export async function verifyDevice(slot,record,credentials,signal){
+  const value=await verifyDeviceMaterial(slot,record,credentials,signal)
   if(value)return importMaterial(value)
 }

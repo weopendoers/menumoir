@@ -137,8 +137,11 @@ test('manual avoids checks, approval requires exact revision and hash, active ta
 test('workers reject legacy key requests and never force a reload or override the active worker',async()=>{
   const app=await setup()
   assert(!Object.hasOwn(first,'update-session.mjs'))
+  // Only a press on Reload now may reload the page.
+  const pressed=/reload\.onclick=\(\)=>\{[^}]*window\.location\.reload\(\)\s*\}/
+  assert.match(first['install.mjs'],pressed)
   for(const code of ['app.mjs','sw.js','install.mjs','updates.mjs']){
-    assert.doesNotMatch(first[code],/menumoirUpdate|prepare-update|take-update|skipWaiting|location.reload/)
+    assert.doesNotMatch(first[code].replace(pressed,''),/menumoirUpdate|prepare-update|take-update|skipWaiting|location.reload/)
   }
   assert.match(first['app.mjs'],/const unlocked=continued\|\|await verifyDevice\(slot,record\)/)
   for(const type of ['prepare-update','take-update']){

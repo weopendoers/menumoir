@@ -13,10 +13,11 @@
   nav a{font-size:clamp(10px,2.9vw,12px);padding-inline:1px}
 }
 main:has(>.chat){padding-top:22px;padding-bottom:16px}
-.chat{width:min(796px,100%);margin:auto;display:flex;flex-direction:column;height:calc(100dvh - 128px);min-height:500px}
+.chat{width:min(796px,100%);margin:auto;display:flex;flex-direction:column;height:calc(100dvh - 128px - var(--named,0px));min-height:500px}
 .chat-row{display:flex;gap:12px;align-items:center;min-width:0}
 .chat-head{justify-content:space-between;margin-bottom:4px}
 .chat-head .new-chat{min-height:42px;border-radius:22px}
+.new-chat[aria-disabled=true]{opacity:.5}
 .chat-head h1{font-size:20px;margin:0}
 .chat-quick,.chat-quick label{display:flex;align-items:center;min-width:0}
 .chat-quick{margin-inline:4px;border-radius:20px;background:var(--wash)}
@@ -144,7 +145,7 @@ main:has(>.chat){padding-top:22px;padding-bottom:16px}
 .chat-dialog>.search input{min-width:0;padding-block:11px;font-size:16px}
 @media(max-width:780px){
   main:has(>.chat){padding:12px 0 calc(85px + env(safe-area-inset-bottom))}
-  .chat{height:calc(100dvh - 168px - env(safe-area-inset-bottom) - env(safe-area-inset-top));min-height:390px}
+  .chat{height:calc(100dvh - 168px - var(--named,0px) - env(safe-area-inset-bottom) - env(safe-area-inset-top));min-height:390px}
 
   .chat-head .new-chat{padding:7px 10px}
   .chat-welcome p{font-size:13px}.chat-compose.card{padding:10px}

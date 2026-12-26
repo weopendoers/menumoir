@@ -12,7 +12,7 @@ function mealTime({local,zone,offset}){
 function attributes(meal){
   const {amounts,followUp}=meal
   const fields=new Map([
-    ['Name',meal.name],['Meal time',mealTime(meal)],['Entry method',methods[meal.source]],
+    ['Name',meal.name],['Meal time',mealTime(meal)],['Entry method',meal.needsEstimate?'Description or photo':methods[meal.source]],
     ['Estimate status',meal.needsEstimate?'Needs estimate':'Logged'],
     ['Ingredients and notes',meal.notes||undefined]
   ])
@@ -48,32 +48,42 @@ export const editTime=(edited,timeZone)=>new Intl.DateTimeFormat('en-US',{year:'
   hour:'numeric',minute:'2-digit',second:'2-digit',timeZoneName:'short',timeZone}).format(new Date(edited))
 
 // Fields map labels to readable text. A missing map marks a deleted version.
-export function versionConflict(list,versions,{title,name='',note,same,missing,brief}){
+// Several conflicts can wait at once, so about names the item for screen readers.
+// A meal can have another name in each version, so it can also be a list.
+// Labels in always are shown on the card even when both versions agree,
+// but only real differences are marked.
+// Only revisions saved in this window since it opened are known to be from here.
+export function versionConflict(list,versions,{title,name='',note,same,missing,brief,always=[],about=title,savedHere}){
   const kept=versions.filter(Boolean)
   const labels=[...new Set(kept.flatMap(fields=>[...fields.keys()]))]
   const changed=labels.filter(label=>kept.some(fields=>fields.get(label)!==kept[0].get(label)))
+  const equal=always.filter(label=>labels.includes(label)&&!changed.includes(label))
   return `<h2>${esc(title)}</h2>
     ${name?`<div class="meal-conflict-name">${esc(name)}</div>`:''}
     <p>${note}</p>
     ${kept.length>1&&!changed.length?`<p>${same}</p>`:''}
-    <div class="meal-conflict-versions">${list.map(({edited},index)=>{
+    <div class="meal-conflict-versions">${list.map(({edited,rev},index)=>{
       const fields=versions[index],label='Version '+(index+1)
+      const item=Array.isArray(about)?about[index]:about
+      const keep=fields?'Keep '+label:'Keep deletion ('+label+')'
       return `<article class="meal-conflict-version">
         <h3>${label}${fields?'':' · Deleted'}</h3>
-        <p>Modified <time datetime="${new Date(edited).toISOString()}">${editTime(edited)}</time></p>
-        <button type="button" class="outline">${fields?'Keep '+label:'Keep deletion ('+label+')'}</button>
+        <p>Modified ${savedHere?.has(rev)?'on this device · ':''}<time datetime="${new Date(edited).toISOString()}">${editTime(edited)}</time></p>
+        <button type="button" class="outline" aria-label="${esc(keep+', '+item)}">${keep}</button>
         ${fields?`${kept.length===1?rows(fields,brief??labels,missing):
-          changed.length?`<div class="meal-conflict-differences">${rows(fields,changed,missing)}</div>`:''}
-          <details><summary>Full details for ${label} ${icon('ChevronDown',16)}</summary>
+          (equal.length?rows(fields,equal,missing):'')+(changed.length?`<div class="meal-conflict-differences">${rows(fields,changed,missing)}</div>`:'')}
+          <details><summary aria-label="${esc('Full details for '+label+', '+item)}">Full details for ${label} ${icon('ChevronDown',16)}</summary>
           ${rows(fields,[...fields.keys()],missing)}</details>`:''}
       </article>`
     }).join('')}</div>`
 }
 
-export function mealConflict(list){
+export function mealConflict(list,savedHere){
   const versions=list.map(({value})=>value&&attributes(value))
-  const names=new Set(versions.filter(Boolean).map(fields=>fields.get('Name')))
+  const kept=versions.filter(Boolean),names=new Set(kept.map(fields=>fields.get('Name')))
   return versionConflict(list,versions,{title:'Meal conflict',name:names.size===1?[...names][0]:'',
     note:'Choose one version to keep. This meal stays out of totals until you choose.',
-    same:'The saved meal details match.',missing:absent,brief:['Meal time','Estimate status','Calories']})
+    same:'The saved meal details match.',missing:absent,brief:['Meal time','Estimate status','Calories'],
+    // A deleted version has no name of its own. It removes the kept meal.
+    about:versions.map(fields=>(fields??kept[0]).get('Name')+', '+(fields??kept[0]).get('Meal time')),savedHere})
 }

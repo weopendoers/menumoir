@@ -1,3 +1,21 @@
+// Escape without a click since the last one: the browser asks in vain, closes
+// the dialogs and reports it later. The page's capture listeners run first.
+export function forceClose(document,...dialogs){
+  const send=(dialog,type)=>{
+    const event=new Event(type)
+    let stopped=false
+    event.stopImmediatePropagation=()=>{stopped=true}
+    Object.defineProperty(event,'target',{value:dialog,configurable:true})
+    document.dispatchEvent(event)
+    if(!stopped)dialog.dispatchEvent(new Event(type))
+  }
+  for(const dialog of dialogs){
+    send(dialog,'cancel')
+    dialog.closeSilently()
+  }
+  for(const dialog of dialogs)send(dialog,'close')
+}
+
 // Same-document history with asynchronous traversal, plus a MutationObserver
 // that reports the open attribute of fictional dialogs.
 export function fakeBrowser(window,start='#daily'){
@@ -24,6 +42,14 @@ export function fakeBrowser(window,start='#daily'){
       index++
     },
     replaceState(state,_title,url){entries[index]={hash:url===undefined?now().hash:hashOf(url),state}},
+    forward(){
+      setImmediate(()=>{
+        if(index===entries.length-1)return
+        const before=now().hash
+        index++
+        land(before,{})
+      })
+    },
     back(){
       setImmediate(()=>{
         const before=now().hash,next=index-1-skip

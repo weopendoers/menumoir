@@ -6,6 +6,7 @@ import {exportBackup,planRestore} from '../src/journal-backup.mjs'
 import {journal,view} from '../src/journal.mjs'
 import {overviewChanges,overviewState,defaultLayout,trendState,trendChanges} from '../src/overview.mjs'
 import {charts,trendData} from '../src/web/charts.mjs'
+import {addDays,today} from '../src/web/ui.mjs'
 import {bindTrendDrag,shiftEnd,trendRange,windowStart} from '../src/web/trend-window.mjs'
 
 const end='2024-02-29',layout=['kcal','protein','saturatedFat']
@@ -19,6 +20,15 @@ function device(initial=[]){
     save:async edits=>{events=mergeHistory(events,edits)}})
   return {api,history}
 }
+
+test('a custom window equal to a preset selects the preset instead of adding a second button',()=>{
+  const labels=range=>[...charts([],end,trendRange(range),'protein').matchAll(/<button data-(?:range|window)[^>]*class="(\w*)">([^<]+)</g)]
+    .map(([,active,text])=>text+(active?'*':''))
+  assert.deepEqual(labels('7D'),['7D*','30D','90D','6M','1Y','All','Custom'])
+  assert.deepEqual(labels('90D'),['7D','30D','90D*','6M','1Y','All','Custom'])
+  assert.deepEqual(labels('45D'),['7D','30D','90D','6M','1Y','All','45D*'])
+  assert.deepEqual(labels('180D'),['7D','30D','90D','6M','1Y','All','180D*'])
+})
 
 test('fixed day counts include both endpoints and keep calendar presets distinct',()=>{
   for(const n of [1,7,14,90,91,120,180,210,211,365,366,10000]){
@@ -42,7 +52,11 @@ test('fixed day counts include both endpoints and keep calendar presets distinct
   assert.throws(()=>windowStart('0001-01-01','2D'))
   assert.equal(shiftEnd('0001-01-02','2D',-1,end),'0001-01-02')
   assert.equal(shiftEnd(end,0,-5),end)
-  assert.doesNotMatch(charts([],end,0,'protein'),/pannable|data-shift|data-days/)
+  // The dates keep their place for All, so the period buttons do not move.
+  const all=charts([],end,0,'protein')
+  assert.doesNotMatch(all,/pannable/)
+  assert.match(all,/class="trend-dates"/)
+  assert.equal(all.match(/data-shift="-?1"[^>]*disabled/g).length,2)
 })
 
 test('saved charts share dates, preserve units, known zeros and one timing chart, and open their own details',async()=>{
@@ -144,4 +158,13 @@ test('drag from a bar is proportional, respects today, suppresses click and leav
   plot.onpointerup(pointer(222))
   assert.equal(preview.hidden,true)
   assert.deepEqual(changes,['2024-02-26','2024-03-02'])
+})
+
+test('Trends says when a meal is dated after today, except in All',()=>{
+  const day=today(),row=date=>({local:date+'T12:10:00',name:'Ramen',nutrients:{kcal:500}})
+  const rows=[row(day),row(addDays(day,1))]
+  assert.match(charts(rows,day,7,'kcal'),/1 meal dated after today is not shown\. Choose All to include it\./)
+  assert.doesNotMatch(charts(rows,day,0,'kcal'),/dated after today/)
+  assert.doesNotMatch(charts(rows,addDays(day,-1),7,'kcal'),/dated after today/)
+  assert.doesNotMatch(charts([row(day)],day,7,'kcal'),/dated after today/)
 })

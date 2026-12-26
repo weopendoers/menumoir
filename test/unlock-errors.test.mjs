@@ -6,7 +6,7 @@ import {openAccess,prepareAccess} from '../src/protection.mjs'
 import {planRestore} from '../src/journal-backup.mjs'
 
 const pass='Fictional pear orchard',keys=await derive(pass)
-const wrong=/^Error: That Password is not correct\./,newer=/cannot read part of this journal\. The Password is not the problem\. Update Menumoir/
+const wrong=/^Error: That Password is not correct\. Try again\.$/,newer=/cannot read part of this journal\. The Password is not the problem\. Update Menumoir/
 const row=value=>({rev:crypto.randomUUID(),id:crypto.randomUUID(),parents:[],edited:'2026-02-03T10:00:00.000Z',value})
 // A record a later version could write.
 const future=await seal([row({type:'future-record',data:{}})],keys)
@@ -17,7 +17,7 @@ test('a wrong Password leads with the likely cause',async()=>{
     await assert.rejects(openJournalFile(good,typed),wrong)
     await assert.rejects(openLocal(JSON.stringify({blob:good}),typed),wrong)
     await assert.rejects(openLocal(JSON.stringify({blob:good,segmented:true}),typed),wrong)
-    await assert.rejects(planRestore([],good,typed),wrong)
+    await assert.rejects(planRestore([],good,typed),/does not open this backup/)
   }
   const material={salt:keys.salt,raw:btoa('x'.repeat(32))}
   const {record}=await prepareAccess('account','anchor',{current:material,history:[]},pass)

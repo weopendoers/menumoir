@@ -9,14 +9,14 @@ const row=(nutrients,date=day)=>({local:date+'T08:00:00',name:'Oats',nutrients})
 const lines=html=>[...html.matchAll(/class="guide-line (\w+)" aria-hidden="true" style="bottom:([\d.]+)%"/g)]
   .map(([,tone,height])=>[tone,Number(height)])
 
-test('Trends reads the current target even for past dates and restores the reference when cleared',async()=>{
+test('Trends reads your target even for past dates and restores the reference when cleared',async()=>{
   const {api}=sampleJournal(day)
   const chart=async()=>(await api('state?view=trends&day=2026-12-01&metric=fiber')).chart
   const before=await chart()
-  assert.match(before,/Daily reference[\s\S]*At least 28 g/)
+  assert.match(before,/<span>Reference<[\s\S]*At least 28 g/)
   await api('goals',{expected:{fiber:null},changes:{fiber:31}})
   const saved=await chart()
-  assert.match(saved,/Current target[\s\S]*At least 31 g/)
+  assert.match(saved,/<span>Your target<[\s\S]*At least 31 g/)
   assert.doesNotMatch(saved,/At least 28 g/)
   await api('goals',{expected:{fiber:31},changes:{fiber:null}})
   assert.equal(await chart(),before)

@@ -33,6 +33,24 @@ async function fixture(){
   return {env,session,account,value,owner,scope,send,enroll}
 }
 
+// Rebuild the stored checks the way version 1 of the service wrote them.
+async function olderChecks({env},answers){
+  const encode=value=>btoa(String.fromCharCode(...new Uint8Array(value)))
+  const bytes=value=>new TextEncoder().encode(value)
+  const seed=await crypto.subtle.digest('SHA-256',bytes('Menumoir recovery v2 proof '+secret))
+  const hmac=await crypto.subtle.importKey('raw',seed,{name:'HMAC',hash:'SHA-256'},false,['sign'])
+  const sign=(...details)=>crypto.subtle.sign('HMAC',hmac,bytes(JSON.stringify(details)))
+  const rows=JSON.parse(env.PASSWORD_RECOVERY_DB.rows()[0].questions)
+  for(const [i,row] of rows.entries()){
+    const key=await crypto.subtle.importKey('raw',await sign('answer',answers[i]),'PBKDF2',false,['deriveBits'])
+    const salt=Uint8Array.from(atob(row.salt),c=>c.charCodeAt(0))
+    const hash=await crypto.subtle.deriveBits({name:'PBKDF2',salt,hash:'SHA-256',iterations:100000},key,256)
+    row.check=encode(await sign('answer verifier',encode(hash)))
+    delete row.folded
+  }
+  env.PASSWORD_RECOVERY_DB.prepare('UPDATE password_recovery SET questions=?').bind(JSON.stringify(rows)).run()
+}
+
 test('local deletion requires the journal proof and prevents reenrollment of the deleted version',async()=>{
   const f=await fixture()
   assert.equal((await f.enroll()).status,200)
@@ -87,6 +105,40 @@ test('recovery requires Google plus one answer and releases only the selected cu
   const next=await material('Different fixture only Password')
   assert.equal((await f.send('redeem',{...proof,version:next.salt})).status,404)
   assert.equal((await f.send('redeem',{...proof,storage:'drive'})).status,404)
+})
+
+test('capitals and extra spaces in an answer do not matter, for new questions and for older records',async()=>{
+  for(const older of [false,true])for(const saved of ['Fictional Turtle','fictional turtle','Fictional turtle','FICTIONAL TURTLE']){
+    // An older answer in capitals only has to be typed that way.
+    const shout=older&&saved==='FICTIONAL TURTLE'
+    const f=await fixture(),db=f.env.PASSWORD_RECOVERY_DB
+    const {data:setup}=await f.enroll([{question:'Invented pet?',answer:saved},questions[1]])
+    if(older)await olderChecks(f,[saved,questions[1].answer])
+    const trial={...f.scope,revision:setup.revision,question:setup.questions[0].id}
+    for(const answer of ['fictional tortoise','fictionalturtle'])assert.equal((await f.send('answer',{...trial,answer})).status,422)
+    // One request is one attempt, however many spellings the service checks.
+    assert.equal(db.rows()[0].attempts,2)
+    for(const answer of shout?[' '+saved+' ',saved.toLowerCase()]:[' fictional turtle ','fICTIONAL   tURTLE']){
+      const {status,data}=await f.send('answer',{...trial,answer})
+      assert.equal(status,200,saved+' / '+answer)
+      assert.equal((await f.send('redeem',{...f.scope,revision:setup.revision,capability:data.capability})).status,200)
+    }
+    const [first,second]=JSON.parse(db.rows()[0].questions)
+    assert.equal(first.folded,true)
+    assert.equal(second.folded,older?undefined:true)
+    assert.equal((await f.send('answer',{...trial,answer:'wrong'})).status,422)
+    assert.equal((await f.send('answer',{...trial,answer:saved})).status,429)
+  }
+})
+
+test('an older answer with unusual capitals still works as it was saved, then in any spelling',async()=>{
+  const f=await fixture(),saved='McFictional  iceCream'
+  const {data:setup}=await f.enroll([{question:'Invented name?',answer:saved}])
+  await olderChecks(f,[saved])
+  const send=async answer=>(await f.send('answer',{...f.scope,revision:setup.revision,question:setup.questions[0].id,answer})).status
+  assert.equal(await send('mcfictional icecream'),422)
+  assert.equal(await send(' '+saved+' '),200)
+  assert.equal(await send('mcfictional icecream'),200)
 })
 
 test('shared answer cooldown is independent of owner proof and other journals',async()=>{

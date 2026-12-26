@@ -7,7 +7,7 @@ import {defaultModel} from '../src/api.mjs'
 import {openAI} from '../src/openai.mjs'
 import {gemini} from '../src/gemini.mjs'
 import {membership} from '../src/membership.mjs'
-import {delivery,inspection,prepareSend,reviewRequest,cancelReview,scheduleDisclosure} from '../src/ai-review.mjs'
+import {delivery,inspection,prepareSend,reviewRequest,cancelReview,scheduleDisclosure,scheduleSummary} from '../src/ai-review.mjs'
 import {noContext,sharedJournal,priorWithPhotos,priorTurns} from '../src/chat-context.mjs'
 
 const model=defaultModel,effort='medium',photo='data:image/jpeg;base64,/9j/AA=='
@@ -36,6 +36,9 @@ test('targets, tests, reports and follow-ups use provider content and exclude tr
   }
   assert.match(scheduleDisclosure(model,{managed:true},true),/OpenDoers.*store=false.*gpt-6-luna/)
   assert.match(scheduleDisclosure(google,{},false),/Gemini.*Local repair only/)
+  const plain=scheduleSummary(google,{},false)
+  assert.match(plain,/full goal, daily targets, nutrient statistics and meal names to Google Gemini without asking each time\. Each summary is a paid request on your API key\.$/)
+  assert.match(scheduleSummary(model,{managed:true},true),/OpenAI, through the OpenDoers VIP service.*VIP quota.*up to two more/)
 })
 
 test('chat preview shows exactly the selected journal, prior pairs and photos through each route',async()=>{
@@ -319,4 +322,38 @@ test('settings list each review, isolate reset from other approvals and keep the
   showReviewSettings(panel,null,false)
   assert.equal(list.children.length,6)
   assert(list.children.every(row=>row.children.length===2))
+})
+
+test('the review shows a rough cost only with a sound basis and leaves the request alone',async()=>{
+  const row=(day,cost,changes)=>({model,effort,feature:'food',vip:false,status:'complete',at:'2026-12-'+day+'T12:00:00.000Z',
+    input:1000,output:cost*1e5-200,cached:0,write:0,cost,...changes})
+  const rough=(records,input={},options={},provider={})=>
+    inspection({...base,...input},delivery(input.model||model,provider),{feature:'food',records,...options}).rough
+  // Only the last five finished requests of the same kind count.
+  const earlier=[row('01',.09),row('10',.012),row('11',.02),row('12',.014),row('13',.013),row('14',.011)]
+  const others=[row('20',.5,{feature:'chat'}),row('21',.5,{effort:'high'}),row('22',.5,{model:'gpt-6-luna'}),row('23',.5,{vip:true}),
+    row('24',.5,{phase:'retry'}),row('25',.5,{status:'failed'}),row('26',undefined,{output:undefined})]
+  assert.equal(rough([...earlier,...others]),'Rough cost: up to about $0.02, going by your last 5 requests of this kind. The real amount can differ.')
+  assert.match(rough([row('10',.004)]),/less than \$0\.01, going by your last request of this kind\./)
+  assert.match(rough(earlier,{images:[photo]}),/ More photos cost more\.$/)
+  // Without earlier requests, text and photos have a ceiling.
+  assert.match(rough([]),/^Rough cost: up to about \$0\.0[4-9], at standard prices\. The real amount can differ\.$/)
+  const cents=(images,input={})=>Number(rough(others,{...input,images}).match(/^Rough cost: up to about \$(0\.\d\d), at standard prices/)[1])
+  const large='data:image/jpeg;base64,/9j/'+'A'.repeat(500000),many=Array(8).fill(large)
+  assert.equal(cents([large]),cents([photo]),'The size of the photo data is not text')
+  assert(cents(many)-cents([])>=.05&&cents(many)-cents([])<=.07,'8 photos of 3000 tokens at $2.50 per million')
+  assert(cents(many,{model:'gemini-3.8-flash'})<cents(many))
+  assert.match(rough([],{model:'gemini-3.8-flash'}),/at standard prices/)
+  assert.equal(rough(earlier,{},{},{managed:true}),undefined,'VIP requests cost the person nothing')
+
+  const plain=inspection(base,delivery(model,api),{feature:'food'}),known=inspection(base,delivery(model,api),{feature:'food',records:earlier})
+  assert.deepEqual({...known,rough:0},{...plain,rough:0})
+  // Records are read only for a review, and declining still sends nothing.
+  let reads=0
+  const records=()=>{reads++;return earlier}
+  const send=options=>prepareSend(base,{api,feature:'food',guard(){},records,...options})
+  await send({automatic:true})
+  assert.equal(reads,0)
+  await assert.rejects(send({review:async view=>{assert.match(view.rough,/last 5 requests/);throw Error('Declined')}}),/Declined/)
+  assert.equal(reads,1)
 })

@@ -425,3 +425,39 @@ test('version history labels signed legacy notes without renumbering the manifes
   assert.deepEqual(labels.slice(-10),['Version 1',...Array.from({length:9},(_,i)=>'Version 0.'+(9-i))])
   assert.deepEqual((await app.send()).current.history.slice(0,10).map(x=>x.version),[1,2,3,4,5,6,7,8,9,10])
 })
+
+test('without an offline copy the window starts with Reload now, which never drops open work',async t=>{
+  const site=bundle(''),nodes={},get=id=>nodes[id]??=control(id)
+  get('installContent').append(get('appUpdates'))
+  get('install').showModal=()=>{}
+  for(const id of ['updateNotice','updateBanner'])get(id).append(control('button'))
+  let reloads=0,reason='Save your changes first.'
+  const labels=[],env={matchMedia:()=>({matches:false}),
+    navigator:{onLine:false,serviceWorker:{controller:null,addEventListener(){},register:async()=>{throw Error('Blocked')}}},
+    window:{isSecureContext:true,location:{href:'https://example.org/',reload:()=>reloads++},sessionStorage:{getItem(){},removeItem(){}},history:{},addEventListener(){}},
+    document:{getElementById:get,createElement:control,addEventListener(){},querySelector:()=>({content:'fixture'})}}
+  for(const [key,value] of Object.entries(env)){
+    const old=Object.getOwnPropertyDescriptor(globalThis,key)
+    Object.defineProperty(globalThis,key,{value,configurable:true})
+    t.after(()=>old?Object.defineProperty(globalThis,key,old):delete globalThis[key])
+  }
+  const show=setupInstall(label=>labels.push(label),()=>reason)
+  await new Promise(resolve=>setTimeout(resolve))
+  assert.deepEqual(labels,['Unavailable'])
+  assert.match(get('installStatus').textContent,/^To get the latest version, reload while online\./)
+  assert.equal(get('reloadNow').hidden,false)
+  get('reloadNow').onclick()
+  assert.match(get('reloadRefused').textContent,/offline/)
+  env.navigator.onLine=true
+  get('reloadNow').onclick()
+  assert.equal(get('reloadRefused').textContent,reason)
+  assert.equal(reloads,0)
+  show()
+  assert.equal(get('reloadRefused').textContent,'')
+  reason=''
+  get('reloadNow').onclick()
+  assert.equal(reloads,1)
+  assert.match(site['index.html'],/id="reloadNow" hidden>Reload now</)
+  // The Password typed on the unlock page must not hold back the reload it led to.
+  assert.match(site['app.mjs'],/\$\('loginUpdate'\)\.onclick=\(\)=>\{\s*\$\('password'\)\.value=''/)
+})

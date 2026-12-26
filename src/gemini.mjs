@@ -15,10 +15,15 @@ export function geminiBody(input){
       maxOutputTokens:request.max_output_tokens,thinkingConfig:{thinkingLevel:request.reasoning.effort.toUpperCase()}}
   }
 }
+export function validateGeminiKey(value){
+  const start=typeof value==='string'&&!value.startsWith('sk-')
+  if(start&&/^[A-Za-z0-9_-]{1,19}$/.test(value))throw Error('This key is too short. Copy the whole key from Google AI Studio and paste it here.')
+  if(!start||!/^[A-Za-z0-9_-]{20,450}$/.test(value))throw Error('That doesn’t look like a Google Gemini API key. Copy the whole key from Google AI Studio and paste it here.')
+}
 export function gemini(request=fetch){
   let version=0,key='',usage=''
   function configure(value){
-    if(typeof value!=='string'||!/^([A-Za-z0-9_-]{20,450})$/.test(value)||value.startsWith('sk-'))throw Error('That doesn’t look like a Google Gemini API key. Copy the whole key from Google AI Studio and paste it here.')
+    validateGeminiKey(value)
     if(key!==value)version++
     key=value;usage=''
   }
@@ -39,7 +44,7 @@ export function gemini(request=fetch){
     if(tokens)onUsage?.(tokens)
     usage=usageLabel(input.model,tokens)
     if(response.status===429)throw Error('Gemini quota or rate limit reached.')
-    if(!response.ok)throw Error('Gemini returned HTTP '+response.status+'. Check your key and model access.')
+    if(!response.ok)throw Error('Gemini did not accept this request (error '+response.status+'). Check your key, or choose another model in Settings → AI.')
     const candidate=result?.candidates?.[0]
     if(!candidate||candidate.finishReason!=='STOP')throw Error('Gemini did not complete the response.')
     const text=candidate.content?.parts?.filter(p=>!p.thought).map(p=>p.text).join('')

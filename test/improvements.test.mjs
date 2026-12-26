@@ -32,7 +32,7 @@ test('suggestions are drafts, allow selection, preserve unrelated targets and re
   let events=[]
   const reply={key:'fiber',value:28,reason:'Example.'}
   const {api,modelSettings,setModel,featureModel}=journal({history:()=>events,model:()=>null,save:changes=>{events=combine(events,changes)},status:()=>({}),analyze:input=>{
-    assert.deepEqual(input,{targets:true,model:'gpt-6.3-astra',effort:'high',goal:'More fiber'})
+    assert.deepEqual(input,{targets:true,targetRanges:true,model:'gpt-6.3-astra',effort:'high',goal:'More fiber'})
     return {note:'Draft',targets:[reply]}
   }})
   await setModel({previous:modelSettings(),model:'gpt-6.3-astra',effort:'high'})

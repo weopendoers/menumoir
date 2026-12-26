@@ -27,6 +27,7 @@ const nutrientInstructions=`Estimate all ${Object.keys(nutrients).length} listed
   'Prioritize supplied measurements and label values scaled to the portion eaten. For each remaining field, use typical food composition when the ingredients, portion and preparation support a reasonable estimate. '+
   'Return null where evidence is insufficient and 0 only for a known zero. Never invent values to fill gaps. Units: '+units
 export function validateKey(value){
+  if(/^sk-[a-zA-Z0-9_-]{0,19}$/.test(value))throw Error('This key is too short. Copy the whole key from your OpenAI account and paste it here.')
   if(typeof value!=='string'||!/^sk-[a-zA-Z0-9_-]{20,450}$/.test(value))throw Error('That doesn’t look like an OpenAI API key. Keys start with sk-. Copy the whole key from your OpenAI account and paste it here.')
   return value
 }
@@ -53,7 +54,7 @@ function formatRequest(options,reformat){
   let shape
   if(kind==='meal')shape=mealSchema(guidance(guidanceMode).properties,reformat.withReferences)
   else if(kind==='update')shape=updateSchema(leftovers||reformat.referenceOnly,reformat.withReferences)
-  else if(kind==='targets')shape=targetRequest('').text.format.schema
+  else if(kind==='targets')shape=targetRequest('',reformat.targetRanges===true).text.format.schema
   else if(kind==='summary')shape=reportSchema(reformat)
   else throw unusable()
   return {...options,max_output_tokens:kind==='summary'&&weeklyFoods===true?6500:4500,
@@ -74,7 +75,7 @@ export function requestBody(input,model=defaultModel) {
   if(input.targets===true){
     const goal=input.goal
     if(typeof goal!=='string'||!goal.trim())throw Error('Write your nutrition goal first.')
-    if(!input.legacyTargets)return {...options,...targetRequest(goal)}
+    if(!input.legacyTargets)return {...options,...targetRequest(goal,input.targetRanges===true)}
     const references=legacyKeys.map(key=>{
       const {name,unit,limit,reference}=nutrients[key]
       return {key,name,unit,reference,limit:!!limit}
@@ -119,9 +120,9 @@ export function requestBody(input,model=defaultModel) {
     input:[{role:'user',content}],text:{format:{type:'json_schema',name:'meal',strict:true,schema:mealSchema(guide.properties,references.length)}}}
 }
 export function estimate(status,body,summary=false,targets=false,update=false,input={}) {
-  if(status===401||status===403)throw Error('Check the OpenAI key and model access.')
+  if(status===401||status===403)throw Error('OpenAI refused this request. Check your key, or choose another model in Settings → AI.')
   if(status===429)throw Error('OpenAI quota or rate limit reached. You can still save manually.')
-  if(status!==200||body?.status!=='completed')throw Error('OpenAI did not complete the estimate. Review model access or enter it manually.')
+  if(status!==200||body?.status!=='completed')throw Error('OpenAI did not finish this request. It may still be billed. Try again later, or choose another model in Settings → AI.')
   const parts=Array.isArray(body.output)?body.output.filter(x=>x?.type==='message').flatMap(x=>x.content):[]
   if(parts.some(p=>p?.type==='refusal'))throw Error('The model declined this request.')
   const replies=parts.filter(x=>x?.type==='output_text')
@@ -141,7 +142,7 @@ export function estimate(status,body,summary=false,targets=false,update=false,in
 
 export function readResult(out,input,summary=input.summary===true,targets=input.targets===true,update=!!input.meal){
   if(targets){
-    if(!input.legacyTargets)return readTargetPlan(out,input.goal)
+    if(!input.legacyTargets)return readTargetPlan(out,input.goal,input.targetRanges===true)
     const invalid=()=>Error('OpenAI returned invalid daily targets. No changes were made.')
     if(typeof out?.note!=='string'||out.note.length>600||!Array.isArray(out.targets)||out.targets.length>4)throw invalid()
     const seen=new Set()

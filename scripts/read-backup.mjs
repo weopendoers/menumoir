@@ -5,14 +5,14 @@ import {fileURLToPath} from 'node:url'
 import {createInterface} from 'node:readline/promises'
 import {Writable} from 'node:stream'
 import {journalLimit,checkEnvelope} from '../src/api.mjs'
-import {openJournalFile} from '../src/core.mjs'
+import {backupLimit,openBackup} from '../src/journal-backup.mjs'
 import {view} from '../src/journal.mjs'
 import {readableJournal} from '../src/exports.mjs'
 import {readChats} from '../src/chat-backup.mjs'
 
 export async function inspectBackup(kind,file,pass){
-  checkEnvelope(file)
   if(kind==='chats'){
+    checkEnvelope(file)
     const history=await readChats(file,pass)
     return {
       counts:{chats:history.chats.length,turns:history.chats.reduce((n,c)=>n+c.turns.length,0),deletions:history.deleted.length},
@@ -20,7 +20,7 @@ export async function inspectBackup(kind,file,pass){
     }
   }
   if(kind!=='journal')throw Error('Choose journal or chats.')
-  const {events}=await openJournalFile(file,pass)
+  const {events}=await openBackup(file,pass)
   const {entries,reports,conflicts,unusable}=view(events)
   return {
     counts:{revisions:events.length,meals:entries.length,reports:reports.length,conflicts:conflicts.size,incompatible:unusable.size},
@@ -45,11 +45,11 @@ async function main([kind,path,flag,out,...extra]){
     return
   }
   const stat=statSync(path)
-  if(!stat.isFile()||stat.size>journalLimit)throw Error()
+  if(!stat.isFile()||stat.size>(kind==='chats'?journalLimit:backupLimit))throw Error()
   if(out)console.error('Warning: this writes private, unencrypted JSON.')
   const file=readFileSync(path,'utf8')
   const result=await inspectBackup(kind,file,await prompt())
-  console.log('Verified',kind,'v1',JSON.stringify(result.counts))
+  console.log('Verified',kind,JSON.stringify(result.counts))
   if(out)writeFileSync(out,result.json(),{flag:'wx',mode:0o600})
 }
 if(resolve(process.argv[1]||'')===fileURLToPath(import.meta.url)){

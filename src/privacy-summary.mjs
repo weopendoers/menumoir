@@ -1,3 +1,5 @@
+import {deviceName} from './device-name.mjs'
+
 export const autoApproved=schedule=>schedule.autoAI===true&&schedule.dailyFoods===true&&
   schedule.foodProfile===true&&schedule.weeklyFoods===true
 
@@ -10,7 +12,7 @@ export function dataRoutes({drive,synced,state,linked,renewal,member,recovery,tr
   const status=state==='blocked'?syncStatus.blocked:linked===false?'paused · reconnect to sync':synced?'complete':syncStatus[state]||'pending'
   rows.push(['Journal',drive?'Encrypted in this browser. Google Drive sync '+status+'.':
     'Encrypted in this browser. Switching off sync leaves earlier Drive copies in place.'])
-  rows.push(['Device access',protectedKey?'Face ID or system verification protects the saved key. Your Password or older recovery key also works.':
+  rows.push(['Device access',protectedKey?deviceName+' or system verification protects the saved key. Your Password or older recovery key also works.':
     trusted?'Trusted · Anyone using this browser profile can reopen automatically. Lock journal removes ordinary trust.':
     'Automatic opening is off. Keep your Password or older recovery key safe.'])
   rows.push(['Password recovery',recovery===true?(drive?
@@ -49,7 +51,7 @@ export function dataRoutes({drive,synced,state,linked,renewal,member,recovery,tr
   }else rows.push(['AI requests',manual?'Off · Manual only':'No AI connected'])
   rows.push(['API keys',keys.join('\n')||'No personal key loaded'])
   if(drive||linked)rows.push(['Drive services',!linked?'Reconnect to check authorization.':
-    (drive?'Connected':'Connected · journal sync off')+(renewal?' · renewable session.':' · short-lived session.')])
+    (drive?'Connected':'Connected · journal sync off')+(renewal?' · this browser keeps an encrypted connection until you log out.':' · short-lived session.')])
   rows.push(['Membership',!linked||!member?'Not checked for this connection':
     member.unavailable?'Check unavailable · Reconnect Drive to retry.':
     member.active?'VIP member at last check':'No VIP membership at last check'])

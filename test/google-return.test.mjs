@@ -72,7 +72,7 @@ test('cancelled, mismatched and expired returns never give the app a usable code
     const {finish,pending,storage}=await signIn('/')
     if(reason==='expired')storage.set(key,JSON.stringify({...pending,until:0}))
     const returning=await finish(reason==='cancel'?{error:'access_denied'}:reason==='mismatch'?{state:'mm3r'+'0'.repeat(64)}:{})
-    assert.throws(returning,/canceled or expired/)
+    assert.throws(returning,/canceled or took too long\. Nothing was changed/)
     assert.equal(returning(),undefined)
     assert.equal(storage.size,0)
   }
