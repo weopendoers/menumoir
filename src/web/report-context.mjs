@@ -31,13 +31,16 @@ export function segments({kind,from,to}){
   return result
 }
 
+// Two decimals, or two digits for a smaller amount, so a trace never becomes a zero.
+const rounded=value=>Number(value&&Math.abs(value)<0.01?value.toPrecision(2):value.toFixed(2))
+
 // Average daily totals from source meals, never averages of reports.
 // A partial day's observed total remains available but cannot drive a delta.
 export function measures(days,keys=Object.keys(nutrients)){
   return keys.flatMap(key=>{
     const known=days.filter(day=>Object.hasOwn(day.values,key))
     if(!known.length)return []
-    const mean=rows=>Number((rows.reduce((sum,d)=>sum+d.values[key],0)/rows.length).toFixed(2))
+    const mean=rows=>rounded(rows.reduce((sum,d)=>sum+d.values[key],0)/rows.length)
     const complete=known.filter(day=>!day.pendingMeals&&day.complete.includes(key))
     const average=mean(known)
     return [{key,average,known:known.length,complete:complete.length,
@@ -58,7 +61,7 @@ export function comparisons({coverage,previous}){
     const [average=null,known=0,complete=0,priorMean=average]=previous.metrics[key]||[]
     const before=complete?priorMean:null
     const now=row?.complete?row.completeAverage??row.average:null
-    const delta=before==null||now==null?null:Number((now-before).toFixed(2))
+    const delta=before==null||now==null?null:rounded(now-before)
     return {nutrient:nutrients[key].name,unit:nutrients[key].unit,
       previousAverage:average,previousKnownDays:known,previousCompleteDays:complete,
       previousCompleteAverage:before,currentCompleteDays:row?.complete||0,currentCompleteAverage:now,delta}

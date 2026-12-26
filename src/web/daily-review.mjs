@@ -79,7 +79,7 @@ const foodHabits = [
   ['Vegetables',/\b(?:vegetables?|veggies?|greens)\b|蔬菜|青菜/i,/\b(?:broccoli|carrots?|spinach|kale|cabbage|lettuce|bok choy|vegetables?|veggies?|greens|cauliflower|zucchini|cucumbers?)\b|西兰花|胡萝卜|菠菜|卷心菜|白菜|生菜|蔬菜|青菜|黄瓜/i],
   ['Fruit',/\bfruits?\b|水果/i,/\b(?:fruits?|apples?|bananas?|berries|oranges?|pears?|mango(?:es)?|grapes?|blueberries|strawberries)\b|水果|苹果|香蕉|葡萄|橙子|梨|芒果|草莓|蓝莓/i],
   ['Whole grains',/\b(?:whole grains?|oats?|oatmeal|brown rice)\b|全谷|燕麦|糙米/i,/\b(?:whole[- ]grain|whole wheat|oats?|oatmeal|brown rice|quinoa|barley)\b|全谷|全麦|燕麦|糙米|藜麦|大麦/i],
-  ['Beans and lentils',/\b(?:beans?|lentils?|legumes?|chickpeas?)\b|豆类|扁豆|鹰嘴豆/i,/\b(?:beans?|lentils?|legumes?|chickpeas?|edamame|tofu)\b|豆类|扁豆|鹰嘴豆|毛豆|豆腐/i],
+  ['Beans, lentils or tofu',/\b(?:beans?|lentils?|legumes?|chickpeas?)\b|豆类|扁豆|鹰嘴豆/i,/\b(?:beans?|lentils?|legumes?|chickpeas?|edamame|tofu)\b|豆类|扁豆|鹰嘴豆|毛豆|豆腐/i],
 ]
 
 export function goalFocus(note) {

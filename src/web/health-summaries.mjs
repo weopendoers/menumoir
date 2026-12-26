@@ -1,8 +1,8 @@
 import {profileView} from './profile-view.mjs'
-import {reportKinds} from './reports.mjs'
+import {currentPeriod,reportKinds} from './reports.mjs'
 import {comparisons,hasMealLabels} from './report-context.mjs'
-import {esc,icon,monthDay,num,today,addDays} from './ui.mjs'
-import {recordedAmount,dayCountLabel,loggedCoverage} from './nutrient-display.mjs'
+import {amount,esc,icon,monthDay,num,today,addDays} from './ui.mjs'
+import {reportedAmount,dayCountLabel,loggedCoverage} from './nutrient-display.mjs'
 import {nutrients} from './nutrients.mjs'
 
 export const reportLabels={daily:'Daily',weekly:'Weekly',monthly:'Monthly',quarterly:'Quarterly','half-year':'Half-year',annual:'Yearly'}
@@ -26,24 +26,24 @@ function comparisonView(report){
   const changes=analysis?.changes||[]
   const unavailable=`<p class="foot">${label} · ${period} · ${previous.loggedDays?'No comparable averages from complete days.':'No logged meals.'}</p>`
   if(!rows.length&&!changes.length)return unavailable
-  const different=rows.filter(row=>recordedAmount(row.previousCompleteAverage,row.unit)!==recordedAmount(row.currentCompleteAverage,row.unit))
+  const different=rows.filter(row=>reportedAmount(row.previousCompleteAverage,row.unit)!==reportedAmount(row.currentCompleteAverage,row.unit))
   const highlights=different.slice(0,2).map(row=>{
-    const before=esc(recordedAmount(row.previousCompleteAverage,row.unit))
-    const after=esc(recordedAmount(row.currentCompleteAverage,row.unit))
-    return `<li><strong>${esc(row.nutrient)}</strong> · ${before} → ${after} ${esc(row.unit)}<small>Previous ${periodName} · ${dayCountLabel(row.previousCompleteDays)} complete. This ${periodName} · ${dayCountLabel(row.currentCompleteDays)} complete.</small></li>`
+    const before=esc(reportedAmount(row.previousCompleteAverage,row.unit))
+    const after=esc(reportedAmount(row.currentCompleteAverage,row.unit))
+    return `<li><strong>${esc(row.nutrient)}</strong> · ${before} → ${after} ${esc(row.unit)}<small>Previous ${periodName} · ${dayCountLabel(row.previousCompleteDays)} complete. ${periodName[0].toUpperCase()+periodName.slice(1)} shown · ${dayCountLabel(row.currentCompleteDays)} complete.</small></li>`
   }).join('')
   return `${highlights?`<h3>Change in daily averages</h3><ul>${highlights}</ul>`:''}
     <details class="comparison">
       ${reportSummary('Compare with previous '+periodName)}
       ${changes.length?'<h3>Changes</h3><ul>'+changes.map(item=>'<li>'+esc(item)+'</li>').join('')+'</ul>':''}
-      ${rows.length?`<p class="foot">${period} · ${previous.loggedDays} of ${previous.calendarDays} days logged. This period · ${loggedDays} of ${calendarDays} days logged.</p>
+      ${rows.length?`<p class="foot">${period} · ${previous.loggedDays} of ${previous.calendarDays} days logged. Period shown · ${loggedDays} of ${calendarDays} days logged.</p>
       <p class="foot">For each nutrient, complete days have values for every logged meal and no pending estimates. The counts below each average show how many days qualify.</p>
       <table><thead><tr><th scope="col">Nutrient</th><th scope="col">Previous</th><th scope="col">Current</th><th scope="col">Change</th></tr></thead>
       <tbody>${rows.map(row=>`<tr>
         <th scope="row">${esc(row.nutrient)}<small>${esc(row.unit)}</small></th>
-        <td>${esc(recordedAmount(row.previousCompleteAverage,row.unit))}<small>${row.previousCompleteDays} ${row.previousCompleteDays===1?'day':'days'}</small></td>
-        <td>${esc(recordedAmount(row.currentCompleteAverage,row.unit))}<small>${row.currentCompleteDays} ${row.currentCompleteDays===1?'day':'days'}</small></td>
-        <td>${row.delta>0?'+':row.delta<0?'−':''}${esc(recordedAmount(Math.abs(row.delta),row.unit))}</td>
+        <td>${esc(reportedAmount(row.previousCompleteAverage,row.unit))}<small>${row.previousCompleteDays} ${row.previousCompleteDays===1?'day':'days'}</small></td>
+        <td>${esc(reportedAmount(row.currentCompleteAverage,row.unit))}<small>${row.currentCompleteDays} ${row.currentCompleteDays===1?'day':'days'}</small></td>
+        <td>${row.delta>0?'+':row.delta<0?'−':''}${esc(reportedAmount(Math.abs(row.delta),row.unit))}</td>
       </tr>`).join('')}</tbody></table>`:unavailable}
     </details>`
 }
@@ -60,36 +60,43 @@ function briefView({analysis,sources=[]}){
     ${sources.length?`<p class="foot">Based on ${ai} shorter AI ${ai===1?'summary':'summaries'} and ${local} local ${local===1?'summary':'summaries'}.${skipped?' Unlogged periods skipped · '+skipped+'.':''}</p>`:''}`
 }
 
-function localHighlights({kind,findings=[],pendingMeals,goalTip,coverageGap,loggedDays,shortfalls=[],coverage=[]}){
+// Calories lead, then amounts above a limit or goal, then the person's own targets.
+function reviewOrder(flags,targets){
+  const rank=({key,direction})=>key==='kcal'?0:direction==='high'?1:Object.hasOwn(targets??{},key)?2:3
+  return flags.toSorted((a,b)=>rank(a)-rank(b))
+}
+
+// Saved reports keep the first words. Show the ones used across the app.
+const shownSource={'custom target':'your target','range minimum':'your range minimum','daily reference':'the reference'}
+const shownFlags=5
+function localHighlights({kind,findings=[],pendingMeals,goalTip,coverageGap,loggedDays,shortfalls=[],coverage=[],targetSnapshot}){
   const daily=kind==='daily'
-  // Keep local cards short even when the analysis has dozens of findings.
-  const eligible=pendingMeals?findings.filter(f=>f.direction!=='low'):findings
-  const highlights=[...eligible.filter(f=>f.direction==='high').slice(0,3),
-    ...eligible.filter(f=>f.direction==='low').slice(0,2)]
-  const priorityTip=eligible[0]?.tip
-  const recurring=shortfalls.filter(flag=>flag&&Object.hasOwn(nutrients,flag.key)&&[flag.bound,flag.lowDays,flag.completeDays].every(Number.isFinite)).slice(0,2)
-  const shortfallTip=recurring.length?`Check that meals and portions were logged on those days. Use labels to verify the recorded ${nutrients[recurring[0].key].name.toLowerCase()} amounts when available.`:''
-  const tips=[...new Set([priorityTip,shortfallTip,goalTip,...eligible.map(flag=>flag.tip)].filter(Boolean))].slice(0,2)
+  const eligible=reviewOrder(pendingMeals?findings.filter(f=>f.direction!=='low'):findings,targetSnapshot)
+  const recurring=reviewOrder(shortfalls.filter(flag=>flag&&Object.hasOwn(nutrients,flag.key)&&
+    [flag.bound,flag.lowDays,flag.completeDays].every(Number.isFinite)),targetSnapshot)
+  const label=recurring.find(flag=>flag.key!=='kcal')
+  const shortfallTip=recurring.length?'Check that meals and portions were logged on those days.'+
+    (label?` Use labels to verify the recorded ${nutrients[label.key].name.toLowerCase()} amounts when available.`:''):''
+  const tips=[...new Set([eligible[0]?.tip,shortfallTip,goalTip,...eligible.map(flag=>flag.tip)].filter(Boolean))].slice(0,2)
   if(!tips.length)tips.push(coverageGap?'Open the logged meals and fill in missing amounts from portions or labels when available.':'Compare another period to see whether the recorded amounts repeat.')
-  const flags=highlights.map(({key,value,bound,partial,comparison,days,meal,mealValue})=>{
+  const flags=reviewOrder([...eligible,...recurring],targetSnapshot).map(({key,value,bound,partial,comparison,days,meal,mealValue,lowDays,completeDays,targetSource})=>{
     const {name,unit}=nutrients[key]
-    const amount=Number.isFinite(mealValue)?' ('+esc(recordedAmount(mealValue,unit))+' '+unit+')':''
-    return daily?`<li><strong>${name}</strong> ${esc(recordedAmount(value,unit))} ${unit}, ${esc(comparison)} (${num(bound)} ${unit}).${partial?' Partial total.':''}${meal?' Top logged source · '+esc(meal)+amount+'.':''}</li>`:
-      `<li><strong>${name}</strong> ${esc(comparison)} on ${loggedDays===1?'the only logged day':days+' of '+loggedDays+' logged days'}.${partial?' Includes partial totals.':''}</li>`
+    if(completeDays)return `<li><strong>${name}</strong> below ${esc(shownSource[targetSource]??'the '+targetSource)} of ${amount(bound)} ${unit} on ${num(lowDays)} of ${dayCountLabel(completeDays)} with complete values.</li>`
+    const mealAmount=Number.isFinite(mealValue)?' ('+esc(reportedAmount(mealValue,unit))+' '+unit+')':''
+    return daily?`<li><strong>${name}</strong> ${esc(reportedAmount(value,unit))} ${unit}, ${esc(comparison.replace('your goal','your target'))} (${amount(bound)} ${unit}).${partial?' Partial total.':''}${meal?' Top logged source · '+esc(meal)+mealAmount+'.':''}</li>`:
+      `<li><strong>${name}</strong> ${esc(comparison.replace('your goal','your target'))} on ${loggedDays===1?'the only logged day':days+' of '+loggedDays+' logged days'}.${partial?' Includes partial totals.':''}</li>`
   })
-  for(const {key,bound,lowDays,completeDays,targetSource} of recurring){
-    const {name,unit}=nutrients[key]
-    flags.push(`<li><strong>${name}</strong> below the ${esc(targetSource)} of ${num(bound)} ${unit} on ${num(lowDays)} of ${dayCountLabel(completeDays)} with complete values.</li>`)
-  }
   if(!flags.length){
     for(const {key,average,complete,known} of coverage.filter(row=>Number.isFinite(row.average)).slice(0,2)){
       const {name,unit}=nutrients[key]
       const basis=daily?(complete?'Complete logged total':'Partial total'):
         `Recorded average over ${dayCountLabel(known)} · ${num(complete)} complete${complete<known?' · includes partial totals':''}`
-      flags.push(`<li><strong>${name}</strong> · ${esc(recordedAmount(average,unit))} ${unit}<small>${basis}</small></li>`)
+      flags.push(`<li><strong>${name}</strong> · ${esc(reportedAmount(average,unit))} ${unit}<small>${basis}</small></li>`)
     }
   }
+  const more=flags.splice(shownFlags)
   return `${flags.length?'<h3>Nutrients to review</h3><ul>'+flags.join('')+'</ul>':''}
+    ${more.length?'<details class="more-flags">'+reportSummary('Show '+more.length+' more')+'<ul>'+more.join('')+'</ul></details>':''}
     <h3>Suggestions</h3><ul>${tips.map(tip=>`<li>${esc(tip)}</li>`).join('')}</ul>`
 }
 
@@ -105,10 +112,20 @@ function nutrientAmounts(coverage,daily,loggedDays,targets={}){
     <ul>${rows.map(({key,average,known,complete})=>{
       const {name,unit}=nutrients[key]
       const partial=known-complete
-      const amount=average==null?'Unknown':esc(recordedAmount(average,unit))+' '+unit
+      const amount=average==null?'Unknown':esc(reportedAmount(average,unit))+' '+unit
       return `<li>${name} · ${amount}${partial?(daily?' · Partial total':' · Includes partial totals'):''}
         <small>${loggedCoverage(loggedDays,known,complete)}</small></li>`
     }).join('')}</ul></details>`
+}
+
+const nutrientNames=new Intl.ListFormat('en-US')
+// Name a few of the nutrients without a value for every logged meal.
+function missingValues(coverage,loggedDays){
+  const complete=new Set(coverage?.filter(row=>row.complete===loggedDays).map(row=>row.key))
+  const missing=Object.keys(nutrients).filter(key=>!complete.has(key)).map(key=>nutrients[key].name)
+  if(!coverage||!missing.length)return 'Some nutrient values are missing.'
+  return missing.length<4?`Some values are missing for ${nutrientNames.format(missing)}.`:
+    `Some values are missing for ${missing.length} nutrients, including ${nutrientNames.format(missing.slice(0,3))}.`
 }
 
 export function reportContent(report,live=false){
@@ -116,17 +133,17 @@ export function reportContent(report,live=false){
   const {kind,from,to,loggedDays,calendarDays,meals,first,last,loggedFoods,coverageGap,generatedAt,targetSnapshot,analysis,model,effort,coverage,pendingMeals}=report
   const daily=kind==='daily'
   const period=from===to?dateLabel(from):monthDay(from)+' – '+dateLabel(to)
-  const foodPattern=loggedFoods.map(([food,count])=>daily?food.toLowerCase():food.toLowerCase()+' on '+count+' '+(count===1?'day':'days')).join(', ')
-  const perDay=num(loggedDays?meals/loggedDays:0)
+  const foodPattern=loggedFoods.map(([food,count])=>daily?food.toLowerCase():food.toLowerCase()+' on '+count+' '+(count===1?'day':'days')).join('; ')
+  const perDay=num(Number((loggedDays?meals/loggedDays:0).toFixed(1)))
   const timing=first===last?`Average logged meal time: ${first} local time.`:
     `Average first and last meals: ${first} and ${last} local time.`
   const targets=Object.entries(targetSnapshot??{}).map(([key,value])=>
-    nutrients[key]?`<li>${nutrients[key].name} · ${Array.isArray(value)?value.map(num).join('–'):num(value)} ${nutrients[key].unit}</li>`:'').join('')
+    nutrients[key]?`<li>${nutrients[key].name} · ${Array.isArray(value)?value.map(amount).join('–'):amount(value)} ${nutrients[key].unit}</li>`:'').join('')
   const targetReview=targets?`<details>${reportSummary(live?'Current daily targets':'Daily targets at generation')}<ul>${targets}</ul></details>`:''
   const coverageNote=[
     pendingMeals?`${num(pendingMeals)} ${pendingMeals===1?'meal still needs':'meals still need'} an estimate.`:'',
     loggedDays&&coverage?.length===0?'Nutrient amounts are unknown for the logged meals.':
-      coverageGap?'Some nutrient values are missing. Check which meals and portions were logged before interpreting shortfalls.':'',
+      coverageGap?(pendingMeals?'Some nutrient values are missing.':missingValues(coverage,loggedDays))+' Check which meals and portions were logged before interpreting shortfalls.':'',
   ].filter(Boolean).join(' ')
   const header=`<p class="report-period">${period} · ${loggedDays} of ${calendarDays} days logged · ${num(meals)} ${meals===1?'meal':'meals'}</p>
     ${coverageNote?'<p class="report-coverage">'+coverageNote+'</p>':''}`
@@ -158,7 +175,7 @@ export function reportContent(report,live=false){
     ${loggedDays?`<h3>Eating pattern</h3>
     <p>${daily?`Logged ${first===last?'at '+first:'between '+first+' and '+last}.`:
       `${perDay} ${perDay==='1'?'meal':'meals'} per logged day. ${timing}`}
-      ${foodPattern?`Food descriptions mentioned ${esc(foodPattern)}.`:''}</p>`:''}
+      ${foodPattern?`Food groups in your log: ${esc(foodPattern)}.`:''}</p>`:''}
     ${targetReview}
     <p class="foot">${live?'Calculated from the current journal':`${report.localRules?'Latest input edit':'Generated'} ${esc(timestampLabel(generatedAt))} · Saved local version`}</p>
   </article>`
@@ -253,6 +270,14 @@ function periodTitle({kind,from,to}){
   return fmt(from)+(to.startsWith(year)?'':', '+year)+' – '+fmt(to)+', '+to.slice(0,4)
 }
 
+// Say when the current period appears, so an older or missing one is no surprise.
+function upcoming(kind,report){
+  const {from,to}=currentPeriod(kind,today())
+  const name=previousLabels[kind]
+  const skipped=report&&report.to<addDays(from,-1)?` ${name[0].toUpperCase()+name.slice(1)}s without logged meals are skipped.`:''
+  return `This ${name}’s summary appears after ${dateLabel(to)}, if it has logged meals.${skipped}`
+}
+
 export function yummaryView(selection,showProfile=false,sourceKey){
   const {kind,report,older,newer,stale,profile,outdatedFoods}=selection
   const choice=(key,value,label,active)=>`<button type="button" class="${active?'active':''}" data-${key}="${value}" aria-pressed="${active}">${label}</button>`
@@ -260,12 +285,13 @@ export function yummaryView(selection,showProfile=false,sourceKey){
     ${reportKinds.map(k=>choice('report-kind',k,reportLabels[k],kind===k)).join('')}</div>`
   if(!report)return periods+`<section class="card">
     <h2>${icon('CalendarRange')}No ${reportLabels[kind].toLowerCase()} summary yet</h2>
-    <p>After the scheduled time, open your journal to see completed periods with logged meals.</p>
+    <p>${kind==='daily'?'After the scheduled time, open your journal to see completed periods with logged meals.':upcoming(kind)}</p>
     <a class="link review-reports" href="#daily">Go to Overview ${icon('ChevronRight',14)}</a></section>`
   const arrow=(date,label,iconName)=>`<button type="button" class="ib" aria-label="${label} report"
     data-report-date="${date||''}" ${date?'':'disabled'}>${icon(iconName)}</button>`
   const navigation=`<div class="report-picker">${arrow(older,'Previous','ChevronLeft')}
-    <strong aria-live="polite">${periodTitle(report)}</strong>${arrow(newer,'Next','ChevronRight')}</div>`
+    <strong aria-live="polite">${periodTitle(report)}</strong>${arrow(newer,'Next','ChevronRight')}</div>`+
+    (kind==='daily'||newer?'':'<p class="foot report-upcoming">'+upcoming(kind,report)+'</p>')
   if(kind==='daily')return periods+navigation+`<section class="card">
     <h2>${icon('CalendarRange')}${report.from===addDays(today(),-1)?'Yesterday':'Daily summary'}</h2>
     ${reportVersions(selection)}</section>`

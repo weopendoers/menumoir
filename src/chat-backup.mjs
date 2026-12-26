@@ -1,5 +1,6 @@
 import {checkEnvelope} from './api.mjs'
-import {seal,unseal} from './core.mjs'
+import {openJournalFile,seal,unseal} from './core.mjs'
+import {checkBackup} from './backup-file.mjs'
 import {chatPurpose,mergeChats,retain} from './chat-merge.mjs'
 import {periods} from './chat-context.mjs'
 import {maxPhotos} from './web/photo-limits.mjs'
@@ -51,10 +52,13 @@ export async function exportChats(history,keys){
 }
 export async function readChats(file,pass){
   let value
-  try{
-    checkEnvelope(file)
-    value=await unseal(file,pass,chatPurpose)
-  }catch{throw Error('Cannot unlock chats. Check the original Password or recovery key and encrypted chat file.')}
+  checkBackup(file,'chats')
+  try{value=await unseal(file,pass,chatPurpose)}
+  catch{
+    if(await openJournalFile(file,pass).then(()=>true,error=>!!error.outdated))
+      throw Error('This is a journal backup, not a chat backup. Use Import backup for this file.')
+    throw Error('That Password does not open this chat backup, or the file is damaged. Try again or choose another file.')
+  }
   try{return portable(value)}
   catch{throw Error('Invalid or incompatible chat history. Keep the original file.')}
 }

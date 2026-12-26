@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {mount} from '../src/web/app.mjs'
+import {bundle} from '../build.mjs'
 import {goalDraft} from '../src/web/goal-draft.mjs'
 
 const flush=()=>new Promise(resolve=>setImmediate(resolve))
@@ -10,7 +11,7 @@ function fixture(t,save){
   const doc=new EventTarget(),window=new EventTarget()
   const location={pathname:'/demo',search:'',hash:'#goal'}
   const element=()=>Object.assign(new EventTarget(),{dataset:{},setAttribute(){},focus(){},replaceChildren(){this.innerHTML=''},
-    querySelector:()=>null,querySelectorAll:()=>[]})
+    append(node){this.button=node},querySelector:()=>null,querySelectorAll:()=>[]})
   let form,goal='Eat beans'
   const main=element()
   Object.defineProperty(main,'innerHTML',{set(html){
@@ -22,6 +23,7 @@ function fixture(t,save){
     form=Object.assign(element(),{isConnected:true,elements:{note:Object.assign(element(),{value:text})},querySelector:key=>parts[key]})
   }})
   const elements={main,header:element(),dialog:Object.assign(element(),{close(){}}),'#archiveWarning':element(),'#toast':element()}
+  doc.createElement=element
   doc.querySelector=key=>key==='#goal-note'?form:elements[key]??null
   const globals={document:doc,window,location,scrollTo(){}}
   const original=Object.fromEntries(Object.keys(globals).map(key=>[key,globalThis[key]]))
@@ -74,6 +76,44 @@ test('goal text survives other tabs, blocks reload and can be discarded',async t
   f.type('Eat beans')
   assert.equal(f.resume.unsavedGoal(),false)
   assert.equal(f.status(),'')
+})
+
+test('discarding goal text can be undone but never replaces newer text',async t=>{
+  const f=fixture(t),toast=f.elements['#toast']
+  await f.resume()
+  const discard=async()=>{
+    f.form().querySelector('#discard-goal').onclick()
+    assert.equal(toast.textContent,'Goal changes discarded.')
+    return toast.button.onclick
+  }
+  f.type('Eat more lentils')
+  let undo=await discard()
+  undo()
+  await flush()
+  assert.equal(f.form().elements.note.value,'Eat more lentils')
+  assert.equal(f.status(),'Not saved yet.')
+  assert.equal(f.leaving(),true)
+  undo=await discard()
+  await f.visit('#trends')
+  undo()
+  await flush()
+  await f.visit('#goal')
+  assert.equal(f.form().elements.note.value,'Eat more lentils')
+  undo=await discard()
+  f.type('Something newer')
+  undo()
+  await flush()
+  assert.equal(f.form().elements.note.value,'Something newer')
+  undo=await discard()
+  f.resume.reset()
+  undo()
+  await flush()
+  assert.equal(f.resume.unsavedGoal(),false)
+})
+
+test('Save goal keeps its place when Discard changes appears beside it',()=>{
+  const css=bundle('')['style.css']
+  assert.match(css,/^\.goal-card \.actions\{justify-content:flex-start;/m)
 })
 
 test('a restored draft keeps its original version for conflict checks and clears once saved',async t=>{

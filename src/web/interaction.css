@@ -18,7 +18,7 @@
 .summary-tools button,.summary-cards .seg button,.trend-heading .seg button,
 .trend-dates button,.history .caption .link,.other .caption button,.meals .caption button,
 .log-filters button,.goal-card button,header nav a,
-.chat-dialog .link,.target-feedback .link,#recoveryOffer .link,#autoNotice .link,#screenLock .link,
+.chat-dialog .link,#recoveryOffer .link,#autoNotice .link,#screenLock .link,
 #deviceEntry .link,#recover,#skipAI{
   min-height:44px;
 }

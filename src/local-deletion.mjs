@@ -1,11 +1,12 @@
 import {unseal} from './core.mjs'
 import {openReplica} from './protection.mjs'
+import {profiles} from './accounts.mjs'
 
 const directory='Menumoir:journal-index:v1'
 const accountId=/^[a-f0-9]{64}$/
 const blockId=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/
 const isBlockId=id=>typeof id==='string'&&blockId.test(id)
-const scopedKeys=['activity-v1','ai-offer','ai-privacy','ai-schedule','delay','device-change','drive-backup',
+const scopedKeys=['activity-v1','address','ai-offer','ai-privacy','ai-schedule','delay','device-change','drive-backup',
   'drive-key-change','endAway','grant','lock','logout','maximum-privacy','preview',
   'recovery-offer','verification']
 const scopedPrefixes=['ai-review:','device-credential:','password-recovery:','password-rotation:','yummary:']
@@ -27,11 +28,12 @@ async function snapshotHash(snapshot){
 // Capture while the selected journal is unlocked. The app can retain the plan
 // for retries before deleting remote data or clearing credentials. It contains
 // only a slot, ciphertext fingerprint and opaque block IDs, never a key or grant.
-export async function planLocalDeletion({root,slot,keys,access,storage=globalThis.localStorage}){
+export async function planLocalDeletion({root,slot,keys,access,locked=false,storage=globalThis.localStorage}){
   checkSlot(root,slot)
   const snapshot=storage.getItem(slot)
   const saved=JSON.parse(snapshot)||{}
-  const parts=saved.segmented?(access?await openReplica(saved.blob,access,directory):
+  // Without a key the block IDs are unknown. The caller sweeps those blocks.
+  const parts=saved.segmented&&!locked?(access?await openReplica(saved.blob,access,directory):
     await unseal(saved.blob,keys,directory)):[]
   if(!Array.isArray(parts)||parts.some(part=>!isBlockId(part?.id)))throw unavailable()
   const hash=await snapshotHash(snapshot)
@@ -127,6 +129,7 @@ export async function purgeLocalData({root,slot,plan,storage=globalThis.localSto
       }
       // Remove the pointer last. A retry can still match the same saved plan.
       storage.removeItem(slot)
+      profiles(root,storage).pruneAddresses()
     }catch{throw unavailable()}
   }
   return locks?locks.request(slot+':storage',purge):purge()

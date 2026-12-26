@@ -33,7 +33,7 @@ export function returning(){
   const pending=JSON.parse(sessionStorage.getItem(key)||'null')
   sessionStorage.removeItem(key)
   const data=JSON.parse(raw)
-  if(!pending||pending.state!==data.state||pending.until<Date.now()||!data.code)throw Error('Sign-in canceled or expired. Please reconnect Google Drive.')
+  if(!pending||pending.state!==data.state||pending.until<Date.now()||!data.code)throw Error('Google sign-in was canceled or took too long. Nothing was changed.')
   if(/^#(goal|daily|trends|log|summaries)$/.test(pending.view))history.replaceState(null,'',pending.view)
   return {...pending.context,code:data.code,verifier:pending.verifier,vip:pending.vip===true}
 }
@@ -48,20 +48,26 @@ export async function exchange(payload,send=fetch){
     throw error
   }
 }
+// Sync may repeat a renewal that failed for a while. A sign-in never repeats itself.
+const temporary=message=>Object.assign(Error(message),{retryable:true})
 async function requestGrant(payload,send){
   const response=await send('/oauth/session',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'omit',
     cache:'no-store',redirect:'error',body:JSON.stringify({...payload,generationAware:true}),signal:AbortSignal.timeout(22000)})
+    .catch(()=>{throw temporary('Google sign-in could not be reached. Try again when connected.')})
   if(response.status===409&&payload.code){
-    const data=await response.json()
-    if(data.error==='deletion_pending')return {deletion:data}
+    const data=await response.json().catch(()=>null)
+    if(data?.error==='deletion_pending')return {deletion:data}
   }
   if(response.status===403)throw Object.assign(Error(payload.recoveryOnly?
     'Sign in again and allow private app-data access to verify your Google account.':
     'Reconnect Google Drive and allow both Menumoir files and private app data.'),{revoked:true})
-  if(response.status===401)throw Object.assign(Error('Google sign-in expired. Reconnect Google Drive.'),{revoked:true})
-  if(!response.ok)throw Error('Google sign-in temporarily unavailable. Try again when connected.')
-  const grant=await response.json()
-  if(!grant.token||!Number.isFinite(grant.seconds)||grant.seconds<60||!payload.recoveryOnly&&!grant.ticket)
+  if(response.status===401)throw Object.assign(Error('Google access ended or was removed. Connect Google Drive again.'),{revoked:true})
+  if(!response.ok){
+    const text='Google sign-in temporarily unavailable. Try again when connected.'
+    throw response.status===429||response.status>=500?temporary(text):Error(text)
+  }
+  const grant=await response.json().catch(()=>null)
+  if(!grant?.token||!Number.isFinite(grant.seconds)||grant.seconds<60||!payload.recoveryOnly&&!grant.ticket)
     throw Error('Could not verify Google access.')
   if(payload.passwordRecovery&&
     (!grant.recoverySession||!/^[a-f0-9]{64}$/.test(grant.recoveryAccount)))

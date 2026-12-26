@@ -9,6 +9,10 @@ Open **Settings → AI → Usage & cost**. Each journal has its own monthly hist
 - Input includes cached reads and cache writes. Output includes reasoning. Gemini reports thoughts separately, so Menumoir adds them to visible output or uses total minus input when available. Reasoning appears separately for reference and never increases the total twice.
 - A dash means unavailable. An asterisk marks a partial total. Missing cache details use regular input prices. A complete month-to-date estimate projects the daily average over the full month, including the current partial day. VIP shows equivalent list value separately.
 
+## Rough cost before sending
+
+**Review before sending** shows a rough amount for personal keys. It is the most that your last five finished requests of the same kind cost, with the same model and thinking level, at today's rates. Without any, Menumoir uses the length of the text, the number of photos and the reply limit at standard prices, which is usually more than the real cost. Menumoir sends photos at up to 1,600 pixels per side. For OpenAI it counts 3,000 tokens per photo, which is 50 × 50 patches at 1.2 tokens under the [OpenAI image rules](https://developers.openai.com/api/docs/guides/images-vision). For Gemini it counts the default 1,120 tokens under the [Gemini image rules](https://ai.google.dev/gemini-api/docs/media-resolution). Both were checked December 25, 2026. The OpenAI table does not list every model offered here by name. All current models in it use the same rule. VIP requests show none. The amount covers one request, stays on this device and never changes what is sent.
+
 ## Response repair
 
 **Settings → AI → Response repair** defaults to free local fixes. Enabling paid repair applies to this journal in this browser, including VIP requests and scheduled Yummary. The original request, **Reformat** and **Retry** each have their own row under the original feature. Budget checks run before each generation. A failed generation may still be billed. A completed reformat can mean the formatter determined there was too little usable content.

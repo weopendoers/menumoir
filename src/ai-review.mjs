@@ -2,6 +2,7 @@ import {geminiNames,modelNames,providerFor,requestBody} from './api.mjs'
 import {chatPayload} from './chat-stream.mjs'
 import {geminiBody} from './gemini.mjs'
 import {activityScope} from './activity-scope.mjs'
+import {roughCost} from './usage.mjs'
 import {formatter} from './response-repair.mjs'
 
 const routes={
@@ -32,6 +33,15 @@ export function scheduleDisclosure(model,api,repair){
     'Local repair only. No extra AI requests.')
 }
 
+// The short form of the same facts, shown above the full text.
+export function scheduleSummary(model,api,repair){
+  const {provider}=delivery(model,api)
+  return 'When this is on, Menumoir writes your summaries with AI by itself while your journal is open. '+
+    'It sends your full goal, daily targets, nutrient statistics and meal names to '+recipients[provider]+' without asking each time. '+
+    (provider==='vip'?'Each summary uses VIP quota.':'Each summary is a paid request on your API key.')+
+    (repair?' Fixing a broken reply can take up to two more.':'')
+}
+
 export function dispatchDetail(input,provider,feature,phase){
   const {images,context,history,summary,targets,meal,reformat}=input
   return {provider,feature:phase?'repair':feature==='test'||feature==='chat'?feature:summary?'report':targets?'targets':'meal',
@@ -39,10 +49,18 @@ export function dispatchDetail(input,provider,feature,phase){
     context:!!(context||history?.length||meal||input.references?.length||summary||targets||reformat)}
 }
 
+// Rounded up to a cent, so small differences do not suggest precision.
+function costNote({count,cost},photos){
+  const amount=cost<.01?'less than $0.01':'up to about $'+(Math.ceil(cost*100-1e-9)/100).toFixed(2)
+  return 'Rough cost: '+amount+', '+(!count?'at standard prices':
+    'going by your last '+(count===1?'request':count+' requests')+' of this kind')+'. The real amount can differ.'+
+    (count&&photos?' More photos cost more.':'')
+}
+
 // Derive the preview from the same provider builders used at dispatch. The
 // VIP Worker rebuilds the provider body from the selected input on its end.
 // Neither transport headers nor the membership envelope enter this view.
-export function inspection(input,route,{feature,phase,enabled,temporary,drive}){
+export function inspection(input,route,{feature,phase,enabled,temporary,drive,records=[]}){
   const chat=feature==='chat',google=route.provider==='gemini'
   const body=chat?chatPayload(input,google):google?geminiBody(input):requestBody(input)
   const messages=google?body.contents:
@@ -82,9 +100,13 @@ export function inspection(input,route,{feature,phase,enabled,temporary,drive}){
   const retry=phase==='retry'?'Final attempt. Earlier calls may already be billed.':
     phase==='reformat'?'An unusable reply can trigger one more paid retry. The first call may already be billed.':
     enabled?'AI repair can use up to two more paid requests. Each has its own review setting.':'No automatic retries.'
+  const rough=provider==='vip'?undefined:roughCost(records,{model:input.model,effort:input.effort,feature,phase},{
+    // Photos are counted by the provider's token rules, not by the length of their data.
+    bytes:new TextEncoder().encode(JSON.stringify(body,(key,value)=>key==='image_url'||key==='inlineData'?'':value)).length,photos:photos.length,
+    limit:google?body.generationConfig.maxOutputTokens:body.max_output_tokens})
   // Repeat what the person wrote in readable form. The prompt has the rest.
   const own=input.reformat||input.summary||feature==='test'?'':chat?input.text:input.targets?input.goal:input.description
-  return {...route,title,context,retry,prompt,photos,own,
+  return {...route,title,context,retry,prompt,photos,own,rough:rough&&costNote(rough,photos.length),
     recipient:recipients[provider]+' · '+(modelNames[input.model]||geminiNames[input.model]||input.model),
     storage:storage(provider,route.background),model:input.model,effort:input.effort,
     instructions:google?body.systemInstruction?.parts[0].text:body.instructions,
@@ -116,6 +138,7 @@ export async function reviewRequest(view,signal){
   const route=add(panel,'div',null,'ai-route')
   add(route,'strong','To '+view.recipient)
   add(route,'div',view.cost)
+  if(view.rough)add(route,'div',view.rough)
   if(view.own)add(panel,'blockquote',view.own,'goal-preview')
   add(panel,'p',view.context)
   if(view.photos.length){
@@ -184,13 +207,13 @@ export async function reviewRequest(view,signal){
 // A review belongs to one generation. The caller owns a private input snapshot
 // and repeats the guard after queued journal writes, immediately before fetch.
 export async function prepareSend(input,{api,feature,phase,enabled,automatic,temporary,signal,drive,guard,
-  preferences,directChat=false,review=reviewRequest,dispatch=detail=>document.dispatchEvent(new CustomEvent('menumoir:ai-dispatch',{detail}))}){
+  preferences,records,directChat=false,review=reviewRequest,dispatch=detail=>document.dispatchEvent(new CustomEvent('menumoir:ai-dispatch',{detail}))}){
   guard()
   const route=delivery(input.model,api,{temporary,phase})
   signal?.throwIfAborted()
   const choice=automatic?undefined:preferences?.choice(input,feature,phase,route)
   if(!automatic&&!(feature==='chat'&&directChat)&&!choice?.skip){
-    const view=inspection(input,route,{feature,phase,enabled,temporary,drive})
+    const view=inspection(input,route,{feature,phase,enabled,temporary,drive,records:records?.()})
     const remember=await review({...view,rememberLabel:choice?.label,extra:!!phase},signal)
     signal?.throwIfAborted()
     guard()

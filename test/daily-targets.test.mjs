@@ -69,7 +69,7 @@ test('all four groups are editable and only new changes are checked by default',
   assert.equal(html.match(/<details/g).length,4)
   assert.equal(html.match(/name="use\./g).length,keys.length)
   assert.equal(html.match(/name="n\./g).length,keys.length)
-  assert.match(html,/44 reviewed · 4 proposed changes/)
+  assert.match(html,/44 reviewed · 4 changes/)
   assert.match(html,/name="use.fiber" >/)
   assert.match(html,/name="use.omega3EpaDha" disabled/)
   assert.match(html,/name="use.solubleFiber" checked/)
@@ -78,14 +78,14 @@ test('all four groups are editable and only new changes are checked by default',
   assert.match(html,/name="n.solubleFiber"[^>]*value="5–10"/)
   assert.match(html,/name="n.caffeine"[^>]*value=""/)
   assert.match(html,/Test &#60;text&#62;/)
-  assert.match(html,/Current: 35 g/)
+  assert.match(html,/Your target: 35 g/)
 })
 
 test('managed clients opt into the full plan while cached VIP clients receive their original scalar format',async()=>{
   const owner='c'.repeat(64)
   const env={MEMBERSHIP_SECRET:'e'.repeat(64),OPENAI_API_KEY:'sk-'+'q'.repeat(28),DB:fixtureDB()}
   env.DB.prepare('INSERT INTO invitations VALUES (?,?,1)').bind('d'.repeat(64),owner).run()
-  let calls=0
+  let calls=0,protein
   const run=data=>{
     const body=JSON.stringify(data)
     return handle(new Request('https://private.example.org/api/estimate',{method:'POST',body,
@@ -93,14 +93,20 @@ test('managed clients opt into the full plan while cached VIP clients receive th
         Authorization:'Bearer '+env.MEMBERSHIP_SECRET,'X-Member':owner}}),env,async(url,opts)=>{
       calls++
       const request=JSON.parse(opts.body)
-      const full=request.text.format.schema.properties.targets.required?.length===keys.length
+      const schema=request.text.format.schema.properties.targets
+      const full=schema.required?.length===keys.length
+      protein=schema.properties?.protein
       return envelope(full?plan:{note:'Legacy',targets:[{key:'fiber',value:31,reason:'Example'}]})
     })
   }
   const vip=membership({grant:()=>({ticket:'test'}),available:()=>true},{},async(url,opts)=>run(JSON.parse(opts.body).input))
   vip.state.active=true
-  assert.equal((await vip.managed.run(input)).targets.length,44)
+  assert.equal((await vip.managed.run({...input,targetRanges:true})).targets.length,44)
   assert.equal(calls,1)
+  assert.equal(protein.anyOf.length,2)
   assert.equal((await (await run(input)).json()).note,'Legacy')
   assert.equal(calls,2)
+  // Clients up to 1.17 ask for the full plan but cannot save a protein range.
+  assert.equal((await (await run({...input,allTargets:true})).json()).targets.length,44)
+  assert.deepEqual(protein,{type:'number'})
 })

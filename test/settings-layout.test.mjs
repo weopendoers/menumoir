@@ -123,6 +123,13 @@ test('feature sections preserve independent edits, indicate failed saves and cle
   assert.equal(lookup('[role=status]').scrolled,'nearest')
   assert.equal(choices[0].getAttribute('aria-description'),undefined)
   assert.deepEqual(calls,['ai-features','ai-features'])
+  const zone=schedule.querySelector('[data-zone]'),marked=[],original=zone.value
+  Object.assign(zone,{value:'Californa',name:'zone',focus(){marked.push('focus')},addEventListener(){},removeAttribute(){},
+    setAttribute(...pair){marked.push(pair.join())},closest:()=>({querySelector:()=>null,insertAdjacentHTML(){},scrollIntoView(){}})})
+  await schedule.querySelector('button').onclick()
+  assert.deepEqual(marked,['aria-invalid,true','aria-describedby,error-zone','focus'])
+  assert.deepEqual(calls,['ai-features','ai-features'],'Nothing is sent')
+  zone.value=original
   assert.equal(editor.canLeave(),true)
 })
 

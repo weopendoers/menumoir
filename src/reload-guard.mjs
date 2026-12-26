@@ -21,7 +21,7 @@ export function reloadReason(doc,{busy,writing,syncing,ai,transfer,targets,goal,
   if(syncing)return 'Wait for Drive sync to finish, then try again.'
   if(ai)return 'Wait for the AI request or Yummary report to finish, then try again.'
   if(transfer)return 'Finish the transfer or close Settings to discard the transfer code before updating.'
-  if(targets)return 'Open Goal → Edit daily targets and finish saving your changes before updating.'
+  if(targets)return 'Open Goal → Edit daily targets or Yummary schedule and finish saving your changes before updating.'
   for(const dialog of doc.querySelectorAll('dialog[open]')){
     if(dialog.id==='install'||dialog.id==='options'&&!doc.getElementById('offlineSettings').hidden)continue
     if(dialog.id==='screenLock')return 'Unlock Menumoir and try the update again.'

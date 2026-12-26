@@ -29,10 +29,23 @@ export async function prepareAccess(account,anchor,prior,newPass,nextMaterial){
   parseAccess(JSON.stringify(record))
   return {keys,history,record}
 }
-export async function openReplica(data,access,purpose){
-  const salt=JSON.parse(data).salt
+// A new Drive copy has a new file ID. The open key alone can bind the settings
+// to it, so the Password and the older keys keep working.
+export async function reanchor(record,anchor,keys){
+  const history=await unseal(record.history,keys,context(record,'history'))
+  const next={...record,anchor}
+  next.history=await seal(history,keys,context(next,'history'))
+  parseAccess(JSON.stringify(next))
+  return next
+}
+// The key that sealed a local copy, if this account still holds it.
+export async function replicaKeys(salt,access){
+  if(salt===access.keys.salt)return access.keys
   const prior=access.history.find(k=>k.salt===salt)
-  const keys=salt===access.keys.salt?access.keys:prior&&await importMaterial(prior)
+  return prior&&importMaterial(prior)
+}
+export async function openReplica(data,access,purpose){
+  const keys=await replicaKeys(JSON.parse(data).salt,access)
   if(!keys)throw Error('Journal changed. Reconnect and enter the latest Password.')
   return purpose===undefined?openJournalFile(data,keys):unseal(data,keys,purpose)
 }

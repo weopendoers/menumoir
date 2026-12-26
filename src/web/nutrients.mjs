@@ -30,4 +30,6 @@ export const nutrients = Object.fromEntries(Object.entries(groups).flatMap(([gro
   Object.entries(items).map(([key,[name,unit,reference,kind]]) => [key,{
     group,name,unit,reference:reference??undefined,limit:kind==='limit'||kind==='referenceLimit'||undefined,kind,
   }])))
+// A limit has only an upper end, so it keeps one amount.
+export const takesRange = key => !nutrients[key].limit&&nutrients[key].kind!=='minimize'
 export const categories = Object.keys(groups)

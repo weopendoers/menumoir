@@ -35,7 +35,10 @@ test('the published history maps the original ten releases without rewriting the
   checkHistory(bootstrap,undefined,notes)
   assert.deepEqual(notes.history.slice(0,10).map(displayVersion),
     ['0.1','0.2','0.3','0.4','0.5','0.6','0.7','0.8','0.9','1'])
-  for(const item of notes.history.slice(10))assert.equal(displayVersion(item),item.displayVersion)
+  for(const item of notes.history.slice(10)){
+    const full=item.displayVersion.split('.').concat('0','0').slice(0,3).join('.')
+    assert.equal(displayVersion(item),parseInt(item.displayVersion)<2?item.displayVersion:full)
+  }
 })
 
 test('new notes need compact, strictly increasing public versions independent of the sequence',()=>{
@@ -45,7 +48,8 @@ test('new notes need compact, strictly increasing public versions independent of
   const labels=['1.0.1','1.0.9','1.0.10','1.1','1.9','1.10','1.10.1','2','2.0.1','10']
   const valid=candidate(...labels)
   checkHistory(bootstrap,base,valid)
-  assert.deepEqual(valid.history.slice(2).map(displayVersion),labels)
+  // From version 2 the app shows all three numbers.
+  assert.deepEqual(valid.history.slice(2).map(displayVersion),[...labels.slice(0,7),'2.0.0','2.0.1','10.0.0'])
   for(const value of [undefined,null,1.1,{},['1.1'],'','v2',' 2','2.0','1.1.0','1.01','1.0.01',
     '01.1','1.2.3.4','1.1-beta','1.2+3','1..2','1.-1','1.9007199254740992','0.9']){
     const invalid=candidate(value)

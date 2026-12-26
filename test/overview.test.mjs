@@ -5,7 +5,7 @@ import {journal,view} from '../src/journal.mjs'
 import {planRestore} from '../src/journal-backup.mjs'
 import {readableJournal} from '../src/exports.mjs'
 import {defaultLayout,overviewChanges,overviewState} from '../src/overview.mjs'
-import {highlights,ordered,selectMetric} from '../src/web/overview.mjs'
+import {customize,highlights,ordered,selectMetric} from '../src/web/overview.mjs'
 import {nutrients} from '../src/web/nutrients.mjs'
 import {trendData} from '../src/web/charts.mjs'
 import {reviewDay} from '../src/web/daily-review.mjs'
@@ -94,7 +94,7 @@ test('limits, ranges, partial totals and unknown values never look like complete
   assert.match(html,/aim near 0 g/)
   assert.match(html,/class="progress-coverage">Partial/)
   assert.match(html,/<strong>—<\/strong>/)
-  assert.doesNotMatch(html,/class="bar"/)
+  assert.deepEqual(html.match(/class="bar"[^]*?width:\d+/g).map(bar=>bar.replace(/ aria.*:/s,' ')),['class="bar" data-partial 52'])
 })
 
 test('daily highlights distinguish empty, unknown, known zero, partial and complete totals',()=>{
@@ -154,4 +154,52 @@ test('Trends and daily review agree on which values are known and complete',()=>
     assert.equal(daily.complete.includes('kcal'),complete)
     assert.equal(daily.flags.some(f=>f.key==='kcal'),complete)
   }
+})
+
+test('Customize asks before losing a changed layout and not after undoing it or saving',async()=>{
+  const open=({layout:shown=layout,conflicts=[],trends=false}={})=>{
+    const slots={querySelector:()=>null},save={disabled:false},alert={}
+    const form={isConnected:true,inert:false,querySelectorAll:()=>[],
+      querySelector:key=>({'.layout-slots':slots,'[type=submit]':save,'[role=alert]':alert})[key]}
+    const dialog={open:true,querySelector:()=>form,close(){this.open=false}}
+    const f={slots,form,dialog,fail:null}
+    const state={layout:shown,conflicts,revisions:[]}
+    customize({[trends?'trends':'overview']:state,modal(){},dialog,refresh:async()=>{},toast(){},
+      api:async()=>{if(f.fail)throw f.fail},track(changed,busy,options){Object.assign(f,{changed,busy,options})}})
+    f.press=(flag,data={},index)=>form.onclick({target:{closest:()=>({dataset:data,hasAttribute:name=>name===flag,
+      setAttribute(){},closest:()=>index==null?null:{dataset:{index}}})}})
+    return f
+  }
+  const original=globalThis.document
+  globalThis.document={querySelector:()=>null}
+  try{
+    const f=open()
+    assert.equal(f.changed(),false)
+    f.slots.onchange({target:{value:'kcal',hasAttribute:()=>false,dataset:{slot:'0'}}})
+    assert.equal(f.changed(),true)
+    assert.match(f.options.detail,/layout changes will be lost/)
+    f.slots.onchange({target:{value:'sodium',hasAttribute:()=>false,dataset:{slot:'0'}}})
+    assert.equal(f.changed(),false)
+    f.press('data-reset')
+    assert.equal(f.changed(),true)
+    f.fail=Error('Not saved')
+    await f.form.onsubmit({preventDefault(){}})
+    assert.equal(f.changed(),true)
+    assert.equal(f.busy(),false)
+    f.fail=null
+    const saving=f.form.onsubmit({preventDefault(){}})
+    assert.equal(f.busy(),true)
+    await saving
+    assert.equal(f.changed,null)
+    assert.equal(f.dialog.open,false)
+
+    const removed=open({layout:['kcal','fiber'],trends:true})
+    removed.press('data-remove',{},'1')
+    assert.equal(removed.changed(),true)
+
+    const conflict=open({conflicts:[layout,defaultLayout]})
+    assert.equal(conflict.changed(),false)
+    conflict.press('data-choice',{choice:'0'})
+    assert.equal(conflict.changed(),true)
+  }finally{globalThis.document=original}
 })

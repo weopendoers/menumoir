@@ -153,7 +153,8 @@ function element(){
 test('sample Chat keeps unsent drafts in the shared composer without opening saved history',async t=>{
   const {sampleChat}=await import('../src/sample-chat.mjs')
   globalThis.document={createElement:element}
-  t.after(()=>{delete globalThis.document})
+  globalThis.matchMedia=()=>({matches:false})
+  t.after(()=>{delete globalThis.document;delete globalThis.matchMedia})
   const sample=sampleChat({featureModel:()=>({model:'',effort:'low'}),read:()=>({values:{goal:'Fictional goal'},entries:[]})})
   let root
   const main={contains:()=>false,replaceChildren:node=>{root=node}}
@@ -209,7 +210,7 @@ test('chat controller separates review from commit, checks the destination and k
     syncHistory:async history=>{syncs.push(history);return history}
   })
   await assert.rejects(view.backup(),/No saved chats/)
-  await assert.rejects(view.review(file,'Wrong passphrase'),/Cannot unlock chats/)
+  await assert.rejects(view.review(file,'Wrong passphrase'),/That Password does not open this chat backup/)
   const cancelled=await view.review(file,source)
   assert.match(cancelled.message,/stay in this browser/)
   assert.deepEqual(writes,[])

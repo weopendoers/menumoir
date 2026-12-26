@@ -59,9 +59,9 @@ test('folder selection uses an isolated PKCE grant and checks the original accou
   async function send(target, options) {
     assert.equal(options.redirect, 'error')
     assert.equal(options.cache, 'no-store')
-    if (target === 'https://www.googleapis.com/drive/v3/about?fields=user(permissionId)') {
+    if (target === 'https://www.googleapis.com/drive/v3/about?fields=user(permissionId,emailAddress)') {
       assert.equal(options.headers.Authorization, 'Bearer ' + mockToken)
-      return Response.json({ user: { permissionId: 'active' } })
+      return Response.json({ user: { permissionId: 'active', emailAddress: 'chosen@example.invalid' } })
     }
     assert.equal(target, '/oauth/session')
     assert.ok(!options.body.includes(mockToken) && !options.body.includes(data.id))
@@ -84,7 +84,7 @@ test('folder selection uses an isolated PKCE grant and checks the original accou
   const check = () => confirmFolder(attempt, data, mockToken, new AbortController().signal, send)
   assert.equal(await check(), 'publisher-id')
   selectedOwner = 'other'
-  await assert.rejects(check(), /same Google account/)
+  await assert.rejects(check(), { pickAgain: true, message: /different Google account\. Choose the folder in chosen@example\.invalid/ })
 })
 
 test('denial, missing or mixed selections and stale callbacks never submit codes', async () => {

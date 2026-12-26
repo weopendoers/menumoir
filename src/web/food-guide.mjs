@@ -1,6 +1,7 @@
 import {foodCatalog,recognizeFoods,singleFood} from './food-profile.mjs'
 import {guide} from './nutrient-guide.mjs'
 import {nutrients} from './nutrients.mjs'
+import {reportedAmount} from './nutrient-display.mjs'
 import {addDays,esc,icon,num,today} from './ui.mjs'
 
 const keys=['kcal','protein','carbs','fat','fiber','sodium']
@@ -239,7 +240,7 @@ function nutrientGrid(reference,grams,zh){
   if(!values)return '<p role="alert">'+(zh?'请输入 0.01 到 10,000 克的重量。':'Enter a weight from 0.01 to 10,000 g.')+'</p>'
   return '<dl class="fg-grid">'+keys.map((key,i)=>{
     const value=values[i]
-    const formatted=value==null?'—':(value>0&&value<0.01?'&lt;0.01':num(value))+' '+nutrients[key].unit
+    const formatted=value==null?'—':esc(reportedAmount(value,nutrients[key].unit))+' '+nutrients[key].unit
     return `<div><dt>${zh?guide[key][0]:nutrients[key].name}</dt><dd>${formatted}</dd></div>`
   }).join('')+'</dl>'
 }

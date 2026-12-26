@@ -57,6 +57,9 @@ header:empty{display:none}
 .brand .wordmark{width:var(--name);height:calc(var(--name) * 154 / 981)}
 .brand .credit{width:fit-content;gap:4px;height:24px;align-items:flex-start;padding-top:3px}
 .brand .credit:hover svg{border-bottom:1px solid var(--green);box-sizing:content-box}
+.skip-nav{position:absolute;top:8px;left:8px;z-index:2}
+.skip-nav:not(:focus){clip-path:inset(50%);width:1px;height:1px;min-height:0;padding:0;overflow:hidden}
+main:focus{outline:none}
 .brand a:focus-visible{outline:2px solid var(--green);outline-offset:1px}
 /* The approved artwork has dark lettering, so dark mode gives it a light plate and leaves its colours alone. */
 @media screen and (prefers-color-scheme:dark){.brand{--plate:#f1f5ec;--green:#176642;background:var(--plate);border-radius:8px;box-shadow:0 0 0 6px var(--plate)}}
@@ -68,7 +71,11 @@ nav a:hover,.ib:hover,.outline:hover,.seg button:hover,.entry:hover,.nutrient:ho
 .ib{border-radius:50%;width:36px;height:36px}
 .tools .ib{border:1px solid var(--edge);width:38px;height:38px}
 #sync{font-size:13px;color:var(--soft)}
-#sync:not(.synced){color:var(--clay)}
+#journalName{width:min(1136px,92%);margin:-8px auto 0;padding-bottom:8px;font-size:12px;font-weight:600;text-align:right;color:var(--soft);overflow-wrap:anywhere}
+#journalName:empty{display:none}
+body:has(#journalName:not(:empty)){--named:19px}
+/* Syncing after a save is routine. Only a state that needs attention stands out. */
+#sync:not(.synced,.syncing){color:var(--clay)}
 main{padding:37px 0 65px}
 .heading{margin-bottom:24px;gap:15px}
 .date{gap:20px}
@@ -206,8 +213,9 @@ summary::-webkit-details-marker{display:none}
 details[open]>summary svg{transform:rotate(180deg)}
 .footer{position:sticky;bottom:-25px;background:var(--dialog-bg);border-top:1px solid var(--line);padding:16px 0 22px;margin:10px 0 -22px;gap:14px}
 .footer .primary{margin-left:auto}
-.ai-offer{margin-bottom:16px}
-.ai-offer h2{display:flex;align-items:center;gap:8px}
+.ai-offer,.first-meal{margin-bottom:16px}
+.first-meal .actions{flex-wrap:wrap}
+.ai-offer h2,.first-meal h2{display:flex;align-items:center;gap:8px}
 .danger,[role=alert]{color:var(--danger);font-size:14px}
 .photoOption{background:var(--pale);min-height:46px;padding:10px 6px;border-color:var(--edge)}
 .photoOption:hover{background:var(--mint)}
@@ -225,8 +233,14 @@ details[open]>summary svg{transform:rotate(180deg)}
 .photo-settings select{display:block;width:100%;margin-top:5px}
 .target-feedback{position:sticky;bottom:-25px;background:var(--dialog-bg);border-top:1px solid var(--line);padding:10px 0;margin-top:12px}
 /* Keep focused fields clear of this bar, including its error and Retry button. */
-dialog:has(.target-feedback){scroll-padding-bottom:210px}
+dialog:has(.target-feedback){scroll-padding-bottom:160px}
 .target-feedback p{margin:0 0 6px}
+.entry-photos:empty{display:none}
+.entry-photos span{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.entry-photos img{width:72px;height:72px;border-radius:10px;object-fit:cover}
+.meal-editor:focus{outline:none}
+.choose-first{margin:12px 0;padding:12px;border:1px solid var(--warn-line);border-radius:12px;background:var(--warn-bg)}
+.choose-first p{margin:0 0 10px}
 .target-feedback p:empty,.target-feedback button[hidden]{display:none}
 .upload .meal-description{width:100%;text-align:left;cursor:auto}
 .upload .meal-description:focus-within{outline:none}
@@ -236,7 +250,7 @@ dialog:has(.target-feedback){scroll-padding-bottom:210px}
 .goal-card textarea{margin:12px 0}
 .goal-card [role=alert]:empty{display:none}
 .goal-card [role=alert]{overflow-wrap:anywhere}
-.goal-card .actions{align-items:center;flex-wrap:wrap}
+.goal-card .actions{justify-content:flex-start;align-items:center;flex-wrap:wrap}
 .goal-card [role=status]{color:var(--green);font-size:13px}
 .goal-card h2+p{margin:10px 0 16px}
 .guide-intro{margin-bottom:16px}
@@ -283,7 +297,8 @@ dialog:has(.target-feedback){scroll-padding-bottom:210px}
 .login input{text-align:center;letter-spacing:4px}
 .login button{width:100%;margin-top:12px}
 #toast:not(:empty){position:fixed;bottom:10vh;left:50%;transform:translateX(-50%);padding:11px 20px;background:var(--bubble);color:var(--on-bubble);border-radius:14px;z-index:10;white-space:nowrap}
-#toast button{display:inline-flex;min-height:44px;margin:-11px -10px -11px 8px;padding:0 10px;background:none;color:inherit;text-decoration:underline;text-underline-offset:3px}
+#toast:has(button){display:flex;align-items:center}
+#toast button{flex:none;display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;margin:-11px -10px -11px 8px;padding:0 10px;background:none;color:inherit;text-decoration:underline;text-underline-offset:3px}
 @media(max-width:1150px){
  nav{gap:3px}nav a{gap:4px;font-size:13px}
 }
@@ -480,7 +495,7 @@ dialog .nutrient .bar{margin-right:4px}
 .other .nutrient:not(:has(.bar))>span:nth-child(2){display:none}
 .layout-editor [aria-pressed=true]{background:var(--mint);border-color:var(--green)}
 .other .caption:has([aria-expanded=false]){margin-bottom:0}
-.other [aria-expanded=false] svg:last-child{transform:rotate(-90deg)}
+.other h2 [aria-expanded=false] svg:last-child{transform:rotate(-90deg)}
 .other .guide-pair{margin-top:12px}
 .other .guide-entry{margin-bottom:0}
 .nutrient-list .nutrient>span:last-child{white-space:normal;overflow-wrap:anywhere}
@@ -617,6 +632,7 @@ dialog>.upload{padding-top:0;gap:12px}
 .trend-dates button:hover:not(:disabled){background:var(--wash)}
 .trend-dates button:disabled{opacity:.32;cursor:default}
 .trend-heading .seg{margin-left:auto;flex-wrap:nowrap}
+.trend-heading .seg [data-window]{min-width:78px;justify-content:center}
 .trend-heading button:focus-visible{outline-offset:-2px}
 .trend-form output{display:block;color:var(--green);font-size:14px;margin:16px 0}
 .trend-form input[type=number]{height:44px}

@@ -51,5 +51,7 @@ test('Food log search returns whole days and still searches meal text',()=>{
   assert.deepEqual(ids('dec 23'),['a','b','c'])
   assert.deepEqual(ids('2026-12-23'),['a','b'])
   assert.deepEqual(ids('soup'),['a'])
+  assert.deepEqual(ids('leftovers oats'),['c'])
+  assert.deepEqual(ids('toast december 23'),['b'])
   assert.deepEqual(ids('December 24'),[])
 })

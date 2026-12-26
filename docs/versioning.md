@@ -14,6 +14,8 @@ During early development, use `0.1`, `0.2` and so on. Choose `1` for the first s
 
 Write the version as a string of up to three whole numbers. Omit trailing zero components and leading zero digits. Keep interior zeros. Compare each component numerically, treating omitted components as zero. For example, `1.10` follows `1.9`.
 
+From version 2 the app shows all three numbers. The release notes store `2` and people see `2.0.0`. Use the full form in GitHub release titles and announcements. Keep the compact form in the manifest, because older clients and the release checker reject trailing zeros.
+
 ## Apply the rule in Menumoir
 
 The [version helper](../src/versions.mjs) displays the original releases 1 through 9 as `0.1` through `0.9`, and release 10 as `1`. This preserves published notes and signatures. Older clients still show the integer until they switch.

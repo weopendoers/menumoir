@@ -3,25 +3,27 @@ import {saveFeedback} from './save-feedback.mjs'
 import {logAgain} from './meal-picker.mjs'
 import {guidanceView,bindGuidance,scalePortion} from './meal-guidance.mjs'
 import {reviewHistory,historyView,changeView,latestView} from './meal-review.mjs'
-import {checkMeal,clearFixed,offerHour,unlikely} from './meal-check.mjs'
+import {checkMeal,clearFixed,enteredTime,offerHour,returnMoves,unlikely} from './meal-check.mjs'
 import {clickGuard} from './click-guard.mjs'
 import {mealDismissal} from './meal-dismissal.mjs'
 import {goalDraft} from './goal-draft.mjs'
 import {dialogBack} from './dialog-back.mjs'
-import {bindZone,zoneId,zoneInput} from './zone-field.mjs'
+import {bindZone,checkZone,zoneInput} from './zone-field.mjs'
+import {limits} from './photo-limits.mjs'
 import {photoJpeg,estimateDialog,mealPhoto,descriptionOf} from './meal-estimate.mjs'
 import {scheduleFields,bindSchedule} from './ai-features.mjs'
 import {suggestTargets} from './target-review.mjs'
 import {nutrients as N} from './nutrients.mjs'
-import {$,icon,esc,zone,local,today,addDays,dayName,monthDay,groupByDay,empty,mealRows,fields,readAmount,readTargetInput,targetInputError,targetInputValue,rangeHint,markField} from './ui.mjs'
+import {$,icon,esc,zone,local,today,addDays,dayName,monthDay,groupByDay,empty,keptUntil,mealRows,mealZone,fields,readAmount,readTargetInput,targetInputError,targetInputValue,afterTap,markField} from './ui.mjs'
 import {guideContent,guideTitle,nutrientExplanation} from './nutrient-guide.mjs'
 import {customize,highlights,nutrientList} from './overview.mjs'
+import {pendingNote} from './nutrient-progress.mjs'
 import {foodLogDay} from './food-log-day.mjs'
 import {sourcesView} from './profile-view.mjs'
 import {openFoodGuide} from './food-guide.mjs'
 import {openReports,yummaryView} from './health-summaries.mjs'
 
-export function mount({api,featureModel,chat,photos,autoCheck,preferences,aiEnabled,asksFirst,aiOffer,skipAI,lock,download,exportReadable,readDraft,writeDraft,clearDraft}){
+export function mount({api,featureModel,chat,photos,autoCheck,preferences,aiEnabled,asksFirst,aiOffer,skipAI,lock,readDraft,writeDraft,clearDraft}){
 let unlocked=false
 const main=$('main'), header=$('header'), dialog=$('dialog')
 const meal=mealDismissal(dialog)
@@ -43,7 +45,9 @@ let logEntries=[],logBefore=null,logFilter='',logSeq=0,logTimer
 let fromDate='',toDate=''
 let state,day=today(),trendEnd='',range=7,metric='',query='',page='daily',lastDay=day,seq=0,toastTimer,loading=0
 const targetChanges=new Map(), targetExpected=new Map()
-let savingTargets=false,targetError=''
+// What each target was when its window opened, and what was saved since.
+const targetBefore=new Map(), targetSaved=new Map()
+let trendLayout='',savingTargets=false,targetError='',scheduleDraft=null
 const tabs={daily:['House','Overview'],log:['NotebookText','Food log'],trends:['ChartNoAxesCombined','Trends'],
   summaries:['Yummary','Yummary'],goal:['Target','Goal'],chat:['Sparkles','Chat']}
 let guideLanguage='en'
@@ -74,16 +78,29 @@ function toast(text,undo){
   const box=$('#toast')
   box.textContent=text
   clearTimeout(toastTimer)
-  toastTimer=setTimeout(()=>box.textContent='',undo?15000:Math.min(16000,Math.max(3600,text.length*65)))
-  if(!undo)return
+  // Undo stays until it is used, closed or replaced by the next message.
+  if(!undo){
+    toastTimer=setTimeout(()=>box.textContent='',Math.min(16000,Math.max(3600,text.length*65)))
+    return
+  }
   const button=document.createElement('button')
   button.type='button'
   button.textContent='Undo'
   button.onclick=()=>{
+    // A second tap must not reach what is under the message.
+    contentChanged()
     toast('Restoring…')
     void undo().catch(error=>{if(unlocked)toast(error.message)})
   }
-  box.append(button)
+  const close=document.createElement('button')
+  close.type='button'
+  close.ariaLabel='Close message'
+  close.innerHTML=icon('X',18)
+  close.onclick=()=>{
+    contentChanged()
+    box.textContent=''
+  }
+  box.append(button,close)
   button.focus({preventScroll:true})
 }
 async function restoreMeal(removal,files,cache){
@@ -145,11 +162,14 @@ async function refresh(force=false,onRefreshError){
     const next=await api('state?'+new URLSearchParams({view,day:date,range,metric,...(view==='summaries'?{kind:reportKind,from:reportFrom}:{})}))
     if(req!==seq)return
     // A temporary metric must not mask a layout synced from another device.
-    if(metric&&state?.trends&&next.trends&&state.trends.revisions.join()!==next.trends.revisions.join()){
-      metric=''
-      return refresh(true,onRefreshError)
+    if(next.trends){
+      const before=trendLayout
+      trendLayout=next.trends.revisions.join()
+      if(metric&&before&&before!==trendLayout){
+        metric=''
+        return refresh(true,onRefreshError)
+      }
     }
-    if(view!=='trends')metric=''
     page=view
     const changed=state?.revision!==next.revision
     const summariesChanged=view==='summaries'&&JSON.stringify(state?.selected)!==JSON.stringify(next.selected)
@@ -188,6 +208,7 @@ async function refresh(force=false,onRefreshError){
 function syncLabel(info=state.sync){
   const el=$('#sync')
   if(!el)return
+  $('#journalName').textContent=info.owner||''
   el.className=info.state
   el.title=info.message
   el.setAttribute('aria-label',(info.sample?'Privacy and sync':'Storage & sync')+' · '+info.message)
@@ -204,22 +225,39 @@ function moreNutrients(rows,keys){
       <div class="guide-pair">${btn('guide','Nutrient guide','CircleHelp','guide-entry')}${btn('food-guide','Food guide','Apple','guide-entry')}</div>
     </div></section>`
 }
+function waitingNote(date){
+  const n=(state.waiting||[]).filter(days=>!date||days.includes(date)).length
+  return n?`<p class="choose-first">${n===1?'1 meal has':n+' meals have'} more than one version. Choose which to keep at the top of the page. ${n===1?'It is':'They are'} not counted until then.</p>`:''
+}
+// Name the first step until the journal has a meal. AI leads once it is set up.
+function firstMeal(){
+  const ai=aiEnabled('food')
+  const describe=ai?btn('photo','Describe or add photos','Camera','primary'):btn('photo','Use AI','Sparkles','outline')
+  const manual=btn('manual','Add manually','Pencil',ai?'outline':'primary')
+  return `<section class="card first-meal"><h2>${icon('Utensils')}Log your first meal</h2>
+    <p>${ai?'Say what you ate or add a photo. AI fills in the nutrients for you to check.':
+      'Enter what you ate and any amounts you know, such as calories from a label.'} Your totals then appear below.</p>
+    <div class="actions">${ai?describe+manual:manual+describe}</div></section>`
+}
 function daily(){
   const rows=state.entries.filter(e=>e.local.startsWith(day))
   const date=day===today()?'Today':day.slice(0,4)
+  // Today follows this device. An earlier day follows its meals, like Food log.
+  const dayZone=day!==today()&&mealZone(rows)||zone()
+  const waiting=waitingNote(day)
   return `<div class="heading"><div><div class="date"><h1>${monthDay(day)} <span>${dayName(day)}</span></h1>
     <div class="picker">${ib('prev','ChevronLeft','Previous day')}<label title="Choose date">${icon('CalendarDays',18)}<input type="date" value="${day}" aria-label="Choose date" id="date"></label>${ib('next','ChevronRight','Next day')}</div>
     ${day!==today()?btn('today','Today',null,'link'):''}</div>
-    <div class="timezone">${icon('Globe2',14)} ${date} · ${esc(zone())}</div></div>
+    <div class="timezone">${icon('Globe2',14)} ${date} · ${esc(dayZone)}</div></div>
     ${btn('add','Log food','Plus','primary')}</div>
     ${state.overview.incompatible?'<p role="alert">Update Menumoir to edit your saved layout.</p>':
       state.overview.conflicts.length?'<p role="alert">Different layouts were saved. Showing defaults until you choose one in Customize.</p>':''}
-    ${aiOffer?.()?`<section class="card ai-offer"><h2>${icon('Sparkles')}Let AI estimate your meals</h2>
+    ${aiOffer?.()?`<section class="card ai-offer"><h2>${icon('Sparkles')}Log your first meal with AI</h2>
       <p>Describe a meal or add a photo. AI fills in the nutrients for you to check. You need an API key from OpenAI or Google, and they charge your account for use. This is optional.</p>
-      <div class="actions">${btn('ai-setup','Set up AI','Sparkles','primary')}${btn('ai-skip','Continue without AI',null,'outline')}</div></section>`:''}
-    ${highlights(rows,state.goals,state.overview.layout)}
+      <div class="actions">${btn('ai-setup','Set up AI','Sparkles','primary')}${btn('ai-skip','Continue without AI',null,'outline')}</div></section>`:state.hasMeals||waitingNote()?'':firstMeal()}
+    ${pendingNote(rows)}${highlights(rows,state.goals,state.overview.layout)}
     <div class="split">${moreNutrients(rows,state.overview.layout.additional)}<section class="card meals"><div class="caption"><h2>${icon('Utensils')}Meal timeline <span class="badge">${rows.length} ${rows.length===1?'meal':'meals'}</span></h2>${btn('log','View log','ChevronRight','link after')}</div>
-    ${rows.length?mealRows(rows,zone()):`<div class="blank">${empty('No meals logged yet')}
+    ${waiting}${rows.length?mealRows(rows,dayZone):`<div class="blank">${waiting?'':empty('No meals logged yet')}
     <div class="actions">${btn('photo','Describe or add photos','Camera','outline')}${btn('manual','Add manually','Pencil','outline')}</div></div>`}
     </section></div>`
 }
@@ -231,28 +269,43 @@ function historyRows(filtered){
   const note=from===fromDate?'':`<p class="foot">From is after To. Showing ${longDay(from)} to ${longDay(to)}.</p>`
   const dates=Object.entries(groupByDay(logEntries))
   const more=logBefore?btn('more','Load earlier dates','ChevronDown','outline more'):''
-  return note+(dates.map(([date,rows])=>foodLogDay(date,rows,filtered)).join('')+more||'<section class="card blank">'+empty(filtered?'No matching entries':'No entries yet')+'</section>')
+  const waiting=filtered?'':waitingNote()
+  return note+waiting+(dates.map(([date,rows])=>foodLogDay(date,rows,filtered)).join('')+more||(waiting?'':'<section class="card blank">'+empty(filtered?'No matching entries':'No entries yet')+'</section>'))
 }
+function logParams(){
+  const [from,to]=logRange()
+  return new URLSearchParams({q:query.trim(),from,to})
+}
+const focusedEntry=()=>document.activeElement?.closest?.('#results')&&document.activeElement.dataset.edit
+const focusEntry=id=>{if(id)$('#results [data-edit="'+CSS.escape(id)+'"]')?.focus({preventScroll:true})}
 async function loadLog(before=null,onRefreshError){
   const panel=$('#results')
   if(!panel)return
   clearTimeout(logTimer)
-  const q=query.trim()
-  const [from,to]=logRange()
-  const params=new URLSearchParams({q,from,to})
+  const params=logParams()
   const filter=params.toString()
-  const filtered=Boolean(q||fromDate||toDate)
+  const filtered=Boolean(query.trim()||fromDate||toDate)
   const append=Boolean(before&&filter===logFilter)
   if(append)params.set('before',before)
   const req=++logSeq
   panel.setAttribute('aria-busy','true')
   try{
     const data=await api('log?'+params)
+    // After a change, load as many earlier dates as were already open.
+    const oldest=!append&&filter===logFilter&&logEntries.at(-1)?.local.slice(0,10)
+    while(oldest&&data.before>oldest&&req===logSeq){
+      params.set('before',data.before)
+      const {entries,before}=await api('log?'+params)
+      data.entries.push(...entries)
+      data.before=before
+    }
     if(req!==logSeq||!panel.isConnected)return
     logEntries=append?[...logEntries,...data.entries]:data.entries
     logBefore=data.before
     logFilter=filter
+    const focused=focusedEntry()
     panel.innerHTML=historyRows(filtered)
+    focusEntry(focused)
   }catch(e){
     if(req===logSeq&&panel.isConnected){
       if(onRefreshError)onRefreshError()
@@ -272,12 +325,15 @@ function render(){
   if(!state)return
   const focused=document.activeElement
   const focusedTab=focused?.closest?.('header nav a')?.hash
-  const headerAction=focused?.closest?.('header .tools button')?.dataset.do
+  const headerAction=focused?.closest?.('header button')?.dataset.do
   const pageAction=focused?.closest?.('.heading button,.log-filters button')?.dataset.do
+  const entry=focusedEntry()
+  // Keep the same list in place while it reloads, so the page does not jump.
+  const list=page==='log'&&logFilter===logParams().toString()?$('#results')?.innerHTML??'':''
   document.title='Menumoir · '+tabs[page][1]
-  header.innerHTML=`<div class="wrap">${brand}<nav>${Object.entries(tabs).map(([k,[i,t]])=>`<a href="${location.pathname}#${k}"${page===k?' class="active" aria-current="page"':''}>${icon(i,18)}${t}</a>`).join('')}</nav>
+  header.innerHTML=`<div class="wrap"><button type="button" class="outline skip-nav" data-do="skip-nav">Skip to main content</button>${brand}<nav>${Object.entries(tabs).map(([k,[i,t]])=>`<a href="${location.pathname}#${k}"${page===k?' class="active" aria-current="page"':''}>${icon(i,18)}${t}</a>`).join('')}</nav>
     <div class="tools"><button id="sync" data-do="sync"></button>
-    ${ib('settings','Settings','Settings')}</div></div>`
+    ${ib('settings','Settings','Settings')}</div></div><p id="journalName"></p>`
   syncLabel()
   if(focusedTab&&Object.hasOwn(tabs,focusedTab.slice(1)))
     header.querySelector('a[href$="'+focusedTab+'"]')?.focus({preventScroll:true})
@@ -288,7 +344,8 @@ function render(){
     <label class="search">${icon('Search')}<input type="search" id="query" value="${esc(query)}" placeholder="Search food, ingredients or dates" aria-label="Search entries"></label>
     <div class="log-filters">${dateFilter('from','From',fromDate)}${dateFilter('to','To',toDate)}
     ${btn('clear-log','Clear filters',null,'link')}</div>
-    <div id="results" aria-live="polite"></div>`
+    <div id="results" aria-live="polite">${list}</div>`
+  focusEntry(entry)
   if($('#query'))$('#query').oninput=e=>{
     query=e.target.value
     clearTimeout(logTimer)
@@ -340,6 +397,7 @@ function summariesPage(){
       <button type="button" class="link" data-do="summary-archive"${state.hasSummaryArchive?'':' hidden'}>${icon('CalendarRange',17)}Archive</button>
       ${btn('report-schedule','Schedule','Clock3','link')}</div></div>
     <p id="autoStatus" role="status" class="foot" hidden></p>
+    <section id="autoOffer" class="card" aria-label="Automatic Yummary" hidden><p></p><button type="button" class="outline">Review</button></section>
     <div id="summary-cards" class="summary-cards">${reportView()}</div>`
 }
 function goalPage(){
@@ -350,24 +408,53 @@ function goalPage(){
       <p role="alert"></p><div class="actions"><button type="submit" class="primary">${icon('Check')}Save goal</button>
         <button type="button" id="discard-goal" class="link" hidden>Discard changes</button><span role="status"></span></div>
     </form></section>
-    <section class="card goal-card"><h2>${icon('Target')}Daily targets</h2><p>Set the amounts and limits used in Overview, Trends and the daily review. ${rangeHint}</p>
+    <section class="card goal-card"><h2>${icon('Target')}Daily targets</h2><p>Set an amount, a range or a limit for each nutrient. Overview, Trends and the daily review compare your meals with it, for past days too.</p>
     ${btn('suggest','Suggest daily targets','Sparkles','primary')}
     ${btn('goals','Edit daily targets','Settings2','outline')}
     ${btn('report-schedule','Yummary schedule','Clock3','link report-schedule')}</section></div>`
 }
+// A setting saved differently on two devices cannot change until one is chosen.
+const undecided=kind=>!!state?.undecided?.includes(kind)
+const choiceNote=(kind,name)=>undecided(kind)?`<div class="choose-first"><p>Your ${name} ${kind==='goals'?'were':'was'} saved differently on two devices. Choose which version to keep first. What you enter here is kept and comes back after you choose.</p>
+  <button type="button" class="outline" data-choose="${kind}">Choose a version</button></div>`:''
+function chooseVersion(kind){
+  meal.clear()
+  dialog.close()
+  const box=document.querySelector(`#conflicts [data-setting="${kind}"]`),heading=box?.querySelector('h2')
+  if(!heading)return
+  heading.tabIndex=-1
+  heading.focus({preventScroll:true})
+  box.scrollIntoView({block:'start'})
+}
 function reportSchedule(){
-  const previous=state.reportSchedule
+  const previous=state.reportSchedule,draft=scheduleDraft
+  scheduleDraft=null
   const config={defaults:state.reportDefaults,models:state.reportModels,efforts:state.reportEfforts,routes:state.reportRoutes}
-  modal('Yummary schedule',`<form class="report-settings">${scheduleFields(previous,config,'schedule')}</form>`)
-  const readSchedule=bindSchedule(dialog.querySelector('.report-settings'),previous,config)
+  const shown=draft?{...previous,...draft,autoAI:previous.autoAI}:previous
+  modal('Yummary schedule',`${choiceNote('schedule','schedule')}<form class="report-settings">${scheduleFields(shown,config,'schedule')}</form>`)
+  const readSchedule=bindSchedule(dialog.querySelector('.report-settings'),shown,config)
   submitForm('Save schedule',async()=>{
     await api('report-schedule',{...readSchedule(),previous})
     return {kind:'schedule'}
-  })
+  },'',false,()=>checkZone(dialog.querySelector('[data-zone]'),shown.zone))
   const snapshot=()=>JSON.stringify(readSchedule())
   const initial=snapshot()
-  meal.track(()=>snapshot()!==initial,()=>dialog.querySelector('[type=submit]').disabled,
+  if(draft&&'autoAI' in draft){
+    const auto=dialog.querySelector('[data-auto]')
+    auto.checked=draft.autoAI
+    auto.onchange()
+  }
+  const changed=()=>!!draft||snapshot()!==initial
+  if(undecided('schedule'))dialog.querySelector('[data-choose=schedule]').onclick=()=>{
+    // Restore only what was typed, so the rest follows the chosen version.
+    const saved=JSON.parse(initial),typed=Object.entries(readSchedule()).filter(([key,value])=>JSON.stringify(value)!==JSON.stringify(saved[key]))
+    if(typed.length)scheduleDraft=Object.fromEntries(typed)
+    chooseVersion('schedule')
+  }
+  meal.track(changed,()=>dialog.querySelector('[type=submit]').disabled,
     {detail:'Your unsaved schedule changes will be lost.'})
+  const form=dialog.querySelector('.report-settings')
+  form.addEventListener('input',()=>{form.querySelector(':scope > [role=alert]').textContent=''})
 }
 function refreshGoalNote(){
   const form=$('#goal-note')
@@ -394,11 +481,18 @@ function bindGoalNote(){
     showDraft()
   }
   discard.onclick=()=>{
+    const {note:text,saved}=goalText.get()
     goalText.clear()
     note.value=form.dataset.saved=state.goalNote??''
     error.textContent=''
     showDraft()
-    note.focus({preventScroll:true})
+    toast('Goal changes discarded.',async()=>{
+      if(!unlocked)return
+      if(goalText.get())return toast('Your newer goal text was kept.')
+      goalText.change(text,saved)
+      if(page==='goal')render()
+      toast('Goal text restored. Not saved yet.')
+    })
   }
   form.onsubmit=async event=>{
     event.preventDefault()
@@ -465,7 +559,8 @@ function explainNutrient(button){
   panel.scrollIntoView({block:'nearest'})
 }
 function modal(title,content){
-  meal.track(null)
+  // A new view answers any question about leaving the old one.
+  meal.clear()
   contentChanged()
   dialog.innerHTML=`<div class="caption"><h2>${title}</h2>${ib('close','X','Close')}</div>${content}`
   if(!dialog.open)dialog.showModal()
@@ -529,6 +624,7 @@ function renderTargetStatus(){
   info.textContent=savingTargets?'Saving targets…':targetError?'':unreadableTarget(form)?'Marked amounts are not saved.':state.sync.message
   error.textContent=targetError
   retry.hidden=!targetError
+  retry.textContent=undecided('goals')?'Choose a version':'Retry saving targets'
 }
 function refreshTargetFields(){
   const form=$('#target-form')
@@ -540,17 +636,26 @@ function refreshTargetFields(){
     input.value=targetInputValue(state.goals[key])
   }
 }
+// Keep typed amounts until a version is chosen, then save them on top of it.
+function holdTargets(){
+  targetExpected.clear()
+  targetError='Not saved yet. Choose which version of your daily targets to keep first. Your amount is kept.'
+  renderTargetStatus()
+}
 async function saveTargets(){
   if(savingTargets||!targetChanges.size)return
+  if(undecided('goals'))return holdTargets()
   savingTargets=true
   targetError=''
   renderTargetStatus()
   try{
     while(targetChanges.size){
       const changes=Object.fromEntries(targetChanges)
-      const expected=Object.fromEntries(Object.keys(changes).map(key=>[key,targetExpected.get(key)??null]))
+      const expected=Object.fromEntries(Object.keys(changes).map(key=>[key,(targetExpected.has(key)?targetExpected.get(key):state.goals[key])??null]))
       const saved=await api('goals',{changes,expected})
       for(const [key,value] of Object.entries(changes)){
+        if(!targetBefore.has(key))targetBefore.set(key,expected[key])
+        targetSaved.set(key,value)
         if(targetChanges.get(key)===value){
           targetChanges.delete(key)
           targetExpected.delete(key)
@@ -560,9 +665,10 @@ async function saveTargets(){
     await refresh()
   }catch(err){
     if(err.status===409){
+      await refresh(true)
+      if(undecided('goals'))return holdTargets()
       targetChanges.clear()
       targetExpected.clear()
-      await refresh(true)
       refreshTargetFields()
     }
     targetError='Could not save targets. '+err.message
@@ -571,20 +677,35 @@ async function saveTargets(){
     savingTargets=false
     renderTargetStatus()
     if(!targetError&&targetChanges.size)void saveTargets()
+    else confirmTargets()
   }
 }
+// Targets save while typing, so closing the window says so and offers the way back.
+function confirmTargets(){
+  if(!unlocked||savingTargets||targetChanges.size||dialog.open&&$('#target-form'))return
+  const keys=[...targetSaved.keys()].filter(key=>JSON.stringify(targetSaved.get(key))!==JSON.stringify(targetBefore.get(key)))
+  const pick=from=>Object.fromEntries(keys.map(key=>[key,from.get(key)]))
+  const undo={changes:pick(targetBefore),expected:pick(targetSaved)}
+  targetBefore.clear()
+  targetSaved.clear()
+  if(!keys.length||targetError)return
+  toast('Targets saved, also for past days.',async()=>{
+    await api('goals',undo)
+    if(!unlocked)return
+    toast('Earlier targets restored.')
+    await refresh(true)
+  })
+}
 function settings(){
-  modal('Daily targets',`<p>${rangeHint} Clear a field to restore its label reference when available. Limits are upper bounds.</p>
-    <p>For guided suggestions, open Goal → Suggest daily targets.</p>
-    <p>Targets save automatically ${state.sync.sample?'until you reload':'to your encrypted journal'}.</p>
+  modal('Daily targets',`${choiceNote('goals','daily targets')}<p>Enter one amount, or a range such as 90–120. Limits take one amount. Blank fields use the food label reference.</p>
+    <p>Changes also apply to past days.</p>
     <form id="target-form" novalidate>${fields({...state.goals,...Object.fromEntries(targetChanges)},true)}
       <div class="target-feedback">
         <p role="status"></p><p role="alert"></p>
         <button type="button" id="retry-targets" class="outline" hidden>Retry saving targets</button>
-        ${btn('backup','Download encrypted journal','Download','link')+btn('export','Export JSON','Download','link')}
       </div>
     </form>`)
-  const form=$('#target-form')
+  const form=$('#target-form'),settled=afterTap(form)
   form.onfocusin=event=>{
     const key=event.target.name?.slice(2)
     if(key&&!targetChanges.has(key))targetExpected.set(key,state.goals[key]??null)
@@ -593,8 +714,11 @@ function settings(){
     const input=event.target
     if(!input.name?.startsWith('n.'))return
     const value=readTargetInput(input)
-    markField(input,value===undefined?targetInputError(input):'')
-    renderTargetStatus()
+    settled(()=>{
+      if(!form.isConnected)return
+      markField(input,readTargetInput(input)===undefined?targetInputError(input):'')
+      renderTargetStatus()
+    })
     const key=input.name.slice(2)
     if(value===undefined)return
     if(!targetExpected.has(key))targetExpected.set(key,state.goals[key]??null)
@@ -605,11 +729,13 @@ function settings(){
     event.preventDefault()
     document.activeElement.blur()
   }
-  $('#retry-targets').onclick=saveTargets
+  if(undecided('goals'))dialog.querySelector('[data-choose=goals]').onclick=()=>chooseVersion('goals')
+  $('#retry-targets').onclick=()=>undecided('goals')?chooseVersion('goals'):saveTargets()
   const unreadable=()=>unreadableTarget(form)
   meal.track(()=>Boolean(unreadable()),undefined,{field:unreadable,
     detail:'A marked amount cannot be saved. Discarding keeps the target you had before.'})
   renderTargetStatus()
+  if(targetChanges.size)void saveTargets()
 }
 function timestamp(date){
   const now=new Date()
@@ -640,7 +766,9 @@ dialog.addEventListener('close',()=>{
   if(dialog.open)return
   meal.clear()
   dialog.replaceChildren()
+  confirmTargets()
 })
+const hasMouse=()=>matchMedia('(pointer:fine)').matches
 function editor(e={},session){
   const cache=photos?.(),review=e.photoDraft
   const edit=!!e.version, id=e.id||crypto.randomUUID(), t=e.local?e:timestamp(page==='daily'?day:today())
@@ -649,11 +777,12 @@ function editor(e={},session){
   const canFollow=!pending&&Boolean(e.name)
   const canEstimate=review||edit&&(pending||e.source==='photo'||e.source==='text')
   const editEstimate=review&&!e.previous&&!pending
+  const tellPhotos=pending||edit&&!review||!['photo','text'].includes(e.source)&&review?.files.length>0
   modal(e.previous?'Review changes':edit?'Edit entry':pending?'Review pending entry':e.source==='photo'?'Review photo estimate':e.source==='text'?'Review text estimate':'Log food',`
-    <form class="meal-editor" novalidate>
+    <form class="meal-editor" tabindex="-1" aria-label="Meal details" novalidate>
     ${e.previous?`<section class="meal-update"><strong>${esc(e.followUp.turns.at(-1).change)}</strong>
       <div id="meal-diff" class="meal-diff" aria-live="polite">${changeView(e.previous.nutrients,e.nutrients)}</div>
-      ${btn('undo-update','Undo follow-up','ArrowLeft','link')}</section>`:''}
+      ${btn('undo-update','Undo this change','ArrowLeft','link')}</section>`:''}
     ${e.referenceUse?`<details class="meal-history reference-use"><summary>How references were used ${icon('ChevronDown',16)}</summary><p>${esc(e.referenceUse)}</p></details>`:''}
     ${canFollow&&['photo','text'].includes(e.source)?guidanceView(e):''}
     ${canFollow||canEstimate?`<div class="meal-actions">
@@ -661,23 +790,20 @@ function editor(e={},session){
       ${canEstimate?btn('estimate-entry',pending?'Estimate this entry':editEstimate?'Edit description':'Reanalyze',pending?'Sparkles':editEstimate?'Pencil':'RefreshCw','photoOption'):''}
     </div>`:''}
     ${historyView(e.followUp)}
-    ${e.usage?'<p class="foot">'+esc(e.usage)+'</p>':''}${pending?'<p class="foot">Unknown nutrients can be filled in later. Keep the original meal time.</p>':''}<label>Food<input name="name" placeholder="Salmon and avocado bowl" value="${esc(e.name)}" aria-required="true" maxlength="200"></label>
+    ${e.usage?'<p class="foot">'+esc(e.usage)+'</p>':''}${pending?'<p class="foot">Unknown nutrients can be filled in later. Keep the original meal time.</p>':''}${tellPhotos?'<p class="foot entry-photos" role="status"></p>':''}<label>Food<input name="name" enterkeyhint="next" placeholder="Salmon and avocado bowl" value="${esc(e.name)}" aria-required="true" maxlength="200"></label>
     <details${pending&&!edit?'':' open'}><summary>Nutrients ${icon('ChevronDown',16)}</summary>
     <p class="foot">Leave unknown values blank.</p>${fields(e.nutrients||{})}</details>
     <label>Ingredients and notes<textarea name="notes" maxlength="4000" rows="2" placeholder="Portions, sauces, cooking method…">${esc(e.notes)}</textarea></label>
-    <div class="pair"><label>Local date and time<span class="native-field"><input type="datetime-local" name="local" value="${esc(t.local.slice(0,16))}" aria-required="true"></span></label>
+    <div class="pair"><label>Local date and time<span class="native-field"><input type="datetime-local" name="local" enterkeyhint="next" value="${esc(t.local.slice(0,16))}" aria-required="true"></span></label>
     </div>
     <details><summary>Time zone ${icon('ChevronDown',16)}</summary>
-    <label>Time zone${zoneInput(t.zone,'name="zone" aria-required="true"','zones')}</label>
+    <label>Time zone${zoneInput(t.zone,'name="zone" enterkeyhint="next" aria-required="true"','zones')}</label>
     </details>
     ${edit&&pending?`<label class="pending-option"><input type="checkbox" name="needsEstimate" ${e.pendingSelection===false?'':'checked'}> Still needs an estimate</label>`:''}</form>`)
   const form=$('dialog form'),follow=$('[data-do=follow-up]'),estimate=$('[data-do=estimate-entry]')
   form.elements.notes.value=e.notes??''
-  const initialLocal=form.elements.local.value,initialZone=form.elements.zone.value
   bindZone(form.elements.zone,t.zone)
-  // The field shows minutes. An untouched time keeps its seconds, which order meals logged together.
-  const entryTime=({local,zone,offset})=>({local:local===initialLocal?t.local:local,zone:zoneId(zone,t.zone),
-    offset:offset||(local===initialLocal&&zone===initialZone?t.offset:undefined)})
+  const entryTime=data=>enteredTime(data,t)
   let confirmed=''
   submitForm(edit?'Save changes':pending?'Save as pending':'Save entry',async(d,nutrients)=>{
     const time=entryTime(d)
@@ -691,7 +817,7 @@ function editor(e={},session){
       name:d.name,notes:d.notes,nutrients,followUp:reviewHistory(e,form),draft:e.draft,needsEstimate:pending&&(!edit||d.needsEstimate==='on')})
       .catch(async error=>{throw await showLatest(error)})
     day=saved.local.slice(0,10)
-    query=''
+    if(!edit)query=''
     const result={kind:'meal',edited:edit,pending:saved.needsEstimate}
     if(review&&cache){
       try{
@@ -717,6 +843,37 @@ function editor(e={},session){
     if(latest)form.querySelector('[data-latest]').onclick=()=>meal.leave(()=>editor(latest))
     return Error('This meal changed in another tab or on another device. What you typed is still here.')
   }
+  // Say what happens to an entry's photos, which are otherwise out of sight.
+  async function describePhotos(){
+    const count=review?.files.length,note=form.querySelector('.entry-photos')
+    if(!count)return edit&&showKept(note)
+    let kept={}
+    try{if(cache)kept=await cache.inspect()}
+    catch{return}
+    note.textContent=kept.meal?
+      (count>1?count+' photos stay':'1 photo stays')+' in this browser for up to 24 hours after you save.':
+      (count>1?'These photos are':'This photo is')+' not kept after you save. Estimate this entry first to use '+(count>1?'them.':'it.')
+  }
+  // Shown from the encrypted cache only. Nothing is written, so its time limit stays.
+  async function showKept(note){
+    const files=await cache?.get('meal',id,id).catch(()=>[])??[]
+    if(!files.length||!form.isConnected)return
+    const one=files.length===1
+    note.textContent=(one?'Photo':files.length+' photos')+' kept in this browser until '+
+      keptUntil(files[0].lastModified+limits.meal.age)+' at the latest.'+
+      (pending?' Choose Estimate this entry to use '+(one?'it.':'them.'):'')
+    const row=document.createElement('span')
+    note.append(row)
+    for(const [index,file] of files.entries()){
+      const image=document.createElement('img'),url=URL.createObjectURL(file)
+      image.alt=one?'Meal photo':'Meal photo '+(index+1)
+      image.onload=()=>URL.revokeObjectURL(url)
+      image.onerror=()=>{URL.revokeObjectURL(url);image.remove()}
+      image.src=url
+      row.append(image)
+    }
+  }
+  if(tellPhotos)void describePhotos()
   let deleting=false
   const snapshot=()=>{
     const fields=new FormData(form)
@@ -731,6 +888,7 @@ function editor(e={},session){
   const valid=()=>checkMeal(form,readTime())
   offerHour(form,t)
   clearFixed(form,readTime)
+  returnMoves(form)
   const initial=snapshot()
   session??={initial,unsaved:!edit&&Boolean(e.name||review)}
   const changed=()=>session.unsaved||snapshot()!==session.initial
@@ -747,7 +905,9 @@ function editor(e={},session){
   }
   bindGuidance(e,analyzeMeal)
   // On a phone this would open the keyboard over the form.
-  if(!e.name&&!edit&&!pending&&matchMedia('(pointer:fine)').matches)form.elements.name.focus({preventScroll:true})
+  if(!e.name&&!edit&&!pending&&hasMouse())form.elements.name.focus({preventScroll:true})
+  // The button that opened this view is gone. Start Tab at the first field instead.
+  else if(!dialog.querySelector(':focus'))form.focus({preventScroll:true})
   async function analyzeMeal(update,answer='',percent=0){
     if(!valid())return
     let files=review?.files
@@ -845,17 +1005,23 @@ function go(view){
 const openLog=()=>meal.leave(()=>photoDialog({logging:true}))
 const actions={
   customize:()=>state.overview.incompatible?toast('Update Menumoir to edit your layout.'):
-    customize({overview:state.overview,modal,dialog,api,refresh,toast}),
+    customize({overview:state.overview,modal,dialog,api,refresh,toast,track:meal.track}),
   'customize-trends':()=>state.trends.incompatible?toast('Update Menumoir to edit this layout.'):
-    customize({trends:state.trends,modal,dialog,api,toast,sample:state.sync.sample,
+    customize({trends:state.trends,modal,dialog,api,toast,track:meal.track,sample:state.sync.sample,
       refresh:()=>{metric='';return refresh(true)}}),
+  'skip-nav':()=>{main.tabIndex=-1;main.focus()},
   'toggle-more':()=>{
     moreOpen=!moreOpen
     $('#more-nutrients').hidden=!moreOpen
     $('[data-do=toggle-more]').setAttribute('aria-expanded',String(moreOpen))
   },
-  suggest:()=>suggestTargets({api,modal,dialog,aiEnabled,asksFirst,preferences,refresh,toast,track:meal.track}),
-  add:openLog,photo:openLog,manual:()=>meal.leave(()=>editor()),close:()=>meal.leave(closeMeal),goals:settings,
+  suggest:()=>suggestTargets({api,modal,dialog,aiEnabled,featureModel,asksFirst,preferences,refresh,toast,track:meal.track,clear:meal.clear}),
+  add:openLog,photo:openLog,manual:keyboard=>{
+    const composer=dialog.querySelector('.upload')
+    if(composer)composer.dispatchEvent(new Event('manualentry'))
+    else meal.leave(()=>editor())
+    if(keyboard||hasMouse())$('dialog form').elements.name?.focus({preventScroll:true})
+  },close:()=>meal.leave(closeMeal),goals:settings,
   prev:()=>{trendEnd=day=addDays(day,-1);return refresh(true)},next:()=>{trendEnd=day=addDays(day,1);return refresh(true)},today:()=>{trendEnd=day=today();return refresh(true)},
   'resume-draft':async()=>{
     const draft=readDraft()
@@ -883,10 +1049,12 @@ const actions={
   all:()=>modal(monthDay(day)+' · All nutrients',
     btn('guide-from-all','Nutrient guide','CircleHelp','guide-entry')+
     '<p class="guide-hint">Select a nutrient to see what it does.</p>'+
+    pendingNote(state.entries.filter(e=>e.local.startsWith(day)))+
     nutrientList(state.entries.filter(e=>e.local.startsWith(day)),Object.keys(N),'all',state.goals)),
   guide:openGuide,'food-guide':()=>foodGuide(),
   'guide-from-all':()=>openGuide(true),
   'summary-archive':()=>openReports({api,modal,selected:state.selected}),
+  'weekly-archive':()=>openReports({api,modal,selected:state.selected.kind==='weekly'?state.selected:{kind:'weekly'}}),
   'report-schedule':reportSchedule,
 
   sync:()=>state.sync.sample?modal('Privacy and sync',`<p id="sync-message">${esc(state.sync.message)}</p>
@@ -902,19 +1070,26 @@ const actions={
     $('[data-do="add"]').focus()
   },
   providers:()=>meal.leave(()=>{if(dialog.open)closeMeal();preferences('aiSettings')}),
-  backup:download,
   logout:()=>{
-    lock()
+    if(lock()===false)return
     resetView()
-  },
-  export:()=>exportReadable('json')
+  }
 }
+// Overview in the menu always opens today. Back still returns to an earlier day.
+header.addEventListener('click',event=>{
+  if(!event.target.closest('a[href$="#daily"]')||event.metaKey||event.ctrlKey||event.shiftKey||day===today())return
+  if(trendEnd===day)trendEnd=today()
+  day=today()
+  if(page==='daily')void refresh(true)
+})
 document.addEventListener('click',async event=>{
   const button=event.target.closest('button')
   const d=button?.dataset
   if(!d)return
   try{
-    if(d.do&&Object.hasOwn(actions,d.do))await actions[d.do]()
+    // A key press has no click count.
+    if(d.do==='manual')actions.manual(!event.detail)
+    else if(d.do&&Object.hasOwn(actions,d.do))await actions[d.do]()
     if(d.food)await foodGuide(d.food)
     if(d.reportKind||d.reportDate){
       reportKind=d.reportKind||state.selected.kind
@@ -974,9 +1149,10 @@ document.addEventListener('click',async event=>{
 dialog.addEventListener('cancel',event=>{
   // A closed file chooser sends its own cancel event. Escape in the reference
   // picker returns to the meal. Neither leaves the meal.
-  if(event.target!==dialog||!meal.active()||dialog.querySelector(':scope > .meal-picker:not(#meal-log-picker)'))return
+  if(event.target!==dialog||!meal.active())return
+  if(dialog.querySelector(':scope > .meal-picker:not(#meal-log-picker)'))return
   event.preventDefault()
-  meal.leave(closeMeal)
+  meal.back(closeMeal)
 })
 window.onhashchange=()=>{
   if(location.hash===viewHash)return
@@ -997,8 +1173,8 @@ function resetView(){
     moreOpen=true
     reportKind='daily';reportFrom='';showProfile=false;sourceKey='protein'
     loading=0
-    unlocked=false;seq++;logSeq++;clearTimeout(logTimer);targetChanges.clear();targetExpected.clear()
-    trendEnd=metric='';range=7
+    unlocked=false;seq++;logSeq++;clearTimeout(logTimer);targetChanges.clear();targetExpected.clear();targetBefore.clear();targetSaved.clear();scheduleDraft=null
+    trendEnd=metric=trendLayout='';range=7
     query=fromDate=toDate=targetError=logFilter='';logEntries=[];logBefore=null;state=null
     $('#archiveWarning').textContent=''
     meal.clear()
@@ -1021,7 +1197,13 @@ resume.sync=info=>{
   renderTargetStatus()
   if($('#sync-message'))$('#sync-message').textContent=info.message
 }
-resume.pendingTargets=()=>savingTargets||targetChanges.size>0
+resume.pendingTargets=()=>savingTargets||targetChanges.size>0||!!scheduleDraft
+// Return to what was typed before the choice.
+resume.chosen=kind=>{
+  if(!unlocked||!state||dialog.open||undecided(kind))return
+  if(kind==='goals'&&targetChanges.size)settings()
+  if(kind==='schedule'&&scheduleDraft)reportSchedule()
+}
 resume.unsavedGoal=()=>!!goalText.get()
 resume.reset=resetView
 resume.contentChanged=contentChanged

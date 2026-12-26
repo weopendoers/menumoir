@@ -2,7 +2,7 @@ import {modelNames,geminiNames} from '../api.mjs'
 import {autoApproved,autoDisclosure} from '../privacy-summary.mjs'
 import {reportKinds} from './reports.mjs'
 import {esc,icon} from './ui.mjs'
-import {bindZone,zoneId,zoneInput} from './zone-field.mjs'
+import {bindZone,checkZone,zoneId,zoneInput} from './zone-field.mjs'
 
 export const featureNames={food:'Food logging',chat:'Chat',targets:'Target suggestions'}
 const cadence={daily:'Yesterday’s meals',weekly:'Mondays',monthly:'First day of the month',
@@ -20,7 +20,7 @@ export function modelFields(label,{models,efforts,defaults},choice,inherit=true)
   return `<div class="ai-model">
     <label>${esc(label)}<select data-model>
       ${inherit?option('','Use defaults',!choice):''}
-      ${choice&&!connected?option(model,modelName(model)+' · unavailable',true):''}
+      ${choice&&!connected?option(model,modelName(model)+' · not connected',true):''}
       ${models.map(id=>option(id,modelName(id),choice&&id===model)).join('')}
     </select></label>
     <label class="ai-effort"${choice?'':' hidden'}>Thinking level<select data-effort aria-label="${esc(label)} thinking level">
@@ -65,12 +65,15 @@ export function scheduleFields(previous,config,scope){
     <div data-remember-choice hidden>${rememberScheduleField(scope)}</div>
     <div class="ai-disclosure" id="${scope}-disclosure">
       ${review?'<p class="hint">Weekly reports now include meal names. Check the box to resume automatic AI.</p>':''}
-      <p class="hint" data-cost>Automatic requests use API credits or VIP quota.</p>
+      <p class="hint" data-cost>Automatic requests can cost money. They use your API key, or VIP access if you have it.</p>
       <div data-sharing>
         <p class="hint">Reports cover the previous period. New or re-enabled schedules can catch up on the last seven days.</p>
         <strong>Data sharing &amp; cost</strong>
-        <p class="hint" data-route></p>
-        <p class="hint">${esc(autoDisclosure)}</p>
+        <p class="hint" data-summary></p>
+        <details><summary>All details</summary>
+          <p class="hint" data-route></p>
+          <p class="hint">${esc(autoDisclosure)}</p>
+        </details>
       </div>
     </div>`
 }
@@ -88,7 +91,9 @@ export function bindSchedule(root,previous,config){
   }
   function showRoute(){
     showChoice()
-    root.querySelector('[data-route]').textContent=route()?.notice||'Reconnect and review the destination before automatic requests can run.'
+    const reconnect='Reconnect and review the destination before automatic requests can run.'
+    root.querySelector('[data-summary]').textContent=route()?.summary||reconnect
+    root.querySelector('[data-route]').textContent=route()?.notice||reconnect
   }
   model.onchange=()=>{updateModel();showRoute()}
   showRoute()
@@ -119,7 +124,7 @@ export function featurePanel(panel,{store,changed}){
     <button type="button" aria-pressed="false" aria-controls="yummarySchedule">Yummary</button>
   </div></div>
   <fieldset id="onDemandModels" class="ai-section" data-on-demand aria-label="On demand">
-    <div class="ai-defaults">${icon('Sparkles',20)}<div>Default model<strong>${esc(modelLabel(defaults))}${models.includes(defaults.model)?'':' · unavailable'}</strong></div></div>
+    <div class="ai-defaults">${icon('Sparkles',20)}<div>Default model<strong>${esc(modelLabel(defaults))}${models.includes(defaults.model)?'':' · not connected'}</strong></div></div>
     <p class="hint">Select a model to set its thinking level for that feature.</p>
     ${Object.entries(featureNames).map(([key,label])=>`<div data-feature="${key}">${modelFields(label,config,overrides[key])}</div>`).join('')}
     <p class="hint">Food logging includes estimates and follow-ups. You can still log manually or change models in Chat.</p>
@@ -147,7 +152,7 @@ export function featurePanel(panel,{store,changed}){
   const readers=Object.keys(featureNames).map(key=>[key,bindModel(onDemand.querySelector('[data-feature='+key+']'),config,overrides[key])])
   const modelsNow=()=>Object.fromEntries(readers.map(([key,read])=>[key,read()]))
   const scheduleNow=bindSchedule(reports,schedule,config)
-  function section(root,read,save){
+  function section(root,read,save,check=()=>true){
     const button=root.querySelector('button'),status=root.querySelector('[role=status]'),error=root.querySelector('[role=alert]')
     let before=JSON.stringify(read())
     const edited=()=>JSON.stringify(read())!==before
@@ -159,7 +164,7 @@ export function featurePanel(panel,{store,changed}){
     }
     root.onchange=showEdits
     button.onclick=async()=>{
-      if(busy)return
+      if(busy||!check())return
       const values=read()
       busy=onDemand.disabled=reports.disabled=true
       status.textContent='Saving…'
@@ -189,6 +194,6 @@ export function featurePanel(panel,{store,changed}){
     for(const route of Object.values(routes??{})){
       if(route.deviceRevision)route.remembered=values.remember&&route.deviceRevision===values.route.deviceRevision
     }
-  })
+  },()=>checkZone(reports.querySelector('[data-zone]'),schedule.zone))
   return {canLeave:()=>!busy&&(!modelsChanged()&&!scheduleChanged()||confirm('Discard unsaved AI feature changes?'))}
 }

@@ -28,6 +28,17 @@ export function candidates({reports,entries,conflicts},schedule,now=new Date()){
   return [...due.values()].sort((a,b)=>a.due.localeCompare(b.due)||reportKinds.indexOf(a.kind)-reportKinds.indexOf(b.kind))
 }
 
+// Say why automatic AI summaries are waiting. Someone who never turned them on
+// gets no message, because the local summaries need nothing.
+export function waitingNote({schedule,conflicts,due,syncing,ready,online}){
+  if(schedule.autoAI!==true)return ''
+  if(conflicts)return 'Resolve conflicting edits to resume automatic summaries.'
+  if(!due)return ''
+  if(syncing)return 'Waiting for Google Drive sync before requesting AI summaries.'
+  if(ready)return ''
+  return online?'Local summaries available. Connect the scheduled AI provider in Settings → AI.':'Offline. AI summaries will wait for a connection.'
+}
+
 // Send only an opaque period identifier. The Worker derives the account from
 // the authenticated grant. Never fall back to a local claim for a Drive journal.
 export async function reserveReport(report,{drive,account,member,slot,storage,locks,check},retry=false){

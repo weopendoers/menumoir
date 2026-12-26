@@ -21,7 +21,7 @@ test('sync and sample feedback stays actionable without raw journal or service t
     [{state:'local',sample:true},'Sample changes reset on reload.'],
     [{state:'offline'},'Offline. Drive sync resumes when connected.'],
     [{state:'failed'},'Drive sync failed. Open Settings → Storage & sync.'],
-    [{state:'blocked'},'Another tab changed the journal. Lock and reopen before editing.'],
+    [{state:'blocked',message:'Another tab changed the journal. Lock and reopen before editing.'},'Another tab changed the journal. Lock and reopen before editing.'],
     [{state:'pending'},'Drive sync pending.'],
     [{state:'syncing'},'Syncing to Drive.'],
     [{state:'synced'},'Synced to Drive.'],

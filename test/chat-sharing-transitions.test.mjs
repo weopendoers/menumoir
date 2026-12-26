@@ -74,7 +74,7 @@ async function eventually(predicate){
   }
   assert.fail('Timed out waiting for the synthetic transition')
 }
-function fixture(t,{initial,paused=false,mode='local',anchored=false,syncHistory=async state=>state}={}){
+function fixture(t,{initial,paused=false,mode='local',anchored=false,mouse=true,syncHistory=async state=>state}={}){
   const nodes=new Map(),calls=[],reviews=[],rows=new Map()
   let activeKeys=keys,anchor=anchored?'prior-journal':'',modelLabel='Synthetic OpenAI',root,review=async()=>{},reply='Synthetic reply'
   const io=async(key,before,after,guard)=>{
@@ -97,20 +97,23 @@ function fixture(t,{initial,paused=false,mode='local',anchored=false,syncHistory
       review:view=>{reviews.push(view);return review(view)},dispatch(){}})
     return transport.chat(input,{...options,...approval})
   }}
-  const document={createElement:element,getElementById(id){
+  const document={createElement:element,querySelector:()=>null,getElementById(id){
     if(!nodes.has(id))nodes.set(id,element())
     return nodes.get(id)
   }}
   const online=Object.getOwnPropertyDescriptor(navigator,'onLine')
   Object.defineProperty(navigator,'onLine',{configurable:true,value:true})
   globalThis.document=document
+  globalThis.matchMedia=()=>({matches:mouse})
   globalThis.FileReader=class {
     async readAsDataURL(file){
       this.result='data:image/jpeg;base64,'+Buffer.from(await file.arrayBuffer()).toString('base64')
       this.onload()
     }
   }
+  const waiting=[]
   const view=chatView({
+    onWaiting:value=>{waiting.push(value)},
     profile:()=>({slot,keys:activeKeys,paused,cache:{get:async()=>[],remove:async()=>{},inspect:async()=>({items:[]})}}),
     drive:()=>mode==='drive',driveAnchor:()=>!!anchor,check(){},read:()=>journal,syncHistory,historyStore:open,
     provider:()=>({model:defaultModel,effort:'medium',names:{[defaultModel]:modelLabel},clientFor:()=>client})
@@ -118,11 +121,12 @@ function fixture(t,{initial,paused=false,mode='local',anchored=false,syncHistory
   t.after(()=>{
     view.reset()
     delete globalThis.document
+    delete globalThis.matchMedia
     delete globalThis.FileReader
     if(online)Object.defineProperty(navigator,'onLine',online)
     else delete navigator.onLine
   })
-  return {
+  return {waiting,
     view,document,calls,reviews,reviewWith:fn=>{review=fn},history:async()=>await open(slot,activeKeys),
     setReply:text=>{reply=text},
     setModelLabel:label=>{modelLabel=label},
@@ -196,6 +200,7 @@ for(const scenario of ['unchecked','checked with a new key','canceled','failed t
     }
     const context={
       $,get mode(){return f.mode},get anchor(){return f.anchor},keys,metadata:{id:'fixture-owner'},account:'',cloud:api,
+      driveKeeps:()=>'',currentProof:()=>null,
       maximum:()=>({paused:historyPaused}),protectedHere:()=>false,driveControls(){},task:(_,run)=>run(),chat:f.view,
       loadStorage(){},showPhotoSettings(){},refresh:{sync(){}},status(){},
       async prepareDriveMerge(pass){return {expected:(await api.inspect(pass||keys)).events}},
@@ -453,6 +458,7 @@ for(const policy of ['default','chosen elsewhere'])for(const choice of ['keep al
     await f.show()
     const notice=f.root.querySelector('.chat-held')
     await eventually(()=>notice.hidden===false&&!f.view.reloadState().busy)
+    assert.equal(f.waiting.at(-1),true,'The header must not say Synced')
     assert.deepEqual(chats().map(file=>file.contents),before,'A held sync must not write to Drive')
     assert.equal((await f.history()).initial.chats.length,5)
     const dialog=f.root.querySelector('dialog')
@@ -468,6 +474,7 @@ for(const policy of ['default','chosen elsewhere'])for(const choice of ['keep al
     await eventually(()=>chats().length===2&&!f.view.reloadState().busy)
     const saved=(await f.history()).initial
     assert.equal(notice.hidden,true)
+    assert.equal(f.waiting.at(-1),false)
     assert.equal(saved.limit,choice==='keep all'?'all':5)
     assert.equal(saved.chats.length,choice==='keep all'?10:5)
     assert.equal(saved.deleted.length,choice==='keep all'?0:5)
@@ -531,6 +538,29 @@ test('one tap includes today’s meals in this chat only and never replaces a sy
   assert.match(line.innerHTML,/Meals: Not shared/)
 })
 
+test('typing works right after New chat with a mouse and while a reply is being saved',async t=>{
+  for(const mouse of [true,false]){
+    const f=fixture(t,{mouse})
+    await f.show()
+    const box=f.root.querySelector('textarea')
+    let focused=0
+    box.focus=()=>{focused++}
+    // Record whether the box is usable while a reply streams and while it is saved.
+    const seen=[],hidden=name=>f.root.querySelector(name).hidden
+    Object.defineProperty(box,'disabled',{get:()=>seen.at(-1)?.disabled,set(disabled){
+      seen.push({disabled,replying:!hidden('.stop'),busy:f.root.querySelector('.history').disabled})
+    }})
+    box.value='Fictional question'
+    await f.root.querySelector('.send').onclick()
+    assert(seen.some(({disabled,replying})=>replying&&disabled))
+    const saving=seen.filter(({replying,busy})=>busy&&!replying)
+    assert(saving.length&&saving.every(({disabled})=>!disabled))
+    assert.equal(focused,0)
+    f.root.querySelector('.new-chat').onclick()
+    assert.equal(focused,mouse?1:0)
+  }
+})
+
 test('Chat has one page heading and announces a finished reply only when it is complete',async t=>{
   const f=fixture(t)
   await f.show()
@@ -587,4 +617,52 @@ test('agreeing to lose one chat never releases a held sync that would delete oth
   const saved=(await f.history()).initial
   assert.equal(saved.chats.filter(c=>c.id.startsWith('Remote')).length,5)
   assert.deepEqual(saved.deleted,['Local4'])
+})
+
+test('an older chat is ready for typing with a mouse once its list has closed',async t=>{
+  for(const mouse of [true,false]){
+    const f=fixture(t,{mouse,initial:mergeChats({limit:5,chats:savedChats(2,'Local')})})
+    await f.seed()
+    await f.show()
+    const dialog=f.root.querySelector('dialog'),opened=[]
+    f.root.querySelector('.history').onclick()
+    f.root.querySelector('textarea').focus=()=>opened.push(dialog.open)
+    dialog.querySelector('.chat-list').onclick({target:{closest:()=>({dataset:{index:'1'}})}})
+    assert.deepEqual(opened.map(Boolean),mouse?[false]:[])
+  }
+})
+
+test('opening Chat is ready for typing with a mouse only, and stays quiet afterwards',async t=>{
+  for(const mouse of [true,false]){
+    const f=fixture(t,{mouse})
+    await f.show()
+    const input=f.root.querySelector('textarea')
+    let focused=0,inside=false
+    input.focus=()=>{focused++}
+    const main={contains:()=>inside,replaceChildren(){inside=true}}
+    f.document.querySelector=()=>({})
+    f.view.show(main,file=>file)
+    assert.equal(focused,0,'An open window keeps the cursor')
+    inside=false
+    f.document.querySelector=()=>null
+    f.view.show(main,file=>file)
+    assert.equal(focused,mouse?1:0)
+    f.view.show(main,file=>file)
+    assert.equal(focused,mouse?1:0,'A background refresh must not move the cursor')
+  }
+})
+
+test('New chat during a reply says why it waits and keeps the conversation',async t=>{
+  const f=fixture(t)
+  await f.show()
+  const find=s=>f.root.querySelector(s),button=find('.new-chat')
+  find('textarea').value='Fictional question'
+  const sending=find('.send').onclick()
+  assert.equal(button.disabled,false)
+  assert.equal(button.getAttribute('aria-disabled'),'true')
+  button.onclick()
+  assert.match(find('.chat-status').textContent,/^Wait for this reply or choose Stop/)
+  await sending
+  assert.equal(button.getAttribute('aria-disabled'),'false')
+  assert.equal((await f.history()).initial.chats.length,1)
 })

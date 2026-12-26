@@ -12,7 +12,7 @@ function form(save){
   const fields=new Map()
   let focused
   const $=id=>{
-    if(!fields.has(id))fields.set(id,{focus(){focused=id},value:'',textContent:'',classList:{toggle(){}}})
+    if(!fields.has(id))fields.set(id,{focus(){focused=id},select(){},value:'',textContent:'',classList:{toggle(){}}})
     return fields.get(id)
   }
   const dialog=$('protect')
@@ -157,6 +157,23 @@ test('rotation retries with the current key and the confirmed passphrase',async(
   await submit()
   assert.equal(writes,2)
   assert(!$('protect').open&&!$('currentPass').value&&!$('newPass').value)
+})
+
+test('a wrong current Password is reported at its own field and nothing typed is lost',async()=>{
+  const message='That Password is not correct. Try again.'
+  const {$,setup,focused,submit}=form(async()=>({wrongCurrent:message}))
+  setup.start({})
+  $('currentPass').value='Fictional mistyped entry'
+  $('newPass').value=$('repeatPass').value='Fictional new entry'
+  await submit()
+  assert.equal($('currentError').textContent,message)
+  assert.equal($('error').textContent,'')
+  assert.equal(focused(),'currentPass')
+  assert($('protect').open&&$('currentPass').value&&$('newPass').value&&$('repeatPass').value)
+  $('currentPass').oninput()
+  assert.equal($('currentError').textContent,'')
+  for(const page of ['index.html','vip/index.html'])
+    assert.match(bundle('')[page],/id="currentPass"[^>]*aria-describedby="currentError">\s*<p id="currentError"[^>]*role="alert">/)
 })
 
 test('recovery settings verify the current credential separately from password changes',()=>{

@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {runInNewContext} from 'node:vm'
 import test from 'node:test'
 import {bundle} from '../build.mjs'
 import {readAIPrivacy,saveAIPrivacy,checkAIPrivacy,scheduleConsent} from '../src/ai-privacy.mjs'
@@ -99,7 +101,8 @@ test('manual update enforcement uses the worker revision and covers both routes 
   }}
   await manualUpdates({controller:worker})
   await manualUpdates({getRegistration:async()=>({active:worker})})
-  await assert.rejects(manualUpdates({}),/Reopen/)
+  for(const service of [undefined,{},{getRegistration:async()=>{throw Error('Storage blocked')}}])
+    await assert.rejects(manualUpdates(service),/store data, reload while online/)
   await assert.rejects(manualUpdates({controller:worker},async()=>({mode:'automatic'})),/could not be verified/)
   globalThis.window=new EventTarget()
   t.after(()=>delete globalThis.window)
@@ -226,6 +229,7 @@ test('a paused Chat session forces temporary turns even with a positive saved hi
     return tx
   }}
   globalThis.document={createElement:element}
+  globalThis.matchMedia=()=>({matches:false})
   globalThis.indexedDB={open(){
     const request={result:db}
     queueMicrotask(()=>request.onsuccess())
@@ -235,6 +239,7 @@ test('a paused Chat session forces temporary turns even with a positive saved hi
   Object.defineProperty(navigator,'onLine',{configurable:true,value:true})
   t.after(()=>{
     delete globalThis.document
+    delete globalThis.matchMedia
     delete globalThis.indexedDB
     if(online)Object.defineProperty(navigator,'onLine',online)
     else delete navigator.onLine
@@ -253,4 +258,30 @@ test('a paused Chat session forces temporary turns even with a positive saved hi
   assert.deepEqual(access,['readonly'])
   assert.equal(syncs,0)
   view.reset()
+})
+
+test('a browser that cannot turn the mode on says why beside the box, before any question',async()=>{
+  const app=readFileSync(new URL('../src/app.mjs',import.meta.url),'utf8')
+  const code=app.slice(app.indexOf('async function changeProtection('),app.indexOf("$('maximumPrivacy').onchange="))
+  const page=readFileSync(new URL('../src/index.html',import.meta.url),'utf8')
+  assert(page.indexOf('id="maximumError"')<page.indexOf('What Maximum Privacy changes'))
+  const elements={},asked=[],started=[]
+  const ctx={mode:'drive',keys:{},busy:false,recipient:null,autoRunning:false,elements,
+    $:id=>elements[id]??={open:id==='options',hidden:false,focus(options){this.focused=options}},
+    document:{hidden:false},maximum:()=>({}),showMaximum(){},checkTab(){},chat:{reloadState:()=>({})},
+    manualAI:{running:()=>false},background:{running:()=>false},confirm:text=>{asked.push(text);return false},
+    updatePrivacy:{ready:async()=>{throw Error('Fictional reason')}},task:async()=>started.push('task')}
+  runInNewContext(code+';this.change=changeProtection',ctx)
+  await ctx.change('enable')
+  assert.deepEqual([asked,started,elements.maximumError.textContent],[[],[],'Fictional reason'])
+  assert.equal(elements.maximumPrivacy.focused.preventScroll,true)
+  ctx.updatePrivacy.ready=async()=>{}
+  await ctx.change('enable')
+  assert.equal(asked.length,1)
+  assert.equal(elements.maximumError.textContent,'')
+  // Leaving the page during the check stops there too.
+  ctx.updatePrivacy.ready=async()=>{elements.options.open=false}
+  await ctx.change('enable')
+  assert.match(elements.maximumError.textContent,/Return to Privacy/)
+  assert.equal(asked.length,1)
 })

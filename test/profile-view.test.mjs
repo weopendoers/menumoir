@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import {bundle} from '../build.mjs'
 import {journal} from '../src/journal.mjs'
 import {combine,change} from '../src/core.mjs'
-import {yummaryView} from '../src/web/health-summaries.mjs'
+import {reportContent,yummaryView} from '../src/web/health-summaries.mjs'
+import {nutrients} from '../src/web/nutrients.mjs'
 
 async function fixture(){
   let events=['2023-12-31','2024-01-01','2024-02-10','2024-02-11','2024-02-12'].map((day,i)=>
@@ -72,6 +73,34 @@ test('edits refresh local totals, invalidate weekly cards and preserve outdated 
   const report={...earlier.report,analysis:{foodRevision:'',foodProfile:'Stale <script>'}}
   assert.doesNotMatch(yummaryView({...next,report,stale:earlier.stale},true),/Stale/)
   assert.match(yummaryView({...month,report,outdatedFoods:false,stale:false},true),/Stale &#60;script&#62;/)
+})
+test('longer periods say when the current one appears and offer the weekly reports',t=>{
+  t.mock.timers.enable({apis:['Date'],now:new Date('2026-12-25T12:00:00Z')})
+  const report=(kind,from,to)=>({kind,from,to,loggedDays:1,calendarDays:7,meals:1,loggedFoods:[]})
+  const week=yummaryView({kind:'weekly',report:report('weekly','2026-10-26','2026-11-01')})
+  assert.match(week,/This week’s summary appears after December 27, 2026, if it has logged meals\. Weeks without logged meals are skipped\./)
+  const recent={kind:'weekly',report:report('weekly','2026-12-14','2026-12-20')}
+  assert.match(yummaryView(recent),/appears after December 27, 2026/)
+  assert.doesNotMatch(yummaryView(recent),/are skipped/)
+  assert.doesNotMatch(yummaryView({...recent,newer:'2026-12-21'}),/appears after/)
+  assert.match(yummaryView({kind:'weekly'}),/No weekly summary yet[\s\S]*This week’s summary appears after December 27/)
+  assert.match(yummaryView({kind:'monthly'}),/This month’s summary appears after December 31, 2026/)
+  assert.doesNotMatch(yummaryView({kind:'daily'}),/appears after/)
+  const profile={foods:[],groups:[],combinations:[],changes:[],newFoods:[],loggedDays:1,previousLoggedDays:0,meals:1,recognizedMeals:0}
+  const html=yummaryView({...recent,profile},true)
+  assert.match(html,/data-do="weekly-archive"[^>]*>Open weekly reports</)
+  assert.doesNotMatch(html,/Yummary → Archive/)
+})
+test('a report names the nutrients with missing values and stays short',()=>{
+  const keys=Object.keys(nutrients)
+  const note=(missing,extra={})=>reportContent({kind:'weekly',from:'2026-12-14',to:'2026-12-20',loggedDays:2,calendarDays:7,meals:2,
+    loggedFoods:[],coverageGap:true,coverage:keys.filter(key=>!missing.includes(key)).map(key=>({key,average:1,known:2,complete:2})),
+    ...extra}).match(/report-coverage">([^<]*)</)[1]
+  assert.match(note(['fiber']),/^Some values are missing for Fiber\. Check which meals/)
+  assert.match(note(['protein','fiber']),/missing for Protein and Fiber\./)
+  assert.match(note(keys.slice(0,9)),/missing for 9 nutrients, including Calories, Protein, and /)
+  assert.match(note([],{coverage:undefined}),/^Some nutrient values are missing\./)
+  assert.match(note(['fiber'],{pendingMeals:1}),/^1 meal still needs an estimate\. Some nutrient values are missing\./)
 })
 test('both guides and report views ship in the offline bundle',()=>{
   const files=bundle()

@@ -76,7 +76,7 @@ test('both app routes keep privacy controls offline and restrict network access'
   const files=bundle()
   for(const name of ['index.html','vip/index.html']){
     assert.match(files[name],/Where your data goes/)
-    assert.match(files[name],/aria-describedby="autoDisclosure"/)
+    assert.match(files[name],/aria-describedby="autoSummary autoDisclosure"/)
     assert.match(files[name],/id="autoDisclosure"/)
     assert.match(files[name],/connect-src 'self' https:\/\/www.googleapis.com https:\/\/api.openai.com https:\/\/generativelanguage.googleapis.com;/)
   }
@@ -92,9 +92,9 @@ test('privacy center distinguishes last verified recovery, device access and eff
   assert.match(describe({recovery:false})['Password recovery'],/^Off at last check/)
   assert.match(describe({drive:false,recovery:true})['Password recovery'],/encrypted journal/)
   assert.match(describe({trusted:true})['Device access'],/Trusted/)
-  assert.match(describe({trusted:true,protectedKey:true})['Device access'],/Face ID/)
+  assert.match(describe({trusted:true,protectedKey:true})['Device access'],/Device Unlock/)
   assert.match(describe({drive:false,linked:true})['Drive services'],/journal sync off/)
-  assert.match(describe({linked:true,renewal:true})['Drive services'],/renewable/)
+  assert.match(describe({linked:true,renewal:true})['Drive services'],/keeps an encrypted connection until you log out/)
   assert.match(describe({linked:false,synced:false}).Journal,/reconnect/)
   assert.match(describe({state:'offline',synced:false}).Journal,/offline/)
   assert.equal(describe()['Manual Yummary'],'Direct to OpenAI')

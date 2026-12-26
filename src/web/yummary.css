@@ -1,11 +1,13 @@
 .guide-pair,.profile-grid,.report-views{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .guide-pair .guide-entry{padding-inline:5px;font-size:14px}
-.summaries-heading,.summary-cards,#autoStatus{max-width:850px;margin-inline:auto}
+.summaries-heading,.summary-cards,#autoStatus,#autoOffer{max-width:850px;margin-inline:auto}
 .summary-cards{grid-template-columns:minmax(0,1fr);overflow-wrap:anywhere}
 .summary-cards .seg{overflow:visible}
 .summary-cards .seg button{min-height:38px;flex:1;padding-inline:5px}
 .summary-cards .report-periods{display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}
 .report-picker{display:flex;align-items:center;justify-content:center;gap:16px}
+.profile-intro .outline{margin-top:12px}
+.report-upcoming{border:0;padding:0;margin:8px 0;text-align:center}
 .report-picker strong{min-width:200px;text-align:center;font-size:17px}
 .report-picker button:disabled{cursor:default;opacity:.3}
 .report-picker button:not(:disabled){background:var(--surface);border:1px solid var(--line)}

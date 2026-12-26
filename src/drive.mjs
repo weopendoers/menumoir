@@ -1,6 +1,6 @@
 import {chatPurpose,mergeChats,overLimit} from './chat-merge.mjs'
 import {driveNames,visibleDrive} from './drive-folder.mjs'
-import {parseAccess,openAccess,accessFromMaterial,openReplica,prepareAccess} from './protection.mjs'
+import {parseAccess,openAccess,accessFromMaterial,openReplica,prepareAccess,reanchor} from './protection.mjs'
 import {material,importMaterial} from './core.mjs'
 import {followUpRevisionCount,historyExtends,mergeHistory,openJournalFile,sameHistory,seal,unseal} from './core.mjs'
 import {checkEnvelope,journalLimit} from './api.mjs'
@@ -11,6 +11,25 @@ const tailLimit=256*1024
 const tailRevisions=128
 const about='https://www.googleapis.com/drive/v3/about?fields=user(permissionId,emailAddress)'
 const temporary=message=>Object.assign(Error(message),{retryable:true})
+// A cut-off reply must not show a raw parser message. A write may have succeeded, so never mark it retryable.
+// Reasons from Google's guide "Resolve errors". Any other 403 stays a refusal.
+async function refusal(response){
+  const reply=await response.json().catch(()=>null)
+  const reasons=Array.isArray(reply?.error?.errors)?reply.error.errors.map(error=>error?.reason):[]
+  if(reasons.includes('storageQuotaExceeded'))return temporary('Your Google Drive is full. Free some space in Google Drive.')
+  if(reasons.some(reason=>['rateLimitExceeded','userRateLimitExceeded'].includes(reason)))
+    return temporary('Google Drive is busy.')
+  return Error('Google refused access to Drive. Check that Menumoir may still use this Google account.')
+}
+// Only for downloads. A lost answer to a write is a different case.
+async function readBody(response){
+  try{return await response.text()}
+  catch{throw temporary('Google Drive did not answer.')}
+}
+async function readJSON(response){
+  try{return await response.json()}
+  catch{throw Error('Google Drive sent an incomplete reply. Try again.')}
+}
 const invalid=()=>Error('Connect Google Drive to sync. Local changes are safe on this device.')
 const idPath=id=>{
   if(typeof id!=='string'||!/^[A-Za-z0-9_-]+$/.test(id))throw Error('Invalid Drive file ID.')
@@ -62,16 +81,18 @@ function scopedDrive(request,renew,driveGeneration,chooseParent){
   const {namespace:name,reference,keys:keyFile,access:accessName}=driveNames(driveGeneration)
   let ticket,renewing,authorization=0
   let token='',expires=0,replicas=new Map()
+  const dead=new Set()
+  let fresh=false
   const active=()=>!!token&&Date.now()<expires
   const available=()=>active()||!!(ticket&&renew)
   const lifetime=new AbortController()
   function disconnect(){authorization++;token='';ticket=renewing=null;expires=0;replicas.clear();lifetime.abort()}
-  async function selectParent(){
+  async function selectParent(problem){
     if(!chooseParent)throw Error('Open Menumoir and select the private OpenDoers folder in My Drive to start sync.')
     await ensure()
     const bearer=token
     if(lifetime.signal.aborted||!active())throw invalid()
-    const id=await chooseParent(bearer,lifetime.signal)
+    const id=await chooseParent(bearer,lifetime.signal,problem)
     if(lifetime.signal.aborted||bearer!==token||!active())throw invalid()
     return id
   }
@@ -107,17 +128,17 @@ function scopedDrive(request,renew,driveGeneration,chooseParent){
     try{
       response=await request(url,{...options,redirect:'error',credentials:'omit',cache:'no-store',
         signal:AbortSignal.timeout(timeout),headers:{...options.headers,Authorization:'Bearer '+bearer}})
-    }catch{throw temporary('Drive could not be reached. Retry when online.')}
+    }catch{throw temporary('Google Drive did not answer.')}
     if(before!==authorization||token!==bearer)throw invalid()
     if(response.status===401){
       if(ticket&&renew&&retry){await ensure(true);return call(url,options,false,timeout)}
       disconnect();throw invalid()
     }
-    if(response.status===403)throw Error('Drive access denied. Check the app permission and quota.')
+    if(response.status===403)throw await refusal(response)
     if(response.status===429)throw temporary('Drive rate limit reached. Try again later.')
     if([408,412].includes(response.status)||response.status>=500)
       throw temporary('Google Drive returned '+response.status+'. Retry sync.')
-    if(!response.ok)throw Error('Google Drive returned '+response.status+'. Retry sync.')
+    if(!response.ok)throw Object.assign(Error('Google Drive returned '+response.status+'. Retry sync.'),{status:response.status})
     return response
   }
   async function query(spaces,filter,fields='id,name,version,size,mimeType,parents,shared,ownedByMe,appProperties'){
@@ -129,7 +150,7 @@ function scopedDrive(request,renew,driveGeneration,chooseParent){
         fields:'nextPageToken,incompleteSearch,files('+fields+')',pageSize:'100'})
       if(filter)q.set('q',filter)
       if(pageToken)q.set('pageToken',pageToken)
-      const page=await (await call(base+'?'+q)).json()
+      const page=await readJSON(await call(base+'?'+q))
       if(!Array.isArray(page?.files)||page.files.some(file=>!file||typeof file!=='object')||page.incompleteSearch||
         page.nextPageToken!=null&&(typeof page.nextPageToken!=='string'||tokens.has(page.nextPageToken)))
         throw Error('Drive returned an incomplete journal list.')
@@ -140,10 +161,10 @@ function scopedDrive(request,renew,driveGeneration,chooseParent){
     return files
   }
   const list=filename=>query('appDataFolder',"trashed = false and name = '"+filename+"'")
-  const readText=async id=>(await call(base+idPath(id)+'?alt=media',{},true,180000)).text()
+  const readText=async id=>readBody(await call(base+idPath(id)+'?alt=media',{},true,180000))
   async function create(fields){
     const result=await call(base+'?fields=id',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(fields)})
-    const {id}=await result.json()
+    const {id}=await readJSON(result)
     idPath(id)
     return id
   }
@@ -153,7 +174,7 @@ function scopedDrive(request,renew,driveGeneration,chooseParent){
       '--'+boundary,'Content-Type: '+fields.mimeType,'',data,'--'+boundary+'--',''].join('\r\n')
     const result=await call(upload+'?uploadType=multipart&fields=id,version',{
       method:'POST',headers:{'Content-Type':'multipart/related; boundary='+boundary},body})
-    const saved=await result.json()
+    const saved=await readJSON(result)
     idPath(saved.id)
     return saved
   }
@@ -161,7 +182,24 @@ function scopedDrive(request,renew,driveGeneration,chooseParent){
     const params=new URLSearchParams({addParents:to,removeParents:from,fields:'id,parents'})
     await call(base+idPath(id)+'?'+params,{method:'PATCH',headers:{'Content-Type':'application/json'},body:'{}'})
   }
-  const visible=visibleDrive({namespace:name,reference,query,create,move,selectParent,upload:async(...args)=>(await uploadFile(...args)).id,readText})
+  async function update(id,fields){
+    await call(base+idPath(id)+'?fields=id',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(fields)})
+  }
+  const notFound=error=>{if(error.status!==404)throw error}
+  async function remove(id){
+    await call(base+idPath(id),{method:'DELETE',body:''}).catch(notFound)
+  }
+  const absent=id=>call(base+idPath(id)+'?fields=id,trashed').then(()=>false,error=>{notFound(error);return true})
+  // Google reports a deleted file and a file without access the same way. Only
+  // the person can decide to replace it. A new journal also replaces the old key.
+  function acceptGone(ids,{newJournal=false}={}){
+    for(const id of ids)dead.add(id)
+    fresh ||= newJournal
+  }
+  async function putBack(ids){
+    for(const id of ids)await update(id,{trashed:false})
+  }
+  const visible=visibleDrive({namespace:name,reference,query,create,move,update,remove,absent,dead,selectParent,upload:async(...args)=>(await uploadFile(...args)).id,readText})
   // This cheap foreground check cannot approve writes or replace the full
   // inventory. Always check links, ownership and permissions during a sync.
   async function journalChanged(count){
@@ -170,12 +208,17 @@ function scopedDrive(request,renew,driveGeneration,chooseParent){
     return files.length!==count||files.some(file=>!file.version||replicas.get(file.id)?.version!==file.version)
   }
   async function inventory(){
-    const [layout,legacy]=await Promise.all([visible.scan(),list(name)])
+    const [layout,legacy]=await Promise.all([visible.scan().catch(async error=>{
+      // After "Delete all personal data" on any device the service refuses this
+      // renewal. A deleted journal must never be offered as a missing one.
+      if(error.gone&&ticket&&renew)await ensure(true)
+      throw error
+    }),list(name)])
     return {layout,files:[...layout.journals,...legacy]}
   }
   async function identity(){
     const before=authorization
-    const {user}=await (await call(about)).json()
+    const {user}=await readJSON(await call(about))
     if(typeof user?.permissionId!=='string'||!user.permissionId)throw Error('Google did not identify this account. Reconnect to continue.')
     const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('Menumoir Drive '+user.permissionId))
     const id=Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('')
@@ -184,7 +227,7 @@ function scopedDrive(request,renew,driveGeneration,chooseParent){
   }
   async function account(){
     const info=await identity()
-    const {files,layout}=await inventory()
+    const {files,layout}=await inventory().catch(error=>{throw Object.assign(error,{info})})
     return {...info,visibleCount:layout.journals.length,files,name,count:files.length}
   }
   function grant(){
@@ -197,7 +240,7 @@ function scopedDrive(request,renew,driveGeneration,chooseParent){
   }
   async function readVersion(id,filename){
     const response=await call(base+idPath(id)+'?alt=media',{},true,180000)
-    const data=await response.text()
+    const data=await readBody(response)
     if(filename===accessName)parseAccess(data)
     else checkEnvelope(data,filename===name?journalLimit:3500000)
     return {data,etag:response.headers.get('etag')}
@@ -213,10 +256,10 @@ function scopedDrive(request,renew,driveGeneration,chooseParent){
         'X-Upload-Content-Length':String(data.length),...(etag?{'If-Match':etag}:{})}})
     const location=start.headers.get('Location')
     if(!location||!location.startsWith(upload+'?')&&!location.startsWith(endpoint+'?'))
-      throw Error('Drive upload session unavailable. Sync again.')
+      throw Error('Drive upload session unavailable. Try again.')
     const response=await call(location,{method:'PUT',body:data,
       headers:{'Content-Type':'application/json'}},false,180000)
-    return response.json()
+    return readJSON(response)
   }
   async function write(id,writer,data,filename=name,etag,fields){
     if(filename===accessName)parseAccess(data)
@@ -228,13 +271,13 @@ function scopedDrive(request,renew,driveGeneration,chooseParent){
     }else if(id){
       const result=await call(upload+idPath(id)+'?uploadType=media&fields=id,version',{
         method:'PATCH',headers:{'Content-Type':'application/json',...(etag?{'If-Match':etag}:{})},body:data})
-      saved=await result.json()
+      saved=await readJSON(result)
     }else{
       if(!fields&&filename!==keyFile&&filename!==accessName)throw Error('Missing journal folder.')
       const appProperties={writer,menumoir:name,role:filename===keyFile?'credentials':'access'}
       saved=await uploadFile(fields||{name:filename,parents:['appDataFolder'],appProperties,mimeType:'application/json'},data)
     }
-    const mismatch=()=>Error('Drive write could not be verified. Sync again.')
+    const mismatch=()=>Error('Drive write could not be verified. Try again.')
     if(!saved.id||(id&&saved.id!==id))throw mismatch()
     const verified=await readVersion(saved.id,filename)
     if(verified.data!==data)throw mismatch()
@@ -258,7 +301,7 @@ function scopedDrive(request,renew,driveGeneration,chooseParent){
       if(Number(file.size)>16000)throw Error('Invalid encrypted key file.')
       const response=await call(base+idPath(file.id)+'?alt=media')
       etag=response.headers.get('etag')
-      data=await response.text()
+      data=await readBody(response)
       checkEnvelope(data)
       const saved=await unseal(data,keys,purpose)
       for(const id of ['openai','gemini']){
@@ -286,14 +329,15 @@ function scopedDrive(request,renew,driveGeneration,chooseParent){
     const file=files[0]
     if(Number(file.size)>64000)throw Error('Invalid protection file size.')
     const response=await call(base+idPath(file.id)+'?alt=media')
-    return {file,record:parseAccess(await response.text()),etag:response.headers.get('etag')}
+    return {file,record:parseAccess(await readBody(response)),etag:response.headers.get('etag')}
   }
   async function identify(expected,anchor){
     const info=await account()
     const {file,record,etag}=await accessFile()
     const has=id=>info.files.some(f=>f.id===id)
-    if(!expected||info.id!==expected||!info.count||anchor&&!has(anchor)||
-      record&&(record.account!==info.id||!has(record.anchor)))throw Error('Reconnect the original Google account for this journal.')
+    // The protection settings follow a new copy. They then vouch for the journal.
+    if(!expected||info.id!==expected||!info.count||anchor&&!has(anchor)&&!record||
+      record&&(record.account!==info.id||!has(record.anchor)&&!dead.has(record.anchor)))throw Error('Reconnect the original Google account for this journal.')
     return {info,file,record,etag}
   }
   async function protection(expected,anchor){
@@ -303,7 +347,7 @@ function scopedDrive(request,renew,driveGeneration,chooseParent){
   async function recoverySalt(expected,anchor){
     const {info,record}=await identify(expected,anchor)
     if(record)return record.salt
-    return JSON.parse(await read(anchor||info.files[0].id)).salt
+    return JSON.parse(await read(info.files.some(f=>f.id===anchor)?anchor:info.files[0].id)).salt
   }
   function chatFiles(layout){
     visible.requireParent(layout)
@@ -329,7 +373,7 @@ function scopedDrive(request,renew,driveGeneration,chooseParent){
       let cached=replicas.get(f.id)
       if(!cached||!f.version||cached.version!==f.version){
         const response=await call(base+idPath(f.id)+'?alt=media')
-        const data=await response.text()
+        const data=await readBody(response)
         checkEnvelope(data)
         cached={data,version:f.version,etag:response.headers.get('etag')}
         replicas.set(f.id,cached)
@@ -362,7 +406,7 @@ function scopedDrive(request,renew,driveGeneration,chooseParent){
     const changes=[]
     const inspectFile=async(file,filename,tag)=>{
       const response=await call(base+idPath(file.id)+'?alt=media',{},true,Number(file.size)>3500000?180000:20000)
-      const data=await response.text()
+      const data=await readBody(response)
       checkEnvelope(data)
       const opened=await openReplica(data,access,tag)
       if(JSON.parse(data).salt===access.keys.salt)return
@@ -398,7 +442,7 @@ function scopedDrive(request,renew,driveGeneration,chooseParent){
     const access=await (recoveryMaterial?accessFromMaterial(record,recoveryMaterial):openAccess(record,pass))
     const changes=await plan(info,access,check)
     await finish(changes,{...access,record},check)
-    const remote=await inspect(access.keys,anchor)
+    const remote=await inspect(access.keys,info.files.some(f=>f.id===anchor)?anchor:'')
     return {...remote,history:access.history}
   }
   async function protect({account,anchor,currentPass,oldProof,recover,recoveryMaterial,nextMaterial,newPass,proof,keys,check}){
@@ -427,13 +471,24 @@ function scopedDrive(request,renew,driveGeneration,chooseParent){
     }
     return access.keys
   }
-  async function inspect(secret,anchor){
+  async function inspect(secret,anchor,expected){
     const [{record},{layout,files}]=await Promise.all([accessFile(),inventory()])
-    if(record&&(!secret||typeof secret!=='string'&&secret.salt!==record.salt))
-      throw Error('Password changed. Lock, reconnect and enter the new Password.')
+    const empty=!files.length
+    if(record&&!(empty&&fresh)&&(!secret||typeof secret!=='string'&&secret.salt!==record.salt))
+      throw Error(empty&&dead.size?'The Password of this journal was changed on another device. Make the new Drive copy there. To keep your meals only in this browser, stop Drive sync.':
+        'Password changed. Lock, reconnect and enter the new Password.')
+    let replaced=false
     if(anchor&&!files.some(f=>f.id===anchor)){
-      disconnect()
-      throw Error('This Drive account does not contain the linked journal. Reconnect the original account.')
+      if(!dead.has(anchor)){
+        if(!expected||(await identity()).id!==expected){
+          disconnect()
+          throw Error('This Drive account does not contain the linked journal. Reconnect the original account.')
+        }
+        if(empty)throw await visible.missing({root:layout.root,linked:new Set([anchor])})
+        // Another device made a new copy. Below, this journal's key must open it.
+        replaced=true
+      }
+      anchor=''
     }
     let keys,encryptedBytes=0,readChanges=false
     const histories=new Map()
@@ -442,14 +497,16 @@ function scopedDrive(request,renew,driveGeneration,chooseParent){
       let cached=replicas.get(file.id)
       if(!cached||!file.version||file.version!==cached.version){
         const response=await call(base+idPath(file.id)+'?alt=media',{},true,Number(file.size)>3500000?180000:20000)
-        const data=await response.text()
+        const data=await readBody(response)
         checkEnvelope(data)
         cached={version:file.version,data,etag:response.headers.get('etag')}
         replicas.set(file.id,cached)
         if(file.appProperties?.changes)readChanges=true
       }
       // Always authenticate the first snapshot with the supplied passphrase.
-      const opened=await openJournalFile(cached.data,keys||secret)
+      const opened=await openJournalFile(cached.data,keys||secret).catch(error=>{
+        throw replaced&&error.locked?Object.assign(Error('Google Drive now holds another journal with its own Password.'),{other:true}):error
+      })
       keys=opened.keys
       if(record&&keys.salt!==record.salt)throw Error('Use the new Password to finish the update.')
       file.revisions=opened.events.length
@@ -462,15 +519,32 @@ function scopedDrive(request,renew,driveGeneration,chooseParent){
     // may already omit revisions from the snapshot we saw. Retry as a unit.
     if(readChanges&&await journalChanged(layout.journals.length)){
       replicas.clear()
-      throw temporary('Drive changed while reading. Sync again.')
+      throw temporary('Drive changed while reading. Try again.')
     }
     const visibleEvents=mergeHistory([],layout.journals.flatMap(f=>histories.get(f.id)))
     const legacy=files.slice(layout.journals.length)
     const events=legacy.length?mergeHistory(visibleEvents,legacy.flatMap(f=>histories.get(f.id))):visibleEvents
-    return {events,visibleEvents,histories,encryptedBytes,keys,files,layout}
+    return {events,visibleEvents,histories,encryptedBytes,keys,files,layout,anchor:anchor||files[0]?.id||''}
   }
-  async function sync({events,keys,pass,anchor,writer,check,expected,interactive=true}){
-    const remote=await inspect(pass||keys,anchor)
+  // Keep the settings and API keys of the journal that a new one replaces, but
+  // under another name. Their old Password cannot open the new journal.
+  async function setAside(key){
+    for(const filename of [accessName,keyFile])for(const file of await list(filename)){
+      if(JSON.parse(await readText(file.id)).salt!==key.salt)
+        await update(file.id,{name:filename+' replaced '+new Date().toISOString()})
+    }
+  }
+  async function settle(layout,key,ids,check){
+    const {file,record,etag}=await accessFile()
+    if(record&&!ids.includes(record.anchor)){
+      check()
+      await write(file.id,'access',JSON.stringify(await reanchor(record,ids[0],key)),accessName,etag)
+    }
+    await visible.forget(layout,check)
+    fresh=false
+  }
+  async function sync({events,keys,pass,anchor,account,writer,check,expected,interactive=true}){
+    const remote=await inspect(pass||keys,anchor,account)
     if(expected&&!sameHistory(remote.events,expected))
       throw Error('Drive changed. Review your transfer again.')
     const merged=mergeHistory(remote.events,events)
@@ -516,6 +590,10 @@ function scopedDrive(request,renew,driveGeneration,chooseParent){
     const existing=!!layout.root
     await visible.prepare(layout,check,interactive)
     if(migrating)await saveBackup(layout,remote.events,key,'before migration',check)
+    if(fresh&&!remote.files.length){
+      check()
+      await setAside(key)
+    }
     if(needsUpload){
       const {record}=await accessFile()
       if(record&&record.salt!==key.salt)throw Error('Unlock again with the latest Password.')
@@ -535,9 +613,10 @@ function scopedDrive(request,renew,driveGeneration,chooseParent){
       for(const file of journals)await visible.remember(verified,file.id,check)
     }
     check()
+    if(dead.size)await settle(layout,key,[...journals,...remote.files].map(f=>f.id),check)
     if(existing)await visible.organize(layout,check)
     check()
-    return {events:merged,keys:key,anchor:anchor||journals[0].id,
+    return {events:merged,keys:key,anchor:remote.anchor||journals[0].id,
       verified:{name:journals[0].name,count:journals.length,folder:layout.root.id,folderName:layout.root.name,
         inOpenDoers:!!layout.parent,
         migrated:migrating,at:new Date().toISOString()}}
@@ -566,5 +645,5 @@ function scopedDrive(request,renew,driveGeneration,chooseParent){
     replicas.clear()
     return (await inspect(keys,anchor)).events
   }
-  return {journalChanged,syncChats,backup,backupBeforeTransfer,reread,protection,protect,unlock,recoverySalt,available,ensure,credentialSnapshot,authorize,disconnect,inspect,sync,account,grant,resume}
+  return {acceptGone,putBack,journalChanged,syncChats,backup,backupBeforeTransfer,reread,protection,protect,unlock,recoverySalt,available,ensure,identity,credentialSnapshot,authorize,disconnect,inspect,sync,account,grant,resume}
 }

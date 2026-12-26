@@ -46,10 +46,10 @@ test('a saved weekly shortfall, its next step and comparable daily averages prec
   const before=structuredClone(week)
   const html=reportContent(week)
   assert.match(html,/1 meal still needs an estimate/)
-  assert.match(html,/Fiber<\/strong> below the custom target of 25 g on 3 of 3 days with complete values/)
+  assert.match(html,/Fiber<\/strong> below your target of 25 g on 3 of 3 days with complete values/)
   assert.match(html,/Use labels to verify the recorded fiber amounts/)
   assert.match(html,/Change in daily averages[\s\S]*Fiber<\/strong> · 14 → 6 g/)
-  assert.match(html,/Previous week · 1 day complete. This week · 3 days complete/)
+  assert.match(html,/Previous week · 1 day complete. Week shown · 3 days complete/)
   assert.match(html,/Fiber · 7.8 g · Includes partial totals\s*<small>3 complete · 2 partial · 1 unknown/)
   for(const text of ['Suggestions','Change in daily averages','1 meal still needs an estimate']){
     assert(html.indexOf(text)<html.indexOf('Eating pattern'))

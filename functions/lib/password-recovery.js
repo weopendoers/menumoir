@@ -22,6 +22,17 @@ const expired=()=>reply({error:'expired'},401)
 const publicQuestions=rows=>rows.map(({id,question})=>({id,question}))
 const validMaterial=(salt,raw)=>version.test(salt)&&typeof raw==='string'&&rawKey.test(raw)&&encode(decode(salt))===salt&&encode(decode(raw))===raw
 const cleanAnswer=value=>typeof value==='string'&&value.length<=400?value.normalize('NFKC').trim():''
+// Capitals and extra spaces do not matter. New answers are stored in this form.
+const collapse=value=>value.replace(/\s+/g,' ')
+const fold=value=>collapse(value).toLowerCase()
+// Answers saved before this rule kept their capitals, and only a one-way check
+// of them exists. Try the usual ways to write the same words, the typed one first.
+// Saving three questions costs three checks, so this may cost no more.
+function spellings(value){
+  const lower=fold(value)
+  const first=text=>text.replace(/^\p{L}/u,c=>c.toUpperCase())
+  return [...new Set([value,lower,lower.split(' ').map(first).join(' '),first(lower)])].slice(0,3)
+}
 const now=()=>Math.floor(Date.now()/1000)
 
 async function secrets(root){
@@ -82,6 +93,16 @@ export async function eraseAccountRecovery(db,account,generation){
   ])
 }
 
+async function verifier(box,answer){
+  const salt=random(16)
+  return {salt,folded:true,check:await box.sign('answer verifier',await box.answer(fold(answer),salt))}
+}
+async function matches(box,{salt,check,folded},answer){
+  for(const value of folded?[fold(answer)]:spellings(answer))
+    if(await box.verify(check,'answer verifier',await box.answer(value,salt)))return true
+  return false
+}
+
 async function questionsFrom(box,inputs,previous){
   if(!Array.isArray(inputs)||inputs.length>3)return null
   const result=[]
@@ -95,9 +116,7 @@ async function questionsFrom(box,inputs,previous){
       result.push(old)
     }else{
       if(!answer)return null
-      const salt=random(16)
-      const hash=await box.answer(answer,salt)
-      result.push({id:crypto.randomUUID(),question,salt,check:await box.sign('answer verifier',hash)})
+      result.push({id:crypto.randomUUID(),question,...await verifier(box,answer)})
     }
   }
   return result
@@ -147,13 +166,14 @@ export async function passwordRecovery(request,env,{origin=recoveryOrigin(reques
         WHERE account=? AND version=? AND revision=? AND (cooldown<=? OR attempts<?)
         RETURNING cooldown`).bind(time,time,time+windowSeconds,account,journal,revision,time,answerLimit).first()
       if(!reserved)return reply({error:'cooldown',retryAt:row.cooldown>time?row.cooldown:time+windowSeconds},429)
-      const hash=await box.answer(answer,question.salt)
-      if(!await box.verify(question.check,'answer verifier',hash))return reply({error:'answer'},422)
+      if(!await matches(box,question,answer))return reply({error:'answer'},422)
       const capability=random(32)
       const proof=await box.sign('capability',origin,session,account,journal,revision,capability)
-      const issued=await read(`UPDATE password_recovery SET capability=?, expires=?
+      // The right answer is known now, so an older check can move to the new form.
+      if(!question.folded)Object.assign(question,await verifier(box,answer))
+      const issued=await read(`UPDATE password_recovery SET capability=?, expires=?, questions=?
         WHERE account=? AND version=? AND revision=? RETURNING revision`)
-        .bind(proof,time+90,account,journal,revision).first()
+        .bind(proof,time+90,JSON.stringify(questions),account,journal,revision).first()
       return issued?reply({capability}):conflict()
     }
 

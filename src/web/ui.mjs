@@ -1,4 +1,4 @@
-import {nutrients as N,categories} from './nutrients.mjs'
+import {nutrients as N,categories,takesRange} from './nutrients.mjs'
 export const $ = s => document.querySelector(s)
 export const icon=(name,size=19)=>`<svg width="${size}" height="${size}" aria-hidden="true"><use href="/icons.svg#${name}"/></svg>`
 export const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
@@ -12,6 +12,9 @@ export const addDays=(date,n)=>new Date(Date.parse(date)+86400000*n).toISOString
 export const dayName=date=>['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][new Date(date).getUTCDay()]
 const monthFormat=new Intl.DateTimeFormat('en-US',{timeZone:'UTC',month:'long',day:'numeric'})
 export const monthDay=date=>monthFormat.format(new Date(date))
+// A weekday and time are enough within the next 24 hours.
+const weekdayTime=new Intl.DateTimeFormat('en-US',{weekday:'long',hour:'numeric',minute:'2-digit'})
+export const keptUntil=at=>weekdayTime.format(at)
 export const short=date=>+date.slice(5,7)+'/'+Number(date.slice(8))
 export const groupByDay=rows=>Object.groupBy(rows,e=>e.local.slice(0,10))
 // A known zero counts. A pending estimate can add to the recorded total.
@@ -43,6 +46,8 @@ function mealNote(entry){
   }).join('\n\n')
 }
 
+// The one time zone a day's meals share, or an empty string.
+export const mealZone=rows=>rows[0]?.zone&&rows.every(e=>e.zone===rows[0].zone)?rows[0].zone:''
 export function mealRows(rows,sharedZone){
   const sharedOffsets=new Set(rows.filter(e=>e.zone===sharedZone&&e.offset).map(e=>e.offset))
   return rows.map(e=>{
@@ -52,7 +57,7 @@ export function mealRows(rows,sharedZone){
 }
 
 export function row(e,showZone=false,showOffset=true){
-  const note=mealNote(e)||(e.source==='manual'?'Manual entry':'')
+  const note=mealNote(e)||(e.source==='manual'&&!e.needsEstimate?'Manual entry':'')
   const offset=e.offset?'UTC'+e.offset:''
   const timeLabel=[e.zone,offset].filter(Boolean).join(' · ')
   const source=e.needsEstimate?'Needs estimate':e.source==='photo'?'Photo estimate':e.source==='text'?'Text estimate':''
@@ -82,31 +87,52 @@ export function readAmount(text){
 }
 const dash=/\s*(?:[-‐-―−~～〜]|\bto\b)\s*/i
 export function readTargetInput(input){
-  const {kind}=N[input.name.slice(2)]
-  if(kind!=='range'){
-    const value=readAmount(input.value)
-    return value===0&&kind!=='minimize'?undefined:value
-  }
-  if(!input.value.trim())return null
+  const key=input.name.slice(2),{kind}=N[key]
+  const value=readAmount(input.value)
+  if(value===null||kind!=='range'&&(value>0||value===0&&kind==='minimize'))return value
+  if(value!==undefined||!takesRange(key))return
   const bounds=input.value.trim().split(dash).map(readAmount)
   if(bounds.length===2&&bounds[0]>0&&bounds[1]>bounds[0])return bounds
 }
-export const rangeHint=Object.values(N).filter(n=>n.kind==='range').map(n=>n.name).join(' and ')+' take a range such as 5–10. For the others, enter the low end of your range, or the high end for a limit.'
+// A comma is the only problem. Which number was meant stays the writer's call.
+export function strayComma(text){
+  const parts=text.trim().split(dash)
+  return parts.some(part=>readAmount(part)===undefined)&&
+    parts.every(part=>readAmount(part.replaceAll(',',''))!=null)
+}
 export function targetInputError(input){
-  const {name,kind,limit}=N[input.name.slice(2)]
-  if(kind==='range')return 'Enter a range with the lower amount first, such as 5–10.'
+  const key=input.name.slice(2),{name,kind}=N[key]
   const parts=input.value.trim().split(dash)
-  if(parts.length===2&&parts.every(readAmount))return name+' takes one amount, not a range. Enter the '+(limit?'high':'low')+' end, such as '+parts[limit?1:0].trim()+'.'
-  return 'Enter one amount '+(kind==='minimize'?'of 0 or more':'above 0')+', such as 1800 or 2.5.'
+  const range=parts.length===2&&parts.every(part=>part.trim())
+  if(strayComma(input.value))return 'Leave out the comma, such as '+(kind==='range'||range&&takesRange(key)?'1000–2000.':'1800 or 2.5.')
+  if(range&&!takesRange(key)&&parts.every(readAmount))return name+' has only an upper end. Enter that amount, such as '+parts[1].trim()+'.'
+  if(kind==='range'||range&&takesRange(key))return 'Enter a range with the lower amount first, such as 5–10.'
+  return 'Enter one amount '+(kind==='minimize'?'of 0 or more':'above 0')+', such as 1800 or 2.5'+(takesRange(key)?', or a range such as 90–120.':'.')
 }
 // Show the problem beside the field and announce it with the field.
+// An error that appears when a field is left moves the page. Wait until the
+// tap that left the field has reached the button it was aimed at.
+export function afterTap(root){
+  let tapping=false,waiting=[]
+  const flush=()=>{
+    tapping=false
+    for(const run of waiting.splice(0))run()
+  }
+  root.addEventListener('pointerdown',()=>{tapping=true})
+  root.addEventListener('click',()=>setTimeout(flush,0))
+  return run=>{
+    if(!tapping)return run()
+    waiting.push(run)
+    setTimeout(flush,600)
+  }
+}
 export function markField(input,message=''){
   const box=input.closest('label')??input.parentElement
   box.querySelector('.field-error')?.remove()
   input.removeAttribute('aria-invalid')
   input.removeAttribute('aria-describedby')
   if(!message)return
-  const id='error-'+input.name
+  const id='error-'+(input.name||input.getAttribute('list'))
   input.setAttribute('aria-invalid','true')
   input.setAttribute('aria-describedby',id)
   box.insertAdjacentHTML('beforeend','<span class="field-error" id="'+id+'">'+esc(message)+'</span>')
@@ -115,9 +141,10 @@ export function fields(values,goal=false){
   const field=key=>{
     const {name,unit,reference,kind}=N[key]
     const label=goal&&targetLabels[kind]?`${name} · ${targetLabels[kind]}`:name
-    const range=goal&&kind==='range'
-    const type='type="text" autocomplete="off"'+(range?'':' inputmode="decimal"')
-    const placeholder=range?'Min–max':goal?reference??'—':'—'
+    // Phone number pads have no dash.
+    const range=goal&&takesRange(key)
+    const type='type="text" autocomplete="off"'+(goal?'':' enterkeyhint="next"')+(range?'':' inputmode="decimal"')
+    const placeholder=goal?kind==='range'?'Min–max':reference??'—':'—'
     return `<label>${label}<span class="number"><input name="n.${key}" ${type} placeholder="${placeholder}" value="${esc(targetInputValue(values[key]))}"><small>${unit}</small></span></label>`
   }
   const top=['kcal','protein','carbs','fat','fiber','sodium']

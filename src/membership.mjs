@@ -32,7 +32,8 @@ export function membership(cloud,info,send=fetch){
       response=await pending
     }catch{throw Error('Membership service unavailable. Check your connection before retrying.')}
     if(!cloud.available())throw Error('Account disconnected.')
-    const result=await response.json()
+    // An empty or cut-off reply must never show a raw parser message.
+    const result=await response.json().catch(()=>null)
     if(action==='estimate'){
       const tokens=normalizeUsage(result?.tokenUsage)
       delete result?.tokenUsage
@@ -40,7 +41,8 @@ export function membership(cloud,info,send=fetch){
       if(response.status===422&&input.allowRepair===true&&bounded(result?.repairText))
         throw malformed(result.repairText)
     }
-    if(!response.ok)throw Error(result.error||'Unable to check VIP membership.')
+    if(!response.ok||!result)throw Error(result?.error||(action==='redeem'?'This code could not be checked. Check it for typos, then try again.':
+      action==='estimate'?'The VIP service sent no usable reply. Check Usage & cost before retrying.':'Unable to check VIP membership.'))
     return result
   }
   async function status(){
@@ -55,9 +57,9 @@ export function membership(cloud,info,send=fetch){
       if(!managed.ready())throw Error('Reconnect your invited Google account.')
       return streamChat(send,cloud.grant()?.ticket,input,options,'vip')
     },ready:()=>state.active&&cloud.available(),usage:()=>usage,
-    async run({model,effort,description,images,meal,references,guidanceMode,afterPhotos,targets,goal,summary,prompt,includeProfile,weeklyFoods,reformat},{onUsage,onDispatch,allowRepair}={}){
+    async run({model,effort,description,images,meal,references,guidanceMode,afterPhotos,targets,targetRanges,goal,summary,prompt,includeProfile,weeklyFoods,reformat},{onUsage,onDispatch,allowRepair}={}){
       if(!state.active)throw Error('Reconnect your invited Google account.')
-      const result=await request('estimate',{model,effort,allTargets:targets,description,images,meal,guidanceMode,afterPhotos,targets,goal,summary,prompt,includeProfile,weeklyFoods,reformat,
+      const result=await request('estimate',{model,effort,allTargets:targets,description,images,meal,guidanceMode,afterPhotos,targets,targetRanges,goal,summary,prompt,includeProfile,weeklyFoods,reformat,
         references:!targets&&!summary&&!reformat&&references?.length?mealReferences(references):undefined,
         allowRepair:allowRepair||undefined},onUsage,onDispatch)
       usage=result.usage||''

@@ -11,8 +11,15 @@
 #welcome label,#options label{text-align:left;display:block;font-weight:600;margin-top:12px}
 #welcome .hint,#options .hint{font-size:13px;color:var(--muted);line-height:1.45;margin:8px 0}
 #options .row{display:flex;gap:12px;flex-wrap:wrap}
+#onlyHere:not(:empty),#loginNotice:not(:empty){margin:8px 0;padding:12px;border-radius:12px;background:var(--warn-bg);color:var(--caution)}
 #options .wide{width:100%;margin-top:15px}
 #budgetNotice:not([hidden]),#archiveWarning:not([hidden]),#message:not(:empty){padding:12px;background:var(--warn-bg);color:var(--caution);text-align:center}
+#copyLost,#driveLost{width:min(1136px,91%);margin:16px auto 0;padding:clamp(12px,2.5vw,22px);border:1px solid var(--warn-line);
+  border-radius:18px;background:var(--warn-bg)}
+#copyLostText,#driveLostText{color:var(--caution);font-weight:600}
+#copyLostHint,#driveLostHint{margin:8px 0 12px}
+#copyLost button,#driveLost button{min-height:44px}
+#copyLost .error,#driveLost .error{color:var(--danger)}
 #conflicts button{padding:8px;margin:auto;overflow-wrap:anywhere;max-width:100%}
 #conflicts .meal-conflict{width:min(1136px,91%);margin:16px auto 0;padding:clamp(12px,2.5vw,22px);
   border:1px solid var(--warn-line);border-radius:18px;background:var(--warn-bg);overflow-wrap:anywhere}
@@ -28,6 +35,8 @@
 .meal-conflict-version dd{margin:0;white-space:pre-wrap}
 .meal-conflict-differences{margin-top:12px;padding:8px 10px;border-inline-start:3px solid var(--amber);background:var(--warn-bg)}
 #options .error,#welcome .error{color:var(--danger)}
+#apiKeyError{margin:6px 0}
+#apiKeyError:empty{display:none}
 #welcome select,#options select{width:100%;margin-top:5px}
 #welcome .hint:empty,#options .hint:empty{display:none}
 #installLink{margin:14px auto 0}
@@ -71,6 +80,7 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
 .trust,#welcome label.trust{display:flex;align-items:center;gap:9px;cursor:pointer}
 .trust input[type=checkbox]{margin:0;width:18px;height:18px;accent-color:var(--green);flex:none}
 #setupIntro,#driveReport,.goal-preview{background:var(--pale);padding:13px 15px;border-radius:14px;margin:12px 0;color:var(--green);line-height:1.55}
+#driveReport.failed{background:var(--warn-bg);color:var(--caution)}
 .goal-preview{max-height:25vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
 #driveReport button{margin-top:9px}
 #driveProof{font-weight:600}
@@ -100,6 +110,7 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
 @media(max-width:540px){.draft-amount{display:grid;gap:2px;text-align:right}.draft-amount small{width:auto;margin-right:7px}}
 @media(max-width:380px){.tools{gap:5px}.wrap .brand{--name:93px}}
 
+#journalOwner{font-weight:600;overflow-wrap:anywhere}
 #switchHome,#previousHome,#switchAccount{margin:10px auto 0;padding:9px 12px;font-weight:600}
 #settingsStatus,#linkStatus{overflow-wrap:anywhere}
 #updateBanner,#updateNotice{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px 12px;
@@ -122,7 +133,8 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
 #protect .hint{font-size:14px;line-height:1.5;color:var(--muted);margin:10px 0}
 #protect input[type=password]{width:100%;font-size:16px;margin-top:6px}
 #protect .wide{margin-top:14px;width:100%}
-#protect .error{color:var(--danger)}
+#protect :is(.error,.field-error){color:var(--danger)}
+#protect .field-error:empty{display:none}
 #protect .caption{align-items:center;gap:10px}
 #protect .caption h2{font-size:20px}
 #options #restoreIntro{background:var(--pale);border-radius:12px;padding:12px 14px;color:var(--green)}
@@ -186,6 +198,11 @@ dialog#feedback{width:min(480px,94vw)}
 
 #autoStatus:not([hidden]){padding:10px 14px;background:var(--pale);color:var(--green);border-radius:12px;margin-bottom:16px}
 #autoNotice{max-width:min(420px,92vw)}
+#autoNotice p{margin:10px 0}
+#autoNotice .primary{margin-top:6px}
+#autoNotice summary{min-height:44px;font-size:14px;font-weight:600;color:var(--green);cursor:pointer}
+#autoOffer:not([hidden]){display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px;margin-bottom:16px}
+#autoOffer p{flex:1 1 220px;margin:0}
 #autoNotice label.trust,.report-settings [data-remember-choice] label.trust{min-height:44px;font-size:14px}
 #autoRemember .hint,.report-settings [data-remember-choice] .hint{margin:0 0 10px;padding-left:27px}
 #autoNotice .link{display:block;margin:12px auto 0}
@@ -246,17 +263,19 @@ html.covered{overflow:hidden}
 #enrollRecovery:disabled .icon:last-child{visibility:hidden}
 #recoveryStatus{margin-left:auto;color:var(--muted);font-size:13px;font-weight:500;text-align:right}
 #enrollRecovery .icon:last-child{margin-left:0}
-#privacyPanel #maximumStatus{margin:0 0 4px}
+#privacyPanel :is(#maximumStatus,#maximumError){margin:0 0 4px}
+#privacyPanel #maximumError{padding-left:27px}
+#maximumError:empty{display:none}
 #privacyPanel #maximumScope{margin-top:0;padding-left:27px}
 #privacyPanel>section[aria-label="Maximum Privacy"]{padding-top:4px}
 .privacy-links button:hover,#dataRoutes summary:hover{color:var(--ink);background:var(--pale)}
 .privacy-links .icon{flex:none}
 .privacy-links .icon:last-child{margin-left:auto;width:16px}
-#settingsBody :is(#deletePersonalData,#deleteAccount){color:var(--danger)}
+#settingsBody :is(#deletePersonalData,#deleteBrowserCopy,#deleteAccount){color:var(--danger)}
 #deletionPending{margin-top:12px}
 #dataDeletion{max-width:540px;overflow-wrap:anywhere}
-#dataDeletion p{line-height:1.5}
-#dataDeletion .hint{font-size:14px;color:var(--muted)}
+#dataDeletion p{font-size:15px;line-height:1.5;margin:10px 0}
+#dataDeletion .hint{color:var(--muted)}
 #dataDeletion .row{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:10px;margin-top:20px}
 #dataDeletion button{min-height:44px;white-space:normal}
 #dataDeletion .danger,#protectNext.danger{background:var(--danger-fill);border-color:var(--danger-fill);color:var(--on-fill)}
@@ -330,6 +349,7 @@ html.covered{overflow:hidden}
 #options #modelSettings label{margin-top:0}
 #modelSettings .pair{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);align-items:end;gap:12px}
 #settingsBody #checkResult:not(:empty){margin-top:10px}
+#settingsBody #checkResult.error{color:var(--danger)}
 #settingsBody #modelSettings{padding-top:16px}
 #options #checkBox:not([hidden]){margin-bottom:10px}
 #settingsBody #foodModel{margin-top:20px;border-top:1px solid var(--line);padding-top:16px;color:var(--ink);font-weight:600}
@@ -345,6 +365,8 @@ html.covered{overflow:hidden}
 #settingsBody #processingStatus:not(:empty){background:var(--dialog-bg);border-radius:12px;padding:10px 12px;margin:8px 0 14px}
 #aiSettings>:is(#editKey,#forget,#forgetDeviceKey,#forgetDriveKey){width:100%;margin-top:12px}
 #settingsBody #forget{color:var(--danger)}
+#aiReason:empty{display:none}
+#aiReason{margin:0 0 18px;padding:11px 14px;border-radius:12px;background:var(--pale);color:var(--green);font-size:14px;line-height:1.5}
 #setupIntro{margin:0 0 18px;padding-bottom:6px}
 #setupIntro p{color:inherit;font-size:14px;line-height:1.5}
 #keyHelp p+p{margin-top:8px}
@@ -469,6 +491,8 @@ dialog.ai-review[open]{display:flex;flex-direction:column;padding:0;overflow:hid
 #appUpdates #updateResult{color:var(--green)}
 #appUpdates #updateResult.error{color:var(--danger)}
 #appUpdates #updateResult:empty{display:none}
+#installContent #reloadRefused{color:var(--danger)}
+#reloadRefused:empty{display:none}
 #installContent #instructions{border-top:1px solid var(--line);margin-top:12px}
 
 dialog.drive-destination{width:min(92vw,440px);max-height:90dvh;padding:clamp(18px,5vw,26px);border:1px solid var(--line);border-radius:20px;background:var(--surface);color:var(--ink);overflow-wrap:anywhere}

@@ -2,6 +2,7 @@ import {drawerControls} from './chat-model.mjs'
 import {esc,icon} from './web/ui.mjs'
 import {defaults,noContext,periods,includesToday,sharedJournal,priorTurns} from './chat-context.mjs'
 import {retain} from './chat-merge.mjs'
+import {textSearch} from './text-search.mjs'
 import {maxContext} from './chat-limits.mjs'
 
 const rangeDate=new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',timeZone:'UTC'})
@@ -18,6 +19,13 @@ export function chatDate(chat,now=new Date()){
   if(date.toDateString()===now.toDateString())return 'Today, '+chatTimes.format(date)
   if(date.toDateString()===yesterday.toDateString())return 'Yesterday, '+chatTimes.format(date)
   return (date.getFullYear()===now.getFullYear()?chatDays:chatYears).format(date)
+}
+// The same day as local text, which the search reads.
+function chatStamp(chat){
+  const at=chat.turns?.at(-1)?.at
+  if(!(at>1e12))return ''
+  const date=new Date(at),two=n=>String(n).padStart(2,'0')
+  return `${date.getFullYear()}-${two(date.getMonth()+1)}-${two(date.getDate())}T${two(date.getHours())}:${two(date.getMinutes())}`
 }
 function dateLine(chat){
   const date=chatDate(chat)
@@ -190,7 +198,7 @@ export function contextDialog(dialog,chat,read,apply,canRemember){
   set(choice)
 }
 
-export function historyDialog(dialog,history,save,select,{drive,local,status}){
+export function historyDialog(dialog,history,save,select,{drive,local,status,opened}){
   const {chats,limit}=history
   const find=open(dialog,'Chat history',`${drawerControls}<p class="history-state" role="status">${esc(status)}</p>
     <form>
@@ -200,14 +208,14 @@ export function historyDialog(dialog,history,save,select,{drive,local,status}){
       <label>Save conversations<select name="policy"><option value="last">Keep latest</option><option value="all">Keep all</option><option value="off">Don’t save</option></select></label>
       <label>Count<input type="number" name="count" min="0" step="1" required></label>
       <button class="outline">Save</button></div>
-    <p>Set the count to 0 to turn off saving. Chats over the limit are deleted, oldest first.</p></form>
+    <p class="chat-limit-note">Chats over the limit are deleted, oldest first.</p></form>
     <p role="alert" class="chat-error"></p>
     ${select&&chats.length>5?`<label class="search">${icon('Search')}<input type="search" placeholder="Search chats" aria-label="Search chats"></label>
     <p class="chat-none" role="status"></p>`:''}
     <div class="chat-list">${!select?'':chats.map((c,i)=>`<div class="chat-row">
       <button class="chat-title" data-index="${i}"><span>${esc(c.title)}${dateLine(c)}</span></button>
-      <button class="ib" data-rename="${i}" aria-label="Rename conversation">${icon('Pencil',16)}</button>
-      <button class="ib" data-remove="${i}" aria-label="Delete conversation">${icon('Trash2',16)}</button></div>`).join('')||'<p>No saved chats.</p>'}</div>
+      <button class="ib" data-rename="${i}" aria-label="Rename ${esc(c.title)}">${icon('Pencil',16)}</button>
+      <button class="ib" data-remove="${i}" aria-label="Delete ${esc(c.title)}">${icon('Trash2',16)}</button></div>`).join('')||'<p>No saved chats.</p>'}</div>
     ${select&&chats.length?'<button class="link clear-history">Clear all conversations</button>':''}`)
   const form=find('form'),{policy,count}=form.elements
   form.oninput=()=>{form.dataset.edited='true'}
@@ -217,7 +225,7 @@ export function historyDialog(dialog,history,save,select,{drive,local,status}){
   }
   policy.value=limit==='all'?'all':limit?'last':'off'
   count.value=Number.isInteger(limit)&&limit?limit:5
-  policy.onchange=()=>{count.disabled=count.parentElement.hidden=policy.value!=='last'}
+  policy.onchange=()=>{count.disabled=count.parentElement.hidden=find('.chat-limit-note').hidden=policy.value!=='last'}
   policy.onchange()
   const report=e=>find('.chat-error').textContent=e.message
   async function commit(next){
@@ -236,8 +244,8 @@ export function historyDialog(dialog,history,save,select,{drive,local,status}){
   }
   if(!select)return
   if(chats.length>5)find('.search input').oninput=e=>{
-    const words=e.target.value.trim().toLowerCase()
-    const found=chats.map(c=>[c.title,...c.turns.flatMap(t=>[t.text,t.answer])].join('\n').toLowerCase().includes(words))
+    const matches=textSearch(e.target.value)
+    const found=chats.map(c=>!matches||matches([c.title,...c.turns.flatMap(t=>[t.text,t.answer])].join('\n'),chatStamp(c)))
     dialog.querySelectorAll('.chat-list .chat-row').forEach((row,i)=>{row.hidden=!found[i]})
     find('.chat-none').textContent=found.some(Boolean)?'':'No chats match.'
   }
@@ -245,12 +253,16 @@ export function historyDialog(dialog,history,save,select,{drive,local,status}){
     const b=e.target.closest('button')
     if(!b||b.disabled)return
     const {index,rename,remove}=b.dataset
-    if(index!=null){if(select(chats[index]))dialog.close()}
+    if(index!=null){
+      if(!select(chats[index]))return
+      dialog.close() // This gives the focus back to the list button first.
+      opened?.()
+    }
     if(rename!=null){
       const title=prompt('Conversation name',chats[rename].title)?.trim().slice(0,100)
       if(title)void commit({limit,chats:chats.map(c=>c===chats[rename]?{...c,title}:c)})
     }
-    if(remove!=null&&confirm('Delete this conversation?'))void commit({limit,chats:chats.filter(c=>c!==chats[remove])})
+    if(remove!=null&&confirm('Delete “'+chats[remove].title+'”?'))void commit({limit,chats:chats.filter(c=>c!==chats[remove])})
   }
   if(chats.length)find('.clear-history').onclick=()=>{
     if(confirm('Delete all saved conversations for this journal?'))void commit({limit,chats:[]})

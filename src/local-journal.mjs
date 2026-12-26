@@ -24,7 +24,21 @@ function transaction(mode,run){
     }
   })
 }
-const blocks={
+// Every block starts with the salt of the key that sealed it.
+function sealedWith(mode,salts,visit){
+  const starts=salts.map(salt=>JSON.stringify({v:1,salt}).slice(0,-1)+',')
+  return transaction(mode,store=>{
+    const request=store.openCursor()
+    request.onsuccess=()=>{
+      const cursor=request.result
+      if(!cursor)return
+      if(typeof cursor.value==='string'&&starts.some(start=>cursor.value.startsWith(start)))visit(cursor)
+      cursor.continue()
+    }
+    return []
+  })
+}
+export const blocks={
   read:ids=>transaction('readonly',store=>ids.map(id=>store.get(id))),
   async write(rows,reused){
     const ids=await transaction('readwrite',store=>[
@@ -32,7 +46,40 @@ const blocks={
     ])
     if(ids.some(id=>!id))throw unavailable()
   },
-  remove:ids=>transaction('readwrite',store=>ids.map(id=>store.delete(id)))
+  remove:ids=>transaction('readwrite',store=>ids.map(id=>store.delete(id))),
+  async matching(salt){
+    const rows=[]
+    await sealedWith('readonly',[salt],({key,value})=>rows.push([key,value]))
+    return rows
+  },
+  removeMatching:salts=>sealedWith('readwrite',salts,cursor=>cursor.delete())
+}
+
+// Starting over cannot name the blocks of a locked journal, so it leaves their
+// salts here first. A sweep removes them once no saved journal uses the salt,
+// also after an interruption. A replacement that was never saved goes the same way.
+const sweepKey='menumoir-journal-sweep-v1'
+const marks=storage=>{
+  try{return JSON.parse(storage.getItem(sweepKey))||{}}catch{return {}}
+}
+export function markSweep(old,fresh,storage=localStorage){
+  storage.setItem(sweepKey,JSON.stringify({...marks(storage),[old]:'old',...(fresh&&{[fresh]:'new'})}))
+}
+export async function sweepBlocks(storage=localStorage,io=blocks){
+  const marked=marks(storage),salts=Object.keys(marked)
+  if(!salts.length)return
+  const saved=[]
+  for(let i=0;i<storage.length;i++){
+    const key=storage.key(i)
+    if(key.startsWith('menumoir-pwa-v1:'))saved.push(storage.getItem(key))
+  }
+  const used=salt=>saved.some(value=>value.includes(salt))
+  const unused=salts.filter(salt=>!used(salt))
+  if(unused.length)await io.removeMatching(unused)
+  // Another saved copy can share the old salt. Try again after it is gone.
+  const left=salts.filter(salt=>marked[salt]==='old'&&used(salt))
+  if(left.length)storage.setItem(sweepKey,JSON.stringify(Object.fromEntries(left.map(salt=>[salt,'old']))))
+  else storage.removeItem(sweepKey)
 }
 
 export async function openLocal(snapshot,secret,io=blocks,access){
