@@ -1,5 +1,6 @@
 // The browser owns the worker lifecycle. A newer bootstrap must keep serving
-// the selected application, even after the last client closes.
+// the selected application, even after the last client closes. It takes over
+// early only for a page that already runs the same release.
 const bootstrap=__BOOTSTRAP__
 const scope=self.registration.scope
 const absolute=path=>new URL(path,scope).href
@@ -479,6 +480,10 @@ async function command(data,source,progress){
 }
 self.addEventListener('message',event=>{
   const {source,data,ports}=event,reply=ports?.[0]
+  if(data?.type==='match-worker-v1'){
+    if(data.build===bootstrap.build)event.waitUntil(self.skipWaiting())
+    return
+  }
   if(data?.type==='refresh-access-v1'){
     // The closing page may already be gone, so its message can lack a source.
     let value

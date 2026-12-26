@@ -1025,10 +1025,12 @@ async function reopenAfterRefresh(record,stale){
   afterRefresh=null
   if(!claim)return false
   const device=record?.verifier?record:null
-  const allowed=()=>!document.hidden&&lock===lockMarker()&&!$('password').value&&!localStorage.getItem(slot+':logout')&&
+  const allowed=()=>!document.hidden&&lock===lockMarker()&&!localStorage.getItem(slot+':logout')&&
     localStorage.getItem(slot+':endAway')!=='yes'
   const access=allowed()&&await claim({slot,lock,salt:savedSalt,revision:device?.revision??null})
   if(!access||stale()||!allowed())return false
+  // The browser may have filled in the Password. It is not needed.
+  $('password').value=''
   deviceRecord=device
   driveControls()
   await task($('login'),()=>resumeTrusted(access,()=>{

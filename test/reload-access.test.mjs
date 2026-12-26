@@ -138,6 +138,38 @@ test('a refresh returns the open key once, to the same tab and journal',async t=
   }
 })
 
+test('the worker of this release takes over after an update, not one the person has not chosen',async t=>{
+  const sent=[],globals={}
+  const target=()=>{const list={};return {addEventListener:(name,fn)=>list[name]=fn,fire:name=>list[name]?.(),postMessage:data=>sent.push(data)}}
+  const registration=target(),worker=target()
+  const element=()=>new Proxy({querySelector:()=>element(),querySelectorAll:()=>[],classList:{},options:[]},{get:(o,k)=>k in o?o[k]:()=>{},set:(o,k,v)=>(o[k]=v,true)})
+  const service={controller:null,addEventListener(){},getRegistration:async()=>registration,register:async()=>registration}
+  Object.assign(globals,{navigator:{onLine:false,serviceWorker:service},window:{isSecureContext:true,addEventListener(){},location:{href:scope}},
+    document:{getElementById:element,querySelector:()=>({content:'this-build'}),addEventListener(){}}})
+  for(const [name,value] of Object.entries(globals)){
+    const original=Object.getOwnPropertyDescriptor(globalThis,name)
+    Object.defineProperty(globalThis,name,{value,configurable:true})
+    t.after(()=>original?Object.defineProperty(globalThis,name,original):delete globalThis[name])
+  }
+  const {setupUpdates}=await import('../src/updates.mjs')
+  setupUpdates(()=>{},()=>{})
+  await new Promise(resolve=>setTimeout(resolve))
+  assert.deepEqual(sent,[])
+  registration.installing=worker
+  registration.fire('updatefound')
+  worker.state='installing'
+  worker.fire('statechange')
+  assert.deepEqual(sent,[])
+  Object.assign(registration,{waiting:worker,installing:null})
+  worker.state='installed'
+  worker.fire('statechange')
+  assert.deepEqual(sent,[{type:'match-worker-v1',build:'this-build'}])
+  // One already waiting when the page opens is asked at once.
+  setupUpdates(()=>{},()=>{})
+  await new Promise(resolve=>setTimeout(resolve))
+  assert.equal(sent.length,2)
+})
+
 test('the closing page can be gone when its key arrives',async t=>{
   const {app,close,load}=await refreshing(t)
   const type=app.source.type

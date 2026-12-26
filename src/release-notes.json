@@ -318,6 +318,14 @@
       "changes": "Menumoir now locks after one minute without use, with or without Face ID. Your unsaved work is still there when you unlock. Change the minutes in Settings → Privacy & Security → Auto-lock. Refreshing the page before then keeps your journal open. Lock it at once with the lock beside the gear. Lock journal and Log out are now together at the bottom of Settings.",
       "privacy": "For a refresh, this browser holds your journal key in memory for at most one minute. It is never saved to storage or sent anywhere, and only the same tab can use it once. If the browser clears it, enter your Password as usual. Closing the page still locks your journal.",
       "cost": "No new charges and no new network requests."
+    },
+    {
+      "version": 42,
+      "displayVersion": "2.1.1",
+      "title": "Refreshing keeps your journal open",
+      "changes": "After an update, refreshing the page could still ask for your Password until every Menumoir window had been closed. The new version now takes over fully once you use it. A Password filled in by your browser no longer gets in the way either.",
+      "privacy": "Nothing new is stored or sent. Your journal key is still held only in memory for at most one minute, for a refresh of the same tab. A version you have not chosen still waits for you.",
+      "cost": "No new charges and no new network requests."
     }
   ]
 }

@@ -1,45 +1,14 @@
 {
   "evidence": {
-    "base": "5aca5658cbe82a95d24bb0d6815197e8ebb8cff0",
-    "digest": "29d0083ee73d5b526540ee19a82ea1f326ca12afef6a034061ce66c4ffdf1cef",
+    "base": "3da2cd6a7e9f8adafd7b60dcbb4e724e681d3d05",
+    "digest": "96c8526e800d5f7ed99d2722480b7e32910a0f2dbb6c159e1077818b737a719d",
     "changes": [
       {
         "path": "src/app.mjs",
         "change": "modified",
         "categories": [
-          "encryption",
           "storage",
-          "aiPromptsAndFields",
-          "defaults"
-        ]
-      },
-      {
-        "path": "src/index.html",
-        "change": "modified",
-        "categories": [
-          "storage",
-          "defaults"
-        ]
-      },
-      {
-        "path": "src/privacy-controls.mjs",
-        "change": "modified",
-        "categories": [
-          "permissions",
-          "storage",
-          "aiPromptsAndFields",
-          "defaults"
-        ]
-      },
-      {
-        "path": "src/privacy.html",
-        "change": "modified",
-        "categories": [
-          "permissions",
-          "encryption",
-          "storage",
-          "defaults",
-          "costs"
+          "aiPromptsAndFields"
         ]
       },
       {
@@ -47,59 +16,36 @@
         "change": "modified",
         "categories": [
           "storage",
-          "defaults",
           "costs",
           "release"
-        ]
-      },
-      {
-        "path": "src/reload-access.mjs",
-        "change": "modified",
-        "categories": [
-          "network",
-          "encryption",
-          "storage",
-          "defaults",
-          "costs"
         ]
       },
       {
         "path": "src/sw.js",
         "change": "modified",
         "categories": [
-          "network",
-          "permissions",
-          "encryption",
           "storage",
-          "costs",
+          "defaults",
           "release"
         ]
       },
       {
-        "path": "src/ui.css",
+        "path": "src/updates.mjs",
         "change": "modified",
         "categories": [
-          "storage"
-        ]
-      },
-      {
-        "path": "src/web/app.mjs",
-        "change": "modified",
-        "categories": [
+          "network",
           "storage",
-          "aiPromptsAndFields"
+          "defaults"
         ]
       }
     ]
   },
   "disclosure": {
-    "aiPromptsAndFields": "No prompt, field, recipient or approval changes. A running AI request continues behind the automatic lock, as it already did with device unlock. Session API keys are not carried through a refresh.",
-    "costs": "No charge, AI request or provider call is added. An approved request already running can still finish and cost money while the page is locked.",
-    "defaults": "Auto-lock is now on for every journal after one minute without use or away. It was off without device unlock and two minutes with it. A number saved earlier is kept. Ending the session when away stays off.",
-    "encryption": "The journal key passed over a refresh is a non-exportable CryptoKey. Encryption, key derivation and backups are unchanged. The page accepts the key only for the same journal, salt, lock marker and device record.",
-    "network": "No new host or request. The page and its own local service worker exchange the refresh message inside the browser.",
-    "permissions": "No Google scope or device permission changes. A refresh before the lock is due no longer asks for the Password or device unlock. Reopening a closed page still does.",
-    "release": "Version 2.1.0 is stored as 2.1 with sequence 41 and compatibility 1. A page or worker from an earlier version ignores the refresh message, so the Password is asked as before.",
-    "storage": "Session storage holds one random token between closing and loading the same tab. The service worker keeps the key in memory for at most one minute and never writes it to a cache or database. The chosen minutes stay in this browser."
+    "aiPromptsAndFields": "No prompt, field, recipient or approval changes. Reopening after a refresh sends nothing to an AI provider that a normal unlock would not send.",
+    "costs": "No charge, AI request or provider call is added. The takeover request stays between the page and the local worker.",
+    "defaults": "Auto-lock stays at one minute, and update choices keep their defaults. Refreshing works after an update without closing every window first.",
+    "network": "No new host or request. The page asks a worker that the browser has already installed to take over, inside the browser.",
+    "release": "Version 2.1.1 has sequence 42 and compatibility 1. Earlier workers ignore the takeover request, so they keep their former behavior.",
+    "storage": "No new stored value. The refresh key stays in worker memory for at most one minute, and the takeover request contains only the public build number."
   }
 }

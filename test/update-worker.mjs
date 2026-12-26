@@ -9,7 +9,7 @@ export const scope='https://example.org/preview/'
 const prefix='menumoir-pwa:'+scope+':'
 export function installation(site,{onList}={}){
   const stores=new Map(),requests=[],windows=[],notifications=[]
-  let now=Date.now(),listeners,offline=false,full=false,claimed=false
+  let now=Date.now(),listeners,offline=false,full=false,claimed=false,skipped=0
   const caches={
     async open(name){
       if(!stores.has(name))stores.set(name,new Map())
@@ -32,7 +32,7 @@ export function installation(site,{onList}={}){
   const worker={postMessage(data,ports){listeners.message({source,ports,data,waitUntil(){}})}}
   function boot(build=site){
     listeners={}
-    const self={location:new URL(scope),registration:{scope},clients:{
+    const self={skipWaiting:async()=>{skipped++},location:new URL(scope),registration:{scope},clients:{
       claim:async()=>{claimed=true},
       matchAll:async options=>{
         onList?.(windows,options)
@@ -81,5 +81,5 @@ export function installation(site,{onList}={}){
     }
   }
   return {boot,cycle,serve,send,corrupt,verifyRequests,windows,requests,stores,notifications,source,worker,
-    claimed:()=>claimed,online:value=>offline=!value,full:value=>full=value,advance:ms=>now+=ms,release:files=>site=files}
+claimed:()=>claimed,skipped:()=>skipped,online:value=>offline=!value,full:value=>full=value,advance:ms=>now+=ms,release:files=>site=files}
 }

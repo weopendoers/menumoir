@@ -134,15 +134,23 @@ test('manual avoids checks, approval requires exact revision and hash, active ta
   assert.equal(state.previous.hash,hashOf(second))
 })
 
-test('workers reject legacy key requests and never force a reload or override the active worker',async()=>{
+test('workers reject legacy key requests and never force a reload or replace the worker of another version',async()=>{
   const app=await setup()
   assert(!Object.hasOwn(first,'update-session.mjs'))
   // Only a press on Reload now may reload the page.
   const pressed=/reload\.onclick=\(\)=>\{[^}]*window\.location\.reload\(\)\s*\}/
   assert.match(first['install.mjs'],pressed)
   for(const code of ['app.mjs','sw.js','install.mjs','updates.mjs']){
-    assert.doesNotMatch(first[code].replace(pressed,''),/menumoirUpdate|prepare-update|take-update|skipWaiting|location.reload/)
+    assert.doesNotMatch(first[code].replace(pressed,''),/menumoirUpdate|prepare-update|take-update|location.reload/)
+    if(code!=='sw.js')assert.doesNotMatch(first[code],/skipWaiting/)
   }
+  // One place only, for the release that the page already runs.
+  assert.equal(first['sw.js'].split('skipWaiting').length,2)
+  const {build}=JSON.parse(first['release.txt'])
+  for(const other of [undefined,'','0'.repeat(20)])app.worker.postMessage({type:'match-worker-v1',build:other})
+  assert.equal(app.skipped(),0)
+  app.worker.postMessage({type:'match-worker-v1',build})
+  assert.equal(app.skipped(),1)
   assert.match(first['app.mjs'],/const unlocked=continued\|\|await verifyDevice\(slot,record\)/)
   for(const type of ['prepare-update','take-update']){
     app.worker.postMessage({type,id:'test',keys:{key:{extractable:false}}},[{postMessage:()=>assert.fail('unexpected key exchange')}])

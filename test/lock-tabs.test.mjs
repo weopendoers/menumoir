@@ -198,7 +198,8 @@ test('a refresh reopens the journal without a Password, unless anything changed 
   const code=section('async function reopenAfterRefresh(','async function resumeTrusted(')
   const run=async(change={})=>{
     const calls=[],values=new Map([[slot+':lock','marker']])
-    const ctx={slot,savedSalt:'salt',deviceRecord:null,document:{hidden:false},$:()=>({value:change.typed??''}),
+    const field={value:change.filled??''}
+    const ctx={slot,savedSalt:'salt',deviceRecord:null,document:{hidden:false},$:()=>field,
       localStorage:{getItem:key=>values.get(key)??null},lockMarker:()=>values.get(slot+':lock'),driveControls(){},
       task:(form,work)=>work(),
       async resumeTrusted(access,validate,verified,refreshed){validate();calls.push([access.key,verified,refreshed])},
@@ -211,14 +212,18 @@ test('a refresh reopens the journal without a Password, unless anything changed 
     runInNewContext(code+';this.run=reopenAfterRefresh',ctx)
     const result=await ctx.run(change.record,()=>!!change.stale)
     assert.equal(ctx.afterRefresh,null)
-    return {result,calls,device:ctx.deviceRecord}
+    return {result,calls,field,device:ctx.deviceRecord}
   }
   const plain=await run()
   assert.equal(plain.result,true)
   assert.deepEqual(plain.calls,[{slot,lock:'marker',salt:'salt',revision:null},['key',false,true]])
+  // A Password filled in by the browser neither blocks the refresh nor stays.
+  const filled=await run({filled:'saved by the browser'})
+  assert.equal(filled.result,true)
+  assert.equal(filled.field.value,'')
   const record={verifier:'fixture',revision:'r1'},device=await run({record})
   assert.equal(device.calls[0].revision,'r1')
   assert.equal(device.device,record)
-  for(const change of [{none:true},{refused:true},{stale:true},{typed:'P'},{lock:'other'},{set:[':logout']},{set:[':endAway']}])
+  for(const change of [{none:true},{refused:true},{stale:true},{lock:'other'},{set:[':logout']},{set:[':endAway']}])
     assert.equal((await run(change)).result,false,JSON.stringify(change))
 })

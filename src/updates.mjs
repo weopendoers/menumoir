@@ -103,7 +103,7 @@ export function setupUpdates(report,show,reloadBlocker=()=>'',manualRequired=()=
   const notice=$('updateNotice')
   const proof=$('attestProof'),list=$('attestList')
   notice.querySelector('button').onclick=()=>{notice.hidden=true}
-  let state,busy=false,refresh=false,navigating=false
+  let state,busy=false,refresh=false,navigating=false,registration
   let target=takeTarget()
   function confirmLaunch(current){
     if(!target)return
@@ -191,6 +191,20 @@ export function setupUpdates(report,show,reloadBlocker=()=>'',manualRequired=()=
       if(!planned&&previous.compatibility===current.compatibility)button(backup,'Use previous version on next launch','rollback',previous.hash)
     }
   }
+  // After an update the earlier worker stays until every window closes. Let the
+  // worker of this same release take over between update actions. It ignores
+  // the request when it belongs to a version the person has not chosen.
+  function matchWorker(){
+    if(!busy&&!navigating)registration?.waiting?.postMessage({type:'match-worker-v1',build})
+  }
+  async function watchWorker(){
+    registration=await service.getRegistration?.()
+    registration?.addEventListener('updatefound',()=>{
+      const worker=registration.installing
+      worker?.addEventListener('statechange',()=>{if(worker.state==='installed')matchWorker()})
+    })
+    matchWorker()
+  }
   function problem(message,focus=false){
     result.className='error'
     result.textContent=message
@@ -255,6 +269,7 @@ export function setupUpdates(report,show,reloadBlocker=()=>'',manualRequired=()=
       else if(focus&&!focus.isConnected&&document.activeElement===document.body)root.querySelector('button,summary')?.focus()
       busy=false
       if(refresh){refresh=false;return run('status')}
+      matchWorker()
     }
     disable(true)
     if(!background){
@@ -358,6 +373,7 @@ export function setupUpdates(report,show,reloadBlocker=()=>'',manualRequired=()=
     result.textContent=''
     if(service.controller)void sync()
   })
+  void watchWorker().catch(()=>{})
   if(service.controller)void sync()
   else{
     service.register('./sw.js',{scope:'./',updateViaCache:'none'}).then(registration=>{
