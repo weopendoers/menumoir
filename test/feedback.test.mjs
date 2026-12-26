@@ -44,6 +44,18 @@ test('both app entry pages share one feedback form and the Pages endpoint is rou
   assert.ok(JSON.parse(files['_routes.json']).include.includes('/api/feedback'))
 })
 
+test('the feedback dialog width cannot stretch the privacy heading on phones',()=>{
+  const files=bundle()
+  for(const route of ['index.html','vip/index.html']){
+    assert.match(files[route],/<dialog id="feedback"/)
+    assert.match(files[route],/href="\.\/privacy\.html#feedback"/)
+  }
+  assert.match(files['privacy.html'],/<h2 id="feedback">Feedback<\/h2>/)
+  const css=files['style.css']
+  assert.match(css,/dialog#feedback\s*\{[^}]*width:\s*min\(480px,\s*94vw\)/)
+  assert.doesNotMatch(css,/(?:^|[\s,}])#feedback\s*\{[^}]*\bwidth\s*:/)
+})
+
 test('anonymous writes stay private and a retry after lost acknowledgment is safe',async t=>{
   const {submit,database}=fixture(t)
   const item=sample()

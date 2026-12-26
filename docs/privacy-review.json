@@ -1,73 +1,12 @@
 {
   "evidence": {
-    "base": "41295b6da1c2c50b0befdb4405884117a6a445c2",
-    "digest": "bb67873b7138923a52533c604ac87f038507fa78fbedb6d6f200aaaf1f7c142f",
+    "base": "e74570ff73862c23a982a02718a19f54ede189df",
+    "digest": "80e00903f0815657aa9ae22c54516ec2c8b5f5d4ebbfbfcd5f1162d66d277fff",
     "changes": [
-      {
-        "path": "src/app.mjs",
-        "change": "modified",
-        "categories": [
-          "storage",
-          "aiPromptsAndFields",
-          "costs"
-        ]
-      },
-      {
-        "path": "src/counts.mjs",
-        "change": "added",
-        "categories": [
-          "network",
-          "permissions",
-          "storage",
-          "aiPromptsAndFields",
-          "defaults",
-          "costs"
-        ]
-      },
-      {
-        "path": "src/data-deletion-ui.mjs",
-        "change": "modified",
-        "categories": [
-          "storage",
-          "costs"
-        ]
-      },
-      {
-        "path": "src/index.html",
-        "change": "modified",
-        "categories": [
-          "permissions",
-          "encryption",
-          "storage",
-          "defaults",
-          "costs"
-        ]
-      },
-      {
-        "path": "src/journal.mjs",
-        "change": "modified",
-        "categories": [
-          "storage",
-          "aiPromptsAndFields",
-          "defaults",
-          "costs"
-        ]
-      },
-      {
-        "path": "src/privacy.html",
-        "change": "modified",
-        "categories": [
-          "permissions",
-          "storage",
-          "defaults",
-          "costs"
-        ]
-      },
       {
         "path": "src/release-notes.json",
         "change": "modified",
         "categories": [
-          "storage",
           "defaults",
           "costs",
           "release"
@@ -77,31 +16,15 @@
         "path": "src/ui.css",
         "change": "modified",
         "categories": [
-          "encryption",
-          "storage",
-          "defaults",
-          "costs"
-        ]
-      },
-      {
-        "path": "src/usage-counts.mjs",
-        "change": "added",
-        "categories": [
-          "storage",
-          "defaults",
-          "costs"
+          "other"
         ]
       }
     ]
   },
   "disclosure": {
-    "aiPromptsAndFields": "Only fixed usage labels leave the counter. They exclude meal data, photos, prompts, error details, model choices and credentials. Matching journal and activity code does not change any AI request or prompt.",
-    "costs": "Usage counts use a small amount of data when online. No AI request, VIP reservation or new user fee is involved. OpenDoers operates the collector separately and is responsible for hosting costs.",
-    "defaults": "Sharing starts off for new and existing installations. The choice covers all Menumoir journals in one browser storage area and expires after 180 days. Lock and the VIP route suppress sends. Maximum Privacy in any journal here, deletion and starting over clear consent. A user can withdraw in Privacy & Security.",
-    "encryption": "Journal encryption, local activity records and backup formats are unchanged. The new opt-in and activity markers are plain browser preferences, outside the encrypted journal. Styles and labels also refer to existing security controls.",
-    "network": "After opt-in, the unlocked main app sends generic visit, return, referral group, installation, save result and Favorites labels to /_od/count on its own origin. The POST omits credentials, URLs and referrers and rejects redirects. Cloudflare handles ordinary connection information such as IP addresses. There is no retry or offline queue.",
-    "permissions": "Sharing requires an explicit choice in Settings. No new Google scopes or device permissions are requested. The sample has no counter. Global Privacy Control, Do Not Track, testing contexts and nonproduction origins block collection.",
-    "release": "Version 1.18, sequence 37, preserves compatibility 1. Verify the separate same-origin Cloudflare Worker route, aggregate retention and log settings before rollout. The app build, sign-in flow, Pages Functions and VIP Worker keep their existing configuration.",
-    "storage": "After opt-in, od.counts.v1 holds the choice and time. A separate od.counts.days.v1 entry stores the matching consent time, last activity time, calendar markers and first-use flags. Neither record contains an identifier, syncs or enters backups. Withdrawal or the expiry check removes both records. OpenDoers retains daily totals for 90 days without individual event logs."
+    "costs": "Only the release note mentions costs. The layout fix makes no additional service requests and changes no AI billing or VIP quota behavior.",
+    "defaults": "Usage counts remain off by default and optional. The release note describes the existing choice without changing stored consent or any other setting.",
+    "other": "The feedback width now applies only to the dialog. The privacy page keeps its existing Feedback heading and bookmark without inheriting a viewport-based width. No form fields or data flows change.",
+    "release": "Menumoir 1.18.1 advances the release sequence to 38 and keeps data compatibility at 1. The update changes only presentation and release information."
   }
 }

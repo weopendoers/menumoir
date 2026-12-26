@@ -161,7 +161,7 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
 .welcome-links{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:0 20px;margin-top:6px}
 .welcome-links .link{min-height:44px;font-size:14px;color:var(--green)}
 .welcome-links .link:hover{text-decoration:underline;text-underline-offset:3px}
-#feedback{width:min(480px,94vw)}
+dialog#feedback{width:min(480px,94vw)}
 .feedback-heading{display:flex;justify-content:space-between;align-items:center;gap:12px}
 .feedback-heading h2{margin:0}
 .feedback-heading .icon{width:18px;height:18px}

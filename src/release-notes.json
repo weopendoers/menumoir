@@ -286,6 +286,14 @@
       "changes": "In Settings → Privacy & Security → Usage counts, you can help OpenDoers improve Menumoir. Sharing starts off. You can turn it off again at any time.",
       "privacy": "If enabled, the app sends broad visit, referral, install, save outcome and Favorites labels through Cloudflare. These exclude journal content and account IDs. OpenDoers keeps daily totals for 90 days. Your choice and activity markers stay in this browser for up to 180 days. Maximum Privacy turns sharing off.",
       "cost": "Sharing uses a small amount of network data and no AI credits or VIP quota."
+    },
+    {
+      "version": 38,
+      "displayVersion": "1.18.1",
+      "title": "Privacy page fits narrow screens",
+      "changes": "The Feedback heading now fits the privacy page on phones without making the page scroll sideways.",
+      "privacy": "This layout fix leaves data sharing and your privacy choices unchanged. Usage counts remain optional and off by default.",
+      "cost": "No new charges, AI requests or VIP quota use."
     }
   ]
 }
