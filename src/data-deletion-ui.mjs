@@ -4,7 +4,7 @@ const states={pending:'Waiting',working:'Deleting…',done:'Deleted',failed:'Nee
 
 function scopeText({kind,drive,vip}){
   const copies=drive?'this browser and your Menumoir files in Google Drive':'this browser'
-  const records='This permanently deletes your saved journal, chats, photos, settings, API keys and saved access from '+copies+'.'
+  const records='This permanently deletes your saved journal, chats, photos, settings, API keys and saved access from '+copies+'. Usage counts turn off for all journals in this browser. Earlier totals remain for up to 90 days.'
   if(kind==='data'){
     const membership=scopeRecovery(vip,drive)?' This also removes online Password recovery for this journal.':
       vip?' Your personal data on the OpenDoers service is also deleted. Your Menumoir account and any VIP membership stay active.':

@@ -9,6 +9,7 @@ If this journal uses Drive, confirm the switch to **This browser only**. The app
 - Logging, goals and local reports still work. Automatic AI reports, VIP routing, background recovery, paid AI repairs and Drive key sync are blocked. Existing API keys are disconnected in this tab. Browser keys stay encrypted and paused. You can remove them under **AI → Provider & model**. While this mode is on, only tab keys are available.
 - New chats are temporary and start without context. While history is paused, saved context defaults are inactive and cannot be changed. Old saved chats stay encrypted and can still be exported separately. New photos are not cached. **Photo cache** shows previous storage use and lets you clear it. Existing photos remain subject to expiry and deletion with their meal or chat.
 - AI usage records and an enabled activity log can still record metadata. Existing device trust and screen-lock choices remain unchanged.
+- [Usage counts](../src/privacy.html#usage-counts) turn off for every journal here. Disabling Maximum Privacy leaves sharing off until you opt in again.
 - App update checks switch to **Manual checks only** for all journals sharing this installation. This may cancel a queued update. You can still check manually. The browser manages the service worker independently.
 
 ## Optional paid requests

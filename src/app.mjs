@@ -40,6 +40,7 @@ import {featurePanel,modelLabel,rememberScheduleField} from './web/ai-features.m
 import {settingsNavigation} from './settings.mjs'
 import {setupFeedback} from './feedback.mjs'
 import {activityPanel} from './privacy-activity.mjs'
+import {usageCounts} from './usage-counts.mjs'
 import {receiveAccess} from './reload-access.mjs'
 import {faceIDReady,privacyControls} from './privacy-controls.mjs'
 import {deviceKey} from './device.mjs'
@@ -929,6 +930,7 @@ async function openJournal(resuming=false,recover=false,validate,{creationMateri
   seenLock=marker
   followLock() // Another tab can lock the journal while this one is opening.
   if(!keys)return
+  counts.start()
   if(merge){
     preferences('yourData')
     $('target').value='drive'
@@ -1338,6 +1340,7 @@ async function replaceLocked(next){
   check()
   // Keep the privacy choices. Everything else belonged to the locked journal.
   await purgeLocalData({root,slot,plan,replacement:built,keep:[maximumSuffix.slice(1),'ai-privacy']})
+  counts.clear()
   forgetDrive()
   metadata=null
   startScreen({skipTrust:true})
@@ -1859,6 +1862,7 @@ function clearAIConnections(){
 }
 const resumeOptions={maximumResume:'paused',maximumPhotos:'photosPaused',maximumKeys:'keysPaused'}
 function showMaximum(){
+  counts.refresh()
   const policy=maximum()
   const {enabled,invalid}=policy
   const pending=Object.values(resumeOptions).some(name=>policy[name])
@@ -2032,6 +2036,10 @@ function reloadBlocker(){return openWork(document)}
 let updateService
 try{updateService=navigator.serviceWorker}catch{}
 const updatePrivacy=protectUpdates(localStorage,root,$('updateMode'),updateService)
+const counts=usageCounts({
+  restricted:updatePrivacy.required,
+  active:()=>!!keys&&!invalidated&&!$('screenLock').open&&!pendingRemoval()&&!retired()
+})
 await updatePrivacy.verify()
 protectSchedule($('featureSettings'),protectedHere)
 protectSchedule(document.querySelector('main + dialog'),protectedHere)
@@ -2741,7 +2749,7 @@ async function reserve(report,schedule,retry){
   return granted
 }
 const meter=usageMeter({history:()=>events,save,serial:fn=>store.serial(fn),session:()=>autoSession,day:nowDay,warn:notify})
-const store=journal({history:()=>events,save,adopt:adoptSaved,scheduleRoutes,
+const store=journal({history:()=>events,save,adopt:adoptSaved,scheduleRoutes,record:counts.record,
   scheduleSaved(revision,route,remember){
     if(route)checkAIPrivacy(localStorage,slot,aiPrivacy)
     scheduleConsent(localStorage,slot).save(revision,route,remember)
@@ -3024,6 +3032,7 @@ async function confirmDeletion(kind){
         plans.push(await planLocalDeletion({root,slot:selected,keys}))
       check()
       const job=startDeletion(localStorage,{slot:profile,account:id,drive,kind,plans,localRecovery:recovery})
+      counts.clear()
       deletionGrant=cloud.grant()?.ticket||''
       return job
     }
@@ -3044,6 +3053,7 @@ function checkDeletionReply(reply,job){
   return reply
 }
 async function runDeletion(job){
+  counts.clear()
   deletionRunning=true
   try{
     if(job.phase!=='browser'&&!navigator.onLine)throw Error('Reconnect when you are ready to finish deletion.')
@@ -3119,6 +3129,7 @@ function retryDeletion(callback){
   }).catch(error=>showDeletion(job,{error:error.message}))
 }
 async function retireBrowserCopy(profile,previous,next,info){
+  counts.clear()
   const current=keys&&slot===profile?keys:null
   if(previous.segmented&&!current){
     localStorage.setItem(retiredKey(profile),String(next.grant()?.generation??0))
@@ -3137,6 +3148,7 @@ async function retireBrowserCopy(profile,previous,next,info){
   account=info.id
 }
 async function clearRetiredBrowserCopy(){
+  counts.clear()
   const old=JSON.parse(readCache())
   const secret=old?.segmented?await derive($('password').value,JSON.parse(old.blob).salt):undefined
   const plan=await planLocalDeletion({root,slot,keys:secret})

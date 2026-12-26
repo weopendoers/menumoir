@@ -66,7 +66,7 @@ export function view(events){
 }
 // Includes meals waiting for a conflict choice, even if one version deletes them.
 export const savedMeals=events=>new Set(choices(events).filter(e=>e.value?.amounts).map(e=>e.id))
-export function journal({history,save,adopt,sync,status,analyze,model,scheduleRoutes,scheduleSaved,connectedModels=()=>({...modelNames,...geminiNames}),reserve=async()=>true,checkBudget=()=>{},deferReports=()=>false}){
+export function journal({history,save,adopt,sync,status,analyze,model,scheduleRoutes,scheduleSaved,record,connectedModels=()=>({...modelNames,...geminiNames}),reserve=async()=>true,checkBudget=()=>{},deferReports=()=>false}){
   let previous,cache,index,removals,checked,archiveWarning=''
   let pickerFavorites,pickerFrequent,frequentEnd
   let profileCache
@@ -470,7 +470,10 @@ export function journal({history,save,adopt,sync,status,analyze,model,scheduleRo
         if(typeof data.favorite!=='boolean')throw Error('Choose a favorite state.')
         pickerFavorites??=favoriteMeals(history(),entries)
         const stars=pickerFavorites.byVariant.get(mealKey(meal))
-        if(data.favorite&&!stars)await save(starMeal(meal.id))
+        if(data.favorite&&!stars){
+          await save(starMeal(meal.id))
+          record?.('feature_used')
+        }
         if(!data.favorite&&stars)await save(unstarMeals(stars))
         return
       }
@@ -498,7 +501,12 @@ export function journal({history,save,adopt,sync,status,analyze,model,scheduleRo
           if(original)check(original.id===id&&original.version===version)
           changes.push(change(history(),draftKey,null))
         }
-        await save(changes)
+        try{await save(changes)}
+        catch(error){
+          record?.('workflow_failed')
+          throw error
+        }
+        record?.('workflow_complete')
         return entry.value
       }
       case 'restore':{

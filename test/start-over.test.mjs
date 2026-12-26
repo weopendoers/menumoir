@@ -11,6 +11,7 @@ import {openLocal,saveLocal} from '../src/local-journal.mjs'
 import {planLocalDeletion,purgeLocalData} from '../src/local-deletion.mjs'
 import {maximumSuffix} from '../src/maximum-privacy.mjs'
 import {recoveryPanel} from '../src/password-recovery.mjs'
+import {createCounts} from '../src/counts.mjs'
 
 const app=readFileSync(new URL('../src/app.mjs',import.meta.url),'utf8')
 const code=app.slice(app.indexOf('let checkedBackup,startingOver'),app.indexOf("$('passwordRecovery').oncancel"))
@@ -39,6 +40,7 @@ function fixture(saved={},extra={}){
   const localStorage={getItem:key=>values.get(key)??null,setItem:(key,value)=>values.set(key,value),removeItem:key=>values.delete(key)}
   const files=[],opened=[],erased=[],$=elements()
   const ctx={$,localStorage,root,slot:root,snapshot:values.get(root),keys:null,metadata:{id:'old'},busy:false,recoveryPanel,maximumSuffix,
+    counts:createCounts({product:'menumoir',allowed:()=>false},{localStorage}),
     exportBackup,planRestore,savedMeals,journalLimit,importMaterial,saveLocal,openLocal,crypto,SyntaxError,
     checkCopy(){if(ctx.snapshot!==(values.get(ctx.slot)||''))throw Error('Journal changed in another tab. Try again.')},
     retired:()=>false,pendingRemoval:()=>null,recoveryAccount:()=>extra.linked,rotationSlot:()=>root+':password-rotation:x',
@@ -115,7 +117,8 @@ test('a wrong Password, a damaged or unrelated file and no file keep the locked 
 })
 
 for(const restore of [true,false])test((restore?'restoring a backup':'starting over')+' erases only after the new Password, then opens the verified journal',async()=>{
-  const privacy=JSON.stringify({enabled:true}),f=fixture({},{[root+maximumSuffix]:privacy,[root+':recovery-offer']:'seen',[root+':device-credential:gemini']:'old key'}),{$,values}=f,before=[...values]
+  const privacy=JSON.stringify({enabled:true}),f=fixture({},{[root+maximumSuffix]:privacy,[root+':recovery-offer']:'seen',[root+':device-credential:gemini']:'old key',
+    'od.counts.v1':'enabled','od.counts.days.v1':'days'}),{$,values}=f,before=[...values]
   f.open()
   $(restore?'recoveryRestore':'recoveryFresh').onclick()
   if(restore){
@@ -140,6 +143,7 @@ for(const restore of [true,false])test((restore?'restoring a backup':'starting o
   assert.equal(content.length,restore?2:0)
   assert.deepEqual(f.opened,[content])
   assert.equal(values.get(root+maximumSuffix),privacy)
+  assert(!values.has('od.counts.v1')&&!values.has('od.counts.days.v1'))
   assert.equal(values.get(root+':device-credential:gemini'),undefined)
 })
 

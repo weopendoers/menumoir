@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {runInNewContext} from 'node:vm'
+import {createCounts} from '../src/counts.mjs'
 import {passwordRecovery,recoveryIdentity} from '../functions/lib/password-recovery.js'
 import {material,importMaterial,seal,unseal} from '../src/core.mjs'
 import {journalRecoveryProof} from '../src/recovery-proof.mjs'
@@ -31,6 +32,7 @@ async function fixture({enrolled=true}={}){
   const localStorage={getItem:key=>values.get(key)??null,setItem:(key,value)=>values.set(key,value),removeItem:key=>values.delete(key)}
   const edits=[],logins=[]
   const ctx={
+    counts:createCounts({product:'menumoir',allowed:()=>false},{localStorage}),
     db:env.PASSWORD_RECOVERY_DB,send,
     googleRecovery:null,recoveryEditor:null,openRecoveryAfterUnlock:false,canUseDevice:()=>false,
     beginRecoveryLogin:(action,mode)=>logins.push([action,mode]),
@@ -107,7 +109,10 @@ test('an unacknowledged server rotation leaves no recovery record after local de
 
 test('an unlinked local journal stays deletable offline without password verification or network access',async()=>{
   const f=await fixture({enrolled:false})
+  f.values.set('od.counts.v1','on')
+  f.values.set('od.counts.days.v1','previous activity')
   await f.remove()
+  assert(!f.values.has('od.counts.v1')&&!f.values.has('od.counts.days.v1'))
   assert.equal(f.confirmations[0].localRecovery,false)
   assert.equal(f.requests.length,0)
   assert.equal(f.jobs.length,1)

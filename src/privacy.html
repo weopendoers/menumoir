@@ -13,6 +13,7 @@
 <p><strong>Sample meals.</strong> The online sample starts from fictional meals. Edits, chat drafts and selected photos stay in page memory. The sample never opens your saved journal, connects to Drive or sends AI requests. Reload to reset it. Choose Sample → Exit sample to open the regular app.</p>
 <div class="privacy-index" role="navigation" aria-label="Privacy topics">
 <a href="#data-flow">Where data goes</a>
+<a href="#usage-counts">Usage counts</a>
 <a href="#verify">Verify the app</a>
 <a href="#device">Device access</a>
 <a href="#drive">Drive &amp; recovery</a>
@@ -40,6 +41,11 @@
 <p>To check a request, open your browser’s Network panel and inspect the destination host. Never share a network export, headers or a screenshot containing credentials. A paid test sends a fictional banana only when you select Test API.</p>
 <p>Browser code, updates and extensions can access a key while it is in use. Choose a trusted device and a restricted project key. You can also log manually without a key.</p>
 </section>
+<h2 id="usage-counts">Optional usage counts</h2>
+<p>Off by default. To help OpenDoers improve Menumoir, open <strong>Settings → Privacy &amp; Security → Usage counts</strong>. This choice applies to all Menumoir journals in this browser. It is separate from your private Data activity log and AI usage. The sample, locked journals and VIP page send no counts.</p>
+<p>When you opt in, the main app sends short labels for visits, return visits, broad referral groups, installed use, observed installs, save successes and failures, and adding favorites. The labels include first use and return milestones. The request goes to <code>/_od/count</code> on this site. It excludes journal data, photos, account and device IDs, credentials, error details, cookies and referring URLs.</p>
+<p>Cloudflare processes normal connection information including your IP address. OpenDoers keeps daily totals for 90 days, without individual event logs. Shared totals cannot be traced back to remove your contribution. Offline events are skipped.</p>
+<p>This browser stores your choice and when you made it. It keeps activity times, calendar periods and first-use markers separately, outside the journal, sync and backups. Consent expires after 180 days. The next check clears expired data. Turn off sharing here at any time to stop future counts and clear both records. Maximum Privacy, deleting personal data or replacing a locked journal also turn it off here.</p>
 <h2 id="verify">Check this build</h2>
 
 <p>Open <strong>Verify release signature</strong> in App updates &amp; offline. Choose a <a href="https://github.com/weopendoers/menumoir/blob/main/docs/verify-in-app.md" rel="noreferrer">GitHub signature bundle and matching checksums</a>. The app checks the release and saved files locally. You can also <a href="https://github.com/weopendoers/menumoir/blob/main/docs/independent-release.md" rel="noreferrer">build a fixed personal copy</a> without Drive, AI or hosted updates.</p>

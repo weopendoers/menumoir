@@ -1,158 +1,46 @@
 {
   "evidence": {
-    "base": "4f6900b6e2b5db13fb9f59681447827262aeb28e",
-    "digest": "289197ed0e35d2fc576e751d39adee5e9315c32eaa932bc9fc49fd8004e988a2",
+    "base": "41295b6da1c2c50b0befdb4405884117a6a445c2",
+    "digest": "bb67873b7138923a52533c604ac87f038507fa78fbedb6d6f200aaaf1f7c142f",
     "changes": [
-      {
-        "path": "assets/icons.svg",
-        "change": "modified",
-        "categories": [
-          "storage"
-        ]
-      },
-      {
-        "path": "src/ai-review.mjs",
-        "change": "modified",
-        "categories": [
-          "encryption",
-          "storage",
-          "aiPromptsAndFields",
-          "defaults",
-          "costs"
-        ]
-      },
-      {
-        "path": "src/api.mjs",
-        "change": "modified",
-        "categories": [
-          "aiPromptsAndFields",
-          "costs"
-        ]
-      },
       {
         "path": "src/app.mjs",
         "change": "modified",
         "categories": [
-          "permissions",
-          "encryption",
           "storage",
           "aiPromptsAndFields",
-          "defaults",
           "costs"
         ]
       },
       {
-        "path": "src/chat-context.mjs",
-        "change": "modified",
+        "path": "src/counts.mjs",
+        "change": "added",
         "categories": [
-          "storage",
-          "aiPromptsAndFields"
-        ]
-      },
-      {
-        "path": "src/chat-dialogs.mjs",
-        "change": "modified",
-        "categories": [
-          "storage",
-          "aiPromptsAndFields"
-        ]
-      },
-      {
-        "path": "src/chat-merge.mjs",
-        "change": "modified",
-        "categories": [
-          "aiPromptsAndFields",
-          "defaults"
-        ]
-      },
-      {
-        "path": "src/chat-model.mjs",
-        "change": "modified",
-        "categories": [
-          "aiPromptsAndFields",
-          "defaults",
-          "costs"
-        ]
-      },
-      {
-        "path": "src/chat-view.mjs",
-        "change": "modified",
-        "categories": [
+          "network",
           "permissions",
           "storage",
           "aiPromptsAndFields",
           "defaults",
           "costs"
-        ]
-      },
-      {
-        "path": "src/chat.css",
-        "change": "modified",
-        "categories": [
-          "permissions",
-          "aiPromptsAndFields",
-          "defaults"
-        ]
-      },
-      {
-        "path": "src/core.mjs",
-        "change": "modified",
-        "categories": [
-          "encryption",
-          "storage",
-          "defaults"
         ]
       },
       {
         "path": "src/data-deletion-ui.mjs",
         "change": "modified",
         "categories": [
-          "other"
-        ]
-      },
-      {
-        "path": "src/date-search.mjs",
-        "change": "added",
-        "categories": [
-          "defaults"
-        ]
-      },
-      {
-        "path": "src/drive.mjs",
-        "change": "modified",
-        "categories": [
-          "storage"
-        ]
-      },
-      {
-        "path": "src/gemini.mjs",
-        "change": "modified",
-        "categories": [
-          "aiPromptsAndFields"
+          "storage",
+          "costs"
         ]
       },
       {
         "path": "src/index.html",
         "change": "modified",
         "categories": [
-          "network",
+          "permissions",
           "encryption",
           "storage",
-          "aiPromptsAndFields",
           "defaults",
           "costs"
-        ],
-        "newHosts": [
-          "aistudio.google.com",
-          "platform.openai.com"
-        ]
-      },
-      {
-        "path": "src/journal-passphrase.mjs",
-        "change": "modified",
-        "categories": [
-          "storage",
-          "defaults"
         ]
       },
       {
@@ -166,72 +54,13 @@
         ]
       },
       {
-        "path": "src/local-deletion.mjs",
+        "path": "src/privacy.html",
         "change": "modified",
         "categories": [
           "permissions",
           "storage",
-          "costs"
-        ]
-      },
-      {
-        "path": "src/local-journal.mjs",
-        "change": "modified",
-        "categories": [
-          "encryption",
-          "storage",
-          "aiPromptsAndFields",
-          "defaults"
-        ]
-      },
-      {
-        "path": "src/meal-search.mjs",
-        "change": "modified",
-        "categories": [
-          "aiPromptsAndFields"
-        ]
-      },
-      {
-        "path": "src/openai.mjs",
-        "change": "modified",
-        "categories": [
-          "aiPromptsAndFields"
-        ]
-      },
-      {
-        "path": "src/password-recovery.mjs",
-        "change": "modified",
-        "categories": [
-          "encryption",
-          "storage",
-          "defaults"
-        ]
-      },
-      {
-        "path": "src/privacy-controls.mjs",
-        "change": "modified",
-        "categories": [
-          "storage",
-          "defaults"
-        ]
-      },
-      {
-        "path": "src/privacy.html",
-        "change": "modified",
-        "categories": [
-          "encryption",
-          "storage",
-          "aiPromptsAndFields",
           "defaults",
           "costs"
-        ]
-      },
-      {
-        "path": "src/protection.mjs",
-        "change": "modified",
-        "categories": [
-          "encryption",
-          "storage"
         ]
       },
       {
@@ -239,319 +68,40 @@
         "change": "modified",
         "categories": [
           "storage",
-          "aiPromptsAndFields",
           "defaults",
           "costs",
           "release"
         ]
       },
       {
-        "path": "src/reload-guard.mjs",
-        "change": "modified",
-        "categories": [
-          "other"
-        ]
-      },
-      {
-        "path": "src/sample-journal.mjs",
-        "change": "modified",
-        "categories": [
-          "storage"
-        ]
-      },
-      {
-        "path": "src/sample-settings.mjs",
-        "change": "modified",
-        "categories": [
-          "defaults"
-        ]
-      },
-      {
-        "path": "src/show-password.mjs",
-        "change": "added",
-        "categories": [
-          "encryption",
-          "storage",
-          "defaults"
-        ]
-      },
-      {
-        "path": "src/token-usage.mjs",
-        "change": "modified",
-        "categories": [
-          "aiPromptsAndFields",
-          "costs"
-        ]
-      },
-      {
         "path": "src/ui.css",
         "change": "modified",
         "categories": [
-          "network",
           "encryption",
           "storage",
           "defaults",
           "costs"
-        ],
-        "oldHosts": [
-          "www.w3.org"
         ]
       },
       {
-        "path": "src/web/ai-features.css",
-        "change": "modified",
-        "categories": [
-          "aiPromptsAndFields",
-          "defaults",
-          "costs"
-        ]
-      },
-      {
-        "path": "src/web/ai-features.mjs",
-        "change": "modified",
-        "categories": [
-          "permissions",
-          "aiPromptsAndFields",
-          "defaults",
-          "costs"
-        ]
-      },
-      {
-        "path": "src/web/app.mjs",
-        "change": "modified",
-        "categories": [
-          "permissions",
-          "storage",
-          "aiPromptsAndFields",
-          "defaults",
-          "costs"
-        ]
-      },
-      {
-        "path": "src/web/click-guard.mjs",
-        "change": "added",
-        "categories": [
-          "defaults"
-        ]
-      },
-      {
-        "path": "src/web/dialog-back.mjs",
-        "change": "added",
-        "categories": [
-          "defaults"
-        ]
-      },
-      {
-        "path": "src/web/food-guide.css",
-        "change": "modified",
-        "categories": [
-          "defaults"
-        ]
-      },
-      {
-        "path": "src/web/food-log-day.mjs",
-        "change": "modified",
-        "categories": [
-          "other"
-        ]
-      },
-      {
-        "path": "src/web/goal-draft.mjs",
-        "change": "added",
-        "categories": [
-          "storage",
-          "defaults"
-        ]
-      },
-      {
-        "path": "src/web/health-summaries.mjs",
-        "change": "modified",
-        "categories": [
-          "aiPromptsAndFields",
-          "defaults",
-          "costs"
-        ]
-      },
-      {
-        "path": "src/web/interaction.css",
-        "change": "modified",
-        "categories": [
-          "encryption"
-        ]
-      },
-      {
-        "path": "src/web/meal-check.mjs",
-        "change": "added",
-        "categories": [
-          "aiPromptsAndFields",
-          "defaults"
-        ]
-      },
-      {
-        "path": "src/web/meal-conflict.mjs",
-        "change": "modified",
-        "categories": [
-          "aiPromptsAndFields",
-          "defaults"
-        ]
-      },
-      {
-        "path": "src/web/meal-dismissal.mjs",
-        "change": "modified",
-        "categories": [
-          "aiPromptsAndFields"
-        ]
-      },
-      {
-        "path": "src/web/meal-estimate.mjs",
-        "change": "modified",
-        "categories": [
-          "aiPromptsAndFields",
-          "defaults"
-        ]
-      },
-      {
-        "path": "src/web/meal-flow.css",
-        "change": "modified",
-        "categories": [
-          "aiPromptsAndFields",
-          "defaults"
-        ]
-      },
-      {
-        "path": "src/web/meal-guidance.mjs",
-        "change": "modified",
-        "categories": [
-          "aiPromptsAndFields"
-        ]
-      },
-      {
-        "path": "src/web/meal-picker.mjs",
-        "change": "modified",
-        "categories": [
-          "aiPromptsAndFields"
-        ]
-      },
-      {
-        "path": "src/web/meal-review.mjs",
-        "change": "modified",
-        "categories": [
-          "aiPromptsAndFields",
-          "defaults"
-        ]
-      },
-      {
-        "path": "src/web/nutrient-progress.css",
-        "change": "modified",
-        "categories": [
-          "defaults"
-        ]
-      },
-      {
-        "path": "src/web/nutrient-progress.mjs",
-        "change": "modified",
-        "categories": [
-          "other"
-        ]
-      },
-      {
-        "path": "src/web/overview.mjs",
-        "change": "modified",
-        "categories": [
-          "defaults"
-        ]
-      },
-      {
-        "path": "src/web/setting-conflict.mjs",
+        "path": "src/usage-counts.mjs",
         "change": "added",
         "categories": [
           "storage",
           "defaults",
           "costs"
-        ]
-      },
-      {
-        "path": "src/web/style.css",
-        "change": "modified",
-        "categories": [
-          "network",
-          "storage",
-          "aiPromptsAndFields",
-          "defaults",
-          "costs"
-        ],
-        "newHosts": [
-          "www.w3.org"
-        ]
-      },
-      {
-        "path": "src/web/target-review.mjs",
-        "change": "modified",
-        "categories": [
-          "storage",
-          "aiPromptsAndFields",
-          "defaults",
-          "costs"
-        ]
-      },
-      {
-        "path": "src/web/time.mjs",
-        "change": "modified",
-        "categories": [
-          "storage",
-          "defaults"
-        ]
-      },
-      {
-        "path": "src/web/ui.mjs",
-        "change": "modified",
-        "categories": [
-          "defaults"
-        ]
-      },
-      {
-        "path": "src/web/usage-panel.css",
-        "change": "modified",
-        "categories": [
-          "permissions",
-          "defaults",
-          "costs"
-        ]
-      },
-      {
-        "path": "src/web/usage-panel.mjs",
-        "change": "modified",
-        "categories": [
-          "costs"
-        ]
-      },
-      {
-        "path": "src/web/yummary.css",
-        "change": "modified",
-        "categories": [
-          "defaults"
-        ]
-      },
-      {
-        "path": "src/web/zone-field.mjs",
-        "change": "added",
-        "categories": [
-          "encryption",
-          "storage",
-          "defaults"
         ]
       }
     ]
   },
   "disclosure": {
-    "aiPromptsAndFields": "The content sent to each AI provider is unchanged except when a person taps Include today’s meals, which adds today’s meals with names and notes to the open chat only. Reviews describe the recipient, content and storage in plain words. The complete request, address, instructions and response format sit under Show exactly what is sent, which starts closed.",
-    "costs": "No request starts by itself and no new paid feature is added. Daily target suggestions now need one approval, Send, instead of an introduction followed by Send. The second click of a double-click cannot approve a request. Provider charges and VIP quota rules stay the same.",
-    "defaults": "Meals stay out of new chats by default, and the five-chat limit stays. Chat now asks before that limit first removes a chat, and Keep all is a choice. A new journal opens on Overview with an optional AI card instead of the key form. Colors follow the device’s light or dark setting.",
-    "encryption": "Ciphers, key derivation and stored formats are unchanged. Unlock errors now separate a wrong Password from a record written by a newer version. A backup is decrypted and checked with its original Password before a locked browser-only journal can be replaced, and the new journal is verified first.",
-    "network": "The key setup page adds ordinary links to the OpenAI and Google key pages, which open in a new tab only when chosen. Other matched addresses are inline icon namespaces and make no request. The content security policy and service endpoints do not change.",
-    "other": "The remaining changes adjust colors, spacing, button shapes, time zone labels and the leave checks for unsaved goal text. They do not read or send additional data.",
-    "permissions": "No Google, browser or device permission is added. Locking a journal now covers every open tab in that browser. A forgotten browser-only journal can be erased while locked after a checkbox, an offered encrypted copy and a new Password. Synced journals and those with Google recovery cannot be erased this way.",
-    "release": "Version 1.17 combines fixes from two reviews and two rounds of usability tests. Data compatibility stays at 1, so 1.16 can open the same journal. The build, update signing, Pages Functions and Workers are unchanged.",
-    "storage": "The browser keeps one plain flag that the AI card was answered and a random marker that tells other tabs to lock. Neither contains journal content. Undo keeps a deleted meal and its cached photos in memory for about 15 seconds. Unsaved goal text also stays in memory only. Choosing Keep all stores more encrypted chats in Drive when chat sync is on."
+    "aiPromptsAndFields": "Only fixed usage labels leave the counter. They exclude meal data, photos, prompts, error details, model choices and credentials. Matching journal and activity code does not change any AI request or prompt.",
+    "costs": "Usage counts use a small amount of data when online. No AI request, VIP reservation or new user fee is involved. OpenDoers operates the collector separately and is responsible for hosting costs.",
+    "defaults": "Sharing starts off for new and existing installations. The choice covers all Menumoir journals in one browser storage area and expires after 180 days. Lock and the VIP route suppress sends. Maximum Privacy in any journal here, deletion and starting over clear consent. A user can withdraw in Privacy & Security.",
+    "encryption": "Journal encryption, local activity records and backup formats are unchanged. The new opt-in and activity markers are plain browser preferences, outside the encrypted journal. Styles and labels also refer to existing security controls.",
+    "network": "After opt-in, the unlocked main app sends generic visit, return, referral group, installation, save result and Favorites labels to /_od/count on its own origin. The POST omits credentials, URLs and referrers and rejects redirects. Cloudflare handles ordinary connection information such as IP addresses. There is no retry or offline queue.",
+    "permissions": "Sharing requires an explicit choice in Settings. No new Google scopes or device permissions are requested. The sample has no counter. Global Privacy Control, Do Not Track, testing contexts and nonproduction origins block collection.",
+    "release": "Version 1.18, sequence 37, preserves compatibility 1. Verify the separate same-origin Cloudflare Worker route, aggregate retention and log settings before rollout. The app build, sign-in flow, Pages Functions and VIP Worker keep their existing configuration.",
+    "storage": "After opt-in, od.counts.v1 holds the choice and time. A separate od.counts.days.v1 entry stores the matching consent time, last activity time, calendar markers and first-use flags. Neither record contains an identifier, syncs or enters backups. Withdrawal or the expiry check removes both records. OpenDoers retains daily totals for 90 days without individual event logs."
   }
 }
