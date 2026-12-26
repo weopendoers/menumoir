@@ -1,5 +1,5 @@
 import {categories,nutrients} from './nutrients.mjs'
-import {esc,icon,readTargetInput,targetInputValue} from './ui.mjs'
+import {esc,icon,readTargetInput,targetInputError,targetInputValue,markField} from './ui.mjs'
 import {modelNames,geminiNames,providerFor} from '../api.mjs'
 
 const needsVerification=({key,value,fromGoal})=>value!=null&&value!==nutrients[key].reference&&fromGoal!==true
@@ -17,8 +17,7 @@ export function targetReview(targets,goals){
       verify?'Check against your goal':'From your goal'
     const status=goals[key]!=null?'Current: '+targetInputValue(current)+' '+unit:
       changed&&reference!=null?'Reference: '+reference+' '+unit:''
-    const type=range?'type="text" placeholder="Min–max"':
-      `type="number" inputmode="decimal" min="${kind==='minimize'?0:0.000001}" step="any" placeholder="—"`
+    const type='type="text" autocomplete="off" '+(range?'placeholder="Min–max"':'inputmode="decimal" placeholder="—"')
     return {group,changed,reason,verify,html:`<div class="suggested-row">
       <label class="trust"><input type="checkbox" name="use.${key}" ${!changed?'disabled':goals[key]==null&&!verify?'checked':''}>
         <span>${title}<small>${source}${status?'<br>'+status:''}</small></span></label>
@@ -45,7 +44,7 @@ export function targetReview(targets,goals){
   </form>`
 }
 
-function bindReview({form,targets,goals,api,dialog,refresh,toast}){
+function bindReview({form,targets,goals,api,dialog,refresh,toast,track}){
   const submit=form.querySelector('[type=submit]')
   const alert=form.querySelector('[role=alert]')
   const all=form.querySelector('#allChanges')
@@ -67,6 +66,8 @@ function bindReview({form,targets,goals,api,dialog,refresh,toast}){
     alert.textContent=''
   }
   count()
+  track(()=>items.some(({input})=>input.value!==input.defaultValue),undefined,
+    {detail:'Your edits to these suggestions will be lost.'})
   form.oninput=event=>{
     if(event.target===all){
       for(const {box} of bulk)if(!box.disabled)box.checked=all.checked
@@ -74,9 +75,10 @@ function bindReview({form,targets,goals,api,dialog,refresh,toast}){
       const input=event.target,key=input.name.slice(2)
       const box=form.elements['use.'+key]
       const current=goals[key]??nutrients[key].reference
+      markField(input)
       const value=readTargetInput(input)
       const unchanged=value!=null&&targetInputValue(value)===targetInputValue(current)
-      box.disabled=!input.validity.badInput&&(!input.value.trim()||unchanged)
+      box.disabled=!input.value.trim()||unchanged
       box.checked=!box.disabled
     }
     count()
@@ -88,10 +90,11 @@ function bindReview({form,targets,goals,api,dialog,refresh,toast}){
     for(const {key,box,input} of items){
       if(!box.checked)continue
       const value=readTargetInput(input)
-      if(!input.validity.valid||value==null){
+      if(value==null){
         input.closest('details').open=true
+        markField(input,targetInputError(input))
         input.focus()
-        alert.textContent=nutrients[key].kind==='range'?'Enter a positive range such as 5–10.':'Check the amount for '+nutrients[key].name+'.'
+        alert.textContent='Check the amount for '+nutrients[key].name+'.'
         return
       }
       changes[key]=value
@@ -108,7 +111,7 @@ function bindReview({form,targets,goals,api,dialog,refresh,toast}){
   }
 }
 
-export async function suggestTargets({api,modal,dialog,aiEnabled,preferences,refresh,toast}){
+export async function suggestTargets({api,modal,dialog,aiEnabled,asksFirst,preferences,refresh,toast,track}){
   const goal=document.querySelector('#personal-goal')
   if(!goal?.value.trim()){
     goal?.focus()
@@ -121,18 +124,29 @@ export async function suggestTargets({api,modal,dialog,aiEnabled,preferences,ref
   const settings=overrides.targets||defaults
   const {goals}=await api('state?view=goal')
   const total=Object.keys(nutrients).length
-  modal('Suggest daily targets',`
+  // One review per request. The send review already names the goal, recipient
+  // and cost, so introduce the request here only when that review is skipped.
+  const waiting=`Getting suggestions for all ${total} targets…`
+  const reviewed=asksFirst('targets')
+  modal('Suggest daily targets',reviewed?`
+    <p role="status">${waiting}</p><p role="alert"></p>
+    <div class="footer"><button type="button" data-do="close">Cancel</button>
+    <button type="button" class="primary" id="requestTargets" hidden>Try again</button></div>`:`
     <p>Review all ${total} targets together. ${providerFor(settings.model)==='gemini'?'Gemini':'OpenAI'} receives this goal and standard nutrient references. Your meals and saved targets stay private.</p>
     <blockquote class="goal-preview">${esc(text)}</blockquote>
-    <p>${esc(modelNames[settings.model]||geminiNames[settings.model])} · ${esc(settings.effort)} reasoning</p>
+    <p>${esc(modelNames[settings.model]||geminiNames[settings.model])} · ${esc(settings.effort)} thinking</p>
     <p>Include specific daily amounts or ranges in your goal where needed. Review before applying. For medical needs, follow your clinician’s guidance.</p>
     <p role="alert"></p>
     <div class="footer"><button type="button" data-do="close">Cancel</button>
     <button type="button" class="primary" id="requestTargets">${icon('Sparkles')}Suggest all ${total}</button></div>`)
   const request=dialog.querySelector('#requestTargets')
-  request.onclick=async()=>{
+  const status=dialog.querySelector('[role=status]')
+  async function run(){
     request.disabled=true
-    request.textContent='Getting suggestions…'
+    if(status){
+      status.textContent=waiting
+      dialog.querySelector('[role=alert]').textContent=''
+    }else request.textContent='Getting suggestions…'
     try{
       const {note,targets}=await api('suggest-targets',{goal:text,settings})
       if(!dialog.open||!request.isConnected)return
@@ -140,13 +154,23 @@ export async function suggestTargets({api,modal,dialog,aiEnabled,preferences,ref
       modal('Review daily targets',`<p>${esc(note)}</p>`+(targets.length?targetReview(targets,goals):
         '<p>No changes suggested. Add more detail to your goal or edit targets manually.</p>'))
       const form=dialog.querySelector('#reviewTargets')
-      if(form)bindReview({form,targets,goals,api,dialog,refresh,toast})
+      if(form)bindReview({form,targets,goals,api,dialog,refresh,toast,track})
       dialog.querySelector('[data-do=close]').focus({preventScroll:true})
     }catch(err){
       if(!request.isConnected)return
+      // Canceling a paid repair is different: the first request was already sent.
+      if(reviewed&&err.name==='ReviewCanceled'&&!err.repeat){
+        dialog.close()
+        toast('Nothing was sent.')
+        return
+      }
+      if(status)status.textContent=''
+      request.hidden=false
       dialog.querySelector('[role=alert]').textContent=err.message
       request.disabled=false
       request.textContent='Try again'
     }
   }
+  request.onclick=run
+  if(reviewed)await run()
 }

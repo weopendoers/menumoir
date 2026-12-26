@@ -6,6 +6,24 @@ import {maxContext} from './chat-limits.mjs'
 
 const rangeDate=new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',timeZone:'UTC'})
 
+const chatDays=new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric'})
+const chatYears=new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',year:'numeric'})
+const chatTimes=new Intl.DateTimeFormat('en-US',{hour:'numeric',minute:'2-digit'})
+// The day of the latest message. Chats from before times were kept only have an order number.
+export function chatDate(chat,now=new Date()){
+  const at=chat.turns?.at(-1)?.at
+  if(!(at>1e12))return ''
+  const date=new Date(at),yesterday=new Date(now)
+  yesterday.setDate(now.getDate()-1)
+  if(date.toDateString()===now.toDateString())return 'Today, '+chatTimes.format(date)
+  if(date.toDateString()===yesterday.toDateString())return 'Yesterday, '+chatTimes.format(date)
+  return (date.getFullYear()===now.getFullYear()?chatDays:chatYears).format(date)
+}
+function dateLine(chat){
+  const date=chatDate(chat)
+  return date&&`<small>${esc(date)}</small>`
+}
+
 function open(dialog,title,html){
   dialog.classList.toggle('chat-drawer',title==='Chat history')
   dialog.setAttribute('aria-label',title)
@@ -18,7 +36,7 @@ function open(dialog,title,html){
 export function sharingDialog(dialog,{reason,label,context,labels,prior,photos,viewContext,send}){
   const find=open(dialog,'Review chat sharing',`<p>${esc(reason)}</p>
     <p>${esc(label)} will receive your message and ${photos} new ${photos===1?'photo':'photos'}. Charges may apply.</p>
-    <p>${esc(labels.join(' · ')||'No journal data')} · ${prior} prior ${prior===1?'turn':'turns'}${prior?' with available photos':''}.</p>
+    <p>${esc(labels.join(' · ')||'No journal data')} · ${prior?`${prior} earlier ${prior===1?'question':'questions'} with replies and available photos`:'No earlier messages'}.</p>
     ${context?`<details><summary>Preview journal data</summary><pre>${esc(JSON.stringify(JSON.parse(context),null,2))}</pre></details>`:''}
     <div class="chat-row chat-sharing-actions">
       <button type="button" class="link review-context">View Context</button>
@@ -28,6 +46,23 @@ export function sharingDialog(dialog,{reason,label,context,labels,prior,photos,v
   find('.review-context').onclick=()=>{dialog.close();viewContext()}
   find('.review-cancel').onclick=()=>dialog.close()
   find('.review-send').onclick=()=>{dialog.close();return send()}
+}
+// The conversation limit deletes chats permanently. Name them before the first removal.
+export function keepDialog(dialog,{chats,limit,synced,sending,keepAll,remove}){
+  const count=chats.length,one=count===1
+  const find=open(dialog,one?'Keep your older chat?':'Keep your older chats?',`<p>${limit?`Menumoir saves only your latest ${limit===1?'chat':limit+' chats'}.`:'Saving chats is turned off on another device.'}
+      ${sending?'Sending this message starts a new chat and permanently deletes the oldest one':`Syncing permanently deletes ${one?'this chat':'these '+count+' chats'}`}${synced?' on all your devices':''}:</p>
+    <ul class="chat-removals">${chats.map(c=>`<li>${esc(c.title)} ${dateLine(c)}</li>`).join('')}</ul>
+    <p>This applies to later chats too. Change it anytime in Chat history.</p>
+    <p role="alert" class="chat-error"></p>
+    <div class="chat-keep-actions">
+      <button type="button" class="primary keep-all">${sending?'Keep all and send':'Keep all chats'}</button>
+      <button type="button" class="outline keep-latest">${sending?'Delete oldest and send':one?'Delete this chat':'Delete '+count+' chats'}</button>
+      <button type="button" class="link keep-cancel" autofocus>${sending?'Cancel':'Decide later'}</button>
+    </div>`)
+  find('.keep-cancel').onclick=()=>dialog.close()
+  find('.keep-all').onclick=()=>{dialog.close();return keepAll()}
+  find('.keep-latest').onclick=()=>{dialog.close();return remove()}
 }
 export function photoDialog(dialog,files,camera){
   const find=open(dialog,'Photo options',`<div class="photo-actions">
@@ -53,8 +88,8 @@ export function contextDialog(dialog,chat,read,apply,canRemember){
     </div>
     <div class="meal-choices"></div>
     <label class="granularity">Include <select name="detail"><option value="true">Meal details and notes</option><option value="false">Nutrient summary only</option></select></label>
-    <label>Prior turns<input type="number" name="prior" min="0" max="40" step="1" required></label>
-    <p>0–40 turns. Available photos are sent again, up to 8 total. Choose 0 to skip earlier messages and photos.</p>
+    <label>Earlier questions and replies to include<input type="number" name="prior" min="0" max="40" step="1" required></label>
+    <p>Choose 0 to 40 from this chat. Available photos are sent again, up to 8 total. Choose 0 to skip earlier messages and photos.</p>
     <details><summary>Preview journal data</summary><pre></pre></details>
     <div class="context-defaults" ${canRemember?'':'hidden'}>
       <label><input type="checkbox" name="remember"> Save for new chats here</label>
@@ -165,10 +200,12 @@ export function historyDialog(dialog,history,save,select,{drive,local,status}){
       <label>Save conversations<select name="policy"><option value="last">Keep latest</option><option value="all">Keep all</option><option value="off">Don’t save</option></select></label>
       <label>Count<input type="number" name="count" min="0" step="1" required></label>
       <button class="outline">Save</button></div>
-    <p>Set the count to 0 to turn off saving. Reducing the limit removes older conversations.</p></form>
+    <p>Set the count to 0 to turn off saving. Chats over the limit are deleted, oldest first.</p></form>
     <p role="alert" class="chat-error"></p>
+    ${select&&chats.length>5?`<label class="search">${icon('Search')}<input type="search" placeholder="Search chats" aria-label="Search chats"></label>
+    <p class="chat-none" role="status"></p>`:''}
     <div class="chat-list">${!select?'':chats.map((c,i)=>`<div class="chat-row">
-      <button class="chat-title" data-index="${i}">${esc(c.title)}</button>
+      <button class="chat-title" data-index="${i}"><span>${esc(c.title)}${dateLine(c)}</span></button>
       <button class="ib" data-rename="${i}" aria-label="Rename conversation">${icon('Pencil',16)}</button>
       <button class="ib" data-remove="${i}" aria-label="Delete conversation">${icon('Trash2',16)}</button></div>`).join('')||'<p>No saved chats.</p>'}</div>
     ${select&&chats.length?'<button class="link clear-history">Clear all conversations</button>':''}`)
@@ -198,6 +235,12 @@ export function historyDialog(dialog,history,save,select,{drive,local,status}){
     }catch(e){report(e)}
   }
   if(!select)return
+  if(chats.length>5)find('.search input').oninput=e=>{
+    const words=e.target.value.trim().toLowerCase()
+    const found=chats.map(c=>[c.title,...c.turns.flatMap(t=>[t.text,t.answer])].join('\n').toLowerCase().includes(words))
+    dialog.querySelectorAll('.chat-list .chat-row').forEach((row,i)=>{row.hidden=!found[i]})
+    find('.chat-none').textContent=found.some(Boolean)?'':'No chats match.'
+  }
   find('.chat-list').onclick=e=>{
     const b=e.target.closest('button')
     if(!b||b.disabled)return

@@ -1,3 +1,4 @@
+import {geminiNames,modelNames} from './api.mjs'
 // Never forward provider metadata wholesale. Missing fields remain unknown,
 // including reasoning, which is already part of the output count.
 const count=n=>Number.isSafeInteger(n)&&n>=0
@@ -41,8 +42,8 @@ export function geminiUsage(u){
   return normalizeUsage({input,output,reasoning,cached,total})
 }
 
+// Token counts are on the Usage & cost screen, next to what they cost.
 export function usageLabel(model,tokens){
   if(tokens?.input==null||tokens.output==null)return ''
-  return model+' · '+tokens.input+' input tokens · '+tokens.output+' output tokens'+
-    (tokens.reasoning?' (including '+tokens.reasoning+' reasoning)':'')
+  return (modelNames[model]||geminiNames[model]||model)+' · Details in Usage & cost'
 }

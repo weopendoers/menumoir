@@ -1,6 +1,6 @@
 # AI usage and cost
 
-Open **Settings → AI → Usage & cost**. Each journal has its own monthly history. Use the arrows for previous months, choose a breakdown and expand a row for counts and the average per priced request. Request details show the time in UTC, the effective model, reasoning effort, outcome and saved rates. Monthly totals use the local calendar day when the request began. Earlier versions did not collect this history.
+Open **Settings → AI → Usage & cost**. Each journal has its own monthly history. Use the arrows for previous months, choose a breakdown and expand a row for counts and the average per priced request. Request details show the time in UTC, the effective model, thinking level, outcome and saved rates. Monthly totals use the local calendar day when the request began. Earlier versions did not collect this history.
 
 ## What gets counted
 
@@ -15,7 +15,7 @@ Open **Settings → AI → Usage & cost**. Each journal has its own monthly hist
 
 For on-demand requests, **Reformat reply** and **Retry original request** each require confirmation by default. Check **Don’t ask again** and choose **Send** to skip future reviews for that step across features. Each step can incur an extra charge or use VIP quota without another prompt. Restore either review under **Settings → AI → Review before sending**. Approved schedules can run both steps without individual reviews.
 
-1. If a completed, nonempty reply fails validation, GPT 6 Luna or Gemini 3.5 Flash-Lite at low reasoning effort receives that reply and a fixed formatting task through the same provider. The reply may contain private details. The app excludes the original prompt and images from this step. VIP repair passes the reply text through the requesting member’s browser. The usage log excludes that text.
+1. If a completed, nonempty reply fails validation, GPT 6 Luna or Gemini 3.5 Flash-Lite at low thinking level receives that reply and a fixed formatting task through the same provider. The reply may contain private details. The app excludes the original prompt and images from this step. VIP repair passes the reply text through the requesting member’s browser. The usage log excludes that text.
 2. Only an explicit unusable verdict with no result allows one retry of the full original request, including selected photos, with the original model and effort. An invalid reformatted result, timeout, missing output, provider refusal or interrupted generation stops the sequence. A scheduled report keeps its original reservation.
 
 This feature excludes Chat and API tests. Turn it off to stop further paid recovery attempts. A request already sent may still be charged.

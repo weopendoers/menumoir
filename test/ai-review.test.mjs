@@ -131,6 +131,32 @@ test('review requires its own click, escapes text and clears the dialog on cance
   assert.deepEqual(events,[{provider:'openai',feature:'meal',photos:true,context:false}])
 })
 
+test('the review leads with a plain summary and keeps the exact content in one closed section',async t=>{
+  const {doc,buttons}=mockDocument(t)
+  const input={model,effort,targets:true,goal:'More fiber please'}
+  const view=inspection(input,delivery(model,{}),{feature:'targets'})
+  const pending=reviewRequest(view)
+  const all=node=>[node.textContent??'',...node.children.flatMap(all)].join('\n')
+  const panel=doc.body.children[0].children[0]
+  const exact=panel.children.find(node=>node.children.some(child=>child.textContent==='Show exactly what is sent'))
+  assert(!exact.open)
+  assert.equal(exact,panel.children.at(-1))
+  const summary=panel.children.filter(node=>node!==exact).map(all).join('\n')
+  assert.match(summary,/To OpenAI · GPT 6\.2 Sol[\s\S]*may charge you[\s\S]*More fiber please[\s\S]*meals and saved targets stay private[\s\S]*not to store/)
+  assert.doesNotMatch(summary,/store=false|api\.openai\.com|reasoning|[{}]|0 photos/)
+  const details=all(exact)
+  for(const text of [view.prompt,view.instructions,view.destination,view.retention,model,JSON.stringify(view.schema,null,2)])
+    assert(details.includes(text))
+  assert.match(details,/store=false/)
+  const send=buttons()[1]
+  send.onclick({detail:2})
+  assert.equal(doc.body.children.length,1,'A carried-over double-click must not send')
+  send.onclick({detail:1})
+  await pending
+  const background=inspection(input,delivery(model,api),{feature:'targets'})
+  assert.match(background.storage,/OpenAI stores this request and reply.*can fail/)
+})
+
 test('direct Chat sends once without a dialog and still honors abort, guards and activity logging',async t=>{
   const {preview}=await import('./chat-preview.mjs')
   const {doc,events,buttons}=mockDocument(t)

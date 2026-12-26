@@ -1,6 +1,10 @@
 // Run with Node 24.13+ from the PWA checkout: node test/local-first-preview.mjs
 // Use a fresh PORT for a separate desktop or mobile rehearsal. Open /fixture
 // to install the fictional returning Drive journal, then unlock using Password.
+// Add chats from another device on /fixture to rehearse a first chat sync that
+// exceeds the conversation limit. The other buttons on /fixture replace the
+// journal here and in the fictional Drive with one that needs a second device or
+// a newer version. Close other tabs of the same port first.
 // Terminal commands: pause, resume, status. GET /fixture/status shows counters.
 // Run with --self-test for an in-process check without opening a listener.
 import assert from 'node:assert/strict'
@@ -13,11 +17,15 @@ import {Readable} from 'node:stream'
 import {bundle} from '../build.mjs'
 import {keepGrant,takeGrant} from '../src/accounts.mjs'
 import {defaultModel,endpoint} from '../src/api.mjs'
-import {change,importMaterial,material,openJournalFile,seal} from '../src/core.mjs'
+import {noContext} from '../src/chat-context.mjs'
+import {chatPurpose,mergeChats} from '../src/chat-merge.mjs'
+import {change,choices,importMaterial,material,openJournalFile,seal} from '../src/core.mjs'
 import {drive} from '../src/drive.mjs'
+import {savedMeals,view} from '../src/journal.mjs'
 import {openAI} from '../src/openai.mjs'
 import {protectDevice,registerDevice} from '../src/passkey.mjs'
 import {today,zone} from '../src/web/ui.mjs'
+import {situations} from './conflict-fixture.mjs'
 import {authorizedDrive,insert,listing} from './drive-fixture.mjs'
 import {authenticator} from './passkey-fixture.mjs'
 
@@ -41,6 +49,7 @@ const fixtureMeal=change([],'56f16087-a616-44c2-b2eb-756759a911ed',{
   local:today()+'T08:00',zone:zone(),amounts:{kcal:185,protein:6}
 })
 const blob=await seal([fixtureMeal],keys)
+const cases=situations(fixtureMeal,zone())
 const clientStorage=new Map([
   [root+':active',slot],
   [slot,JSON.stringify({mode:'drive',blob,account,anchor:'fixture-journal',writer})],
@@ -63,17 +72,50 @@ const files=bundle('',output=>{
 })
 const setupScript=`
   import {deviceKey} from '/device.mjs'
-  const slot=${JSON.stringify(slot)},entries=${JSON.stringify([...clientStorage])}
+  import {importMaterial} from '/core.mjs'
+  import {photoCache} from '/photo-cache.mjs'
+  const slot=${JSON.stringify(slot)},entries=${JSON.stringify([...clientStorage])},marker='fixture-situation'
   const status=document.querySelector('p[role=status]')
-  document.querySelector('button').onclick=async()=>{
-    const route=document.querySelector('select').value
+  document.querySelector('#other').onclick=async()=>{
+    const {ok}=await fetch('/fixture/other-device',{method:'POST'})
+    status.textContent=ok?'Another device now has five saved chats in the fictional Drive.':'Could not add the fictional chats.'
+  }
+  function picture(size){
+    const canvas=document.createElement('canvas'),draw=canvas.getContext('2d')
+    canvas.width=canvas.height=size
+    const circle=(color,x,y,radius)=>{
+      draw.fillStyle=color
+      draw.beginPath()
+      draw.arc(x*size,y*size,radius*size,0,7)
+      draw.fill()
+    }
+    draw.fillStyle='#d9c7a5'
+    draw.fillRect(0,0,size,size)
+    circle('#fff',.5,.5,.4)
+    circle('#e8d3a0',.5,.5,.32)
+    for(const [x,y] of [[.4,.4],[.58,.42],[.5,.6]])circle('#4b5a9b',x,y,.05)
+    return new Promise(resolve=>canvas.toBlob(blob=>resolve(new File([blob],'photo.jpg',{type:'image/jpeg'})),'image/jpeg'))
+  }
+  async function install(name){
+    const response=await fetch('/fixture/situation?name='+name,{method:'POST'})
+    if(!response.ok)throw Error()
+    const {pointer,photo}=await response.json()
+    const saved=await deviceKey(slot,'get')
+    await deviceKey(slot,'protect',${JSON.stringify(device)},saved?.revision)
+    localStorage.clear()
+    for(const [key,value] of entries)localStorage.setItem(key,key===slot?pointer:value)
+    localStorage.setItem(marker,name)
+    const cache=photoCache(slot,await importMaterial(${JSON.stringify(value)}))
+    await cache.clear()
+    if(photo&&!await cache.put('meal',photo,photo,[await picture(640)],[await picture(160)]))throw Error()
+  }
+  for(const button of document.querySelectorAll('[data-situation]'))button.onclick=async()=>{
+    const name=button.dataset.situation
     try{
-      if(!localStorage.getItem(slot)){
-        await deviceKey(slot,'protect',${JSON.stringify(device)})
-        for(const [name,value] of entries)localStorage.setItem(name,value)
-      }
-      location.assign(route)
-    }catch{status.textContent='Could not prepare the fictional journal. Use a fresh loopback port.'}
+      // Return to the plain journal as it was left. Always prepare the others again.
+      if(name!=='plain'||!localStorage.getItem(slot)||localStorage.getItem(marker)!==name)await install(name)
+      location.assign(document.querySelector('select').value)
+    }catch{status.textContent='Could not prepare the fictional journal. Close other tabs of this port or use a fresh one.'}
   }`
 const setupPage=`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Menumoir local-first rehearsal</title><h1>Menumoir local-first rehearsal</h1>
@@ -81,7 +123,9 @@ const setupPage=`<!doctype html><html lang="en"><meta charset="utf-8"><meta name
 <p>Password: <code>${password}</code></p>
 <p>OpenAI test key: <code>${personalKey}</code></p>
 <label>App entry <select><option value="/">Standard</option><option value="/vip/">VIP entry</option></select></label>
-<button type="button">Open fictional journal</button><p role="status"></p>
+<p><button type="button" data-situation="plain">Open fictional journal</button></p>
+${Object.entries(cases).map(([name,{label}])=>`<p><button type="button" data-situation="${name}">${label}</button></p>`).join('\n')}
+<button type="button" id="other">Add 5 chats from another device</button><p role="status"></p>
 <p><a href="/fixture/status" target="_blank" rel="noopener">Request counters</a></p>
 <script type="module" src="/fixture/setup.js"></script></html>`
 
@@ -91,10 +135,30 @@ function seed(id,name,role,parent,mimeType,contents='',properties={}){
   driveFiles.set(id,{id,name,version:'1',ownedByMe:true,shared:false,mimeType,parents:[parent],contents,
     appProperties:{menumoir:namespace,role,...properties}})
 }
-seed('fixture-folder','Menumoir','root','root',folderType)
-seed('fixture-backups','Backups','backups','fixture-folder',folderType)
-seed('fixture-guide','README.txt','guide','fixture-folder','text/plain')
-seed('fixture-journal','Journal.enc','journal','fixture-folder','application/json',blob,{writer})
+const sealed={plain:{local:blob,drive:blob}}
+for(const [name,{local,drive:remote,photo}] of Object.entries(cases))
+  sealed[name]={local:await seal(local,keys),drive:await seal(remote,keys),photo}
+function prepare(name){
+  const {local,drive:contents,photo}=sealed[name]
+  driveFiles.clear()
+  for(const [id,file] of authorizedDrive())driveFiles.set(id,file)
+  seed('fixture-folder','Menumoir','root','root',folderType)
+  seed('fixture-backups','Backups','backups','fixture-folder',folderType)
+  seed('fixture-guide','README.txt','guide','fixture-folder','text/plain')
+  seed('fixture-journal','Journal.enc','journal','fixture-folder','application/json',contents,{writer})
+  return {pointer:JSON.stringify({...JSON.parse(clientStorage.get(slot)),blob:local}),photo}
+}
+prepare('plain')
+async function addOtherDevice(){
+  const at=Date.now()-86400000
+  const chats=['Breakfast ideas','Reading a label','More fiber','Lunch near work','Evening snacks'].map((title,i)=>({
+    id:crypto.randomUUID(),at:at-i,title:title+' (other device)',choice:noContext(),turns:[{
+      id:crypto.randomUUID(),at:at-i,text:title+' (other device)',answer:'Fictional earlier reply.'}]}))
+  const contents=await seal(mergeChats({limit:5,chats}),keys,chatPurpose)
+  seed('fixture-other-chats','Chats-other.enc','chat','fixture-folder','application/json',contents,{writer:'fictional-other-device'})
+  // Listing metadata needs the size, as Drive reports it.
+  driveFiles.get('fixture-other-chats').size=String(Buffer.byteLength(contents))
+}
 const totals={journalRequests:0,journalStalls:0,journalReads:0,journalWrites:0,
   credentialReads:0,credentialWrites:0,plaintextKeyInDrive:0,estimates:0,chats:0,aiWhileDriveHeld:0,rejectedAI:0}
 const held=new Map()
@@ -126,13 +190,21 @@ async function serve(req,res){
   const file=path==='/'?'index.html':path==='/vip/'?'vip/index.html':path.slice(1)
   if(req.method==='GET'){
     if(path==='/fixture')return res.writeHead(200,{'Content-Type':'text/html','Cache-Control':'no-store',
-      'Content-Security-Policy':"default-src 'none'; script-src 'self'; frame-ancestors 'none'"}).end(setupPage)
+      'Content-Security-Policy':"default-src 'none'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'"}).end(setupPage)
     if(path==='/fixture/setup.js')return send(200,setupScript,'text/javascript')
     if(path==='/fixture/status')return json(200,status())
     if(Object.hasOwn(files,file)&&types[extname(file)]&&!/^connect\./.test(file))
       return send(200,files[file],types[extname(file)])
   }
   const body=await readBody(req)
+  if(path==='/fixture/other-device'&&req.method==='POST'){
+    await addOtherDevice()
+    return json(200,{added:5})
+  }
+  if(path==='/fixture/situation'&&req.method==='POST'){
+    const name=url.searchParams.get('name')
+    return Object.hasOwn(sealed,name)?json(200,prepare(name)):send(404)
+  }
   if(path==='/mock-ai'&&req.method==='POST'){
     const input=JSON.parse(body)
     const auth=req.headers.authorization==='Bearer '+personalKey
@@ -220,6 +292,44 @@ function handler(req,res){
   })
 }
 
+// Open each prepared journal as the app does, then sync it with its Drive copy.
+async function testSituations(fetchFixture){
+  const page=await (await fetchFixture('/fixture')).text()
+  const open=async name=>{
+    assert(page.includes('data-situation="'+name+'"'),name)
+    const response=await fetchFixture('/fixture/situation?name='+name,{method:'POST'})
+    assert.equal(response.status,200)
+    const {pointer,photo}=await response.json(),{blob:saved,anchor}=JSON.parse(pointer)
+    return {photo,saved,async sync(){
+      const cloud=drive(fetchFixture)
+      cloud.authorize(driveToken,3600,ticket)
+      const {events}=await openJournalFile(saved,password)
+      assert.equal(view(events).conflicts.size,0)
+      return (await cloud.sync({events,keys,writer,anchor,check:()=>{}})).events
+    }}
+  }
+  const versions=(events,kind)=>choices(events).filter(({value})=>value?.kind===kind).map(({value})=>value.data)
+  const meal=await open('meal'),meals=await meal.sync()
+  assert.equal(meal.photo,fixtureMeal.id)
+  assert.deepEqual([...view(meals).conflicts],[fixtureMeal.id])
+  assert(savedMeals(meals).has(meal.photo))
+  assert.deepEqual(choices(meals).map(({value})=>value.amounts.kcal).sort((a,b)=>a-b),[95,240])
+
+  const settings=await (await open('settings')).sync()
+  assert.equal(view(settings).conflicts.size,2)
+  assert.deepEqual(versions(settings,'goals').map(({kcal})=>kcal).sort(),[1800,2200])
+  assert.deepEqual(versions(settings,'schedule').map(({time})=>time).sort(),['07:00','21:30'])
+
+  const newer=await open('newer')
+  await assert.rejects(openJournalFile(newer.saved,password),/Update Menumoir/)
+  await assert.rejects(openJournalFile(newer.saved,password+' wrong'),/That Password is not correct/)
+
+  assert.equal((await fetchFixture('/fixture/situation?name=unknown',{method:'POST'})).status,404)
+  const plain=await open('plain')
+  assert.equal(plain.photo,undefined)
+  assert.equal(view(await plain.sync()).conflicts.size,0)
+}
+
 async function selfTest(){
   class FixtureResponse extends EventEmitter{
     writeHead(status,headers){this.status=status;this.headers=headers;return this}
@@ -261,6 +371,8 @@ async function selfTest(){
   }),opts)
   assert.deepEqual(await credentials.json(),{files:[]})
 
+  assert.equal((await fetchFixture('/fixture/other-device',{method:'POST'})).status,200)
+  assert.equal(driveFiles.get('fixture-other-chats').appProperties.role,'chat')
   const api=openAI(fetchFixture)
   api.configure(personalKey)
   const meal=await api.run({description:'Fictional apple and yogurt'})
@@ -287,7 +399,9 @@ async function selfTest(){
   reader.authorize(driveToken,3600,ticket)
   assert.deepEqual((await reader.inspect(keys,local.anchor)).events,[fixtureMeal,added])
   assert.equal(status().journalWrites,1)
-  console.log('PASS: fixture isolation, returning encrypted journal, Drive pause and resume, estimate and streamed chat.')
+  await testSituations(fetchFixture)
+  console.log('PASS: fixture isolation, returning encrypted journal, Drive pause and resume, estimate, streamed chat, '+
+    'two-device meal, two-device settings and newer record.')
 }
 
 if(process.argv.includes('--self-test'))await selfTest()

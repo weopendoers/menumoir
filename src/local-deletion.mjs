@@ -5,7 +5,7 @@ const directory='Menumoir:journal-index:v1'
 const accountId=/^[a-f0-9]{64}$/
 const blockId=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/
 const isBlockId=id=>typeof id==='string'&&blockId.test(id)
-const scopedKeys=['activity-v1','ai-privacy','ai-schedule','delay','device-change','drive-backup',
+const scopedKeys=['activity-v1','ai-offer','ai-privacy','ai-schedule','delay','device-change','drive-backup',
   'drive-key-change','endAway','grant','lock','logout','maximum-privacy','preview',
   'recovery-offer','verification']
 const scopedPrefixes=['ai-review:','device-credential:','password-recovery:','password-rotation:','yummary:']
@@ -82,9 +82,11 @@ function clearSession(session,slot){
 // This uses the same storage lock as journal commits. Call outside that lock.
 // App-owned deletion markers (for example slot+':deletion:fence') and progress
 // records are outside the explicit key list. The app owns their retention.
+// A replacement takes the slot in one write, so an interruption leaves the old
+// or the new journal. Names in keep are settings that stay with it.
 export async function purgeLocalData({root,slot,plan,storage=globalThis.localStorage,
   session=globalThis.sessionStorage,indexedDB=globalThis.indexedDB,range=globalThis.IDBKeyRange,
-  locks=globalThis.navigator?.locks}){
+  locks=globalThis.navigator?.locks,replacement,keep=[]}){
   checkSlot(root,slot)
   if(plan?.slot!==slot||plan.hash!==null&&(typeof plan.hash!=='string'||!accountId.test(plan.hash))||
     !Array.isArray(plan.blocks)||plan.blocks.some(id=>!isBlockId(id)))throw unavailable()
@@ -107,6 +109,9 @@ export async function purgeLocalData({root,slot,plan,storage=globalThis.localSto
     if(results.some(result=>result.status==='rejected'))throw unavailable()
     if(storage.getItem(slot)!==snapshot)throw changed()
 
+    // Fails without changing any setting when browser storage is full.
+    if(replacement)try{storage.setItem(slot,replacement)}
+    catch{throw Error('Browser storage is full. The locked journal is still here, but its saved chats and photos were removed.')}
     try{
       clearSession(session,slot)
       const settings=[]
@@ -114,7 +119,8 @@ export async function purgeLocalData({root,slot,plan,storage=globalThis.localSto
         const key=storage.key(i)
         if(key&&scopedPrefixes.some(prefix=>key.startsWith(slot+':'+prefix)))settings.push(key)
       }
-      for(const key of [...settings,...scopedKeys.map(name=>slot+':'+name)])storage.removeItem(key)
+      for(const key of [...settings,...scopedKeys.filter(name=>!keep.includes(name)).map(name=>slot+':'+name)])storage.removeItem(key)
+      if(replacement)return
       for(const name of ['active','return']){
         const pointer=root+':'+name
         if(storage.getItem(pointer)===slot)storage.removeItem(pointer)

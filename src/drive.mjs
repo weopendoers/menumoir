@@ -1,4 +1,4 @@
-import {chatPurpose,mergeChats} from './chat-merge.mjs'
+import {chatPurpose,mergeChats,overLimit} from './chat-merge.mjs'
 import {driveNames,visibleDrive} from './drive-folder.mjs'
 import {parseAccess,openAccess,accessFromMaterial,openReplica,prepareAccess} from './protection.mjs'
 import {material,importMaterial} from './core.mjs'
@@ -317,7 +317,7 @@ function scopedDrive(request,renew,driveGeneration,chooseParent){
     }
     return layout.chats
   }
-  async function syncChats({keys,writer,anchor,folder,history,check}){
+  async function syncChats({keys,writer,anchor,folder,history,check,approveRemoval}){
     const {layout,files}=await inventory()
     if(!anchor||!writer||!folder||layout.root?.id!==folder||!files.some(f=>f.id===anchor))
       throw Error('Sync the original Drive journal before syncing chats.')
@@ -339,6 +339,8 @@ function scopedDrive(request,renew,driveGeneration,chooseParent){
       if(f.appProperties.writer===writer)own={id:f.id,etag:cached.etag,value}
     }
     const merged=mergeChats(history,...remote)
+    // The upload makes these removals permanent on every device. Ask first.
+    approveRemoval?.(overLimit(merged,history,...remote),{limit:merged.limit,changed:merged.changed,settled:!!own?.value.changed})
     const serialized=JSON.stringify(merged)
     const same=value=>JSON.stringify(value)===serialized
     // A read-only device needs no file. Refresh this writer's copy after

@@ -37,7 +37,7 @@ test('feature models follow defaults until overridden, round-trip encrypted and 
   await a.api('meal-mode',{previous:'balanced',mode:'detailed'})
   await assert.rejects(a.api('ai-features',{previous:original,overrides:{food:null}}),{status:409})
   await assert.rejects(a.select({unknown:food}),/Unknown AI feature/)
-  await assert.rejects(a.select({food:{...food,effort:'random'}}),/effort/)
+  await assert.rejects(a.select({food:{...food,effort:'random'}}),/thinking level/)
   assert.equal(a.history().length,2)
   const pass='Synthetic test passphrase'
   const encrypted=await seal(a.history(),await derive(pass))

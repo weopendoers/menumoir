@@ -187,7 +187,7 @@ test('two writers merge independent snapshots, edits, offline writes and deletio
 test('account changes, wrong passwords, expired authorization and corrupt data fail closed',async()=>{
   const m=mock(),a=m.client(),A=initial()
   Object.assign(A,await a.sync(A))
-  await assert.rejects(m.client().inspect(pass+' wrong'),/Cannot unlock/)
+  await assert.rejects(m.client().inspect(pass+' wrong'),/That Password is not correct/)
   const other=mock()
   await assert.rejects(other.client().sync(A),/original account/)
   assert.deepEqual(other.files,authorizedDrive())
@@ -224,12 +224,12 @@ test('dedicated API key stays out of payload, usage is visible and key removal b
   })
   ai.configure(key)
   const answer=await ai.run({description:'Test oats',secret:'journal history'})
-  assert.match(answer.usage,/410 input tokens · 222 output tokens/)
+  assert.match(answer.usage,/· Details in Usage & cost$/)
   assert.equal(answer.amounts.kcal,185)
   ai.clear()
   assert(!ai.ready())
   assert(!ai.usage())
-  await assert.rejects(ai.run({description:'Test oats'}),/dedicated project key/)
+  await assert.rejects(ai.run({description:'Test oats'}),/Add an OpenAI API key/)
 })
 
 test('two devices share encrypted keys separately from backups and propagate removal',async()=>{
@@ -420,7 +420,7 @@ test('migration verifies one visible merged copy, keeps hidden history, and sepa
   const original=files.get('legacy').contents
   files.set('unrelated',{id:'unrelated',name:'Menumoir',contents:'User file',parents:['root']})
   A.anchor='legacy'
-  await assert.rejects(a.sync({...A,pass:'incorrect passphrase'}),/Cannot unlock/)
+  await assert.rejects(a.sync({...A,pass:'incorrect passphrase'}),/That Password is not correct/)
   assert.equal(files.size,4)
   const result=await a.sync(A)
   assert(result.verified.migrated)
@@ -917,7 +917,7 @@ test('default folder moves in place after unlock, with safe retry and the same f
   root.parents=['opaque-root']
   const snapshot=[...files.values()].map(f=>[f.id,f.contents])
   const parents=()=>[...files.values()].filter(f=>f.name==='OpenDoers')
-  await assert.rejects(client().sync({...A,pass:'Incorrect example'}),/Cannot unlock/)
+  await assert.rejects(client().sync({...A,pass:'Incorrect example'}),/That Password is not correct/)
   assert.equal(parents().length,0)
   assert.equal((await client().sync(A)).verified.inOpenDoers,false)
   assert.equal(parents().length,0)

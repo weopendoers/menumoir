@@ -1,5 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {runInNewContext} from 'node:vm'
+import {change} from '../src/core.mjs'
+import {savedMeals} from '../src/journal.mjs'
 import {photoCache,prune} from '../src/photo-cache.mjs'
 import {chatPhotos} from '../src/chat-photos.mjs'
 import {priorWithPhotos} from '../src/chat-context.mjs'
@@ -130,4 +134,30 @@ test('independent cache toggles preserve a concurrent opt-out in another tab',as
   assert.deepEqual(await cache.inspect(),{meal:false,chat:false,items:[]})
   await cache.configure(true,undefined)
   assert.equal((await other.inspect()).chat,false)
+})
+
+const app=readFileSync(new URL('../src/app.mjs',import.meta.url),'utf8')
+const trim=app.slice(app.indexOf('async function trimPhotos('),app.indexOf('setInterval(()=>{if(!document.hidden)void trimPhotos()}'))
+test('photos stay while a meal has competing versions and go once the meal is deleted',async()=>{
+  const {cache}=await fixture()
+  const meal=name=>({name,notes:'',local:'2026-02-03T10:00',zone:'UTC',source:'photo',amounts:{kcal:100}})
+  const [edited,erased,gone]=['Edited twice','Edited and deleted','Deleted'].map(name=>change([],crypto.randomUUID(),meal(name)))
+  const twins=[meal('One'),meal('Two')].map(value=>change([edited],edited.id,value))
+  const removal=change([erased],erased.id,null)
+  const ctx={savedMeals,keys:{},invalidated:false,snapshot:'saved',readCache:()=>'saved',photos:()=>cache,
+    store:{serial:async run=>run()},chat:{refreshPhotos(){}},
+    events:[edited,...twins,erased,change([erased],erased.id,meal('Changed')),removal,gone,change([gone],gone.id,null)]}
+  for(const {id} of [edited,erased,gone])await cache.put('meal',id,id,[testFile])
+  const owners=async()=>(await cache.inspect()).items.map(item=>item.owner).sort()
+  runInNewContext(trim,ctx)
+  // Do not judge photos against a copy that another tab has already replaced.
+  ctx.readCache=()=>'newer'
+  await ctx.trimPhotos()
+  assert.equal((await owners()).length,3)
+  ctx.readCache=()=>'saved'
+  await ctx.trimPhotos()
+  assert.deepEqual(await owners(),[edited.id,erased.id].sort())
+  ctx.events=[...ctx.events,change(ctx.events,edited.id,twins[0].value),change(ctx.events,erased.id,null)]
+  await ctx.trimPhotos()
+  assert.deepEqual(await owners(),[edited.id])
 })

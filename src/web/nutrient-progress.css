@@ -3,7 +3,7 @@
 .metric-amount { font-size: 13px; overflow-wrap: anywhere; }
 .hero .bar, .nutrient-progress .bar { display: block; }
 .bar[data-partial] i {
-  background-image: repeating-linear-gradient(135deg, transparent 0 3px, #fff7 3px 5px);
+  background-image: repeating-linear-gradient(135deg, transparent 0 3px, var(--stripe) 3px 5px);
 }
 .secondary-progress .bar { margin-bottom: 4px; }
 .progress-difference, .progress-coverage, .secondary-progress .target-caption {
@@ -13,7 +13,7 @@
   overflow-wrap: anywhere;
 }
 .progress-difference { font-weight: 600; color: var(--ink); }
-.progress-coverage { color: #72512d; }
+.progress-coverage { color: var(--caution); }
 .energy > .progress-difference, .energy > .progress-coverage { margin-top: 4px; }
 .nutrient-progress {
   display: grid;
@@ -27,7 +27,7 @@
   text-align: left;
   overflow-wrap: anywhere;
 }
-.nutrient-progress:hover, .nutrient-progress[aria-expanded=true] { background: #f1f5ed; }
+.nutrient-progress:hover, .nutrient-progress[aria-expanded=true] { background: var(--wash); }
 .nutrient-progress[aria-expanded=true] .nutrient-row-name svg { transform: rotate(180deg); }
 .nutrient-progress .progress-value { font-weight: 650; text-align: right; }
 .nutrient-progress .bar { grid-column: 1/-1; grid-row: 3; height: 5px; margin-top: 3px; }
@@ -42,3 +42,4 @@
 @media (max-width:780px) {
   .hero .macros { padding-bottom: 0; }
 }
+.hero .target-caption { color: var(--soft) }

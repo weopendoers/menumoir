@@ -19,13 +19,13 @@
   padding: 12px 14px;
   border: 1px solid var(--line);
   border-radius: 14px;
-  background: white;
+  background: var(--surface);
   text-align: left;
 }
 .estimate-availability p { flex: 1 1 16rem; line-height: 1.45; }
 .upload .meal-photos { grid-template-columns: minmax(0, 1fr); }
 .upload .actions { align-items: stretch; margin-top: 0; }
-.meal-sharing, .upload .photo-hint { font-size: 13px; line-height: 1.5; color: #516358; }
+.meal-sharing, .upload .photo-hint { font-size: 13px; line-height: 1.5; color: var(--soft); }
 .meal-sharing { flex-basis: 100%; text-align: center; }
 @media (max-width: 600px) {
   .meal-sharing span { display: block; }
@@ -67,11 +67,13 @@
   gap: 8px;
   margin: 0 0 8px;
 }
-.meal-macros div { padding: 8px; background: white; border-radius: 10px; }
+.meal-macros div { padding: 8px; background: var(--surface); border-radius: 10px; }
 .meal-macros dt { font-size: 13px; color: var(--muted); }
 .meal-macros dd { margin: 4px 0 0; font-weight: 600; overflow-wrap: anywhere; }
 .meal-editor :is(summary, .link, .outline, .danger, .meal-assumptions button) { min-height: 44px; }
 .meal-editor .footer { flex-wrap: wrap; gap: 8px 12px; }
+/* Keep focused and new fields clear of the button bar, which can take two rows. */
+dialog:has(.meal-editor) { scroll-padding-bottom: 150px; }
 .meal-editor .footer button { min-height: 44px; padding-inline: 12px; justify-content: center; }
 .meal-editor .footer .danger,
 .meal-editor .footer .link { border: 1px solid var(--line); border-radius: 12px; }

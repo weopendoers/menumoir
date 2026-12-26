@@ -9,7 +9,7 @@ import {activeMeals,digest,receiver,replacement} from './transfer.mjs'
 import {checkMembership,manage} from './membership.mjs'
 import {exportPortable,planPortable,portableLimit} from './portable.mjs'
 import {exportBackup,planRestore} from './journal-backup.mjs'
-import {openLocal,saveLocal} from './local-journal.mjs'
+import {openLocal,sameJournal,saveLocal} from './local-journal.mjs'
 import {localCredentials,personalProviders} from './local-credentials.mjs'
 import {gemini} from './gemini.mjs'
 import {sameTab,begin,returning,exchange,requestDeletion} from './offline-auth.mjs'
@@ -27,6 +27,7 @@ import {runStructured} from './structured-run.mjs'
 import {connect} from './authorize.mjs'
 import {setupInstall} from './install.mjs'
 import {reloadReason,trackRequests} from './reload-guard.mjs'
+import {showPasswords} from './show-password.mjs'
 import {confirmPassphrase,verifyDevice,verifyDeviceMaterial} from './passkey.mjs'
 import {recoveryPanel,recoveryRequest} from './password-recovery.mjs'
 import {journalRecoveryProof} from './recovery-proof.mjs'
@@ -48,9 +49,10 @@ import {mount} from './web/app.mjs'
 import {photoCache} from './photo-cache.mjs'
 import {chatView} from './chat.mjs'
 import {rotateChats} from './chat-history.mjs'
-import {journal,view} from './journal.mjs'
+import {journal,savedMeals,view} from './journal.mjs'
 import {journalSync,journalWatch,syncRetries} from './journal-sync.mjs'
 import {mealConflict} from './web/meal-conflict.mjs'
+import {settingConflict} from './web/setting-conflict.mjs'
 import { derive, material, importMaterial, seal, unseal, historyExtends, mergeHistory, summary } from './core.mjs'
 const $=id=>document.getElementById(id)
 const icon=id=>'<svg class="icon" aria-hidden="true"><use href="#'+id+'"/></svg>'
@@ -222,7 +224,8 @@ const privacy=privacyControls({
   endWhenSafe(){
     if(busy||store.working())return false
     for(const dialog of document.querySelectorAll('dialog[open]'))dialog.close()
-    lock()
+    // Without Face ID, time away in this tab must not lock one in use.
+    lock({everywhere:!!deviceRecord})
     refresh.reset()
     return true
   },
@@ -368,7 +371,7 @@ function driveControls(){
   $('startRestore').hidden=!fresh
   $('restoreStartHint').textContent=fresh?
     'Have your encrypted journal backup (.enc) and its original Password or recovery key ready. Create a journal in this browser, then preview and merge the backup.':
-    'Open your journal, then choose Settings → Backups & export → Import backup. Use the original Password or recovery key for the backup.'
+    'Open your journal, then choose Settings → Backups & export → Import backup. Use the original Password or recovery key for the backup. If you can’t open the journal, choose Forgot password?'
   loginSecret($,!!(needsLink||create||device&&!passFallback||trusted))
   if(deviceRecord&&!device&&!needsLink)$('storageHint').textContent='Enter your Password, then restore Face ID in Privacy & Security.'
   $('open').firstChild.textContent=create?'Set a Password ':'Unlock '
@@ -487,8 +490,10 @@ $('previousHome').onclick=()=>{
   $('login').reset()
   startScreen()
 }
+showPasswords(document)
 $('lockHere').onclick=()=>{
   if(busy||store.working())return
+  if(refresh.unsavedGoal()&&!confirm('Lock the journal and discard your unsaved goal changes?'))return
   lock()
   refresh.reset()
 }
@@ -498,6 +503,11 @@ $('verifyDrive').onclick=async()=>{
 }
 $('linkDrive').onclick=()=>linkDrive($('login'))
 $('linkSettings').onclick=()=>linkDrive($('preferences'))
+// Whether the next manual request opens the send review.
+function asksFirst(feature){
+  const {model}=store.featureModel(feature),route=delivery(model,apiFor(providerFor(model)))
+  return !reviews().choice({targets:feature==='targets'},feature,undefined,route)?.skip
+}
 async function metered(api,input,feature,automatic=false,options){
   input=structuredClone(input)
   const session=autoSession,privacy=aiPrivacy,credential=api.credentialVersion?.()
@@ -596,20 +606,60 @@ function checkTab(){
   if(deletionApplies(pendingRemoval(),slot,account))throw Error('This journal is being deleted.')
   if(retired())throw Error('This browser copy belongs to a deleted journal.')
   if(aiPrivacy)checkMaximum(localStorage,slot,aiPrivacy)
-  if(snapshot!==readCache()||invalidated)throw Error('Journal changed in another tab. Lock and reopen to continue.')
+  if(invalidated||(keys?!sameJournal(snapshot,readCache()):snapshot!==readCache()))
+    throw Error('Journal changed in another tab. Lock and reopen to continue.')
+}
+// Changing the key, storage mode or Drive file needs the exact saved copy.
+function checkCopy(){
+  checkTab()
+  if(snapshot!==readCache())throw Error('Journal changed in another tab. Try again.')
+}
+const storageLock=run=>navigator.locks?navigator.locks.request(slot+':storage',run):run()
+// Call while holding the storage lock. Replace the pointer and history together,
+// so a failed save can never leave the pointer ahead of the revisions in memory.
+async function joinSaved(){
+  const active=keys,saved=readCache()
+  const copy=await openLocal(saved,active)
+  if(active!==keys)throw Error('Journal session changed.')
+  const joined=mergeHistory(copy.events,events),added=historyExtends(events,joined)
+  snapshot=saved
+  events=joined
+  return {saved:copy.events,added}
+}
+// Runs before each queued action, so edits are checked against current versions.
+async function adoptSaved(){
+  if(!keys||invalidated||snapshot===readCache())return
+  let added=false
+  try{
+    await storageLock(async()=>{
+      checkTab()
+      if(snapshot!==readCache())added=(await joinSaved()).added
+    })
+  }catch{return} // Saving repeats these checks and reports the problem.
+  if(!added)return
+  showConflicts()
+  // The other tab may close before it reaches Drive.
+  if(mode==='drive')void requestSync()
 }
 async function cache(next,newKeys=keys,target=mode,link=anchor,access){
-  checkTab()
+  const appending=keys&&newKeys===keys&&target===mode&&link===anchor&&!access
+  const check=appending?checkTab:checkCopy
+  check()
   if(keys?mode!==target:snapshot&&JSON.parse(snapshot).mode!==target)revokeSchedule()
   const keyChanged=savedSalt&&savedSalt!==newKeys.salt
   const failedKeys=[]
   const persist=async()=>{
-    checkTab()
+    check()
+    let previous=events
+    if(snapshot!==readCache()){
+      previous=(await joinSaved()).saved
+      next=mergeHistory(events,next)
+    }
     const checkRotationOwner=keyChanged&&target==='local'?await localRotationGuard(newKeys):null
     const existing=newKeys.salt===savedSalt?JSON.parse(snapshot||'{}').recoveryAccount:undefined
     snapshot=await saveLocal({slot,snapshot,storage:localStorage,events:next,keys:newKeys,
-      previous:events,prior:keys,access,check:()=>{
-        checkTab()
+      previous,prior:keys,access,check:()=>{
+        check()
         checkRotationOwner?.()
       },
       metadata:{mode:target,anchor:link,writer,account,recoveryAccount:existing,
@@ -624,8 +674,11 @@ async function cache(next,newKeys=keys,target=mode,link=anchor,access){
       }
     }
   }
-  if(navigator.locks)await navigator.locks.request(slot+':storage',persist)
-  else await persist()
+  for(let attempt=1;;attempt++){
+    try{await storageLock(persist);break}
+    // Without Web Locks, another tab can save between the read and the commit.
+    catch(error){if(!appending||attempt===5||snapshot===readCache())throw error}
+  }
   const prior=keys
   events=next;keys=newKeys;mode=target;anchor=link
   if(keyChanged){
@@ -657,7 +710,11 @@ async function cache(next,newKeys=keys,target=mode,link=anchor,access){
   }
 }
 function journalChanged(){
-  if(!$('journal').hidden){invalidated=true;notify('Another tab changed the journal. Lock and reopen before editing.')}
+  if(!$('journal').hidden){
+    if(keys&&sameJournal(snapshot,readCache()))return void store.serial(()=>{}).then(()=>refresh.update())
+    invalidated=true
+    notify('Another tab changed the journal. Lock and reopen before editing.')
+  }
   else if(!$('welcome').hidden){
     $('password').value=''
     startScreen({skipTrust:true})
@@ -780,6 +837,7 @@ function storageInfo(){
 $('storage').onchange=storageInfo
 async function openJournal(resuming=false,recover=false,validate,{creationMaterial,restore=false,recoveryMaterial,passwordReset,resetAccount,deviceVerified=false}={}){
   checkTab()
+  const marker=lockMarker()
   const reopening=!!snapshot
   const pass=$('password').value
   if(creationMaterial&&reopening)throw Error('A journal already exists. Reopen it first.')
@@ -867,7 +925,10 @@ async function openJournal(resuming=false,recover=false,validate,{creationMateri
     // other devices' reports arrive, without blocking navigation or saves.
     firstSync=syncRequested=true
   }else if(onlineDrive)await safeSync()
-  enter(resuming||merge||recover||reopening||!!creationMaterial)
+  enter()
+  seenLock=marker
+  followLock() // Another tab can lock the journal while this one is opening.
+  if(!keys)return
   if(merge){
     preferences('yourData')
     $('target').value='drive'
@@ -1044,9 +1105,7 @@ function offerRecovery(reason){
   }
 }
 $('recoveryOffer').onclose=()=>{
-  const reason=$('recoveryOffer').dataset.reason
-  if(reason)try{localStorage.setItem(slot+':recovery-offer','seen')}catch{}
-  if(reason==='create'&&$('recoveryOffer').returnValue==='skip')offerAISetup()
+  if($('recoveryOffer').dataset.reason)try{localStorage.setItem(slot+':recovery-offer','seen')}catch{}
 }
 $('recoveryOffer').oncancel=e=>{e.preventDefault();$('recoveryOffer').close('skip')}
 $('recoveryOfferSkip').onclick=()=>$('recoveryOffer').close('skip')
@@ -1162,6 +1221,7 @@ function showPasswordReset(value,linked,target){
   recoveryUI.close()
   setupPassphrase.start({recovered:true,requireCurrent:false,info:'Verification complete. Choose the Password you’ll use to open this journal.'})
 }
+let checkedBackup,startingOver
 const recoveryUI=recoveryPanel($,{
   choose(action){
     return task($('recoveryForm'),async()=>{
@@ -1228,15 +1288,85 @@ const recoveryUI=recoveryPanel($,{
         result.questions.length?'Password recovery updated.':'Online Password recovery turned off.'
     }))
   },
-  cancel(){recoveryEditor=null}
+  cancel(){recoveryEditor=checkedBackup=null},
+  async download(){
+    checkCopy()
+    if(startOverBlock())throw Error('The selected journal changed. Close this screen and try again.')
+    downloadFile(await exportBackup(snapshot),'application/octet-stream','enc')
+  },
+  checkBackup(file,pass){
+    return task($('recoveryForm'),async()=>{
+      checkCopy()
+      if(!file||file.size>journalLimit)throw Error('Choose a journal backup within the size limit.')
+      let events
+      try{events=(await planRestore([],await file.text(),pass)).next}
+      catch(error){
+        throw Error((error instanceof SyntaxError?'Choose an encrypted journal backup (.enc).':
+          error.wrongPassword?'That Password does not open this backup, or the file is damaged. Try again or choose another file.':
+          error.message)+' Your locked journal is unchanged.')
+      }
+      if(!recoveryUI.open)return
+      const meals=savedMeals(events).size
+      recoveryUI.checked('Backup checked. It holds '+meals+(meals===1?' meal.':' meals.'))
+      checkedBackup=events
+    })
+  },
+  startOver(restore){
+    if(busy)return
+    const job={restore,events:restore?checkedBackup:[],before:snapshot}
+    if(!job.events)return recoveryUI.error('Choose and check the backup again.')
+    recoveryUI.close()
+    setupPassphrase.start({create:true,restore,replace:true,info:'Use this Password to unlock your '+(restore?'restored':'new')+
+      ' journal. The locked journal is erased from this browser when you continue.'})
+    startingOver=job
+  }
 })
+// Build and verify the new encrypted journal before erasing the locked one.
+async function replaceLocked(next){
+  const {restore,events:content,before}=startingOver
+  function check(){
+    checkCopy()
+    if(before!==snapshot||startOverBlock())throw Error('The locked journal changed. Close this screen and try again.')
+  }
+  check()
+  const fresh=await importMaterial(next)
+  const built=await saveLocal({slot,snapshot:'',storage:{getItem:()=>null,setItem(){}},events:content,keys:fresh,
+    metadata:{mode:'local',anchor:'',writer:crypto.randomUUID(),account:'',generation:0}})
+  if(JSON.stringify((await openLocal(built,fresh)).events)!==JSON.stringify(content))
+    throw Error('Could not verify the new journal. Your locked journal is unchanged.')
+  const plan=await planLocalDeletion({root,slot})
+  check()
+  // Keep the privacy choices. Everything else belonged to the locked journal.
+  await purgeLocalData({root,slot,plan,replacement:built,keep:[maximumSuffix.slice(1),'ai-privacy']})
+  forgetDrive()
+  metadata=null
+  startScreen({skipTrust:true})
+  await openJournal(false,false,undefined,{recoveryMaterial:next})
+  if(!restore)return offerRecovery('create')
+  localStorage.setItem(slot+':recovery-offer','seen')
+  preferences('backups')
+  $('backupStatus').textContent='Journal restored and verified. Close Settings to see your nutrient totals, or choose Import chats for a separate chat backup.'
+  $('backupStatus').focus()
+}
+// Erasing without the Password is limited to journals that can be saved first
+// and leave nothing behind that needs their key to remove.
+function startOverBlock(){
+  if(keys||!snapshot||retired()||pendingRemoval())return 'Reopen Menumoir and try again.'
+  const saved=JSON.parse(snapshot)
+  if(saved.mode!=='local')return 'Your encrypted files stay in Google Drive. Check another device where this journal is still open.'
+  if(recoveryAccount('local')||localStorage.getItem(rotationSlot())!==null)
+    return 'Use the linked Google account to reset it.'
+  if(saved.segmented)return 'This journal is too large to copy while locked. Check another tab or device where it is still open.'
+  return ''
+}
 $('passwordRecovery').oncancel=e=>{if(busy)e.preventDefault()}
 $('protect').oncancel=e=>{if(busy)e.preventDefault()}
-$('protect').addEventListener('close',()=>{if(!$('protect').open)resetMaterial=null})
+$('protect').addEventListener('close',()=>{if(!$('protect').open)resetMaterial=startingOver=null})
 $('recover').onclick=()=>{
   if(busy)return
   privacy.prompt.cancel()
-  recoveryUI.choices({face:canUseDevice(),google:recoverySupported(),drive:$('storage').value==='drive'})
+  const blocked=startOverBlock()
+  recoveryUI.choices({face:canUseDevice(),google:recoverySupported(),drive:$('storage').value==='drive',fresh:!blocked,blocked})
 }
 $('enrollRecovery').onclick=startRecoverySettings
 $('security').onclick=()=>{
@@ -1253,6 +1383,7 @@ const setupPassphrase=passphraseSetup($,({create,restore,recovered,currentPass,n
   task($('protection'),async()=>{
     checkTab()
     const next=await material(newPass)
+    if(startingOver)return replaceLocked(next)
     if(create){
       if(restore&&!canStartRestore())throw Error('A journal is already selected. Open it to import the backup.')
       await openJournal(false,false,undefined,{creationMaterial:next,restore})
@@ -1279,7 +1410,7 @@ const setupPassphrase=passphraseSetup($,({create,restore,recovered,currentPass,n
       if(current.salt!==keys.salt)throw Error('The journal changed. Open it with the current Password before changing it.')
       await queueRecoveryRotation(mode,recoveryAccount(),current,next)
       const changed=mode==='drive'?await cloud.protect({account,anchor,recoveryMaterial:current,
-        nextMaterial:next,newPass,keys,check:checkTab}):await importMaterial(next)
+        nextMaterial:next,newPass,keys,check:checkCopy}):await importMaterial(next)
       try{await cache(events,changed,mode,anchor)}
       catch(error){
         if(mode!=='drive')throw error
@@ -1314,11 +1445,12 @@ async function trimPhotos(){
   if(!keys||invalidated)return
   const current=keys
   try{
+    await store.serial(()=>{}) // Another tab may have just saved a meal with photos.
     const cache=photos(),{items}=await cache.inspect()
-    if(current!==keys)return
+    if(current!==keys||snapshot!==readCache())return
     const ids=new Set(items.filter(row=>row.kind==='meal').map(row=>row.owner))
     if(ids.size){
-      for(const meal of view(events).entries)ids.delete(meal.id)
+      for(const id of savedMeals(events))ids.delete(id)
       if(ids.size)await cache.remove('meal',ids)
     }
     chat.refreshPhotos(items)
@@ -1326,7 +1458,7 @@ async function trimPhotos(){
 }
 setInterval(()=>{if(!document.hidden)void trimPhotos()},60000)
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)void trimPhotos()})
-function enter(resuming=false){
+function enter(){
   if(document.hidden)privacy.leave()
   void refreshDevice()
   void trimPhotos()
@@ -1335,12 +1467,15 @@ function enter(resuming=false){
   $('journal').hidden=false
   provider=!aiPrivacy.manual&&apiFor(selectedAI()).ready()?selectedAI():'none'
   showConflicts()
-  void refresh().then(()=>{
-    if(!resuming)offerAISetup()
-  })
+  void refresh()
 }
-function offerAISetup(){
-  if(keys&&!aiPrivacy.manual&&provider==='none'&&!document.querySelector('dialog[open]'))preferences('aiSettings',{setup:true})
+// Invite people to set up AI until they add a meal, connect a provider or decline.
+function aiOffer(){
+  return !!keys&&!aiPrivacy.manual&&provider==='none'&&localStorage.getItem(slot+':ai-offer')===null&&
+    !events.some(({value})=>value?.amounts)
+}
+function skipAI(){
+  try{localStorage.setItem(slot+':ai-offer','seen')}catch{}
 }
 $('sample').onclick=()=>location.assign(new URL('demo',document.baseURI))
 function endSession(){
@@ -1348,10 +1483,11 @@ function endSession(){
   sessionStorage.removeItem('menumoir-oauth-v2')
   sessionStorage.removeItem('menumoir-oauth-v2:return')
   resetJournal()
+  refresh.reset()
   location.replace(location.pathname)
 }
 $('logoutHome').onclick=$('logout').onclick=()=>task(keys?$('preferences'):$('login'),async()=>{
-  if(keys&&!confirm('Log out and remove the saved journal key and Drive connection from this browser? Your encrypted records and any encrypted browser API keys stay here. Restoring Face ID requires your original passkey. Google stays signed in.'))return
+  if(keys&&!confirm((refresh.unsavedGoal()?'Your unsaved goal changes will be lost. ':'')+'Log out and remove the saved journal key and Drive connection from this browser? Your encrypted records and any encrypted browser API keys stay here. Restoring Face ID requires your original passkey. Google stays signed in.'))return
   try{revokeSchedule()}catch{}
   localStorage.setItem(slot+':logout',crypto.randomUUID())
   localStorage.removeItem(slot+':grant')
@@ -1400,7 +1536,7 @@ window.addEventListener('storage',event=>{
     reviewSummary()
     if(!$('reviewSettings').hidden)loadReviews()
   }
-  if(event.key===slot+':lock'&&event.newValue&&keys&&deviceRecord){cancelReview();privacy.mask()}
+  if(event.key===slot+':lock')followLock()
   if(event.key===slot+':device-change'&&event.newValue){
     if(!keys&&!busy)startScreen()
     else void refreshDevice()
@@ -1428,18 +1564,37 @@ window.addEventListener('pagehide',()=>{
 window.addEventListener('pageshow',event=>{
   if(!event.persisted)return
   if(localStorage.getItem(slot+':logout'))return endSession()
+  followLock() // A page restored from history missed the storage event.
   if(snapshot!==readCache())loginChanges.changed(slot,busy&&!$('welcome').hidden)
   if(keys)void refreshDevice()
 })
-function lock(){
+let seenLock=null
+function lock({everywhere=true}={}){
   if(busy||store.working())throw Error('Please wait for the current action to finish.')
   if(!deviceRecord){
     void deviceKey(slot,'delete').catch(()=>alert('Could not clear device trust. Export a backup before clearing site data.'))
   }
+  if(everywhere)try{localStorage.setItem(slot+':lock',crypto.randomUUID())}
+  catch{alert('Could not lock other open tabs. Close them to hide your journal.')}
+  closeJournal()
+}
+function closeJournal(){
   $('options').close()
-  if(deviceRecord)try{localStorage.setItem(slot+':lock',crypto.randomUUID())}catch{}
   resetJournal(!!deviceRecord&&remembered)
   startScreen({skipTrust:true})
+}
+// Another tab locked this journal. Cover it at once. Keep it open behind the
+// lock screen only when closing it would lose work.
+function followLock(){
+  const marker=lockMarker()
+  if(!keys||!marker||marker===seenLock)return
+  seenLock=marker
+  const unsaved=openWork({hidden:false,querySelectorAll:selector=>document.querySelectorAll(selector),getElementById:$})
+  cancelReview()
+  privacy.mask(unsaved?'You locked this journal in another tab. Open work in this tab is kept. Unlock to continue.':undefined)
+  if(unsaved)return
+  closeJournal()
+  refresh.reset()
 }
 function resetJournal(keepGrant=false){
   cancelReview()
@@ -1597,16 +1752,8 @@ function showConflicts(){
     const previous=container.children[index]
     const shown=displayedConflicts.get(previous)
     if(shown?.length===list.length&&list.every((item,i)=>item===shown[i]))return
-    const mealChoices=list.every(({value})=>!value||value.amounts)&&list.some(({value})=>value?.amounts)
-    const box=node('section','',mealChoices?'meal-conflict':'alert')
-    if(mealChoices)box.innerHTML=mealConflict(list)
-    else{
-      box.textContent='Choose one version to keep. Conflicting records are excluded until resolved.'
-      for(const {value} of list){
-        const label=!value?'Keep deletion':value.kind?value.kind+' · '+JSON.stringify(value.data):value.name
-        box.append(node('button',label))
-      }
-    }
+    const box=node('section','','meal-conflict')
+    box.innerHTML=(list.some(({value})=>value?.type==='setting')?settingConflict:mealConflict)(list)
     box.querySelectorAll('button').forEach((button,i)=>{
       button.onclick=()=>{
         if(busy||!confirm('Use this version across devices?'))return
@@ -1825,7 +1972,7 @@ const settings=settingsNavigation({
     if(id==='privacyPanel'){
       privacy.show()
       showRecoveryStatus()
-      $('maximumError').textContent=''
+      $('maximumError').textContent=$('deletionNotice').textContent=''
       showMaximum()
       $('deleteAccount').hidden=mode!=='drive'&&!JSON.parse(snapshot||'{}').account
       void activity.refresh()
@@ -1875,12 +2022,13 @@ const settings=settingsNavigation({
   }
 })
 privacyShortcuts(settings.go)
-function reloadBlocker(){
-  return reloadReason(document,{
+function openWork(doc){
+  return reloadReason(doc,{
     busy,writing:store.working(),syncing:background.running(),ai:autoRunning||manualAI.running(),
-    transfer:!!recipient,targets:refresh.pendingTargets(),chat:chat.reloadState()
+    transfer:!!recipient,targets:refresh.pendingTargets(),goal:refresh.unsavedGoal(),chat:chat.reloadState()
   })
 }
+function reloadBlocker(){return openWork(document)}
 let updateService
 try{updateService=navigator.serviceWorker}catch{}
 const updatePrivacy=protectUpdates(localStorage,root,$('updateMode'),updateService)
@@ -1890,7 +2038,11 @@ protectSchedule(document.querySelector('main + dialog'),protectedHere)
 const continuation=receiveAccess(updateService)
 const install=setupInstall(value=>settings.status('offlineSettings',value),reloadBlocker,updatePrivacy.required,updateAccess)
 updatePrivacy.onManual=install.onManual
-$('skipAI').onclick=$('finishAISetup').onclick=settings.close
+$('finishAISetup').onclick=settings.close
+$('skipAI').onclick=()=>{
+  skipAI()
+  settings.close()
+}
 function reviewSummary(){
   const prefs=reviews()
   const count=Object.keys(reviewGroups).filter(id=>prefs.read(id)).length
@@ -1902,7 +2054,8 @@ function loadReviews(){
 function settingsSummary(){
   reviewSummary()
   const id=selectedAI(),api=apiFor(id)
-  $('lockNote').textContent=remembered&&!deviceRecord?'Locking clears device trust. You’ll need your Password or older recovery key next time.':''
+  $('lockNote').textContent='Locks this journal in every open tab. Unsaved work in other tabs stays there until you unlock them.'+
+    (remembered&&!deviceRecord?' Locking clears device trust. You’ll need your Password or older recovery key next time.':'')
   settings.status('yourData',mode==='drive'?'Google Drive':'This browser')
   settings.status('privacyPanel',faceIDReady(deviceRecord,keys)?'Face ID':deviceRecord?.verifier?'Restore':'Face ID off')
   settings.status('aiSettings',aiPrivacy.manual?'Manual only':!api.ready()?'Not connected':
@@ -1928,7 +2081,7 @@ function settingsSummary(){
   if(backup&&!$('backupStatus').textContent)$('backupStatus').textContent='Last manual Drive backup verified here · '+backup.toLocaleString()
 }
 function loadAISettings(){
-  $('aiStatus').textContent=''
+  $('aiStatus').textContent=$('checkResult').textContent=''
   previousModel=store.modelSettings()
   editingPrivacy=aiPrivacy
   $('useBenefit').checked=!aiPrivacy.personal
@@ -1963,15 +2116,20 @@ function preferences(page,{setup=false,restore=false}={}){
   settingsSummary()
   settings.open(page)
 }
+// A background sync redraws the key settings. The result stays for the key and model it tested.
+let checked={}
+const checking=api=>({api,version:api?.credentialVersion?.(),model:$('aiModel').value})
 $('testKey').onclick=()=>task($('preferences'),async()=>{
   const result=$('checkResult')
   const api=apiFor(editingAI(),true)
+  checked=checking(api)
   result.textContent='Checking the selected API…'
   try{
     const test={description:'One medium raw banana, 118 g edible portion.',images:[],model:$('aiModel').value,effort:$('aiEffort').value}
     const reply=await metered(api,test,'test')
     if(!Number.isFinite(reply.amounts.kcal))throw Error('The response did not contain calories.')
-    result.textContent='API verified · '+reply.name+' · '+reply.amounts.kcal+' kcal'
+    $('aiStatus').textContent=''
+    result.textContent=(api.managed?'VIP access works.':'Your key works.')+' The test estimate was '+reply.amounts.kcal+' kcal.'
     $('lastUsage').textContent=api.usage()
   }catch(error){result.textContent='';throw error}
   finally{reviewSummary()}
@@ -1983,9 +2141,13 @@ function resetKeyForm(){
   $('sessionKey').checked=true
 }
 function keyInfo(){
+  // Forget can appear where Use key was, so a double-click must not reach it.
+  refresh.contentChanged()
   modelOptions()
   const id=editingAI(),api=apiFor(id,true),name=id==='gemini'?'Gemini':'OpenAI'
-  $('checkResult').textContent=''
+  const current=checking(api)
+  if(Object.keys(current).some(k=>current[k]!==checked[k]))$('checkResult').textContent=''
+  $('keyHelp').hidden=!!api&&(api.managed||api.ready())
   $('memberChoice').hidden=id!=='openai'||!activePlan()&&!$('useBenefit').checked
   $('checkBox').hidden=!api?.ready()
   const personal=!!api&&!api.managed
@@ -2109,7 +2271,7 @@ function changeKey(action){
     refreshKeyStatus()
     $('setupIntro').hidden=api.ready()||!welcomeSetup
     $('finishAISetup').hidden=!api.ready()||!welcomeSetup
-    $('aiStatus').textContent=action==='connect'?'Key connected.':'Key removed.'
+    $('aiStatus').textContent=action==='connect'?'Key added, not checked yet. Tap Test API below to check it.':'Key removed.'
     privacy.refreshSummary()
   }).then(()=>{
     if($('aiSettings').hidden||!$('options').open)return
@@ -2579,7 +2741,7 @@ async function reserve(report,schedule,retry){
   return granted
 }
 const meter=usageMeter({history:()=>events,save,serial:fn=>store.serial(fn),session:()=>autoSession,day:nowDay,warn:notify})
-const store=journal({history:()=>events,save,scheduleRoutes,
+const store=journal({history:()=>events,save,adopt:adoptSaved,scheduleRoutes,
   scheduleSaved(revision,route,remember){
     if(route)checkAIPrivacy(localStorage,slot,aiPrivacy)
     scheduleConsent(localStorage,slot).save(revision,route,remember)
@@ -2669,7 +2831,7 @@ async function catchUp(session){
     choice.innerHTML=route.deviceRevision?rememberScheduleField('due'):''
     accept.onchange=()=>{choice.hidden=!accept.checked}
     accept.onchange()
-    $('autoInfo').textContent=reports.length+' due now · '+schedule.model+' · '+schedule.effort+' reasoning. '+
+    $('autoInfo').textContent=reports.length+' due now · '+schedule.model+' · '+schedule.effort+' thinking. '+
       (schedule.periods?.join(', ')||'Daily, weekly, monthly, quarterly and annual')+' · '+schedule.time+' '+schedule.zone+'. '+
       (schedule.autoAI?'Review this schedule and connection before resuming automatic AI in this browser.':
         'First use covers periods due in the past seven days.')
@@ -2721,7 +2883,7 @@ const chat=chatView({
   profile:()=>({slot,keys,cache:photos(),paused:maximum().paused}),
   drive:()=>mode==='drive',
   driveAnchor:()=>!!anchor,
-  async syncHistory(history,guard){
+  async syncHistory(history,guard,approveRemoval){
     const current={slot,account,anchor,keys,writer,folder:verified?.folder,cloud}
     const check=()=>{
       guard()
@@ -2731,7 +2893,7 @@ const chat=chatView({
     }
     const run=()=>{
       check()
-      return cloud.syncChats({...current,history,check})
+      return cloud.syncChats({...current,history,check,approveRemoval})
     }
     const merged=await (navigator.locks?navigator.locks.request(slot,run):run())
     check()
@@ -2762,7 +2924,7 @@ function journalRequest(path,data){
   return store.api(path,data)
 }
 const manualAI=trackRequests(journalRequest)
-const refresh=mount({...store,api:manualAI.request,chat,photos,autoCheck,preferences,lock,exportReadable,aiEnabled:(feature='food')=>!aiPrivacy?.manual&&apiFor(providerFor(store.featureModel(feature).model)).ready(),download:()=>{
+const refresh=mount({...store,api:manualAI.request,chat,photos,autoCheck,preferences,aiOffer,skipAI,lock,exportReadable,asksFirst,aiEnabled:(feature='food')=>!aiPrivacy?.manual&&apiFor(providerFor(store.featureModel(feature).model)).ready(),download:()=>{
   $('download').click()
 }})
 
@@ -2814,8 +2976,16 @@ async function deleteLocalRecovery(passphrase,active,linked,queued,status,check)
     if(result.deleted!==true)throw Error('Could not confirm Password recovery removal. Retry deletion.')
   }
 }
+// The page message is hidden behind Settings, so answer beside the buttons.
+function deletionNotice(text){
+  const out=$('deletionNotice')
+  out.textContent=text
+  if(text)out.scrollIntoView({block:'nearest'})
+}
 async function confirmDeletion(kind){
-  if(!keys||busy||deletionRunning)return
+  deletionNotice('')
+  if(!keys)return deletionNotice('Unlock your journal before deleting it.')
+  if(busy||deletionRunning)return deletionNotice('Please wait for the current action to finish.')
   if(pendingRemoval())return retryDeletion()
   const profile=slot,active=keys,before=snapshot,record=JSON.parse(snapshot),id=record.account||account
   const drive=record.mode==='drive'||!!record.account
@@ -2824,25 +2994,25 @@ async function confirmDeletion(kind){
   const status=drive?null:localStorage.getItem(slot+':password-recovery:local')
   const recovery=!!linked||queued!==null
   if(!recovery&&status!==null&&!parseRecoveryStatus(status)){
-    notify('Open Google recovery and check your recovery settings before deleting this journal.')
+    deletionNotice('Open Google recovery and check your recovery settings before deleting this journal.')
     return
   }
   function check(){
     checkTab()
-    if(active!==keys||profile!==slot||before!==snapshot||id!==(record.account||account)||
+    if(active!==keys||profile!==slot||before!==snapshot||before!==localStorage.getItem(slot)||id!==(record.account||account)||
       !drive&&(linked!==recoveryAccount('local')||queued!==localStorage.getItem(rotationSlot())||
         status!==localStorage.getItem(slot+':password-recovery:local')))
       throw Error('The journal or Password recovery changed. Open deletion again.')
   }
-  if(kind==='account'&&!drive)return
-  if(drive&&(!id||!sameTab())){
-    notify('Reconnect the original account in the official Menumoir app to delete synced data.')
-    return
-  }
+  if(kind==='account'&&!drive)return deletionNotice('This journal has no online account. Choose Delete all personal data.')
+  if(drive&&!sameTab())
+    return deletionNotice('Synced data can only be deleted at menumoir.weopendoers.org. Open this journal there, then delete it in Settings. Nothing was deleted.')
+  if(drive&&!id)
+    return deletionNotice('Reconnect the original Google account in Storage & sync, then try again. Nothing was deleted.')
   const confirmation=await deletionUI.confirm({kind,drive,vip:drive||!!recovery,localRecovery:recovery,
     online:navigator.onLine,label:drive?metadata?.label:undefined})
   if(!confirmation)return
-  await task($('preferences'),()=>deletionLock(async()=>{
+  await task({querySelector:()=>$('deletionNotice')},()=>deletionLock(async()=>{
     check()
     if(recovery)await deleteLocalRecovery(confirmation.passphrase,active,linked,queued,status,check)
     const prepare=async()=>{

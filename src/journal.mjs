@@ -10,9 +10,9 @@ import {autoApproved} from './privacy-summary.mjs'
 import {foodProfile} from './web/food-profile.mjs'
 import {childSummaries} from './web/report-context.mjs'
 import {initialStart,candidates,periodId} from './automatic.mjs'
-import {isStale} from './yummary-transfer.mjs'
+import {isStale,targetPairs} from './yummary-transfer.mjs'
 import {defaultModel,defaultEffort,modelNames,geminiNames,providerFor,efforts} from './api.mjs'
-import {choices,change} from './core.mjs'
+import {choices,change,heads} from './core.mjs'
 import {trendRange} from './web/trend-window.mjs'
 import {charts,periodDetail} from './web/charts.mjs'
 import {addDays,today,zone} from './web/ui.mjs'
@@ -64,7 +64,9 @@ export function view(events){
   reports.sort((a,b)=>Number(!!b.analysis)-Number(!!a.analysis)||b.generatedAt.localeCompare(a.generatedAt))
   return {entries:entries.sort(newestMealFirst),reports,values,current,conflicts,unusable}
 }
-export function journal({history,save,sync,status,analyze,model,scheduleRoutes,scheduleSaved,connectedModels=()=>({...modelNames,...geminiNames}),reserve=async()=>true,checkBudget=()=>{},deferReports=()=>false}){
+// Includes meals waiting for a conflict choice, even if one version deletes them.
+export const savedMeals=events=>new Set(choices(events).filter(e=>e.value?.amounts).map(e=>e.id))
+export function journal({history,save,adopt,sync,status,analyze,model,scheduleRoutes,scheduleSaved,connectedModels=()=>({...modelNames,...geminiNames}),reserve=async()=>true,checkBudget=()=>{},deferReports=()=>false}){
   let previous,cache,index,removals,checked,archiveWarning=''
   let pickerFavorites,pickerFrequent,frequentEnd
   let profileCache
@@ -168,11 +170,11 @@ export function journal({history,save,sync,status,analyze,model,scheduleRoutes,s
     await saveSchedule({...previous,previous,autoAI:enabled,route,remember})
   }
   function validateModel(model,effort){
-    if(!models().includes(model)||!efforts.includes(effort))throw Error('Choose a connected model and reasoning effort.')
+    if(!models().includes(model)||!efforts.includes(effort))throw Error('Choose a connected model and thinking level.')
   }
   async function setModel({model,effort,previous}){
     check(same(modelSettings(),previous))
-    if(!(Object.hasOwn(modelNames,model)||Object.hasOwn(geminiNames,model))||!efforts.includes(effort))throw Error('Choose a supported model and reasoning effort.')
+    if(!(Object.hasOwn(modelNames,model)||Object.hasOwn(geminiNames,model))||!efforts.includes(effort))throw Error('Choose a supported model and thinking level.')
     const {photo,schedule}=read().values
     const updates=[change(history(),idOf('photo'),{type:'setting',kind:'photo',data:{...photo,model,effort}})]
     check(!read().conflicts.has(idOf('photo')))
@@ -371,6 +373,9 @@ export function journal({history,save,sync,status,analyze,model,scheduleRoutes,s
       const analyses=versions.filter(r=>r.analysis)
       return [...analyses,current,...versions.filter(r=>!r.analysis&&r!==current)]
     }
+    const otherTargets=r=>!!r.targetSnapshot&&!same(targetPairs(r.targetSnapshot),targetPairs(goals))
+    // Shown but never saved. Without a time it stays equal between refreshes.
+    const liveReport=report=>({...localReports(entries,goals,goalNote,schedule,{replace:report})[0],generatedAt:undefined})
     async function reportStatus(report,versions){
       if(!report)return {stale:false}
       const removed=report.localRules&&!report.importedMeals&&(report.removedStamp??'')!==removals(report)
@@ -379,11 +384,15 @@ export function journal({history,save,sync,status,analyze,model,scheduleRoutes,s
       // Legacy transfers fingerprint this period only. Their stored baseline
       // can still show whether the comparison changed after generation.
       const checkComparison=report.importedMeals&&report.previous
-      if(!changed&&!checkComparison)return {stale:false}
-      const saved=versions.find(currentLocal)
-      const localReport=saved??localReports(entries,goals,goalNote,schedule,{replace:report})[0]
-      if(!changed&&same(report.previous,localReport.previous))return {stale:false}
-      return {stale:true,localReport,liveLocal:!saved,reportConflicts:!!conflicts.size}
+      const retargeted=otherTargets(report)
+      if(!changed&&!checkComparison&&!retargeted)return {stale:false}
+      const saved=versions.find(r=>currentLocal(r)&&!otherTargets(r))
+      const localReport=saved??liveReport(report)
+      if(changed||checkComparison&&!same(report.previous,localReport.previous))
+        return {stale:true,retargeted,localReport,liveLocal:!saved,reportConflicts:!!conflicts.size}
+      if(!retargeted)return {stale:false}
+      // An AI report keeps its own targets. Only its reader may ask for a new one.
+      return report.analysis?{stale:false,retargeted}:{stale:false,retargeted,localReport,liveLocal:!saved}
     }
     const mayArchive=!warning&&!archiveWarning&&!deferReports()&&!conflicts.size
     if(mayArchive&&(name==='state'||name==='health-reports'&&!data)){
@@ -467,11 +476,21 @@ export function journal({history,save,sync,status,analyze,model,scheduleRoutes,s
       }
       case 'period':return {detail:periodDetail(entries,from,to,metric)}
       case 'draft-entry':return draftEntry(data)
+      // A deleted meal has a version but no contents.
+      case 'latest-meal':{
+        const {id}=data
+        if(conflicts.has(id))return {}
+        return structuredClone({version:current.get(id)?.rev,meal:entries.find(entry=>entry.id===id)})
+      }
       case 'entry':
       case 'remove':{
         const {id,version}=data
         check(!conflicts.has(id)&&(current.get(id)?.rev||0)===version)
-        if(name==='remove'){await save([change(history(),id,null)]);return {ok:true}}
+        if(name==='remove'){
+          const removal=change(history(),id,null)
+          await save([removal])
+          return {ok:true,deleted:removal.rev}
+        }
         const entry=change(history(),id,{...data,...resolveTime(data),amounts:data.nutrients})
         const changes=[entry]
         if(data.draft){
@@ -481,6 +500,14 @@ export function journal({history,save,sync,status,analyze,model,scheduleRoutes,s
         }
         await save(changes)
         return entry.value
+      }
+      case 'restore':{
+        // A new revision after the deletion brings the same meal back on every device.
+        const {id,version,deleted}=data
+        const removal=heads(history()).find(e=>e.rev===deleted)
+        check(!conflicts.has(id)&&current.get(id)?.value===null&&removal?.parents.includes(version))
+        await save([change(history(),id,history().find(e=>e.rev===version).value)])
+        return {ok:true}
       }
       case 'overview':
       case 'trends':{
@@ -552,7 +579,7 @@ export function journal({history,save,sync,status,analyze,model,scheduleRoutes,s
         return {dates,months,month,report,from:report?.from,versions:versions.map(r=>r.generatedAt),...reportState,
           outdatedFoods,versionKinds:versions.map(r=>r.analysis?'AI':'Local'),
           hasAI:versions.some(r=>r.analysis),canRefresh:!conflicts.size&&!unusable.size&&
-            Boolean((reportState.localReport??report)?.meals)&&reportCanRefresh(report,reportState.stale||outdatedFoods)}
+            Boolean((reportState.localReport??report)?.meals)&&reportCanRefresh(report,reportState.stale||reportState.retargeted||outdatedFoods)}
       }
       default:throw Error('Unknown journal action.')
     }
@@ -560,7 +587,7 @@ export function journal({history,save,sync,status,analyze,model,scheduleRoutes,s
   let queue=Promise.resolve(),pending=0
   function serial(action){
     pending++
-    const next=queue.then(action).finally(()=>pending--)
+    const next=queue.then(adopt?async()=>{await adopt();return action()}:action).finally(()=>pending--)
     queue=next.catch(()=>{})
     return next
   }

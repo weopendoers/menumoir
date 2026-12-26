@@ -1,5 +1,5 @@
 import {mealKey} from '../meal-search.mjs'
-import {esc,icon,num,today} from './ui.mjs'
+import {amount,esc,icon,today} from './ui.mjs'
 import {nutrients} from './nutrients.mjs'
 import {maxReferences} from '../meal-references.mjs'
 
@@ -11,13 +11,13 @@ function summary(entry){
   const kcal=entry.nutrients.kcal
   return `<span class="pick-text"><b>${esc(entry.name)}</b><br>
     <small><span>${date} · ${esc(entry.local.slice(11,16))}</span>
-      ${kcal==null?'':'<span>'+num(kcal)+' kcal</span>'}${entry.days?'<span>'+entry.days+' days</span>':''}</small></span>`
+      ${kcal==null?'':'<span>'+amount(kcal)+' kcal</span>'}${entry.days?'<span>'+entry.days+' days</span>':''}</small></span>`
 }
 
 export function mealDetails(entry){
   const amounts=Object.entries(nutrients).filter(([key])=>entry.nutrients[key]!=null)
   return `<div class="pick-info"><b>${esc(entry.name)}</b>${entry.notes?'<p>'+esc(entry.notes)+'</p>':''}
-    ${amounts.map(([key,n])=>`<div><span>${n.name}</span><b>${num(entry.nutrients[key])} ${n.unit}</b></div>`).join('')}</div>`
+    ${amounts.map(([key,n])=>`<div><span>${n.name}</span><b>${amount(entry.nutrients[key])} ${n.unit}</b></div>`).join('')}</div>`
 }
 
 function row(entry,index,multi){

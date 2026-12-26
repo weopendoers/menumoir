@@ -1,15 +1,16 @@
 import {modelNames,geminiNames} from '../api.mjs'
 import {autoApproved,autoDisclosure} from '../privacy-summary.mjs'
 import {reportKinds} from './reports.mjs'
-import {esc,zone,icon} from './ui.mjs'
+import {esc,icon} from './ui.mjs'
+import {bindZone,zoneId,zoneInput} from './zone-field.mjs'
 
-const labels={food:'Food logging',chat:'Chat',targets:'Target suggestions'}
+export const featureNames={food:'Food logging',chat:'Chat',targets:'Target suggestions'}
 const cadence={daily:'Yesterday’s meals',weekly:'Mondays',monthly:'First day of the month',
   quarterly:'Jan 1, Apr 1, Jul 1 and Oct 1',annual:'January 1'}
 const title=s=>s[0].toUpperCase()+s.slice(1)
 const names={...modelNames,...geminiNames}
 const modelName=id=>Object.hasOwn(names,id)?names[id]:id
-export const modelLabel=({model,effort})=>model?modelName(model)+' · '+effort+' reasoning':'Review AI settings before sending'
+export const modelLabel=({model,effort})=>model?modelName(model)+' · '+effort+' thinking':'Review AI settings before sending'
 const option=(id,label,selected)=>`<option value="${esc(id)}"${selected?' selected':''}>${esc(label)}</option>`
 
 // An unavailable selection must stay selected until the user changes it.
@@ -22,7 +23,7 @@ export function modelFields(label,{models,efforts,defaults},choice,inherit=true)
       ${choice&&!connected?option(model,modelName(model)+' · unavailable',true):''}
       ${models.map(id=>option(id,modelName(id),choice&&id===model)).join('')}
     </select></label>
-    <label class="ai-effort"${choice?'':' hidden'}>Reasoning effort<select data-effort aria-label="${esc(label)} reasoning effort">
+    <label class="ai-effort"${choice?'':' hidden'}>Thinking level<select data-effort aria-label="${esc(label)} thinking level">
       ${[...new Set([...efforts,effort])].map(id=>option(id,title(id),id===effort)).join('')}
     </select></label>
   </div>`
@@ -49,12 +50,10 @@ export function scheduleFields(previous,config,scope){
   const {time,zone:tz,periods=reportKinds}=previous
   const approved=autoApproved(previous)
   const review=previous.autoAI&&!approved
-  const zones=[...new Set([tz,zone(),'UTC',...Intl.supportedValuesOf('timeZone')])]
   return `<p class="hint schedule-intro">Local summaries run after the start time while your journal is open. You can also request AI reports manually.</p>
     <div class="schedule-time">
       <label>Start time<span class="native-field"><input data-time type="time" value="${esc(time)}"></span></label>
-      <label>Time zone<input data-zone list="${scope}-zones" value="${esc(tz)}" spellcheck="false" autocapitalize="off"></label>
-      <datalist id="${scope}-zones">${zones.map(z=>'<option>'+esc(z)+'</option>').join('')}</datalist>
+      <label>Time zone${zoneInput(tz,'data-zone',scope+'-zones')}</label>
     </div>
     ${modelFields('Yummary model',config,previous,false)}
     ${config.models.includes(previous.model)?'':'<p class="hint">This model is unavailable. Choose a connected model or reconnect in Settings → AI. Local summaries still work.</p>'}
@@ -81,6 +80,8 @@ export function bindSchedule(root,previous,config){
   const selected=bindModel(root,config,previous)
   const model=root.querySelector('[data-model]'),updateModel=model.onchange
   const route=()=>config.routes?.[model.value]
+  const zone=root.querySelector('[data-zone]')
+  bindZone(zone,previous.zone)
   function showChoice(){
     choice.hidden=!master.checked||!route()?.deviceRevision
     if(choice.hidden)remember.checked=false
@@ -105,7 +106,7 @@ export function bindSchedule(root,previous,config){
   master.onchange()
   return ()=>({
     remember:!choice.hidden&&remember.checked,
-    time:root.querySelector('[data-time]').value,zone:root.querySelector('[data-zone]').value.trim(),
+    time:root.querySelector('[data-time]').value,zone:zoneId(zone.value,previous.zone),
     ...selected(),...(route()?{route:route()}:{}),autoAI:master.checked,periods:[...periods.querySelectorAll(':checked')].map(input=>input.value),
   })
 }
@@ -119,8 +120,8 @@ export function featurePanel(panel,{store,changed}){
   </div></div>
   <fieldset id="onDemandModels" class="ai-section" data-on-demand aria-label="On demand">
     <div class="ai-defaults">${icon('Sparkles',20)}<div>Default model<strong>${esc(modelLabel(defaults))}${models.includes(defaults.model)?'':' · unavailable'}</strong></div></div>
-    <p class="hint">Select a model to set its reasoning effort for that feature.</p>
-    ${Object.entries(labels).map(([key,label])=>`<div data-feature="${key}">${modelFields(label,config,overrides[key])}</div>`).join('')}
+    <p class="hint">Select a model to set its thinking level for that feature.</p>
+    ${Object.entries(featureNames).map(([key,label])=>`<div data-feature="${key}">${modelFields(label,config,overrides[key])}</div>`).join('')}
     <p class="hint">Food logging includes estimates and follow-ups. You can still log manually or change models in Chat.</p>
     <button type="button" class="primary">Save model choices</button>
     <p class="hint" role="status"></p><p class="error" role="alert"></p>
@@ -143,7 +144,7 @@ export function featurePanel(panel,{store,changed}){
       panel.parentElement.scrollTop=0
     }
   })
-  const readers=Object.keys(labels).map(key=>[key,bindModel(onDemand.querySelector('[data-feature='+key+']'),config,overrides[key])])
+  const readers=Object.keys(featureNames).map(key=>[key,bindModel(onDemand.querySelector('[data-feature='+key+']'),config,overrides[key])])
   const modelsNow=()=>Object.fromEntries(readers.map(([key,read])=>[key,read()]))
   const scheduleNow=bindSchedule(reports,schedule,config)
   function section(root,read,save){

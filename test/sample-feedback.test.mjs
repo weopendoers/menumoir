@@ -34,7 +34,7 @@ for(const mobile of [true,false])test('sample feedback stays in the settings ind
   get('settingsBody').querySelectorAll=selector=>selector!=='[data-category]'?[]:
     [...html.matchAll(/<section id="(\w+)"[^>]*data-category="(\w+)"/g)].map(([,id,category])=>
       Object.assign(get(id),{id,dataset:{category}}))
-  globalThis.document={getElementById:get,createElement:element,querySelectorAll:()=>[]}
+  globalThis.document={getElementById:get,createElement:element,querySelectorAll:()=>[],addEventListener(){}}
   globalThis.matchMedia=()=>({matches:mobile,addEventListener(){}})
   t.after(()=>{delete globalThis.document;delete globalThis.matchMedia})
   const network=t.mock.method(globalThis,'fetch',()=>assert.fail('Unexpected sample request'))

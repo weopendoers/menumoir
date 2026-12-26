@@ -183,16 +183,25 @@ export function privacyControls({session,changed,checkTab,summary,manageHistory,
 
   // Preserve edits and in-flight work when briefly switching apps.
   const cover=on=>document.documentElement.classList.toggle('covered',on)
-  function mask(){
+  function mask(hint){
     clearTimeout(timer)
     cover(true)
+    const device=!!session().record
     if(!screen.open){
       if(setup.open&&!pending?.busy)setup.close()
       $('resumeForm').reset()
-      $('resumeForm').hidden=true
-      $('resumePass').hidden=false
+      $('resumeForm').hidden=device
+      $('resumePass').hidden=!device
+      hint??=device?'Use Face ID to return to your journal.':'Enter your Password to return to your journal.'
       error(screen)
       screen.showModal()
+    }
+    if(hint)$('resumeHint').textContent=hint
+    // Face ID can be turned on or off elsewhere while this screen is open.
+    $('resumeDevice').hidden=!device
+    if(!device){
+      $('resumeForm').hidden=false
+      $('resumePass').hidden=true
     }
   }
   // Browsers may suspend the timer. Recheck elapsed time before uncovering.
@@ -287,8 +296,8 @@ export function privacyControls({session,changed,checkTab,summary,manageHistory,
     if(ending)return
     if(setup.open)setup.close()
     if(visible())render()
-    if(session().record)mask()
-    else if(screen.open){screen.close();cover(false)}
+    // Turning Face ID off elsewhere must not uncover a locked journal.
+    if(session().record||screen.open)mask()
   }
   // Never turn a covered or expiring session into a new unlocked document.
   function canContinue(){

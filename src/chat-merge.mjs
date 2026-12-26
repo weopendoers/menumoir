@@ -39,6 +39,13 @@ export function mergeChats(...states){
   for(const c of ordered.slice(chats.length))deleted.add(c.id)
   return {...policy,chats,deleted:[...deleted].sort()}
 }
+// Chats that a merge would drop only because of the conversation limit.
+export function overLimit(merged,...states){
+  const kept=new Set(merged.chats.map(c=>c.id))
+  return mergeChats(...states.map(state=>({...state,limit:'all'}))).chats.filter(c=>!kept.has(c.id))
+}
+// An empty policy stamp means nobody has chosen a limit yet. Set next.decided
+// to the newest known stamp to record an explicit choice, even of the default.
 export function revise(previous,next){
   const ids=new Set(next.chats.map(c=>c.id))
   const deleted=[...previous.deleted,...previous.chats.filter(c=>!ids.has(c.id)).map(c=>c.id)]
@@ -48,7 +55,9 @@ export function revise(previous,next){
     const selected=JSON.stringify(c.choice)===JSON.stringify(old?.choice)?old.selected:stamp(old?.selected)
     return {...c,named,selected,at:old?.turns.length===c.turns.length?old.at:Math.max(Date.now(),(previous.chats[0]?.at||0)+1)}
   })
-  const changed=next.limit===previous.limit?previous.changed:stamp(previous.changed)
+  const {decided}=next
+  const changed=next.limit===previous.limit&&decided===undefined?previous.changed:
+    stamp(decided>previous.changed?decided:previous.changed)
   return mergeChats({chats,limit:next.limit,changed,deleted})
 }
 

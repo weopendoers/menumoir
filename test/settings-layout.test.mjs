@@ -49,6 +49,21 @@ test('model defaults hide the redundant effort selector while an override makes 
   assert.equal(effort.value,defaults.effort)
 })
 
+test('the schedule shows a familiar zone name and saves the same IANA value as before',()=>{
+  const root=fixture(),input=root.querySelector('[data-zone]')
+  const read=bindSchedule(root,config.schedule,config)
+  input.value='Eastern time'
+  assert.equal(read().zone,'America/New_York')
+  input.onchange()
+  assert.equal(input.value,'New York · Eastern Time')
+  assert.equal(read().zone,'America/New_York')
+  input.value='Los Angeles · Pacific Time'
+  assert.equal(read().zone,'America/Los_Angeles')
+  input.value='Atlantis'
+  input.onchange()
+  assert.equal(read().zone,'Atlantis')
+})
+
 test('periods and full disclosure appear together without losing the selection when turned off',()=>{
   const root=fixture(),get=root.querySelector
   const master=get('[data-auto]')
@@ -165,4 +180,17 @@ test('only enabled schedules with a browser key offer persistence and edits rese
     assert(choice.hidden)
     assert(!read().remember)
   }
+})
+
+test('key buttons keep their distance and a new key is not reported as working before a test',()=>{
+  const files=bundle('')
+  const rule=files['style.css'].match(/#aiSettings>:is\(#editKey,#forget,#forgetDeviceKey,#forgetDriveKey\)\{([^}]+)\}/)?.[1]??''
+  assert.match(rule,/margin-top:12px/)
+  assert.match(rule,/width:100%/)
+  const app=files['app.mjs']
+  assert.match(app,/action==='connect'\?'Key added, not checked yet\. Tap Test API below to check it\.'/)
+  assert.doesNotMatch(app,/Key connected/)
+  const check=app.slice(app.indexOf("$('testKey').onclick"),app.indexOf('let editKey=false'))
+  assert(check.indexOf("$('aiStatus').textContent=''")>check.indexOf("throw Error('The response did not contain calories.')"),
+    'Only a successful test may clear the unchecked status')
 })

@@ -17,7 +17,8 @@
 <meta property="og:image:height" content="1260">
 <meta property="og:image:alt" content="Menumoir by OpenDoers with an example food journal">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="theme-color" content="#fafaf6">
+<meta name="theme-color" content="#fafaf6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#111815" media="(prefers-color-scheme: dark)">
 <meta name="referrer" content="no-referrer">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Menumoir">
@@ -110,6 +111,8 @@
     <button type="button" class="ib" id="settingsClose" aria-label="Close settings"><i data-icon="X"></i></button>
   </div>
   <aside id="settingsIndex" aria-label="Settings categories">
+    <button type="button" id="lockHere" class="outline wide" aria-describedby="lockNote"><i data-icon="LockKeyhole"></i>Lock journal</button>
+    <p class="hint" id="lockNote"></p>
     <h3>Journal</h3>
     <div class="setting-group" id="journalSettings"></div>
     <h3>AI</h3>
@@ -120,10 +123,8 @@
     </div>
     <button type="button" id="adminSettings" class="link" hidden>Manage invitations</button>
     <div class="session-actions">
-      <button type="button" id="lockHere" class="link" aria-describedby="lockNote"><i data-icon="LockKeyhole"></i>Lock journal</button>
       <button type="button" id="logout" class="link">Log out</button>
     </div>
-    <p class="hint" id="lockNote"></p>
   </aside>
   <div id="settingsBody">
     <p role="alert" class="error"></p>
@@ -153,7 +154,7 @@
       <div id="drivePassBox"><label for="drivePass">Drive Password or older recovery key</label><input id="drivePass" type="password" autocomplete="current-password" placeholder="For an existing Drive journal"></div>
       <div id="driveChatMigration" hidden>
         <label class="trust"><input id="driveChatSync" type="checkbox" aria-describedby="driveChatHint"> <span id="driveChatLabel"></span></label>
-        <p id="driveChatHint" class="hint">Chats sync as separate encrypted files. Leave this unchecked to keep them in this browser. You can enable sync later in Chat history.</p>
+        <p id="driveChatHint" class="hint">Chats sync as separate encrypted files. Leave this unchecked to keep them in this browser. You can enable sync later in Chat history. Menumoir asks before syncing removes any older chats.</p>
       </div>
       <button type="button" class="primary" id="applyStorage" hidden>Apply storage change</button>
     </section>
@@ -242,7 +243,7 @@
           <dl id="providerRoutes"></dl>
           <p>Personal requests and your key go directly to OpenAI or Google Gemini. VIP requests pass through OpenDoers to OpenAI using a managed key. Provider retention rules apply even to temporary chats.</p>
           <p>Meal updates can include notes, previous estimates and selected photos. Targets use the goal you review. For manual and automatic Yummary reports, the AI provider receives your saved goal, daily targets and nutrient statistics. Depending on the period, it also receives meal names, food labels or earlier summaries.</p>
-          <p>Chat sends directly unless Maximum Privacy is on. New chats start with your goal, targets and up to five prior turns. Context lets you change these defaults and add meals. Earlier photos can be sent again even after switching providers. Choose No context to omit journal data and prior turns.</p>
+          <p>Chat sends directly unless Maximum Privacy is on. New chats start with your goal, targets and up to five earlier questions with replies. Context lets you change these defaults and add meals. Earlier photos can be sent again even after switching providers. Choose No context to omit journal data and earlier messages.</p>
           <p>Key status shows where keys are saved and which copy is in use. Earlier revisions may still exist in Drive. Manual only pauses AI features. Test API can still send a sample.</p>
           <div data-privacy-tools="aiSettings featureSettings reviewSettings repairSettings processingSettings"></div>
         </details>
@@ -305,6 +306,7 @@
         <button type="button" id="deletePersonalData" aria-haspopup="dialog"><i data-icon="Trash2"></i>Delete all personal data<i data-icon="ChevronRight"></i></button>
         <button type="button" id="deleteAccount" aria-haspopup="dialog"><i data-icon="Trash2"></i>Delete account<i data-icon="ChevronRight"></i></button>
       </div>
+      <p id="deletionNotice" class="error" role="alert"></p>
       </section>
     </section>
     <section id="backups" data-category="journal" data-title="Backups &amp; export" data-symbol="Download" hidden>
@@ -353,8 +355,12 @@
     </section>
     <section id="aiSettings" data-category="intelligence" data-title="Provider &amp; model" data-symbol="Sparkles" hidden>
       <div id="setupIntro" hidden>
-        <p>Estimate nutrients from meal photos or descriptions. Choose OpenAI or Gemini, enter your API key and select Use key. You can connect later in Settings → AI → Provider &amp; model.</p>
-        <button type="button" class="link" id="skipAI">Continue without AI</button>
+        <p>AI estimates nutrients from a meal photo or description. It is optional. You can log meals by hand and set up AI later in Settings.</p>
+        <button type="button" class="outline wide" id="skipAI">Continue without AI</button>
+      </div>
+      <div id="keyHelp" class="hint" hidden>
+        <p>An API key is a private code that lets Menumoir use your own account with an AI provider. The provider charges that account for use.</p>
+        <p>Get a key from <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener noreferrer">OpenAI</a> or <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google Gemini</a>. Then choose the same provider below and paste your key.</p>
       </div>
       <label for="provider">AI provider</label>
       <select id="provider"><option value="none">Manual only</option><option value="openai">OpenAI API</option><option value="gemini">Google Gemini API</option></select>
@@ -385,9 +391,9 @@
       <div id="modelSettings" hidden>
         <div class="pair">
           <label for="aiModel">AI model<select id="aiModel"></select></label>
-          <label for="aiEffort">Reasoning effort<select id="aiEffort"></select></label>
+          <label for="aiEffort">Thinking level<select id="aiEffort"></select></label>
         </div>
-        <p class="hint">Set individual models and the Yummary schedule under AI features.</p>
+        <p class="hint">A higher thinking level can help with hard questions. It takes longer and can cost more. Set individual models and the Yummary schedule under AI features.</p>
       </div>
       <div id="checkBox" hidden>
         <p class="hint">Test with a fictional banana. No meal is saved.</p>
@@ -493,7 +499,7 @@
   <p class="hint">Copies on other devices, downloads, passkeys in your password manager, and data already sent to AI providers may require separate deletion.</p>
   <div class="row">
     <button type="button" id="deletionClose" class="outline" autofocus>Cancel</button>
-    <button type="button" id="deletionProceed" class="danger">Delete all personal data</button>
+    <button type="button" id="deletionProceed" class="outline danger">Delete all personal data</button>
   </div>
 </dialog>
 <dialog id="invitation" class="member" aria-labelledby="inviteTitle">
@@ -579,6 +585,20 @@
     <div id="recoveryChoices" hidden>
       <button type="button" id="recoveryFace" class="primary wide">Verify Face ID</button>
       <button type="button" id="recoveryGoogle" class="outline wide">Continue with Google</button>
+      <p id="recoveryLost"></p>
+      <button type="button" id="recoveryRestore" class="outline wide">Restore a backup</button>
+      <button type="button" id="recoveryFresh" class="outline wide">Start a new journal</button>
+    </div>
+    <div id="recoveryBackup" hidden>
+      <label for="recoveryBackupFile">Journal backup (.enc)</label>
+      <input type="file" id="recoveryBackupFile">
+      <label for="recoveryBackupPass">Original Password or recovery key for this backup</label>
+      <input type="password" id="recoveryBackupPass" autocomplete="off">
+    </div>
+    <div id="recoveryErase" hidden>
+      <button type="button" id="recoveryDownload" class="outline wide">Download encrypted copy</button>
+      <p id="recoveryDownloaded" class="hint" role="status"></p>
+      <label class="trust"><input type="checkbox" id="recoveryConsent"> Erase the locked journal and its saved chats and photos from this browser</label>
     </div>
     <div id="recoveryVerify" hidden>
       <label for="recoveryPassword">Current Password</label>

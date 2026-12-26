@@ -4,7 +4,7 @@ import {esc,icon,today,num,monthDay} from './ui.mjs'
 const models={...modelNames,...geminiNames}
 const features={food:'Food logging',followUp:'Meal follow-ups',chat:'Chat',targets:'Target suggestions',test:'API test',
   daily:'Daily Yummary',weekly:'Weekly Yummary',monthly:'Monthly Yummary',quarterly:'Quarterly Yummary',annual:'Annual Yummary'}
-const categories={feature:'Feature',model:'Model',provider:'Provider',effort:'Reasoning effort',day:'Day'}
+const categories={feature:'Feature',model:'Model',provider:'Provider',effort:'Thinking level',day:'Day'}
 const names={...features,...models,openai:'OpenAI',gemini:'Google Gemini',low:'Low',medium:'Medium',high:'High'}
 const tokens={input:'Input',output:'Output',reasoning:'Reasoning',cached:'Cached input',write:'Cache writes',total:'Total'}
 const label=key=>esc(Object.hasOwn(names,key)?names[key]:key)

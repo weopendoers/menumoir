@@ -69,6 +69,8 @@ test('confirmation starts with Cancel and pending status is reachable without un
   const local={kind:'account',online:false}
   const confirmed=ui.confirm(local)
   assert.match(get('deletionDescription').textContent,/browser-only journal/)
+  // The outline class supplies the shared corners and padding.
+  assert.equal(get('deletionProceed').className,'outline danger')
   assert.equal(get('deletionNetwork').hidden,true)
   get('deletionProceed').onclick()
   assert.equal(await confirmed,true)

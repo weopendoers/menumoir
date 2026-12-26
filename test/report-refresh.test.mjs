@@ -258,3 +258,59 @@ test('sample reports use the same refresh path within one guest session',async()
   assert.equal(amount((await sampleJournal('2024-01-02').api(path)).report),amount(before.report))
   await assert.rejects(guest.api('health-reports',{kind:'daily',from:jan}),/AI is off in the sample/)
 })
+
+const setGoals=(app,changes,expected={})=>app.api('goals',{changes,expected})
+const history=from=>archive('daily',from)
+
+test('local summaries follow a changed target without saving another version',async t=>{
+  t.mock.timers.enable({apis:['Date'],now:Date.parse('2024-01-03T12:00:00Z')})
+  const app=device([meal(dec,140),meal(jan,180)])
+  const {selected:before}=await app.api(yummary(jan))
+  assert.match(yummaryView(before),/5 g, below the reference \(28 g\)/)
+  const writes=app.reportWrites()
+  await setGoals(app,{fiber:30})
+  const {selected}=await app.api(yummary(jan))
+  assert.equal(selected.stale,false)
+  assert.match(yummaryView(selected),/5 g, below your goal \(30 g\)/)
+  assert.doesNotMatch(yummaryView(selected),/28 g|have changed/)
+  assert.match(yummaryView(selected),/Current daily targets.*Fiber · 30 g/s)
+  assert.equal(app.reportWrites(),writes)
+  // The page repaints only when this value changes, so time must not alter it.
+  t.mock.timers.tick(8000)
+  assert.deepEqual((await app.api(yummary(jan))).selected,selected)
+  const weekly=(await app.api('state?view=summaries&kind=weekly')).selected
+  assert.deepEqual(weekly.localReport.targetSnapshot,{fiber:30})
+  const saved=await app.api(history(jan))
+  assert.equal(saved.report.targetSnapshot.fiber,undefined)
+  assert.equal(saved.localReport.targetSnapshot.fiber,30)
+  // Returning to the saved targets shows the saved version again.
+  await setGoals(app,{fiber:null},{fiber:30})
+  assert.equal((await app.api(yummary(jan))).selected.localReport,undefined)
+})
+
+test('a changed target marks an AI report but never requests another one',async t=>{
+  t.mock.timers.enable({apis:['Date'],now:Date.parse('2024-01-03T12:00:00Z')})
+  let requests=0
+  const app=device([meal(dec,140),meal(jan,180)],{
+    async reserve(){return true},
+    async analyze(){
+      requests++
+      return {overview:'Fictional overview.',riskAction:'Review values.',patterns:[],riskAnalysis:['Limited.'],nextSteps:[],
+        brief:{highlights:[],concerns:[],patterns:[],actions:[]}}
+    },
+  })
+  await app.api('state')
+  await app.api('health-reports',{kind:'daily',from:jan})
+  assert.equal(requests,1)
+  assert.doesNotMatch(yummaryView((await app.api(yummary(jan))).selected),/daily targets changed/)
+  assert.equal((await app.api(history(jan))).canRefresh,false)
+  await setGoals(app,{fiber:30})
+  const {selected}=await app.api(yummary(jan))
+  const html=yummaryView(selected)
+  assert.match(html,/Your daily targets changed after this AI report/)
+  assert.match(html,/Fictional overview/)
+  assert.equal(selected.localReport,undefined)
+  assert.equal((await app.api(history(jan))).canRefresh,true)
+  assert(!app.automatic().reports.some(r=>r.kind==='daily'&&r.from===jan))
+  assert.equal(requests,1)
+})

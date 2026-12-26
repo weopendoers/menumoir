@@ -1,9 +1,9 @@
 import {applyUpdate} from '../meal-follow-up.mjs'
 import {nutrients as N} from './nutrients.mjs'
-import {esc,icon,num} from './ui.mjs'
+import {amount as shown,esc,icon,readAmount} from './ui.mjs'
 
 const macros=['protein','carbs','fat']
-const amount=(key,value)=>Number.isFinite(value)?num(value)+' '+N[key].unit:'—'
+const amount=(key,value)=>Number.isFinite(value)?shown(value)+' '+N[key].unit:'—'
 const portions=[25,50,75,150,200]
 export function scalePortion(entry,percent){
   if(!portions.includes(percent))throw Error('Choose a listed portion.')
@@ -72,8 +72,8 @@ export function bindGuidance(entry,analyzeMeal){
     if(field.name==='name')panel.querySelector('.meal-total strong').textContent=field.value
     if(!field.name?.startsWith('n.'))return
     const key=field.name.slice(2)
-    if(macros.includes(key))panel.querySelector('[data-macro="'+key+'"]').textContent=amount(key,field.valueAsNumber)
-    if(key==='kcal')panel.querySelector('.meal-total b').textContent=amount(key,field.valueAsNumber)
+    if(macros.includes(key))panel.querySelector('[data-macro="'+key+'"]').textContent=amount(key,readAmount(field.value))
+    if(key==='kcal')panel.querySelector('.meal-total b').textContent=amount(key,readAmount(field.value))
   })
   panel.onclick=event=>{
     const button=event.target.closest('button')

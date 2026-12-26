@@ -16,7 +16,7 @@ const questions=[
 ]
 async function fixture(){
   const env={PASSWORD_RECOVERY_DB:recoveryDB(),PASSWORD_RECOVERY_SECRET:secret}
-  const identity=await recoveryIdentity(secret,origin,'fixture owner')
+  const identity=await recoveryIdentity(secret,origin,'fixture owner',time)
   const session=identity.recoverySession,account=identity.recoveryAccount
   const value=await material('Fixture only Password')
   const storage='local'
@@ -74,8 +74,8 @@ test('recovery requires Google plus one answer and releases only the selected cu
   assert.equal((await f.send('redeem',{...trial,capability:btoa('z'.repeat(32))})).status,401)
   const {data:{capability}}=await f.send('answer',{...trial,answer:questions[1].answer})
   assert.equal(typeof capability,'string')
-  const alternate=await recoveryIdentity(secret,origin,'fixture owner')
-  const different=await recoveryIdentity(secret,origin,'other fixture')
+  const alternate=await recoveryIdentity(secret,origin,'fixture owner',time)
+  const different=await recoveryIdentity(secret,origin,'other fixture',time)
   const proof={...f.scope,revision:setup.revision,capability}
   assert.equal((await f.send('redeem',{...proof,session:alternate.recoverySession})).status,401)
   assert.equal((await f.send('redeem',{...proof,session:different.recoverySession})).status,401)
@@ -91,7 +91,7 @@ test('recovery requires Google plus one answer and releases only the selected cu
 
 test('shared answer cooldown is independent of owner proof and other journals',async()=>{
   const f=await fixture(),{data:setup}=await f.enroll()
-  const previewGrant=await recoveryIdentity(secret,preview,'fixture owner')
+  const previewGrant=await recoveryIdentity(secret,preview,'fixture owner',time)
   const calls=await Promise.all(Array.from({length:8},(_,i)=>{
     const host=i%2?preview:origin
     return f.send('answer',{...f.scope,session:i%2?previewGrant.recoverySession:f.session,

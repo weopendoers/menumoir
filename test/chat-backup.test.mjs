@@ -154,7 +154,7 @@ test('sample Chat keeps unsent drafts in the shared composer without opening sav
   const {sampleChat}=await import('../src/sample-chat.mjs')
   globalThis.document={createElement:element}
   t.after(()=>{delete globalThis.document})
-  const sample=sampleChat({featureModel:()=>({model:'',effort:'low'}),read:()=>assert.fail('Unexpected context read')})
+  const sample=sampleChat({featureModel:()=>({model:'',effort:'low'}),read:()=>({values:{goal:'Fictional goal'},entries:[]})})
   let root
   const main={contains:()=>false,replaceChildren:node=>{root=node}}
   sample.show(main)
@@ -171,6 +171,7 @@ test('sample Chat keeps unsent drafts in the shared composer without opening sav
   input.oninput()
   await find('.send').onclick()
   assert.match(find('.chat-error').textContent,/Sending is off in the sample/)
+  assert.match(find('.chat-sharing').innerHTML,/your message and goal\. <strong>Meals: Not shared/)
   sample.show(main)
   assert.equal(find('textarea').value,'Fictional question')
   sample.reset()

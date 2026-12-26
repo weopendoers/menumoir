@@ -16,7 +16,7 @@ function encode(bytes) {
 const random = n => crypto.getRandomValues(new Uint8Array(n))
 const tag = 'Menumoir:drive:v1'
 export async function material(pass, salt=encode(random(16))) {
-  if (Array.from(pass.trim()).length < 6) throw Error('Use a Password of at least 6 characters.')
+  if (Array.from(pass.trim()).length < 6) throw Object.assign(Error('Use a Password of at least 6 characters.'),{locked:true})
   const base=await crypto.subtle.importKey('raw',encoder.encode(pass),'PBKDF2',false,['deriveBits'])
   const raw=await crypto.subtle.deriveBits({name:'PBKDF2',salt:decode(salt),hash:'SHA-256',iterations:600000},base,256)
   return {salt,raw:encode(new Uint8Array(raw))}
@@ -40,17 +40,41 @@ export function unseal(text,secret,purpose=tag){
 export function openJournalFile(text,secret){
   return readEnvelope(text,secret,tag,mergeHistory)
 }
+const cannotUnlock=()=>Object.assign(Error('Cannot unlock this journal. Its data may be damaged or protected by a different Password. Nothing was overwritten.'),{locked:true})
+// Use where a person typed the Password, so the likely cause comes first.
+export async function withPassword(open){
+  try{return await open()}
+  catch(error){
+    if(error.locked)throw Object.assign(Error('That Password is not correct. Try again. Nothing was overwritten.'),{wrongPassword:true})
+    throw error
+  }
+}
+// The key already opened this data, so a failure here is never a wrong Password.
+export function readRecords(read){
+  try{return read()}
+  catch(cause){
+    throw Error('This version of Menumoir cannot read part of this journal. The Password is not the problem. Update Menumoir and try again. Nothing was overwritten.',{cause})
+  }
+}
 async function readEnvelope(text,secret,purpose,merge) {
+  let salt,iv,data
   try {
-    const {v,salt,iv,data} = JSON.parse(text)
-    if (v!==1 || decode(salt).length!==16 || decode(iv).length!==12) throw Error()
-    const keys = typeof secret==='string' ? await derive(secret,salt) : secret
-    if (keys.salt!==salt) throw Error()
-    const bytes=await crypto.subtle.decrypt({name:'AES-GCM',iv:decode(iv),additionalData:encoder.encode(purpose)},keys.key,decode(data))
+    const envelope=JSON.parse(text)
+    ;({salt,iv,data}=envelope)
+    if (envelope.v!==1 || decode(salt).length!==16 || decode(iv).length!==12 || !decode(data).length) throw Error()
+  } catch { throw cannotUnlock() }
+  const open=async()=>{
+    const keys=typeof secret==='string'?await derive(secret,salt):secret
+    try {
+      if (keys.salt!==salt) throw Error()
+      return {keys,bytes:await crypto.subtle.decrypt({name:'AES-GCM',iv:decode(iv),additionalData:encoder.encode(purpose)},keys.key,decode(data))}
+    } catch { throw cannotUnlock() }
+  }
+  const {keys,bytes}=await (typeof secret==='string'?withPassword(open):open())
+  return readRecords(()=>{
     const value=JSON.parse(new TextDecoder().decode(bytes))
-    if(purpose!==tag)return value
-    return {keys,events:merge([],value)}
-  } catch { throw Error('Cannot unlock this journal. Check the Password or older recovery key and file. Nothing was overwritten.') }
+    return purpose===tag?{keys,events:merge([],value)}:value
+  })
 }
 
 export function meal(input) {

@@ -29,8 +29,8 @@ export function highlights(rows,goals,{primary,secondary}){
   }
   return `<section class="hero">
     <button class="link customize" data-do="customize" aria-haspopup="dialog">${icon('Settings2',16)}Customize</button>
-    ${metric(primary,true,'#27624a')}
-    <div class="macros">${secondary.map((k,i)=>metric(k,false,['#cf664a','#ca8a20','#4c8e88'][i])).join('')}</div>
+    ${metric(primary,true,'var(--metric-1)')}
+    <div class="macros">${secondary.map((k,i)=>metric(k,false,`var(--metric-${i+2})`)).join('')}</div>
     <img src="/harvest.svg" alt="" class="dish"></section>`
 }
 
@@ -41,7 +41,7 @@ export function nutrientList(rows,keys,scope,goals){
     return `<button type="button" class="nutrient-progress" data-explain="${k}" aria-expanded="false" aria-controls="${id}">
       <span class="nutrient-row-name">${icon('ChevronDown',14)}<span>${n.name}</span></span>
       <span class="progress-value">${progress.amount} <small>${n.unit}</small></span>
-      ${progressBar(progress,'#77a076')}
+      ${progressBar(progress,'var(--column)')}
       <span class="progress-summary">${progress.caption?'<small class="target-caption">'+progress.caption+'</small>':''}${progressDetails(progress)}</span>
     </button><div hidden id="${id}" class="nutrient-explanation" data-nutrient="${k}"></div>`
   }).join('')}</div>`

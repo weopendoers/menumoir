@@ -15,7 +15,7 @@ export function trackRequests(api){
 }
 
 // Read live state on every call. Never save a draft or submit a request to unblock an update.
-export function reloadReason(doc,{busy,writing,syncing,ai,transfer,targets,chat}){
+export function reloadReason(doc,{busy,writing,syncing,ai,transfer,targets,goal,chat}){
   if(doc.hidden)return 'Return to Menumoir and try the update again.'
   if(busy||writing)return 'Wait for the current action to finish saving, then try again.'
   if(syncing)return 'Wait for Drive sync to finish, then try again.'
@@ -31,9 +31,7 @@ export function reloadReason(doc,{busy,writing,syncing,ai,transfer,targets,chat}
   for(const field of doc.querySelectorAll('input[type=password], input[type=file], #inviteCode')){
     if(field.value&&!field.closest('dialog:not([open]), #welcome[hidden]'))return 'Finish or clear the pending sign-in, key or file selection before updating.'
   }
-  const goal=doc.getElementById('goal-note')
-  if(goal&&goal.elements.note.value!==goal.dataset.saved?.replace(/\r\n?/g,'\n'))
-    return 'Save your changes in Goal or restore the saved text before updating.'
+  if(goal)return 'Save your changes in Goal or restore the saved text before updating.'
   if(chat?.busy)return 'Wait for Chat to finish sending, saving or syncing, then try again.'
   if(chat?.draft)return 'Return to Chat. Copy any text you want to keep, then clear the draft and remove selected photos.'
   if(chat?.temporary)return 'Copy anything you want to keep from the temporary chat, then choose New chat before updating.'

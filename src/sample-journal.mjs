@@ -1,5 +1,6 @@
 // Invented examples for interface testing. These figures are not a food database.
-import {addDays,today} from './web/ui.mjs'
+import {addDays,today,zone} from './web/ui.mjs'
+import {resolveTime} from './web/time.mjs'
 import {starMeal} from './meal-favorites.mjs'
 import {combine} from './core.mjs'
 import {journal,idOf,view} from './journal.mjs'
@@ -39,9 +40,16 @@ const snacks=[
   meal('Orange and almonds', 'An orange and a handful of almonds.', 225,7,23,14,7,5,460,125,1,68,14,87),
 ]
 
+// Use the visitor's own clock, so sample meals look like meals logged here. A
+// local time that a clock change skipped or repeated falls back to UTC.
+function sampleTime(local,place){
+  try{return resolveTime({local,zone:place})}
+  catch{return resolveTime({local,zone:'UTC'})}
+}
+
 // A repeatable menu relative to the visitor's local day. Use the journal's
 // revision format so edits, deletion and local reports follow the usual path.
-export function sampleJournal(day=today()){
+export function sampleJournal(day=today(),place=zone()){
   const rows=[]
   let seed=917
   const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/2**32)
@@ -52,10 +60,10 @@ export function sampleJournal(day=today()){
       const item=group[age<3?age:Math.floor(random()*group.length)]
       const minute=age?Math.floor(random()*60):{8:0,12:25,18:45}[hour]
       const time=[hour,minute].map(n=>String(n).padStart(2,'0')).join(':')
-      const local=date+'T'+time+':00'
+      const local=date+'T'+time+':00',{at,...when}=sampleTime(local,place)
       const suffix=date.replaceAll('-','')+time.replace(':','')
       rows.push({id:'10000000-0000-4000-8000-'+suffix,rev:'20000000-0000-4000-8000-'+suffix,
-        parents:[],edited:local+'Z',value:{...item,local,zone:'UTC',offset:'+00:00',source:'manual'}})
+        parents:[],edited:at,value:{...item,...when,source:'manual'}})
     }
   }
   rows.push({id:idOf('goal'),rev:'30000000-0000-4000-8000-000000000001',

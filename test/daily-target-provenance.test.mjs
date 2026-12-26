@@ -101,7 +101,7 @@ function reviewForm(html){
     const [box]=html.match(new RegExp(`name="use\\.${key}"[^>]*`))
     const [,value]=html.match(new RegExp(`name="n\\.${key}"[^>]*value="([^"]*)"`))
     elements['use.'+key]={name:'use.'+key,checked:box.includes('checked'),disabled:box.includes('disabled')}
-    elements['n.'+key]={name:'n.'+key,value,valueAsNumber:Number(value),validity:{valid:true}}
+    elements['n.'+key]={name:'n.'+key,value,defaultValue:value}
   }
   const submit={},alert={},label={},all={closest:()=>label}
   const controls={'[type=submit]':submit,'[role=alert]':alert,'#allChanges':all}
@@ -126,7 +126,7 @@ test('the full suggestion flow saves only checked rows and leaves uncertain rows
     return {'#requestTargets':request,'#reviewTargets':form,'[data-do=close]':{focus(){}}}[selector]
   }}
   const settings={model:'gpt-6-luna',effort:'low'}
-  const openSuggestions=()=>suggestTargets({dialog,aiEnabled:()=>true,refresh:async()=>{},toast(){},modal(_title,content){
+  const openSuggestions=()=>suggestTargets({dialog,aiEnabled:()=>true,asksFirst:()=>false,refresh:async()=>{},toast(){},track(){},modal(_title,content){
     if(content.includes('id="reviewTargets"')){html=content;form=reviewForm(html)}
   },async api(path,data){
     if(path==='ai-features')return {defaults:settings,overrides:{}}
@@ -170,4 +170,43 @@ test('the full suggestion flow saves only checked rows and leaves uncertain rows
   assert.deepEqual(stored,{fiber:30,sodium:30,calcium:1200})
   assert.equal(saves,2)
   assert.equal(providerCalls,2)
+})
+
+test('a request that opens the send review has no second introduction and can be canceled or retried',async t=>{
+  const previousDocument=globalThis.document
+  globalThis.document={querySelector:()=>({value:'Fictional goal'})}
+  t.after(()=>{globalThis.document=previousDocument})
+  for(const [name,repeat,skipped] of [['ReviewCanceled',false,false],['ReviewCanceled',true,false],['Error',false,false],['Error',false,true]]){
+    const pages=[],toasts=[],asked=[],nodes={}
+    let requests=0
+    const node=()=>({isConnected:true,textContent:'',focus(){}})
+    const dialog={open:true,close(){this.open=false},querySelector(s){
+      if(s==='[role=status]'&&!pages.at(-1).includes('role="status"'))return null
+      return nodes[s]??=node()
+    }}
+    await suggestTargets({dialog,aiEnabled:()=>true,asksFirst:feature=>{asked.push(feature);return !skipped},
+      toast:text=>toasts.push(text),modal:(_,html)=>pages.push(html),async api(path){
+        if(path==='ai-features')return {defaults:{model:'gpt-6-luna',effort:'low'},overrides:{}}
+        if(path==='state?view=goal')return {goals:{}}
+        requests++
+        throw Object.assign(Error('Fictional stop'),{name,repeat})
+      }})
+    assert.deepEqual(asked,['targets'])
+    const request=nodes['#requestTargets']
+    if(skipped){
+      assert.equal(requests,0,'A skipped review still needs the explicit button')
+      assert.match(pages[0],/Fictional goal[\s\S]*Suggest all/)
+      continue
+    }
+    assert.equal(requests,1)
+    assert.doesNotMatch(pages[0],/Fictional goal|Suggest all/)
+    const canceled=name==='ReviewCanceled'&&!repeat
+    assert.equal(dialog.open,!canceled)
+    assert.deepEqual(toasts,canceled?['Nothing was sent.']:[])
+    if(canceled)continue
+    assert.equal(nodes['[role=alert]'].textContent,'Fictional stop')
+    assert.equal(request.hidden,false)
+    await request.onclick()
+    assert.equal(requests,2)
+  }
 })

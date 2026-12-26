@@ -1,4 +1,4 @@
-import {material,importMaterial,seal,unseal,openJournalFile} from './core.mjs'
+import {material,importMaterial,seal,unseal,openJournalFile,withPassword} from './core.mjs'
 
 export function parseAccess(data){
   const value=JSON.parse(data)
@@ -9,7 +9,7 @@ export function parseAccess(data){
 }
 const context=(record,role)=>['Menumoir',role,'v1',record.account,record.anchor,record.salt].join(':')
 export async function openAccess(record,pass){
-  return accessFromMaterial(record,await material(pass,record.salt))
+  return withPassword(async()=>accessFromMaterial(record,await material(pass,record.salt)))
 }
 export async function accessFromMaterial(record,current){
   if(current.salt!==record.salt)throw Error('Recovery does not match this journal.')

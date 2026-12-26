@@ -12,7 +12,7 @@ function form(save){
   const fields=new Map()
   let focused
   const $=id=>{
-    if(!fields.has(id))fields.set(id,{focus(){focused=id},value:'',textContent:''})
+    if(!fields.has(id))fields.set(id,{focus(){focused=id},value:'',textContent:'',classList:{toggle(){}}})
     return fields.get(id)
   }
   const dialog=$('protect')

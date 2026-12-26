@@ -27,7 +27,7 @@ const nutrientInstructions=`Estimate all ${Object.keys(nutrients).length} listed
   'Prioritize supplied measurements and label values scaled to the portion eaten. For each remaining field, use typical food composition when the ingredients, portion and preparation support a reasonable estimate. '+
   'Return null where evidence is insufficient and 0 only for a known zero. Never invent values to fill gaps. Units: '+units
 export function validateKey(value){
-  if(typeof value!=='string'||!/^sk-[a-zA-Z0-9_-]{20,450}$/.test(value))throw Error('Enter a dedicated OpenAI project key.')
+  if(typeof value!=='string'||!/^sk-[a-zA-Z0-9_-]{20,450}$/.test(value))throw Error('That doesn’t look like an OpenAI API key. Keys start with sk-. Copy the whole key from your OpenAI account and paste it here.')
   return value
 }
 function reportSchema(input){
@@ -68,7 +68,7 @@ export function requestBody(input,model=defaultModel) {
   const {description,image,images=image?[image]:[],effort=defaultEffort}=input
   if(input.model)model=input.model
   if(!Object.hasOwn(modelNames,model))throw Error('Choose a supported model.')
-  if(!efforts.includes(effort))throw Error('Choose a valid reasoning effort.')
+  if(!efforts.includes(effort))throw Error('Choose a valid thinking level.')
   const options={model,store:false,max_output_tokens:4000,reasoning:{effort}}
   if(input.reformat)return formatRequest(options,input.reformat)
   if(input.targets===true){

@@ -270,6 +270,14 @@
       "changes": "With a key saved in this browser, turn on automatic AI and check “Don’t ask again in this browser” before saving. Clear it in Yummary → Schedule and save to review again after reopening.",
       "privacy": "This choice starts off. Approval stays in this browser for this journal, schedule, encrypted key and delivery settings. Changes require a new review. Manual Yummary keeps its separate choice.",
       "cost": "After reopening, approved reports and any enabled AI repairs can use API credits without another prompt. Budget controls and checks for duplicate reports still apply."
+    },
+    {
+      "version": 36,
+      "displayVersion": "1.17",
+      "title": "Safer edits and clearer messages",
+      "changes": "Undo a deleted meal. Back closes one window at a time and asks before it drops meal edits. Forms name the field to fix and ask about unlikely dates or amounts. Compare two versions of a meal or target. Search the food log by dates such as Dec 23. Menumoir follows your device’s dark appearance. Forgot your Password in a browser-only journal? Check a backup and restore it, or start a new journal.",
+      "privacy": "AI reviews now say in plain words what is sent. Tap Show exactly what is sent for the full request. Daily target suggestions need one approval, Send, instead of two steps. Chat says whether meals are shared and can add today’s meals with one tap. Locking covers every open tab. Chat asks before the five-chat limit first removes a chat.",
+      "cost": "No new charges and no automatic requests. Your provider still charges for AI requests you send. Keeping more chats uses more storage in Drive."
     }
   ]
 }

@@ -11,6 +11,9 @@ const dateLabel=date=>monthDay(date)+', '+date.slice(0,4)
 const foodNotice='<p class="report-stale">Weekly food cards changed. Update this report in Archive to refresh the AI interpretation.</p>'
 const staleNotice='<p class="report-stale">Meal records used in this report or its comparison have changed.</p>'
 
+const targetNotice='<p class="report-stale">Your daily targets changed after this version was saved. It keeps the targets from that time.</p>'
+const aiTargetNotice=archive=>'<p class="report-stale">Your daily targets changed after this AI report. It still uses the earlier ones. To use your current targets, '+(archive?'':'open Archive and ')+'choose Update with AI.</p>'
+
 const previousLabels={daily:'day',weekly:'week',monthly:'month',quarterly:'quarter','half-year':'half-year',annual:'year'}
 const reportSummary=label=>`<summary>${esc(label)}${icon('ChevronDown',16)}</summary>`
 function comparisonView(report){
@@ -119,7 +122,7 @@ export function reportContent(report,live=false){
     `Average first and last meals: ${first} and ${last} local time.`
   const targets=Object.entries(targetSnapshot??{}).map(([key,value])=>
     nutrients[key]?`<li>${nutrients[key].name} · ${Array.isArray(value)?value.map(num).join('–'):num(value)} ${nutrients[key].unit}</li>`:'').join('')
-  const targetReview=targets?`<details>${reportSummary('Daily targets at generation')}<ul>${targets}</ul></details>`:''
+  const targetReview=targets?`<details>${reportSummary(live?'Current daily targets':'Daily targets at generation')}<ul>${targets}</ul></details>`:''
   const coverageNote=[
     pendingMeals?`${num(pendingMeals)} ${pendingMeals===1?'meal still needs':'meals still need'} an estimate.`:'',
     loggedDays&&coverage?.length===0?'Nutrient amounts are unknown for the logged meals.':
@@ -145,7 +148,7 @@ export function reportContent(report,live=false){
         '<p>'+esc(analysis.foodProfile)+'</p>':''}
       ${briefView(report)}
       ${first?`<p class="foot">${esc(timing)}</p>`:''}
-      ${targetReview}<p class="foot">Generated ${esc(timestampLabel(generatedAt))} by ${esc(report.provider??'OpenAI')} · ${esc(model)} · ${esc(effort)} reasoning</p>
+      ${targetReview}<p class="foot">Generated ${esc(timestampLabel(generatedAt))} by ${esc(report.provider??'OpenAI')} · ${esc(model)} · ${esc(effort)} thinking</p>
       </article>`
   }
   return `<article class="health-report">${header}
@@ -161,15 +164,15 @@ export function reportContent(report,live=false){
   </article>`
 }
 
-function reportVersions({report,stale,localReport,liveLocal,reportConflicts},archive=false){
-  if(!localReport)return (stale?staleNotice:'')+reportContent(report)
+function reportVersions({report,stale,retargeted,localReport,liveLocal,reportConflicts},archive=false){
+  if(!localReport)return (stale?staleNotice:'')+(retargeted?aiTargetNotice(archive):'')+reportContent(report)
   const latest=`<section class="report-version"><h3>Latest local statistics</h3>
     ${reportConflicts?'<p class="foot">Meals with unresolved edits are excluded. Resolve them to save a new local version.</p>':''}
     ${reportContent(localReport,liveLocal)}</section>`
   if(report.analysis)return `<div class="report-versions">
     <p class="report-stale">Meal records for this period or its comparison changed after the AI analysis was generated.</p>
     ${latest}<details class="report-version">${reportSummary('Saved AI analysis and data at generation')}${reportContent(report)}</details></div>`
-  if(archive)return `<div class="report-versions">${staleNotice}
+  if(archive)return `<div class="report-versions">${stale?staleNotice:''}${retargeted?targetNotice:''}
     <section class="report-version"><h3>Earlier local version</h3>${reportContent(report)}</section>${latest}</div>`
   return latest
 }

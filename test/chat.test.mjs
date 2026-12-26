@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {derive} from '../src/core.mjs'
-import {defaults,noContext,sharedJournal,recentMessages} from '../src/chat-context.mjs'
+import {defaults,noContext,sharedJournal,recentMessages,sharingSummary,mealsOn} from '../src/chat-context.mjs'
 import {historyStore,rotateChats,updated,retain} from '../src/chat-history.mjs'
 import {chatPayload,deltas} from '../src/chat-stream.mjs'
 import {openAI} from '../src/openai.mjs'
@@ -28,6 +28,16 @@ test('new chats share the saved goal, targets and up to five turns without meal 
   assert.deepEqual(recentMessages(turns,choice.prior).map(m=>m.content),turns.slice(1).flatMap(t=>[t.text,t.answer]))
   assert.equal(share(noContext()),'')
   assert.equal(noContext().prior,0)
+})
+test('the composer says in plain words what a message shares and whether meals are included',()=>{
+  const say=(choice,earlier=0)=>sharingSummary(journal,{...defaults(),...choice},earlier,'2026-11-01')
+  assert.deepEqual(say({}),{sent:'your message, goal and targets',meals:'Not shared'})
+  assert.deepEqual(say({goal:false},2),{sent:'your message, targets and earlier messages',meals:'Not shared'})
+  assert.deepEqual(say(noContext()),{sent:'your message',meals:'Not shared'})
+  assert.deepEqual(say({period:'today'}),{sent:'your message, goal and targets',meals:'Today · 1 meal'})
+  assert.deepEqual(say({period:'selected',ids:['deleted']}),{sent:'',meals:'Check Context'})
+  assert.equal(mealsOn(journal,'2026-11-01'),1)
+  assert.equal(mealsOn(journal,'2026-11-02'),0)
 })
 test('journal selections include only the requested meal windows and fields',()=>{
   const text=share({goal:true,targets:true,period:'today'}),data=JSON.parse(text)
@@ -261,9 +271,8 @@ test('both routes ship the Chat tab and offline modules without the test endpoin
 test('the single-line provider notice opens Context and describes Send',()=>{
   const files=bundle(),chat=files['chat-view.mjs']
   assert.match(chat,/aria-describedby="chat-sharing"/)
-  assert.match(chat,/id="chat-sharing"[^>]*aria-haspopup="dialog"[^>]*>Chat goes to your AI provider\. <span>Context<\/span><\/button>/)
+  assert.match(chat,/id="chat-sharing"[^>]*aria-haspopup="dialog"/)
   assert.match(chat,/find\('\.chat-sharing'\)\.onclick=find\('\.context'\)\.onclick/)
-  assert.match(files['style.css'],/\.chat-sharing\{[^}]*white-space:nowrap/)
 })
 
 test('chat UI module loads and journal context survives a zero prior-turn budget',async()=>{
@@ -338,7 +347,7 @@ test('retention evictions survive stale replicas and do not duplicate legacy pai
 test('Chat history keeps the reset action without duplicating model or provider controls',async()=>{
   const {quickControls,drawerControls}=await import('../src/chat-model.mjs')
   assert.match(quickControls,/aria-label="Chat model"/)
-  assert.match(quickControls,/aria-label="Reasoning effort"/)
+  assert.match(quickControls,/aria-label="Thinking level"/)
   assert.doesNotMatch(drawerControls,/chat-model|chat-effort/)
   assert.match(drawerControls,/Use defaults/)
   assert.match(drawerControls,/class="link chat-defaults" hidden/)

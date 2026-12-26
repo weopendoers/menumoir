@@ -13,7 +13,7 @@ export function openAI(request=fetch,{backgroundByDefault=false,backgroundSettin
   function configure(value){validateKey(value);if(key!==value)version++;key=value;usage=''}
   const chat=(input,options)=>streamChat(request,key,input,{...options,background:useRecovery()&&!options.temporary},'openai')
   async function run(input,{useBackground=useRecovery(),onUsage,onDispatch}={}){
-    if(!key)throw Error('Add a dedicated project key under Settings → AI.')
+    if(!key)throw Error('Add an OpenAI API key under Settings → AI.')
     const payload=requestBody(input),credential=key,log=useBackground?activityScope():undefined
     if(useBackground)Object.assign(payload,{background:true,store:true})
     let response

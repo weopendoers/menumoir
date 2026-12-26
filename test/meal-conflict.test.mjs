@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {change,combine,derive,seal,summary,unseal} from '../src/core.mjs'
 import {journal} from '../src/journal.mjs'
-import {mealConflict} from '../src/web/meal-conflict.mjs'
+import {editTime,mealConflict} from '../src/web/meal-conflict.mjs'
 
 const day='2026-12-19'
 const time='2026-12-20T01:02:03.456Z'
@@ -25,7 +25,7 @@ test('equal-time meal versions reveal changes to follow-up text alone',()=>{
   assert.match(first,/<dt>Follow-up 1 text<\/dt>\s*<dd>I added a pinch of cinnamon<\/dd>/)
   assert.match(second,/<dt>Follow-up 1 text<\/dt>\s*<dd>Only half a pinch<\/dd>/)
   for(const shown of [first,second])assert.doesNotMatch(shown,/185 kcal|A shared recipe|Added cinnamon|Oats with water|0 photos/)
-  assert.equal(html.match(/2026-12-20 01:02:03\.456 UTC/g).length,2)
+  assert.equal(html.split(`<time datetime="${time}">${editTime(time)}</time>`).length,3)
   assert.match(html,/<button type="button"[^>]*>Keep Version 1<\/button>/)
   assert.match(html,/<button type="button"[^>]*>Keep Version 2<\/button>/)
   const full=[...html.matchAll(/<details><summary>Full details for Version (\d) .*?<\/summary>(.*?)<\/details>/gs)]
@@ -108,4 +108,9 @@ test('meal comparison and resolution converge in either delivery order and after
       }
     }
   }
+})
+
+test('modification times use the reader’s own time zone',()=>{
+  assert.equal(editTime(time,'America/Los_Angeles').replace(/\s/g,' '),'Dec 19, 2026, 5:02:03 PM PST')
+  assert.equal(editTime(time,'Asia/Tokyo').replace(/\s/g,' '),'Dec 20, 2026, 10:02:03 AM GMT+9')
 })

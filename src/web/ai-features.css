@@ -1,14 +1,14 @@
 /* Keep both editors mounted so changing sections preserves unsaved choices. */
 #featureSettings{--switch-height:68px}
-.feature-nav{position:sticky;top:0;z-index:1;background:white;padding-bottom:16px;box-shadow:0 -28px white}
+.feature-nav{position:sticky;top:0;z-index:1;background:var(--surface);padding-bottom:16px;box-shadow:0 -28px var(--surface)}
 .feature-switch{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:4px;
   border-radius:15px;background:var(--dialog-bg)}
 .feature-switch button{border-radius:11px;font-size:14px;font-weight:600;color:var(--muted)}
-.feature-switch button[aria-pressed=true]{background:white;box-shadow:0 1px 4px #183c311f;color:var(--green)}
+.feature-switch button[aria-pressed=true]{background:var(--surface);box-shadow:0 1px 4px #183c311f;color:var(--green)}
 .feature-switch [aria-description]::after{content:"";width:6px;height:6px;background:var(--orange);border-radius:50%}
 .ai-section,.ai-periods{border:0;min-width:0;margin:0;padding:0}
 .ai-section :is(select,input,button,label){scroll-margin-top:var(--switch-height)}
-.ai-defaults{display:flex;align-items:center;gap:12px;font-size:13px;color:var(--green);padding:13px 15px;border-radius:14px;background:#edf5ee}
+.ai-defaults{display:flex;align-items:center;gap:12px;font-size:13px;color:var(--green);padding:13px 15px;border-radius:14px;background:var(--pale)}
 .ai-defaults svg{flex:none}
 .ai-defaults strong{display:block;color:var(--ink);font-size:15px;font-weight:600}
 #featureSettings .hint{margin:10px 0}

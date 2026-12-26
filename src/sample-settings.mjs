@@ -1,3 +1,4 @@
+import {showPasswords} from './show-password.mjs'
 import {providerFor} from './api.mjs'
 import {showReviewSettings} from './review-settings.mjs'
 import {settingsNavigation} from './settings.mjs'
@@ -11,6 +12,7 @@ const icon=id=>'<svg class="icon" aria-hidden="true"><use href="#'+id+'"/></svg>
 
 // Use the same panels without connecting the account, device or update controllers.
 export function sampleSettings(store,chat){
+  showPasswords(document)
   const form=$('preferences')
   for(const item of form.querySelectorAll('[data-icon]'))item.outerHTML=icon(item.dataset.icon)
   form.onsubmit=event=>event.preventDefault()

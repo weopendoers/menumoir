@@ -12,13 +12,13 @@
 #welcome .hint,#options .hint{font-size:13px;color:var(--muted);line-height:1.45;margin:8px 0}
 #options .row{display:flex;gap:12px;flex-wrap:wrap}
 #options .wide{width:100%;margin-top:15px}
-#budgetNotice:not([hidden]),#archiveWarning:not([hidden]),#message:not(:empty),#conflicts .alert{padding:12px;background:#fff3df;color:#80492c;text-align:center}
+#budgetNotice:not([hidden]),#archiveWarning:not([hidden]),#message:not(:empty){padding:12px;background:var(--warn-bg);color:var(--caution);text-align:center}
 #conflicts button{padding:8px;margin:auto;overflow-wrap:anywhere;max-width:100%}
 #conflicts .meal-conflict{width:min(1136px,91%);margin:16px auto 0;padding:clamp(12px,2.5vw,22px);
-  border:1px solid #ecd6b9;border-radius:18px;background:#fff3df;overflow-wrap:anywhere}
+  border:1px solid var(--warn-line);border-radius:18px;background:var(--warn-bg);overflow-wrap:anywhere}
 .meal-conflict-name{font-weight:650}
 .meal-conflict-versions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr));gap:12px;margin-top:12px}
-.meal-conflict-version{min-width:0;border:1px solid var(--line);border-radius:14px;background:var(--white);padding:12px}
+.meal-conflict-version{min-width:0;border:1px solid var(--line);border-radius:14px;background:var(--surface);padding:12px}
 .meal-conflict-version h3{margin:0}
 #conflicts .meal-conflict-version button{min-height:44px;margin:8px 0 0}
 .meal-conflict-version details{margin-top:12px}
@@ -26,8 +26,8 @@
 .meal-conflict-version dl{display:grid;gap:8px;margin:0}
 .meal-conflict-version dt{color:var(--muted);font-size:13px;font-weight:600}
 .meal-conflict-version dd{margin:0;white-space:pre-wrap}
-.meal-conflict-differences{margin-top:12px;padding:8px 10px;border-inline-start:3px solid #d68a48;background:#fff8ed}
-#options .error,#welcome .error{color:#9e3d20}
+.meal-conflict-differences{margin-top:12px;padding:8px 10px;border-inline-start:3px solid var(--amber);background:var(--warn-bg)}
+#options .error,#welcome .error{color:var(--danger)}
 #welcome select,#options select{width:100%;margin-top:5px}
 #welcome .hint:empty,#options .hint:empty{display:none}
 #installLink{margin:14px auto 0}
@@ -45,7 +45,7 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
 }
 
 .privacy{max-width:720px;overflow-wrap:anywhere}
-.privacy p,.privacy dd,.privacy li{font-size:15px;line-height:1.65;color:#41594e}
+.privacy p,.privacy dd,.privacy li{font-size:15px;line-height:1.65;color:var(--soft)}
 .privacy-index{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border-block:1px solid var(--line);margin:22px 0;padding:10px 0;column-gap:12px}
 .privacy-index a{min-height:44px;font-size:14px;font-weight:600}
 .privacy h2[id],.privacy section[id]{scroll-margin-top:18px}
@@ -70,7 +70,7 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
 
 .trust,#welcome label.trust{display:flex;align-items:center;gap:9px;cursor:pointer}
 .trust input[type=checkbox]{margin:0;width:18px;height:18px;accent-color:var(--green);flex:none}
-#setupIntro,#driveReport,.goal-preview{background:#eef5ea;padding:13px 15px;border-radius:14px;margin:12px 0;color:var(--green);line-height:1.55}
+#setupIntro,#driveReport,.goal-preview{background:var(--pale);padding:13px 15px;border-radius:14px;margin:12px 0;color:var(--green);line-height:1.55}
 .goal-preview{max-height:25vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
 #driveReport button{margin-top:9px}
 #driveProof{font-weight:600}
@@ -91,9 +91,10 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
   gap:4px 10px;border-top:1px solid var(--line);padding:8px 0;overflow-wrap:anywhere}
 .suggested-row small{display:block;font-weight:400;font-size:12px;line-height:1.4}
 .suggested-row p{grid-column:1/-1;font-size:13px;margin:0 0 0 27px}
-.draft-amount{display:flex;align-items:center;gap:8px}
-.draft-amount input{margin:0;text-align:right;font-size:16px;appearance:textfield;padding:9px 6px;min-height:44px}
+.draft-amount{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.draft-amount input{flex:1;min-width:0;margin:0;text-align:right;font-size:16px;padding:9px 6px;min-height:44px}
 .draft-amount small{flex:none;width:40px}
+.draft-amount .field-error{flex-basis:100%;margin:0;text-align:left}
 @media(max-width:1060px){#sync span{display:none}.tools{gap:8px}}
 @media(min-width:781px) and (max-width:925px){nav a svg{display:none}.wrap{column-gap:6px}nav a{padding-inline:5px}}
 @media(max-width:540px){.draft-amount{display:grid;gap:2px;text-align:right}.draft-amount small{width:auto;margin-right:7px}}
@@ -102,11 +103,11 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
 #switchHome,#previousHome,#switchAccount{margin:10px auto 0;padding:9px 12px;font-weight:600}
 #settingsStatus,#linkStatus{overflow-wrap:anywhere}
 #updateBanner,#updateNotice{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px 12px;
-  background:#e5f2e9;color:#16563c;text-align:center;padding:10px;font-weight:600;overflow-wrap:anywhere}
-#updateNotice{background:var(--green);color:white}
-#updateNotice.error{background:#87391e}
+  background:var(--pale);color:var(--green);text-align:center;padding:10px;font-weight:600;overflow-wrap:anywhere}
+#updateNotice{background:var(--fill);color:var(--on-fill)}
+#updateNotice.error{background:var(--danger-fill)}
 #updateBanner button,#updateNotice button{min-height:44px}
-#updateNotice button{background:white;color:var(--green)}
+#updateNotice button{background:var(--on-fill);color:var(--fill)}
 
 #recover{margin:4px auto 10px}
 #restore{width:min(94%,460px)}
@@ -114,21 +115,21 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
 #restorePass{width:100%;font-size:16px}
 #restore p:not(:empty){line-height:1.5;margin:12px 0}
 #restorePreview{white-space:pre-line}
-#restore .error{color:#9e3d20}
+#restore .error{color:var(--danger)}
 #restore .actions{flex-wrap:wrap}
 #protect{width:min(94%,480px)}
 #protect label{display:block;font-weight:600;margin-top:14px}
 #protect .hint{font-size:14px;line-height:1.5;color:var(--muted);margin:10px 0}
 #protect input[type=password]{width:100%;font-size:16px;margin-top:6px}
 #protect .wide{margin-top:14px;width:100%}
-#protect .error{color:#9e3d20}
+#protect .error{color:var(--danger)}
 #protect .caption{align-items:center;gap:10px}
 #protect .caption h2{font-size:20px}
-#options #restoreIntro{background:#eef5ea;border-radius:12px;padding:12px 14px;color:var(--green)}
+#options #restoreIntro{background:var(--pale);border-radius:12px;padding:12px 14px;color:var(--green)}
 #securityStatus:not(:empty){color:var(--green);text-align:center;font-weight:600}
 .member{width:min(94%,460px)}
 .member p{font-size:14px;line-height:1.5;color:var(--muted);margin:14px 0;overflow-wrap:anywhere}
-.member .error:not(:empty){color:#9e3d20}
+.member .error:not(:empty){color:var(--danger)}
 .member label{display:block;font-weight:600;margin-top:14px}
 .member input,.member textarea{width:100%;font-size:16px;margin:6px 0}
 .member textarea{font-family:monospace}
@@ -137,16 +138,16 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
 #inventory,#invitedAccount{color:var(--green);font-weight:600}
 
 .trust input[type=radio]{margin:0;width:18px;height:18px;accent-color:var(--green);flex:none}
-.key-privacy{background:#f1f7f3;color:#244432;border-radius:14px;padding:14px 16px;margin:12px 0;font-size:14px;line-height:1.5}
+.key-privacy{background:var(--wash);color:var(--ink);border-radius:14px;padding:14px 16px;margin:12px 0;font-size:14px;line-height:1.5}
 .key-privacy strong{font-size:16px}
 .key-privacy p{margin:4px 0 8px}
-.key-privacy a,.privacy a{color:#176642;text-decoration:underline;text-underline-offset:3px}
+.key-privacy a,.privacy a{color:var(--green);text-decoration:underline;text-underline-offset:3px}
 .key-privacy a{display:inline-block;margin-right:14px;padding:4px 0}
 .session-actions{display:flex;justify-content:space-between;align-items:center;gap:12px}
 #transfer{margin-top:16px}
-#transfer summary{cursor:pointer;color:#176642;font-weight:600}
+#transfer summary{cursor:pointer;color:var(--green);font-weight:600}
 #recipient,#receipt,.privacy code{overflow-wrap:anywhere}
-#recipient{display:block;padding:10px;margin:10px 0;background:#f1f7f3;user-select:all}
+#recipient{display:block;padding:10px;margin:10px 0;background:var(--wash);user-select:all}
 
 .privacy dt{font-weight:700;margin-top:16px}
 .privacy dd{margin:4px 0 16px;line-height:1.55;overflow-wrap:anywhere}
@@ -158,7 +159,7 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
 #welcome .source-links{justify-content:center}
 #installContent>.source-links{margin-top:12px;border-top:1px solid var(--line)}
 .welcome-links{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:0 20px;margin-top:6px}
-.welcome-links .link{min-height:44px;font-size:14px;color:#176642}
+.welcome-links .link{min-height:44px;font-size:14px;color:var(--green)}
 .welcome-links .link:hover{text-decoration:underline;text-underline-offset:3px}
 #feedback{width:min(480px,94vw)}
 .feedback-heading{display:flex;justify-content:space-between;align-items:center;gap:12px}
@@ -183,7 +184,7 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
 #readable{margin-top:12px}
 #readable summary{font-size:14px;font-weight:600;cursor:pointer}
 
-#autoStatus:not([hidden]){padding:10px 14px;background:#edf5ef;color:#225644;border-radius:12px;margin:0 0 16px}
+#autoStatus:not([hidden]){padding:10px 14px;background:var(--pale);color:var(--green);border-radius:12px;margin-bottom:16px}
 #autoNotice{max-width:min(420px,92vw)}
 #autoNotice label.trust,.report-settings [data-remember-choice] label.trust{min-height:44px;font-size:14px}
 #autoRemember .hint,.report-settings [data-remember-choice] .hint{margin:0 0 10px;padding-left:27px}
@@ -212,7 +213,7 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
 .device-panel label{display:block}
 .device-panel label.trust{display:flex;margin-top:18px}
 .device-panel p{font-size:14px;line-height:1.5;margin:8px 0}
-.device-panel .error{color:#9e3d20}
+.device-panel .error{color:var(--danger)}
 .device-panel .error:empty{display:none}
 .device-panel input[type=password],.device-panel input[type=number]{width:100%;font-size:16px;margin-top:6px}
 .device-panel .wide{width:100%;margin-top:12px}
@@ -229,9 +230,9 @@ html.covered{overflow:hidden}
 #privacyPanel [data-privacy-tools]{display:flex;flex-wrap:wrap;gap:0 16px}
 #privacyPanel [data-privacy-tools] button{min-height:44px;width:auto;max-width:100%;text-align:left;padding:6px 0}
 #privacyPanel #routeList{background:var(--mint);margin-bottom:16px}
-#dataRoutes dl{margin:12px 0 4px;font-size:14px;line-height:1.45;background:white;border-radius:14px;padding:4px 14px}
+#dataRoutes dl{margin:12px 0 4px;font-size:14px;line-height:1.45;background:var(--surface);border-radius:14px;padding:4px 14px}
 #dataRoutes dt{font-weight:600;padding-top:9px}
-#dataRoutes dd{margin:2px 0 0;color:#4d6055;white-space:pre-line;padding-bottom:9px}
+#dataRoutes dd{margin:2px 0 0;color:var(--soft);white-space:pre-line;padding-bottom:9px}
 #dataRoutes dd:not(:last-child){border-bottom:1px solid var(--line)}
 #dataRoutes .link{padding:10px 0 14px;width:fit-content}
 #privacyPanel .trust{margin-top:0}
@@ -248,19 +249,21 @@ html.covered{overflow:hidden}
 #privacyPanel #maximumStatus{margin:0 0 4px}
 #privacyPanel #maximumScope{margin-top:0;padding-left:27px}
 #privacyPanel>section[aria-label="Maximum Privacy"]{padding-top:4px}
-.privacy-links button:hover,#dataRoutes summary:hover{color:var(--ink);background:#e9f1e5}
+.privacy-links button:hover,#dataRoutes summary:hover{color:var(--ink);background:var(--pale)}
 .privacy-links .icon{flex:none}
 .privacy-links .icon:last-child{margin-left:auto;width:16px}
-#settingsBody :is(#deletePersonalData,#deleteAccount){color:#9e3d20}
+#settingsBody :is(#deletePersonalData,#deleteAccount){color:var(--danger)}
 #deletionPending{margin-top:12px}
 #dataDeletion{max-width:540px;overflow-wrap:anywhere}
 #dataDeletion p{line-height:1.5}
 #dataDeletion .hint{font-size:14px;color:var(--muted)}
 #dataDeletion .row{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:10px;margin-top:20px}
 #dataDeletion button{min-height:44px;white-space:normal}
-#dataDeletion .danger{background:#a33923;border-color:#a33923;color:#fff}
-#dataDeletion .danger:hover{background:#8a2d1a;border-color:#8a2d1a}
-#deletionSteps{margin:14px 0;padding:4px 12px;background:#fff;border-radius:12px;font-size:14px;line-height:1.45}
+#dataDeletion .danger,#protectNext.danger{background:var(--danger-fill);border-color:var(--danger-fill);color:var(--on-fill)}
+:is(#passwordRecovery,#recoveryOffer) .wide{width:100%;min-height:44px;margin-top:12px}
+#recoveryErase .trust{margin-top:12px}
+#dataDeletion .danger:hover,#protectNext.danger:hover{background:var(--danger-fill-hover);border-color:var(--danger-fill-hover)}
+#deletionSteps{margin:14px 0;padding:4px 12px;background:var(--surface);border-radius:12px;font-size:14px;line-height:1.45}
 #deletionSteps div{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:8px 0}
 #deletionSteps div+div{border-top:1px solid var(--line)}
 #deletionSteps dt{font-weight:600}
@@ -273,7 +276,7 @@ html.covered{overflow:hidden}
 #options{width:min(900px,95vw);height:min(806px,92dvh);max-height:92dvh;padding:0;overflow:hidden;box-shadow:0 18px 65px #173c3124}
 #preferences,.settings-head{display:grid}
 #preferences{--rail:310px;grid-template-columns:var(--rail) minmax(0,1fr);height:100%;grid-template-rows:auto minmax(0,1fr);background:var(--bg)}
-.settings-head{grid-column:1/-1;grid-template-columns:var(--rail) minmax(0,1fr) auto;align-items:center;padding-right:18px;background:white;border-bottom:1px solid var(--line)}
+.settings-head{grid-column:1/-1;grid-template-columns:var(--rail) minmax(0,1fr) auto;align-items:center;padding-right:18px;background:var(--surface);border-bottom:1px solid var(--line)}
 .settings-head h2{padding:22px 26px;font-size:21px;line-height:1.25;letter-spacing:-.6px}
 .settings-head h2:first-child,#settingsIndex{background:var(--dialog-bg);border-right:1px solid var(--line)}
 #settingsBody>section:focus{outline:none}
@@ -283,19 +286,19 @@ html.covered{overflow:hidden}
 #settingsIndex{container-type:inline-size}
 #settingsIndex h3{font-size:13px;color:var(--muted);font-weight:550;margin:22px 5px 7px}
 #settingsIndex h3:first-child{margin-top:0}
-.setting-group{background:white;border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.setting-group{background:var(--surface);border:1px solid var(--line);border-radius:16px;overflow:hidden}
 .setting-group button{display:grid;align-items:center;grid-template-columns:20px minmax(0,1fr) fit-content(38%) 14px;position:relative;width:100%;min-height:56px;gap:10px;padding:10px 12px;text-align:left;font-size:14px;line-height:1.3;font-weight:550}
 .setting-group button+button::before{content:"";position:absolute;inset:0 0 auto var(--indent,42px);height:1px;background:var(--line)}
 .setting-group button:focus-visible{outline-offset:-3px}
-.setting-group button:hover{background:#f4f8f2}
+.setting-group button:hover{background:var(--wash)}
 .setting-group button[aria-current]{background:var(--mint);color:var(--green)}
 .setting-group .icon:first-child{color:var(--green)}
 .setting-group small{font-weight:400;text-align:right;font-size:12px;color:var(--muted)}
 #options .setting-group .icon:last-child{width:14px;color:var(--muted)}
 #settingsIndex .link{min-height:44px;font-size:14px;gap:6px;padding:0 4px}
 #adminSettings,.session-actions{margin-top:12px}
-#logout{color:#a34926}
-#settingsBody{container-type:inline-size;background:white;padding:24px 28px 32px}
+#logout{color:var(--danger)}
+#settingsBody{container-type:inline-size;background:var(--surface);padding:24px 28px 32px}
 #settingsBody>section{width:100%}
 #settingsBody>section>h3:first-child,#options #settingsBody>section>label:first-child,#aiSettings>label:first-of-type,
 #offlineSettings #instructions p:first-child{margin-top:0}
@@ -304,7 +307,7 @@ html.covered{overflow:hidden}
 #settingsBody p:not(.hint){font-size:14px}
 #settingsBody :is(select,input:not([type=checkbox],[type=radio],[type=file])){min-height:46px;min-width:0;max-width:100%;font-size:16px;font-weight:400}
 #settingsBody select{display:block;appearance:none;background-color:var(--bg);padding-inline:12px 36px;
-  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2352695c' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-image:var(--select-arrow);
   background-repeat:no-repeat;background-position:right 12px center}
 @media(forced-colors:active){#settingsBody select{appearance:auto;background-image:none;padding-inline:10px}}
 #settingsBody :is(input,select,button):disabled{cursor:default}
@@ -314,7 +317,7 @@ html.covered{overflow:hidden}
 #settingsBody :is(.hint,.error)[role=status]:empty{display:none}
 #settingsBody .hint,#settingsBody .link,#settingsBody .trust{font-size:14px}
 #settingsBody .hint{line-height:1.55}
-#settingsBody .error:not(:empty){background:#fff1e6;border-radius:12px;padding:12px;line-height:1.45}
+#settingsBody .error:not(:empty){background:var(--warn-bg);border-radius:12px;padding:12px;line-height:1.45}
 #settingsBody>.error:not(:empty){position:sticky;top:0;z-index:2;margin:0 0 12px}
 #settingsBody select,#settingsBody button,#settingsBody summary{min-height:44px}
 #settingsBody .trust{min-height:44px;line-height:1.45}
@@ -340,30 +343,31 @@ html.covered{overflow:hidden}
 #repairSteps,#repairRetry{margin-top:14px}
 #settingsBody #processingSettings .trust{font-size:15px}
 #settingsBody #processingStatus:not(:empty){background:var(--dialog-bg);border-radius:12px;padding:10px 12px;margin:8px 0 14px}
-#settingsBody #forget{color:#9e3d20}
+#aiSettings>:is(#editKey,#forget,#forgetDeviceKey,#forgetDriveKey){width:100%;margin-top:12px}
+#settingsBody #forget{color:var(--danger)}
 #setupIntro{margin:0 0 18px;padding-bottom:6px}
 #setupIntro p{color:inherit;font-size:14px;line-height:1.5}
-#settingsBody #skipAI{font-weight:600}
+#keyHelp p+p{margin-top:8px}
+#settingsBody #keyHelp a{display:inline;color:var(--green);text-decoration:underline}
 #settingsBody #dataRoutes a{min-height:44px}
 #checkBox,#modelSettings{margin:18px 0 0;border-top:1px solid var(--line);padding-top:8px}
-#retentionCenter details:not([open]) summary svg,#dataRoutes details:not([open]) summary svg{transform:none}
 #dataRoutes details summary{font-size:14px}
 #dataRoutes details[open]{padding-bottom:12px}
 #dataRoutes details dl{margin-top:0}
 #retentionCenter ol{padding-left:20px;margin:8px 0}
 #retentionCenter li{margin:6px 0;font-size:14px}
 #retentionCenter a{display:inline;color:var(--green);text-decoration:underline}
-#retentionCenter p,#dataRoutes p,#activityPanel p{color:#4d6055}
+#retentionCenter p,#dataRoutes p,#activityPanel p{color:var(--soft)}
 #activityState{margin-left:auto;font-size:13px;background:var(--mint);padding:2px 10px;border-radius:12px}
 #activityPanel .trust{min-height:44px}
 .activity-actions{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 12px}
 #activityPanel .activity-actions p{font-size:13px;flex:1 1 120px}
-#settingsBody #clearActivity{color:#9e3d20;font-size:14px}
+#settingsBody #clearActivity{color:var(--danger);font-size:14px}
 #activityList{margin:0;padding:0;list-style:none;background:var(--dialog-bg);border-radius:14px}
 #activityList:not(:empty){margin:4px 0 16px;padding:0 14px}
 #activityList li{padding:10px 0;font-weight:550;font-size:14px}
 #activityList li+li{border-top:1px solid var(--line)}
-#activityList time{display:block;color:#4d6055;font-weight:400;font-size:13px}
+#activityList time{display:block;color:var(--soft);font-weight:400;font-size:13px}
 #activityPanel:has(#activityList:empty)[open]{padding-bottom:10px}
 #dataRoutes dl{background:var(--dialog-bg)}
 #dataRoutes .link{display:flex}
@@ -376,7 +380,7 @@ html.covered{overflow:hidden}
 #backups summary{font-size:15px;color:var(--green);font-weight:600}
 @container (max-width:439px){
   #modelSettings .pair,#backups>.row{grid-template-columns:minmax(0,1fr)}
-  #settingsBody :is(#linkSettings,#testKey,#forget,#clearPhotos,#installAction,.usage-budget .primary){width:100%}
+  #settingsBody :is(#linkSettings,#testKey,#clearPhotos,#installAction,.usage-budget .primary){width:100%}
 }
 @container (max-width:305px){
   .setting-group button{grid-template-columns:20px minmax(0,1fr) 14px;row-gap:2px}
@@ -396,7 +400,7 @@ html.covered{overflow:hidden}
   #settingsIndex,#settingsBody{flex:1;padding:12px 18px calc(24px + env(safe-area-inset-bottom))}
   #settingsBody{padding-top:20px}
   #settingsClose{margin-left:auto}
-  #options.detail .settings-head{background:white;border-bottom:1px solid var(--line)}
+  #options.detail .settings-head{background:var(--surface);border-bottom:1px solid var(--line)}
   #options.detail #settingsTitle{font-size:clamp(16px,4.9vw,19px);padding:0;min-width:0;overflow-wrap:anywhere}
   .settings-head .ib{flex:none}
   #options.detail #settingsBack{display:flex}
@@ -424,10 +428,14 @@ dialog.ai-review[open]{display:flex;flex-direction:column;padding:0;overflow:hid
 .ai-review h2{margin:2px 0 14px}
 .ai-review small{color:var(--green);font-weight:600}
 .ai-review .ai-route{background:var(--mint);border-radius:14px;padding:12px 14px}
-.ai-review details{background:white;border-radius:12px;margin:6px 0;padding:10px 14px}
-.ai-review summary{cursor:pointer;font-weight:600}
+.ai-review details{background:var(--surface);border-radius:12px;margin:6px 0;padding:10px 14px}
+.ai-review section>p{margin:10px 0 0;line-height:1.5}
+.ai-review section>details{margin-top:14px}
+.ai-review summary{cursor:pointer;font-weight:600;border:0;padding:0;margin:0;min-height:28px}
 .ai-review pre{font:13px/1.55 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere;margin:10px 0 0}
 .ai-review p:last-child{margin-bottom:0}
+.ai-review h3{font-size:14px;margin:14px 0 0}
+.ai-review .goal-preview{margin:12px 0}
 .ai-review .ai-actions{display:flex;justify-content:flex-end;gap:10px;padding:14px 18px;flex-wrap:wrap;border-top:1px solid var(--line)}
 .ai-actions label.trust{width:100%;min-height:44px;margin:0;line-height:1.4;font-size:14px}
 .ai-actions label small,#reviewSettings small{display:block;font-weight:400;font-size:13px;color:var(--muted)}
@@ -436,7 +444,7 @@ dialog.ai-review[open]{display:flex;flex-direction:column;padding:0;overflow:hid
 .ai-review button{min-height:44px}
 .ai-images{display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));gap:10px;margin-bottom:12px}
 .ai-images figure{margin:0;font-size:12px}
-.ai-images img{display:block;width:100%;max-height:220px;object-fit:contain;border-radius:10px;background:white}
+.ai-images img{display:block;width:100%;max-height:220px;object-fit:contain;border-radius:10px;background:var(--surface)}
 
 #appUpdates{overflow-wrap:anywhere;font-size:14px;line-height:1.5;text-align:left}
 #appUpdates label{font-weight:600}
@@ -445,7 +453,7 @@ dialog.ai-review[open]{display:flex;flex-direction:column;padding:0;overflow:hid
 #appUpdates .update-actions{display:flex;gap:8px;flex-wrap:wrap}
 #appUpdates button{min-height:44px;max-width:100%;white-space:normal}
 #appUpdates .primary{width:100%}
-#updateProgress{position:sticky;top:0;z-index:1;background:white;padding:10px 0;color:var(--green);font-weight:600}
+#updateProgress{position:sticky;top:0;z-index:1;background:var(--surface);padding:10px 0;color:var(--green);font-weight:600}
 #updateProgress progress{display:block;width:100%;height:12px;margin-top:4px;accent-color:var(--green)}
 #updateCount{font-weight:400;font-variant-numeric:tabular-nums}
 #appUpdates:has(#updateProgress:not([hidden])) :focus{scroll-margin-top:90px}
@@ -459,15 +467,19 @@ dialog.ai-review[open]{display:flex;flex-direction:column;padding:0;overflow:hid
 #appUpdates .release-note{padding:12px 14px;margin:10px 0;background:var(--mint);border-radius:12px}
 #appUpdates .release-note p:last-child{margin-bottom:0}
 #appUpdates #updateResult{color:var(--green)}
-#appUpdates #updateResult.error{color:#9e3d20}
+#appUpdates #updateResult.error{color:var(--danger)}
 #appUpdates #updateResult:empty{display:none}
 #installContent #instructions{border-top:1px solid var(--line);margin-top:12px}
 
-dialog.drive-destination{width:min(92vw,440px);max-height:90dvh;padding:clamp(18px,5vw,26px);border:1px solid var(--line);border-radius:20px;background:var(--white);color:var(--ink);overflow-wrap:anywhere}
-.drive-destination::backdrop{background:#122a2280}
+dialog.drive-destination{width:min(92vw,440px);max-height:90dvh;padding:clamp(18px,5vw,26px);border:1px solid var(--line);border-radius:20px;background:var(--surface);color:var(--ink);overflow-wrap:anywhere}
+.drive-destination::backdrop{background:var(--scrim)}
 .drive-destination h2{font-weight:650;font-size:1.32rem;line-height:1.2;margin:0}
 .drive-destination p{font-size:15px;line-height:1.5;margin:14px 0}
 .drive-destination a{display:inline;color:var(--green);text-decoration:underline}
 .drive-destination [role=status]{font-size:14px;color:var(--muted)}
 .drive-destination div{display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end}
 .drive-destination button{min-height:44px}
+
+.secret{position:relative}
+.secret input{padding-right:68px!important;text-align:left}
+.secret button.link{position:absolute;right:2px;bottom:1px;width:auto;min-width:56px;height:44px;padding:0 10px;margin:0;font-size:14px}

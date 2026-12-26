@@ -18,7 +18,7 @@ export function geminiBody(input){
 export function gemini(request=fetch){
   let version=0,key='',usage=''
   function configure(value){
-    if(typeof value!=='string'||!/^([A-Za-z0-9_-]{20,450})$/.test(value)||value.startsWith('sk-'))throw Error('Enter a Google Gemini API key.')
+    if(typeof value!=='string'||!/^([A-Za-z0-9_-]{20,450})$/.test(value)||value.startsWith('sk-'))throw Error('That doesn’t look like a Google Gemini API key. Copy the whole key from Google AI Studio and paste it here.')
     if(key!==value)version++
     key=value;usage=''
   }

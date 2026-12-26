@@ -5,7 +5,7 @@ import {answerText,questionList} from './meal-guidance.mjs'
 import {historyView} from './meal-review.mjs'
 import {nutrients as N} from './nutrients.mjs'
 import {maxPhotos,maxJpegBytes,maxMealDescription} from './photo-limits.mjs'
-import {$,esc,icon,num} from './ui.mjs'
+import {$,amount,esc,icon} from './ui.mjs'
 
 const compressed=new WeakSet(),leftovers=new WeakSet()
 // Only before/reference photos are eligible for reuse. A comparison must
@@ -38,9 +38,10 @@ export function descriptionOf(entry,hasPhotos=false){
   if(!entry.followUp?.turns?.length&&hasPhotos&&entry.source==='photo'&&!entry.needsEstimate)return ''
   return (entry.needsEstimate?notes:[entry.name,notes].filter(Boolean).join('\n')).slice(0,maxMealDescription)
 }
+const unreadable=file=>'Could not open '+(file.name?'“'+file.name+'”':'a photo')+'. Remove it and choose a JPEG or PNG.'
 export async function photoJpeg(file,edge=1600){
   if(edge===1600&&compressed.has(file))return file
-  const bitmap=await createImageBitmap(file)
+  const bitmap=await createImageBitmap(file).catch(()=>{throw Error(unreadable(file))})
   const canvas=document.createElement('canvas')
   try{
     const ratio=Math.min(1,edge/Math.max(bitmap.width,bitmap.height))
@@ -80,7 +81,7 @@ function photoDialog({files=[],time=null,description='',draft=null,entry=null,ov
   const fixed=entry?.followUp?.fixed||[]
   modal(follow?'Follow up':logging?'Log food':'Estimate a meal',`
   ${logging?logOptions():''}
-  ${follow?`<div class="meal-context"><strong>${esc(entry.name)}</strong> · ${num(entry.nutrients.kcal)} kcal
+  ${follow?`<div class="meal-context"><strong>${esc(entry.name)}</strong> · ${amount(entry.nutrients.kcal)} kcal
     <p>${esc(entry.notes)}</p>${historyView(entry.followUp)}</div>`:''}
   <form class="upload">
   <div class="estimate-availability" hidden><p role="status"></p>
@@ -164,7 +165,9 @@ function photoDialog({files=[],time=null,description='',draft=null,entry=null,ov
   const savePending=form.querySelector('#save-pending')
   const backEntry=form.querySelector('#back-entry')
   const discard=form.querySelector('#discard-draft')
-  if(backEntry)backEntry.onclick=()=>meal.leave(()=>showEntry({...priorEntry,draft,references}),{check:hasNewInput})
+  if(backEntry)backEntry.onclick=()=>meal.leave(()=>showEntry({...priorEntry,draft,references}),{check:hasNewInput,
+    detail:follow?'Only this follow-up will be lost. The meal and its amounts stay.':
+      'Only these new details will be lost. The meal stays.'})
   if(savePending)savePending.onclick=()=>{
     if(savingDraft||estimating||savePending.disabled)return
     const text=notes.value.trim()
@@ -200,7 +203,11 @@ function photoDialog({files=[],time=null,description='',draft=null,entry=null,ov
     if(photosChanged)for(const [i,file] of files.entries()){
       const image=document.createElement('img'),url=URL.createObjectURL(file)
       image.alt=''
-      image.onload=image.onerror=()=>URL.revokeObjectURL(url)
+      image.onload=()=>URL.revokeObjectURL(url)
+      image.onerror=()=>{
+        URL.revokeObjectURL(url)
+        if(image.isConnected)showError(unreadable(file))
+      }
       image.src=url
       list.children[i].prepend(image)
     }
@@ -253,6 +260,12 @@ function photoDialog({files=[],time=null,description='',draft=null,entry=null,ov
     if(!selected.length)return
     if(files.length+selected.length>maxPhotos){
       showError(`Select up to ${maxPhotos} photos per meal.`)
+      return
+    }
+    // Some file pickers ignore the image filter. An unknown type is checked when it opens.
+    const other=selected.find(file=>file.type&&!file.type.startsWith('image/'))
+    if(other){
+      showError('“'+other.name+'” is not a photo. Choose an image such as a JPEG or PNG.')
       return
     }
     if(selected.some(file=>file.size>25000000)){
@@ -428,7 +441,7 @@ function photoDialog({files=[],time=null,description='',draft=null,entry=null,ov
       analyze.textContent=follow?'Retry update':'Retry estimate'
       update(false)
       if(availability()!=='ready')return
-      showError(sending?(err.message||'Could not reach meal analysis.'):'Could not prepare the update. Check the meal details and photos.')
+      showError(sending||err.name==='Error'?(err.message||'Could not reach meal analysis.'):'Could not prepare the update. Check the meal details and photos.')
     }finally{estimating=false}
   }
 }

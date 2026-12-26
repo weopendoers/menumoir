@@ -3,11 +3,11 @@ import {renderAnswer,copyCode} from './chat-answer.mjs'
 import {chatSelection,quickControls,showModels} from './chat-model.mjs'
 import {icon,esc} from './web/ui.mjs'
 import {maxPhotos} from './web/photo-limits.mjs'
-import {defaults,noContext,sameSharing,sharedJournal,recentMessages,priorWithPhotos,priorTurns} from './chat-context.mjs'
+import {defaults,noContext,sameSharing,sharedJournal,recentMessages,priorWithPhotos,priorTurns,sharingSummary,mealsOn} from './chat-context.mjs'
 import {maxContext,maxMessage} from './chat-limits.mjs'
 import {exportChats,readChats,planChats} from './chat-backup.mjs'
 import {mergeChats,revise,updated,browserOnly} from './chat-merge.mjs'
-import {contextDialog,historyDialog,photoDialog,sharingDialog} from './chat-dialogs.mjs'
+import {contextDialog,historyDialog,keepDialog,photoDialog,sharingDialog} from './chat-dialogs.mjs'
 import {historySwipe} from './chat-swipe.mjs'
 
 const hasHistory=history=>!!(history.chats.length||history.deleted?.length||history.changed||history.limit!==5)
@@ -22,7 +22,7 @@ export function chatView({profile,provider,read,check,drive=()=>false,driveAncho
       encode=photoJpeg
       const view=current()
       if(!main.contains(view.root))main.replaceChildren(view.root)
-      view.refresh()
+      view.show()
     },
     sync(){if(drive())current().sync()},
     refreshPhotos(items){session?.refreshPhotos(items)},
@@ -65,6 +65,7 @@ function createChat({slot,keys,cache,paused=false,sendNotice},{provider,read,che
         <rect x="2.5" y="4" width="19" height="16" rx="3"/><path d="M9 4v16"/>
       </svg>
     </button>
+    <h1>Chat</h1>
     <button class="outline new-chat" aria-label="New chat" title="New chat">${icon('Plus',18)}<span>New chat</span></button>
     </div>
     <div class="chat-feed" aria-label="Conversation" tabindex="0"></div>
@@ -93,14 +94,16 @@ function createChat({slot,keys,cache,paused=false,sendNotice},{provider,read,che
         </button>
       </div>
     </div>
-    <button class="chat-sharing" id="chat-sharing" aria-haspopup="dialog" title="Change context">Chat goes to your AI provider. <span>Context</span></button>
+    <button class="chat-sharing" id="chat-sharing" aria-haspopup="dialog" title="Change context"></button>
+    <button class="link share-today" hidden></button>
     <p class="chat-scope-change" role="status" hidden></p>
+    <p class="chat-held" role="status" hidden>Chat sync is waiting so no chats are lost. <button class="link">Choose what to keep</button></p>
     <p class="chat-status" role="status"></p>
     <p class="chat-error" role="alert"></p>
     <dialog class="chat-dialog" aria-label="Chat options"></dialog>`
   const feed=find('.chat-feed'),input=find('textarea'),files=find('[multiple]'),camera=find('[capture]')
   const status=find('.chat-status'),error=find('.chat-error'),dialog=find('dialog')
-  let history,store,request,disposed=false,loading=true,saving=false,converting=false
+  let history,store,request,disposed=false,shown=false,loading=true,saving=false,converting=false
   const fresh=temporary=>({id:crypto.randomUUID(),title:'',temporary,turns:[],
     choice:paused||!store?noContext():structuredClone(store.newChatContext??defaults())})
   let chat=fresh(false),images=[],scopeChange=''
@@ -125,9 +128,22 @@ function createChat({slot,keys,cache,paused=false,sendNotice},{provider,read,che
     const attention=drive()&&(local||syncFailed)
     find('.history').classList.toggle('attention',attention)
     find('.history').title=paused?pausedNotice:attention?'Chat history · Check Drive sync':'Chat history'
+    find('.chat-held').hidden=!held||!drive()||local
+    find('.chat-held button').disabled=busy()
+    // Imports and sync also use this session. Read the journal only for display.
+    if(shown)showSharing()
     const scope=find('.chat-scope-change')
     scope.hidden=!scopeChange
     scope.textContent=scopeChange?scopeChange+' Review what will be shared before sending.':''
+  }
+  function showSharing(){
+    const journal=read(),line=find('.chat-sharing'),add=find('.share-today')
+    const {sent,meals}=sharingSummary(journal,chat.choice,recentMessages(chat.turns,priorTurns(chat.choice)).length)
+    line.innerHTML=`${sent?`Your AI provider gets ${esc(sent)}. `:''}<strong>Meals: ${esc(meals)}.</strong> <span>Change</span>`
+    const count=mealsOn(journal)
+    add.hidden=chat.choice.period!=='none'||!count
+    add.textContent='Include today’s meals ('+count+')'
+    add.disabled=busy()
   }
   feed.onclick=event=>{
     const button=event.target.closest('.chat-copy')
@@ -226,19 +242,31 @@ function createChat({slot,keys,cache,paused=false,sendNotice},{provider,read,che
     if(!chat.turns.length){chat.temporary=!chat.temporary;render()}
     else pick(fresh(!chat.temporary))
   }
-  function openContext(){
-    contextDialog(dialog,chat,read,async(choice,preference)=>{
-      const saved=!temporary()&&history.chats.some(c=>c.id===chat.id)
-      if(saved){
-        const chats=history.chats.map(c=>c.id===chat.id?{...c,choice}:c)
-        await persist({...history,chats},local,preference)
-      }else if(preference!==undefined)await persist(history,local,preference)
-      if(disposed)return
-      chat.choice=choice
-      scopeChange=''
-      status.textContent=''
-      refresh()
-    },!!store&&!paused)
+  async function share(choice,preference){
+    const saved=!temporary()&&history.chats.some(c=>c.id===chat.id)
+    if(saved){
+      const chats=history.chats.map(c=>c.id===chat.id?{...c,choice}:c)
+      await persist({...history,chats},local,preference)
+    }else if(preference!==undefined)await persist(history,local,preference)
+    if(disposed)return
+    chat.choice=choice
+    status.textContent=''
+    refresh()
+  }
+  const openContext=()=>contextDialog(dialog,chat,read,async(choice,preference)=>{
+    await share(choice,preference)
+    if(disposed)return
+    scopeChange=''
+    refresh()
+  },!!store&&!paused)
+  // A deliberate tap changes this chat only. New chats keep the private default,
+  // and a synced sharing change still needs its own review.
+  find('.share-today').onclick=async()=>{
+    if(busy()||dialog.open)return
+    error.textContent=''
+    try{await share({...chat.choice,period:'today',detail:true,ids:[]})}
+    catch(e){error.textContent=e.message}
+    if(!disposed)find('.chat-sharing').focus()
   }
   find('.chat-sharing').onclick=find('.context').onclick=openContext
   let local=false,syncing=false,pending=false,syncFailed=false,syncState=''
@@ -271,6 +299,30 @@ function createChat({slot,keys,cache,paused=false,sendNotice},{provider,read,che
   }
   // Never replace a thread during a send or while its settings are being edited.
   let policy
+  // Hold a sync that would delete chats nobody agreed to lose. A limit counts as
+  // agreed once this device has synced it. A choice made here or elsewhere since
+  // then named other chats, or none, so it cannot cover the ones in this merge.
+  let held,allowed=new Set()
+  function approveRemoval(chats,{limit,changed,settled}){
+    held=null
+    if(!chats.length||settled||chats.every(c=>allowed.has(c.id)))return
+    held={chats,limit,changed}
+    throw Error('Choose what to keep first.')
+  }
+  async function decide(limit,decided){
+    error.textContent=''
+    try{await persist({...history,limit,decided});return true}
+    catch(e){error.textContent=e.message}
+  }
+  find('.chat-held button').onclick=()=>{
+    if(!held||busy()||dialog.open)return
+    const {chats,limit,changed}=held
+    keepDialog(dialog,{chats,limit,synced:true,keepAll:()=>decide('all',changed),remove(){
+      allowed=new Set(chats.map(c=>c.id))
+      if(!changed)return decide(limit,changed)
+      void sync()
+    }})
+  }
   function editing(){
     return policy?.open||dialog.open&&(!dialog.classList.contains('chat-drawer')||dialog.querySelector('form')?.dataset.edited)
   }
@@ -286,7 +338,7 @@ function createChat({slot,keys,cache,paused=false,sendNotice},{provider,read,che
     }
     state('Syncing encrypted chats…')
     try{
-      const merged=await syncHistory(before,guard)
+      const merged=await syncHistory(before,guard,approveRemoval)
       guard()
       if(JSON.stringify(merged)!==JSON.stringify(before)){
         if(busy()||editing()){pending=true;state('New chats available. Close to refresh.');return}
@@ -416,7 +468,7 @@ function createChat({slot,keys,cache,paused=false,sendNotice},{provider,read,che
     const shown=find('.chat-controls').dataset
     if(shown.label!==label||shown.effort!==effort){
       refresh()
-      error.textContent='The model or reasoning effort changed. Review it before sending.'
+      error.textContent='The model or thinking level changed. Review it before sending.'
       return
     }
     const turn={id:crypto.randomUUID(),at:Math.max(Date.now(),(chat.turns.at(-1)?.at||0)+1),text,photos:images.length,answer:''}
@@ -432,6 +484,13 @@ function createChat({slot,keys,cache,paused=false,sendNotice},{provider,read,che
       check()
       const {context,labels}=sharedJournal(read(),chat.choice)
       if(context.length>maxContext)throw Error('Choose fewer meals or switch to a nutrient summary.')
+      const {chats,limit,changed}=history??{}
+      if(!temporary()&&!changed&&limit!=='all'&&chats.length>=limit&&!chats.some(c=>c.id===chat.id)){
+        const next=async choice=>{if(await decide(choice,changed))await send(approval)}
+        keepDialog(dialog,{chats:chats.slice(limit-1),limit,synced:drive()&&!local,sending:true,
+          keepAll:()=>next('all'),remove:()=>next(limit)})
+        return
+      }
       if(scopeChange&&(!approval||approval.context!==context||approval.model!==model||approval.effort!==effort||approval.label!==label)){
         const prior=recentMessages(chat.turns,priorTurns(chat.choice)).length/2
         sharingDialog(dialog,{reason:scopeChange,label,context,labels,prior,photos:photos.length,
@@ -470,7 +529,8 @@ function createChat({slot,keys,cache,paused=false,sendNotice},{provider,read,che
         timer??=setTimeout(paint,80)
       }})
       signal.throwIfAborted()
-      status.textContent=''
+      // The reply itself is not a live region, so say once that it is complete.
+      status.textContent='Reply ready.'
     }catch(e){
       if(disposed)return
       status.textContent=''
@@ -638,7 +698,7 @@ function createChat({slot,keys,cache,paused=false,sendNotice},{provider,read,che
       }
     }
   }
-  return {root,refresh,refreshPhotos,sync,migrationCount,stageMigration,approveMigration,backup,review,
+  return {root,show(){shown=true;refresh()},refreshPhotos,sync,migrationCount,stageMigration,approveMigration,backup,review,
     // The chat root can be detached while another tab in the app is visible.
     reloadState(){
       const saved=history?.chats.find(c=>c.id===chat.id)

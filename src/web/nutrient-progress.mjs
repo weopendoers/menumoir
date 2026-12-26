@@ -1,8 +1,6 @@
 import {nutrients} from './nutrients.mjs'
-import {num,total} from './ui.mjs'
+import {amount,total} from './ui.mjs'
 
-// Keep label precision for small targets and suppress floating-point noise in differences.
-const amount=value=>value>0&&value<0.01?value.toLocaleString('en-US',{maximumSignificantDigits:2}):num(value)
 const pendingLabel=n=>n+' estimate'+(n===1?'':'s')+' pending'
 
 export function recordedNutrient(rows,key){
@@ -54,7 +52,8 @@ export function nutrientProgress(rows,key,goals){
   const {value,partial,coverage}=recordedNutrient(rows,key)
   const custom=goals[key]!=null
   const target=goals[key]??n.reference
-  const percent=value!=null&&!n.kind&&target>0?value/target*100:null
+  // Drop the binary error first, so an exact half such as 28.5 always rounds up.
+  const percent=value!=null&&!n.kind&&target>0?Number((value/target*100).toPrecision(12)):null
   return {
     amount:value==null?'—':amount(value),
     caption:targetCaption(n,target,custom),

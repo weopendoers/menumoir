@@ -57,7 +57,7 @@ test('direct responses meter before application validation and leave missing usa
   ai.configure(key)
   const {counts,options}=capture()
   const result=await ai.run(meal,options)
-  assert.match(result.usage,/240 output tokens \(including 50 reasoning\)/)
+  assert.match(result.usage,/· Details in Usage & cost$/)
   await assert.rejects(ai.run(meal,options))
   await assert.rejects(ai.run(meal,options))
   assert.equal((await ai.run(meal,options)).usage,'')
@@ -103,7 +103,7 @@ test('Gemini uses the terminal usage snapshot even after a separate STOP frame',
   const {counts,parts,options}=capture()
   const mealInput={...meal,model:google}
   const result=await api.run(mealInput,options)
-  assert.match(result.usage,/240 output tokens \(including 50 reasoning\)/)
+  assert.match(result.usage,/· Details in Usage & cost$/)
   await assert.rejects(api.run(mealInput,options))
   const send=()=>api.chat({...chat,model:google},options)
   await send()

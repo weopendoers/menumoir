@@ -38,8 +38,8 @@ test('meal actions share one button style and divide the available width evenly'
 })
 test('dialogs and sticky actions share a background, with a separate tint for Chat history',()=>{
   const css=bundle()['style.css']
-  assert.match(css,/dialog\{[^}]*--dialog-bg:#f5f7f0/)
-  assert.match(css,/\.chat-drawer\{[^}]*--dialog-bg:#f0f4ec/)
+  assert.match(css,/dialog\{[^}]*--dialog-bg:var\(--sheet\)/)
+  assert.match(css,/\.chat-drawer\{[^}]*--dialog-bg:var\(--drawer\)/)
   for(const selector of ['dialog','.footer','.target-feedback','dialog:has(>.nutrient-list)>.caption']){
     const rule=css.split('\n').find(line=>line.startsWith(selector+'{'))
     assert.ok(rule?.includes('background:var(--dialog-bg)'),selector)

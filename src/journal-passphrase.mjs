@@ -37,7 +37,7 @@ export function passphraseSetup($,save){
     dialog.close()
   }
   dialog.onclose=()=>{if(!dialog.open)reset()}
-  function start({create=false,restore=false,recovered=false,requireCurrent=true,info}){
+  function start({create=false,restore=false,recovered=false,requireCurrent=true,replace=false,info}){
     reset()
     pending={create,restore,recovered}
     const action=create?'Set a journal Password':recovered?'Reset password':'Change password'
@@ -46,7 +46,8 @@ export function passphraseSetup($,save){
     $('rotationNote').hidden=create
     $('currentBox').hidden=create||!requireCurrent
     current.required=!$('currentBox').hidden
-    $('protectNext').textContent=create?'Create journal':recovered?'Reset password':'Save password'
+    $('protectNext').classList.toggle('danger',replace)
+    $('protectNext').textContent=replace?'Erase and '+(restore?'restore':'start new'):create?'Create journal':recovered?'Reset password':'Save password'
     dialog.showModal()
     const first=current.required?current:next
     first.focus()

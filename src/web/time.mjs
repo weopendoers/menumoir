@@ -5,12 +5,17 @@ function offsetString(ms) {
   return (ms < 0 ? '-' : '+') + pad(Math.floor(minutes / 60)) + ':' + pad(minutes % 60)
 }
 
+// Creating a formatter is slow. A sample journal resolves hundreds of times at once.
+const formatters = new Map()
 function formatter(zone) {
-  requireValue(typeof zone === 'string' && /^(?:UTC|GMT|[A-Za-z_]+\/[A-Za-z0-9_+/-]+)$/.test(zone), 'Enter an IANA time zone.')
+  if (formatters.has(zone)) return formatters.get(zone)
+  requireValue(typeof zone === 'string' && /^(?:UTC|GMT|[A-Za-z_]+\/[A-Za-z0-9_+/-]+)$/.test(zone), 'Choose a time zone from the list, such as Los Angeles or Pacific Time.')
   try {
-    return new Intl.DateTimeFormat('sv-SE', { timeZone: zone, dateStyle: 'short', timeStyle: 'medium' })
+    const format = new Intl.DateTimeFormat('sv-SE', { timeZone: zone, dateStyle: 'short', timeStyle: 'medium' })
+    formatters.set(zone, format)
+    return format
   } catch {
-    requireValue(false, 'Unknown time zone.')
+    requireValue(false, 'Choose a time zone from the list, such as Los Angeles or Pacific Time.')
   }
 }
 
@@ -39,7 +44,10 @@ export function resolveTime({ local, zone, offset }) {
   const matches = [...deltas].filter(d => wallTime(fmt, naive - d) === full)
   requireValue(matches.length, 'The clocks skip this local time. Choose another time.')
   const delta = matches.length === 1 ? matches[0] : matches.find(d => offsetString(d) === offset)
-  requireValue(delta !== undefined, 'This local time occurs twice. Choose a UTC offset of ' + matches.map(offsetString).join(' or '))
+  if (delta === undefined) {
+    const offsets = matches.map(offsetString)
+    throw Object.assign(Error('This local time occurs twice. Choose a UTC offset of ' + offsets.join(' or ')), { offsets })
+  }
   return { local, zone, at: new Date(naive - delta).toISOString(), offset: offsetString(delta) }
 }
 

@@ -7,15 +7,15 @@ dialog:has(>.food-guide)>.caption{position:sticky;top:-25px;z-index:1;background
 .food-guide>.search{margin:12px 0}
 .food-guide>.search input{min-width:0}
 .fg-categories{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-.fg-categories button{min-width:0;justify-content:start;gap:12px;padding:13px 14px;border-radius:14px;background:white;border:1px solid var(--line);text-align:left;font-weight:600}
-.fg-categories button:hover{background:#f4f9ef;border-color:#bdcdb5}
-.fg-categories button>svg:first-child{box-sizing:content-box;padding:9px;border-radius:12px;color:var(--green);background:#eaf2e2}
-.fg-categories button:nth-child(4n+2)>svg:first-child,.fg-categories button:nth-child(4n+3)>svg:first-child{background:#fcf0e4;color:#ae552e}
+.fg-categories button{min-width:0;justify-content:start;gap:12px;padding:13px 14px;border-radius:14px;background:var(--surface);border:1px solid var(--line);text-align:left;font-weight:600}
+.fg-categories button:hover{background:var(--wash);border-color:var(--line-bold)}
+.fg-categories button>svg:first-child{box-sizing:content-box;padding:9px;border-radius:12px;color:var(--green);background:var(--pale)}
+.fg-categories button:nth-child(4n+2)>svg:first-child,.fg-categories button:nth-child(4n+3)>svg:first-child{background:var(--warn-bg);color:var(--clay)}
 .fg-categories button>svg:last-child{margin-left:auto;color:var(--muted)}
 .fg-categories small{display:block;font-size:12px}
 .fg-section{margin:8px 0;display:flex;align-items:center;gap:8px;justify-content:space-between}
 .fg-section h3{margin:0;text-align:right;font-size:16px}
-.fg-records{margin:10px 0;background:white;border:1px solid var(--line);border-radius:12px;padding:0 10px}
+.fg-records{margin:10px 0;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:0 10px}
 .fg-records summary{font-size:14px}
 @media(max-width:520px){
  .fg-categories{gap:8px}
@@ -38,7 +38,7 @@ dialog:has(>.food-guide)>.caption{position:sticky;top:-25px;z-index:1;background
 .fg-item:hover{background:var(--mint)}
 .fg-item small{display:block}
 .fg-empty{padding:22px 8px}
-.fg-panel{padding:16px;border-radius:16px;border:1px solid var(--line);background:white}
+.fg-panel{padding:16px;border-radius:16px;border:1px solid var(--line);background:var(--surface)}
 .fg-panel .seg{background:var(--dialog-bg)}
 .fg-panel h3:first-child{margin-top:0}
 .fg-panel p:last-child{margin-bottom:0}

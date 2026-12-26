@@ -124,3 +124,20 @@ test('sample loads the same UI and journal without account, storage or network c
     assert(!Object.hasOwn(offlineResources,key))
   }
 })
+
+test('sample meals use the visitor’s own clock through clock changes',()=>{
+  const meals=(date,zone)=>sampleJournal(date,zone).read().entries
+  const spring=meals('2026-03-10','America/Los_Angeles')
+  assert(spring.every(meal=>meal.zone==='America/Los_Angeles'))
+  const offset=date=>[...new Set(spring.filter(meal=>meal.local.startsWith(date)).map(meal=>meal.offset))]
+  assert.deepEqual(offset('2026-03-07'),['-08:00'])
+  assert.deepEqual(offset('2026-03-08'),['-07:00'])
+  const autumn=meals('2026-11-02','Europe/Paris')
+  assert.deepEqual([...new Set(autumn.map(meal=>meal.offset))].sort(),['+01:00','+02:00'])
+  assert(meals('2026-06-01','Asia/Kolkata').every(meal=>meal.offset==='+05:30'))
+  // The menu and its local times do not depend on the place.
+  const plan=list=>list.map(({name,local,nutrients})=>[name,local,nutrients])
+  assert.deepEqual(plan(spring),plan(meals('2026-03-10','Asia/Tokyo')))
+  // Samoa skipped December 30, 2011. The sample still opens.
+  assert(meals('2012-01-02','Pacific/Apia').some(meal=>meal.zone==='UTC'))
+})

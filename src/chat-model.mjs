@@ -20,7 +20,7 @@ export function chatSelection(provider){
   }
   function choose(model,effort){
     const {model:defaultModel,effort:defaultEffort,names,clientFor}=provider()
-    if(!Object.hasOwn(names,model)||!efforts.includes(effort))throw Error('Review the connected model and reasoning effort.')
+    if(!Object.hasOwn(names,model)||!efforts.includes(effort))throw Error('Review the connected model and thinking level.')
     const managed=!!clientFor(model).managed
     override=defaultModel===model&&defaultEffort===effort?null:{model,effort,defaultModel,defaultEffort,managed}
   }
@@ -30,7 +30,7 @@ export function chatSelection(provider){
 export const quickControls=`
   <div class="chat-quick">
     <label title="Chat model"><span aria-hidden="true"></span>${icon('ChevronDown',14)}<select class="chat-model" aria-label="Chat model"></select></label>
-    <label title="Reasoning effort"><span aria-hidden="true"></span>${icon('ChevronDown',14)}<select class="chat-effort" aria-label="Reasoning effort"></select></label>
+    <label title="Thinking level"><span aria-hidden="true"></span>${icon('ChevronDown',14)}<select class="chat-effort" aria-label="Thinking level"></select></label>
   </div>
   <button class="link chat-connect" data-do="providers">Connect AI</button>`
 

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {mount} from '../src/web/app.mjs'
 import {defaultLayout} from '../src/overview.mjs'
 import {local} from '../src/web/ui.mjs'
+import {fakeBrowser} from './fake-history.mjs'
 
 const saved={id:'saved-meal',version:1,source:'manual',name:'Test soup',notes:'Made at home',
   local:local(),zone:'UTC',offset:'+00:00',nutrients:{kcal:0}}
@@ -17,7 +18,7 @@ const inputs=(html)=>[...html.matchAll(/<(input|textarea)\b([^>]*)(?:>([^<]*)<\/
   })
 
 function fixture(t,{entries=[],estimate,save,photos,sample=false,aiEnabled=()=>true,preferences,
-  readDraft=()=>null,writeDraft,clearDraft,online=()=>true}={}){
+  goals={},mouse=true,saveGoals,latest,remove,restore,readDraft=()=>null,writeDraft,clearDraft,online=()=>true}={}){
   const requests=[],prompts=[]
   const doc=new EventTarget()
   class Element extends EventTarget{
@@ -31,8 +32,12 @@ function fixture(t,{entries=[],estimate,save,photos,sample=false,aiEnabled=()=>t
     }
     get innerHTML(){return this.html}
     focus(){doc.activeElement=this}
+    blur(){}
     setAttribute(){}
+    removeAttribute(){}
     insertAdjacentHTML(){}
+    closest(selector){return ['label','details'].includes(selector)?{scrollIntoView(){},parentElement:{closest(){}},querySelector(){},insertAdjacentHTML:(_where,html)=>{this.error=html}}:null}
+    append(node){this.appended=node}
     replaceChildren(){}
     scrollIntoView(){}
     remove(){this.isConnected=false}
@@ -57,14 +62,16 @@ function fixture(t,{entries=[],estimate,save,photos,sample=false,aiEnabled=()=>t
       }
       return parts.get(selector)
     }
-    form.querySelectorAll=selector=>selector==='input[name^="n."]'?elements.filter(field=>field.name?.startsWith('n.')):[]
+    form.querySelectorAll=selector=>selector==='input'?elements.filter(field=>field.type):selector==='input[name^="n."]'?elements.filter(field=>field.name?.startsWith('n.')):[]
     return form
   }
   class Dialog extends Element{
     buttons=new Map()
-    showModal(){this.open=true;this.querySelector('[autofocus]')?.focus()}
+    nodeName='DIALOG'
+    showModal(){this.open=true;browser.changed(this);this.querySelector('[autofocus]')?.focus()}
     close(){
       this.open=false
+      browser.changed(this)
       this.dispatchEvent(new Event('close'))
     }
     remove(){prompts.splice(prompts.indexOf(this),1)}
@@ -84,7 +91,8 @@ function fixture(t,{entries=[],estimate,save,photos,sample=false,aiEnabled=()=>t
     querySelector(selector){
       if(selector==='form.upload'||selector==='.upload')return this.html.includes('class="upload"')?this.form:null
       if(selector==='form')return this.form
-      if(selector===':scope > .meal-picker')return null
+      if(selector.startsWith(':scope > .meal-picker'))
+        return selector.includes(':not(#meal-log-picker)')?null:this.querySelector('#meal-log-picker')
       if(selector==='[name=name], [name=description]')return this.form?.elements.name||this.form?.elements.description
       const attr=selector.startsWith('#')?'id="'+selector.slice(1)+'"':selector.slice(1,-1).replace(/=(.+)$/,'="$1"')
       if(!this.html?.includes(attr))return null
@@ -107,14 +115,15 @@ function fixture(t,{entries=[],estimate,save,photos,sample=false,aiEnabled=()=>t
   }
   const dialog=new Dialog()
   const window=new EventTarget()
-  const location={pathname:'/demo',search:'',hash:'#daily'}
-  const history={pushState(_state,_title,url){location.hash=new URL(url,'https://example.test').hash}}
+  const browser=fakeBrowser(window)
+  const {location,history,MutationObserver}=browser
   doc.body={append(node){prompts.push(node)}}
   doc.createElement=()=>new Dialog()
   const elements={'#options':new Element(),main:new Element(),header:new Element(),dialog,'#archiveWarning':new Element(),'#toast':new Element()}
   doc.querySelector=selector=>elements[selector]||
+    (selector==='#target-form'&&dialog.html?.includes('id="target-form"')?dialog.form:null)||(selector==='#retry-targets'?new Element():null)||
     (selector==='dialog form'?dialog.form:selector.startsWith('[data-do=')?dialog.querySelector(selector):null)
-  const globals={document:doc,window,location,history,scrollTo(){},FormData:class extends FormData{
+  const globals={document:doc,window,matchMedia:()=>({matches:mouse}),location,history,MutationObserver,scrollTo(){},FormData:class extends FormData{
     constructor(form){
       super()
       if(!form)return
@@ -125,6 +134,7 @@ function fixture(t,{entries=[],estimate,save,photos,sample=false,aiEnabled=()=>t
   const original=Object.fromEntries(Object.keys(globals).map(key=>[key,globalThis[key]]))
   Object.assign(globalThis,globals)
   t.after(()=>{
+    window.onpopstate=window.onhashchange=null
     for(const [key,value] of Object.entries(original)){
       if(value===undefined)delete globalThis[key]
       else globalThis[key]=value
@@ -136,13 +146,17 @@ function fixture(t,{entries=[],estimate,save,photos,sample=false,aiEnabled=()=>t
   t.after(()=>delete navigator.onLine)
   const resume=mount({api:async(path,data)=>{
     requests.push({path,data})
-    if(path.startsWith('state?'))return {goals:{},overview:{layout:defaultLayout,conflicts:[]},entries,chart:'',
+    if(path.startsWith('state?'))return {goals,overview:{layout:defaultLayout,conflicts:[]},entries,chart:'',
       sync:{state:'local',sample,message:'Saved'}}
     if(path==='status')return {sync:{state:'local',message:'Saved'}}
     if(path.startsWith('meal-search?'))return {entries,more:false}
     if(path==='draft-entry')return data.entry?entries.find(e=>e.id===data.entry.id):null
     if(path==='photo')return estimate(data)
+    if(path==='remove')return remove(data)
+    if(path==='restore')return restore(data)
+    if(path==='goals')return saveGoals(data)
     if(path==='entry')return save?save(data):data
+    if(path==='latest-meal')return latest(data)
     assert.fail('Unexpected request '+path)
   },featureModel:()=>({model:'synthetic',effort:'low'}),readDraft,photos,aiEnabled,preferences,writeDraft,clearDraft})
   function click(dataset){
@@ -151,7 +165,7 @@ function fixture(t,{entries=[],estimate,save,photos,sample=false,aiEnabled=()=>t
     doc.dispatchEvent(event)
   }
   const cancel=target=>!target.dispatchEvent(new Event('cancel',{cancelable:true}))
-  return {resume,dialog,doc,location,window,requests,click,cancel,prompt:()=>prompts[0],
+  return {resume,dialog,doc,toast:elements['#toast'],location,history,browser,window,requests,click,cancel,prompt:()=>prompts[0],
     leavePage:()=>!window.dispatchEvent(new Event('beforeunload',{cancelable:true}))}
 }
 const flush=()=>new Promise(resolve=>setImmediate(resolve))
@@ -237,18 +251,85 @@ test('same-document navigation can retain the editor or discard and continue',as
   const form=f.dialog.form
   form.elements.notes.value='Unsaved fictional notes'
   f.location.hash='#trends'
-  f.window.onhashchange()
+  await flush()
+  assert.equal(f.location.hash,'#daily')
   f.prompt().querySelector('[autofocus]').onclick()
   assert.equal(f.location.hash,'#daily')
   assert.equal(f.dialog.form,form)
   assert.equal(form.elements.notes.value,'Unsaved fictional notes')
   assert.equal(f.requests.filter(({path})=>path.startsWith('state?')).length,1)
   f.location.hash='#trends'
-  f.window.onhashchange()
+  await flush()
   f.prompt().querySelector('[data-discard]').onclick()
   assert.equal(f.dialog.open,false)
-  assert.match(f.requests.at(-1).path,/view=trends/)
   await flush()
+  assert.equal(f.location.hash,'#trends')
+  assert.match(f.requests.at(-1).path,/view=trends/)
+})
+
+test('Back protects an edited meal, then closes it on the same page',async t=>{
+  const f=fixture(t,{entries:[saved]})
+  f.browser.visit('#log')
+  f.browser.visit('#daily')
+  await f.resume()
+  f.click({edit:saved.id})
+  const form=f.dialog.form
+  form.elements.notes.value='Unsaved fictional notes'
+  await flush()
+  f.history.back()
+  await flush()
+  assert.ok(f.prompt())
+  assert.equal(f.dialog.form,form)
+  f.history.back()
+  await flush()
+  assert.equal(f.prompt(),undefined)
+  assert.equal(f.dialog.form,form)
+  assert.equal(form.elements.notes.value,'Unsaved fictional notes')
+  f.history.back()
+  await flush()
+  f.prompt().querySelector('[data-discard]').onclick()
+  await flush()
+  assert.equal(f.dialog.open,false)
+  assert.equal(f.location.hash,'#daily')
+  f.history.back()
+  await flush()
+  assert.equal(f.location.hash,'#log')
+})
+
+test('Escape and Back in Log food ask before losing text or photos, and a closed file chooser changes nothing',async t=>{
+  const f=fixture(t)
+  await f.resume()
+  const steps={text:form=>{form.elements.description.value='Fictional rice soup'},
+    photo:form=>{
+      const picker=form.querySelector('input[type=file]')
+      picker.files=[new File(['synthetic'],'meal.jpg',{type:'image/jpeg'})]
+      picker.onchange()
+    }}
+  const ways={Escape:()=>f.cancel(f.dialog),Back:()=>f.history.back()}
+  for(const [step,fill] of Object.entries(steps))for(const [way,go] of Object.entries(ways)){
+    f.click({do:'add'})
+    await flush()
+    const form=f.dialog.form
+    fill(form)
+    go()
+    await flush()
+    assert.ok(f.prompt(),step+' '+way)
+    f.prompt().querySelector('[autofocus]').onclick()
+    assert.equal(f.dialog.form,form)
+    f.click({do:'close'})
+    f.prompt().querySelector('[data-discard]').onclick()
+    await flush()
+    assert.equal(f.dialog.open,false)
+  }
+  f.click({do:'add'})
+  const closed=new Event('cancel',{cancelable:true})
+  Object.defineProperty(closed,'target',{value:f.dialog.form.querySelector('input[type=file]')})
+  f.dialog.dispatchEvent(closed)
+  assert.equal(closed.defaultPrevented,false)
+  assert.equal(f.dialog.open,true)
+  assert.equal(f.cancel(f.dialog),true)
+  assert.equal(f.dialog.open,false)
+  assert.equal(f.prompt(),undefined)
 })
 
 test('keeping an in-flight estimate and its edited result never resubmits it',async t=>{
@@ -305,6 +386,12 @@ test('returning from follow-up preserves the entry and confirms only abandoned c
   followUp.elements.description.value='Also added fictional bread'
   followUp.elements.description.oninput()
   followUp.querySelector('#back-entry').onclick()
+  assert.match(f.prompt().html,/Only this follow-up will be lost\. The meal and its amounts stay\./)
+  assert.doesNotMatch(f.prompt().html,/meal changes will be lost/)
+  f.prompt().querySelector('[autofocus]').onclick()
+  // Closing the window from here still loses the edited meal, so it says so.
+  f.click({do:'close'})
+  assert.match(f.prompt().html,/Your unsaved meal changes will be lost/)
   f.prompt().querySelector('[autofocus]').onclick()
   assert.equal(f.dialog.form,followUp)
   assert.equal(followUp.elements.description.value,'Also added fictional bread')
@@ -512,4 +599,222 @@ test('failed estimate keeps text and only sends again after Retry estimate',asyn
   assert.match(f.dialog.innerHTML,/data-macro="protein">0 g/)
   assert.match(f.dialog.innerHTML,/data-macro="fat">—/)
   assert.equal(f.requests.some(({path})=>path==='entry'),false)
+})
+
+test('a meal amount that cannot be read stops saving and closing instead of disappearing',async t=>{
+  const f=fixture(t)
+  await f.resume()
+  f.click({do:'manual'})
+  const form=f.dialog.form,fat=form.elements['n.fat']
+  form.elements.name.value='Fictional oats'
+  fat.value='5–10'
+  await form.onsubmit({preventDefault(){}})
+  assert.match(fat.error,/Enter one number for Fat/)
+  assert.equal(f.doc.activeElement,fat)
+  fat.value='10000001'
+  await form.onsubmit({preventDefault(){}})
+  assert.match(fat.error,/Fat can be up to 10,000,000 g/)
+  assert.equal(f.requests.filter(({path})=>path==='entry').length,0)
+
+  form.elements.name.value=''
+  fat.value='5–10'
+  f.click({do:'close'})
+  assert.ok(f.prompt())
+  f.prompt().querySelector('[autofocus]').onclick()
+  form.elements.name.value='Fictional oats'
+  fat.value='5'
+  await form.onsubmit({preventDefault(){}})
+  assert.deepEqual(f.requests.find(({path})=>path==='entry').data.nutrients,{fat:5})
+})
+
+test('daily targets keep unreadable text, save good values and ask before discarding',async t=>{
+  const goals={fiber:30}
+  const f=fixture(t,{goals,saveGoals:({changes})=>({goals:Object.assign(goals,changes)})})
+  f.location.hash='#goal'
+  await f.resume()
+  // The Goal page says where ranges work before the user types one.
+  assert.match(f.doc.querySelector('main').innerHTML,/Soluble fiber and Omega-3 \(EPA \+ DHA\) take a range.*enter the low end/)
+  f.click({do:'goals'})
+  assert.match(f.dialog.html,/Soluble fiber and Omega-3 \(EPA \+ DHA\) take a range/)
+  const form=f.dialog.form,{elements}=form
+  elements['n.fiber'].value='5–10'
+  form.onchange({target:elements['n.fiber']})
+  assert.match(elements['n.fiber'].error,/Fiber takes one amount/)
+  const status=form.querySelector('[role=status]')
+  assert.equal(status.textContent,'Marked amounts are not saved.')
+  elements['n.protein'].value='80'
+  form.onchange({target:elements['n.protein']})
+  await flush()
+  await flush()
+  assert.deepEqual(goals,{fiber:30,protein:80})
+  assert.equal(status.textContent,'Marked amounts are not saved.')
+  assert.equal(elements['n.fiber'].value,'5–10')
+  f.click({do:'close'})
+  assert.match(f.prompt().html,/keeps the target you had before/)
+  f.prompt().querySelector('[autofocus]').onclick()
+  assert.equal(f.doc.activeElement,elements['n.fiber'])
+  assert.equal(f.dialog.open,true)
+  elements['n.fiber'].value='31'
+  form.onchange({target:elements['n.fiber']})
+  await flush()
+  await flush()
+  assert.equal(status.textContent,'Saved')
+  f.click({do:'close'})
+  assert.equal(f.dialog.open,false)
+  assert.deepEqual(goals,{fiber:31,protein:80})
+})
+
+test('a deleted meal can be undone from the message, including its cached photos',async t=>{
+  const steps=[],photo=new File(['synthetic'],'photo.jpg')
+  const photos=()=>({get:async()=>[photo],remove:async()=>steps.push('clear photos'),
+    put:async(kind,owner,id,files)=>{steps.push(['keep photos',kind,id,files]);return true}})
+  const f=fixture(t,{entries:[saved],photos,remove:async()=>({ok:true,deleted:'removal'}),
+    restore:async data=>{steps.push(data);return {ok:true}}})
+  await f.resume()
+  f.click({edit:saved.id})
+  const button=f.dialog.querySelector('[data-do=remove]')
+  await button.onclick({currentTarget:button})
+  assert.equal(button.textContent,'Delete entry?')
+  assert.equal(f.requests.some(({path})=>path==='remove'),false)
+  await button.onclick({currentTarget:button})
+  await flush()
+  assert.equal(f.toast.textContent,'Entry deleted')
+  assert.deepEqual(steps,['clear photos'])
+  const undo=f.toast.appended
+  assert.equal(undo.textContent,'Undo')
+  undo.onclick()
+  await flush()
+  assert.deepEqual(steps.slice(1),[{id:saved.id,version:1,deleted:'removal'},['keep photos','meal',saved.id,[photo]]])
+  assert.equal(f.toast.textContent,'Entry restored')
+})
+
+test('manual entry starts in Food with a mouse and leaves a phone keyboard closed',async t=>{
+  for(const mouse of [true,false])await t.test(mouse?'mouse':'touch',async t=>{
+    const f=fixture(t,{entries:[saved],mouse})
+    await f.resume()
+    f.click({do:'manual'})
+    assert.equal(f.doc.activeElement===f.dialog.form.elements.name,mouse)
+    f.click({do:'close'})
+    assert.equal(f.dialog.open,false)
+    f.click({edit:saved.id})
+    assert.notEqual(f.doc.activeElement,f.dialog.form.elements.name)
+  })
+})
+
+test('a meal changed in another tab shows that version, keeps the typed text and can then be saved',async t=>{
+  const changed={...saved,version:2,name:'Soup from the other tab',nutrients:{kcal:90}}
+  let current=changed
+  const f=fixture(t,{entries:[saved],latest:()=>({version:current?2:3,meal:current}),
+    save:data=>{
+      if(data.version===1||!current&&data.version!==3)throw Object.assign(Error('Journal changed.'),{status:409})
+      return data
+    }})
+  await f.resume()
+  const open=async()=>{
+    f.click({edit:saved.id})
+    const form=f.dialog.form,alert=form.querySelector(':scope > [role=alert]')
+    alert.insertAdjacentHTML=(_where,html)=>{alert.view=html}
+    form.elements.notes.value='Typed here'
+    await form.onsubmit({preventDefault(){}})
+    assert.match(alert.textContent,/What you typed is still here/)
+    assert.equal(form.elements.notes.value,'Typed here')
+    return {form,alert}
+  }
+  let {form,alert}=await open()
+  assert.match(alert.view,/Food, saved: Soup from the other tab/)
+  assert.match(alert.view,/notes, saved: Made at home/)
+  assert.doesNotMatch(alert.view,/Time, saved/)
+  assert.match(alert.view,/90 → 0 kcal/)
+  // Opening the saved version drops the typed text, so it asks first.
+  form.querySelector('[data-latest]').onclick()
+  assert.ok(f.prompt())
+  f.prompt().querySelector('[autofocus]').onclick()
+  assert.equal(f.dialog.form,form)
+  await form.onsubmit({preventDefault(){}})
+  assert.equal(f.dialog.open,false)
+  const sent=f.requests.findLast(({path})=>path==='entry').data
+  assert.deepEqual([sent.version,sent.notes],[2,'Typed here'])
+
+  current=undefined
+  ;({form,alert}=await open())
+  assert.match(alert.view,/This meal was deleted/)
+  await form.onsubmit({preventDefault(){}})
+  assert.equal(f.dialog.open,false)
+})
+
+test('deleting a meal with unsaved edits asks once and never talks about discarding',async t=>{
+  const f=fixture(t,{entries:[saved],remove:async()=>({ok:true,deleted:'removal'})})
+  await f.resume()
+  f.click({edit:saved.id})
+  f.dialog.form.elements.notes.value='Unsaved fictional notes'
+  const button=f.dialog.querySelector('[data-do=remove]')
+  await button.onclick({currentTarget:button})
+  assert.equal(button.textContent,'Delete entry?')
+  await button.onclick({currentTarget:button})
+  await flush()
+  assert.equal(f.prompt(),undefined)
+  assert.equal(f.dialog.open,false)
+  assert.equal(f.toast.textContent,'Entry deleted')
+})
+
+test('a blank manual form shows calories, offers no follow-up and keeps the exact logging time',async t=>{
+  const f=fixture(t,{entries:[saved]})
+  await f.resume()
+  f.click({do:'manual'})
+  const {html,form}=f.dialog
+  assert.match(html,/<details open><summary>Nutrients/)
+  assert.doesNotMatch(html,/Follow up|class="meal-actions"/)
+  assert.match(form.elements.local.value,/^\d{4}-\d\d-\d\dT\d\d:\d\d$/)
+  form.elements.name.value='Fictional oats'
+  await form.onsubmit({preventDefault(){}})
+  assert.match(f.requests.find(({path})=>path==='entry').data.local,/T\d\d:\d\d:\d\d$/)
+  f.click({edit:saved.id})
+  assert.match(f.dialog.html,/data-do="follow-up"/)
+  const edited=f.dialog.form
+  edited.elements.notes.value='New note'
+  await edited.onsubmit({preventDefault(){}})
+  assert.equal(f.requests.findLast(({path})=>path==='entry').data.local,saved.local)
+})
+
+test('an unlikely amount is saved only after a second, deliberate save',async t=>{
+  const f=fixture(t)
+  await f.resume()
+  f.click({do:'manual'})
+  const form=f.dialog.form,submit=form.querySelector('[type=submit]'),alert=form.querySelector(':scope > [role=alert]')
+  const save=()=>form.onsubmit({preventDefault(){}}),entries=()=>f.requests.filter(({path})=>path==='entry')
+  form.elements.name.value='Fictional feast'
+  form.elements['n.kcal'].value='20001'
+  await save()
+  assert.match(alert.textContent,/Is this right\?/)
+  assert.equal(submit.textContent,'Save anyway')
+  assert.equal(entries().length,0)
+  // Editing withdraws the question. A different slip asks again.
+  form.elements['n.kcal'].value='30001'
+  const event=new Event('input')
+  Object.defineProperty(event,'target',{value:form.elements['n.kcal']})
+  form.dispatchEvent(event)
+  assert.equal(submit.textContent,'Save entry')
+  assert.equal(alert.textContent,'')
+  await save()
+  assert.equal(entries().length,0)
+  await save()
+  assert.equal(entries()[0].data.nutrients.kcal,30001)
+  assert.equal(f.dialog.open,false)
+})
+
+test('a file that is not a photo is refused when chosen, and an unreadable photo is named',async t=>{
+  const f=fixture(t,{estimate:()=>assert.fail('No request expected')})
+  await f.resume()
+  f.click({do:'add'})
+  const form=f.dialog.form,picker=form.querySelector('input[type=file]'),alert=form.querySelector('[role=alert]')
+  picker.files=[new File(['words'],'notes.txt',{type:'text/plain'})]
+  picker.onchange()
+  assert.match(alert.textContent,/“notes\.txt” is not a photo/)
+  assert.equal(form.querySelector('ul').children.length,0)
+  t.after(()=>{delete globalThis.createImageBitmap})
+  globalThis.createImageBitmap=async()=>{throw new DOMException('decode','InvalidStateError')}
+  picker.files=[new File(['words'],'renamed.jpg',{type:'image/jpeg'})]
+  picker.onchange()
+  await form.onsubmit({preventDefault(){}})
+  assert.match(alert.textContent,/Could not open “renamed\.jpg”/)
 })

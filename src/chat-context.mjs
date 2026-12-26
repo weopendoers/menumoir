@@ -84,6 +84,20 @@ export function sharedJournal({values,entries},choice,day=today()){
   return {context:labels.length?JSON.stringify(data):'',labels,separateToday,coverage}
 }
 
+// Say what the next message shares, in the words used beside the composer.
+export function sharingSummary(journal,choice,earlier,day=today()){
+  let labels
+  try{({labels}=sharedJournal(journal,choice,day))}
+  catch{return {sent:'',meals:'Check Context'}}
+  const parts=['your message']
+  if(labels.includes('Goal'))parts.push('goal')
+  if(labels.includes('Daily targets'))parts.push('targets')
+  if(earlier)parts.push('earlier messages')
+  const last=parts.pop()
+  return {sent:parts.length?parts.join(', ')+' and '+last:last,meals:choice.period==='none'?'Not shared':labels.at(-1)}
+}
+export const mealsOn=({entries},day=today())=>entries.filter(e=>e.local.slice(0,10)===day).length
+
 // Send only recent complete pairs from this conversation. Older photos and
 // journal attachments never become part of the text transcript.
 export const priorTurns=choice=>choice.previous===false?0:choice.prior??5
@@ -99,7 +113,7 @@ export function sameSharing(a,b){
   return !['custom','week','month'].includes(a.period)||includesToday(a)===includesToday(b)
 }
 export function recentMessages(turns,prior=5,selected=[]){
-  if(!Number.isInteger(prior)||prior<0||prior>40)throw Error('Choose 0 to 40 prior turns.')
+  if(!Number.isInteger(prior)||prior<0||prior>40)throw Error('Choose 0 to 40 earlier questions.')
   const messages=[]
   let size=0
   for(let i=turns.length-1;i>=0;i--){

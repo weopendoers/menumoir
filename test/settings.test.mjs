@@ -92,6 +92,7 @@ test('settings details contain only their own actions, with one lock on the inde
     const index=html.match(/<aside id="settingsIndex"[\s\S]*?<\/aside>/)[0]
     assert.match(index,/id="lockHere"[^>]+aria-describedby="lockNote"/)
     assert.match(index,/id="lockNote"/)
+    assert(index.indexOf('id="lockHere"')<index.indexOf('<h3>'),'Lock journal comes before the setting groups')
     for(const [,id,,,,content] of panels(html)){
       const buttons=[...content.matchAll(/<button\b[^>]*>/g)]
       const ids=buttons.map(([tag])=>tag.match(/id="(\w+)"/)?.[1])
@@ -193,4 +194,10 @@ test('session is the default and device and Drive key storage require separate c
     assert(choices.slice(1).every(input=>!input.includes('checked')))
   }
   assert.ok(files['sw.js'].includes('local-credentials.mjs'))
+})
+
+test('the header storage control does not show a lock',()=>{
+  const label=files['web/app.mjs'].match(/function syncLabel[^]*?\n}/)[0]
+  assert.doesNotMatch(label,/LockKeyhole/)
+  for(const [,name] of label.matchAll(/\['(\w+)',/g))assert(files['index.html'].includes('<symbol id="'+name+'"'),name)
 })

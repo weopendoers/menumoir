@@ -35,11 +35,7 @@ test('login and update settings are safe, but a new draft, secret or protection 
   doc.ids.offlineSettings.hidden=true
   assert.match(check(),/dialog/)
   doc.ids.offlineSettings.hidden=false
-  doc.ids['goal-note']={elements:{note:{value:'Saved\ntext'}},dataset:{saved:'Saved\r\ntext'}}
-  assert.equal(check(),'')
-  doc.ids['goal-note'].elements.note.value=''
-  assert.match(check(),/Goal/)
-  doc.ids['goal-note'].dataset.saved=''
+  assert.match(reloadReason(doc,{goal:true}),/Goal/)
   for(const id of ['protect','restore','devicePanel','screenLock','autoNotice','invitations','']){
     doc.dialogs.push(modal(id))
     assert(check(),id)

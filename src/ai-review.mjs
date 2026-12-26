@@ -1,4 +1,4 @@
-import {providerFor,requestBody} from './api.mjs'
+import {geminiNames,modelNames,providerFor,requestBody} from './api.mjs'
 import {chatPayload} from './chat-stream.mjs'
 import {geminiBody} from './gemini.mjs'
 import {activityScope} from './activity-scope.mjs'
@@ -8,6 +8,12 @@ const routes={
   openai:'Direct to OpenAI · api.openai.com',
   gemini:'Direct to Google Gemini · generativelanguage.googleapis.com',
   vip:'Menumoir /oauth/member → OpenDoers VIP service → OpenAI'
+}
+const recipients={openai:'OpenAI',gemini:'Google Gemini',vip:'OpenAI, through the OpenDoers VIP service'}
+function storage(provider,background){
+  if(provider==='gemini')return 'Google’s own retention rules apply.'
+  return background?'OpenAI stores this request and reply so an interrupted reply can be recovered. Menumoir then asks OpenAI to delete them, which can fail.':
+    'Menumoir asks OpenAI not to store this request. OpenAI’s own retention rules still apply.'
 }
 function retention(provider,background){
   if(provider==='gemini')return 'Gemini retention policies apply. No background recovery.'
@@ -62,7 +68,7 @@ export function inspection(input,route,{feature,phase,enabled,temporary,drive}){
   const count=input.references?.length
   const referenceNotice=count?' '+count+' reference meal'+(count===1?'':'s')+' with names, notes, nutrient amounts and manual field markers. No reference photos or follow-up history.':''
   const context=input.reformat?'The malformed reply may contain private details. No original attachments.':
-    chat?(input.context?'Selected journal data':'No journal data')+' · '+input.history.length/2+' prior turns. '+
+    chat?(input.context?'Selected journal data':'No journal data')+' and '+(input.history.length?'earlier messages from this chat':'no earlier messages')+'. '+
       (temporary?'Temporary chat.':'Chat history is on.'):
     input.summary?'Goal, daily targets, nutrient statistics and available comparisons. '+
       (feature==='daily'?'Daily meal names, categories and counts. ':feature==='weekly'?
@@ -70,16 +76,20 @@ export function inspection(input,route,{feature,phase,enabled,temporary,drive}){
         'Shorter summaries, AI food labels and counts. ')+
       'No photos or meal notes. Check usage and sync before repeating a request.'+
       (drive?' Menumoir also reserves a hashed period for this Drive account.':''):
-    input.targets?'Goal text and nutrient references. No saved meals or targets.':
+    input.targets?'Sends your goal and a standard nutrient list. Your meals and saved targets stay private. You choose which suggestions to save. For medical needs, follow your clinician’s guidance.':
     input.meal?'Your update, current meal, notes, amounts and recent follow-ups.'+referenceNotice:
     feature==='test'?'Fictional banana only.':count?'Meal description and selected photos.'+referenceNotice:'Meal description and selected photos only.'
   const retry=phase==='retry'?'Final attempt. Earlier calls may already be billed.':
     phase==='reformat'?'An unusable reply can trigger one more paid retry. The first call may already be billed.':
     enabled?'AI repair can use up to two more paid requests. Each has its own review setting.':'No automatic retries.'
-  return {...route,title,context,retry,prompt,photos,model:input.model,effort:input.effort,
+  // Repeat what the person wrote in readable form. The prompt has the rest.
+  const own=input.reformat||input.summary||feature==='test'?'':chat?input.text:input.targets?input.goal:input.description
+  return {...route,title,context,retry,prompt,photos,own,
+    recipient:recipients[provider]+' · '+(modelNames[input.model]||geminiNames[input.model]||input.model),
+    storage:storage(provider,route.background),model:input.model,effort:input.effort,
     instructions:google?body.systemInstruction?.parts[0].text:body.instructions,
     schema:google?body.generationConfig.responseJsonSchema:body.text?.format.schema,
-    cost:provider==='vip'?'Uses the owner’s VIP quota. OpenDoers processes this content.':'Personal API key · Provider rates apply.'}
+    cost:provider==='vip'?'Uses the owner’s VIP quota. OpenDoers processes this content.':'Uses your API key. Your provider may charge you.'}
 }
 
 let pending
@@ -104,10 +114,10 @@ export async function reviewRequest(view,signal){
   add(panel,'small','Review before sending')
   add(panel,'h2',view.title).id='reviewTitle'
   const route=add(panel,'div',null,'ai-route')
-  add(route,'strong',view.destination)
-  add(route,'div',view.model+' · '+view.effort+' reasoning')
+  add(route,'strong','To '+view.recipient)
   add(route,'div',view.cost)
-  add(panel,'p',view.context+' '+view.photos.length+(view.photos.length===1?' photo.':' photos.'))
+  if(view.own)add(panel,'blockquote',view.own,'goal-preview')
+  add(panel,'p',view.context)
   if(view.photos.length){
     const list=add(panel,'div',null,'ai-images')
     for(const {src,label} of view.photos){
@@ -118,18 +128,18 @@ export async function reviewRequest(view,signal){
       add(figure,'figcaption',label)
     }
   }
-  function detail(label,text,open=false){
-    if(!text)return
-    const block=add(panel,'details')
-    block.open=open
-    add(block,'summary',label)
-    add(block,'pre',text)
-  }
-  add(panel,'p',view.retention+' Usage metadata stays in your encrypted journal.')
+  add(panel,'p',view.storage)
   add(panel,'p',view.retry)
-  detail('Message and context',view.prompt,true)
-  detail('Instructions',view.instructions)
-  detail('Response format',JSON.stringify(view.schema,null,2))
+  // The full outgoing content stays one tap away, grouped in one place.
+  const exact=add(panel,'details')
+  add(exact,'summary','Show exactly what is sent')
+  add(exact,'p',view.destination+' · '+view.model+' · '+view.effort+' reasoning. '+view.retention+' Usage metadata stays in your encrypted journal.')
+  for(const [label,text] of [['Message and context',view.prompt],['Instructions',view.instructions],
+    ['Response format',JSON.stringify(view.schema,null,2)]]){
+    if(!text)continue
+    add(exact,'h3',label)
+    add(exact,'pre',text)
+  }
   const controls=add(dialog,'div',null,'ai-actions')
   let remember
   if(view.rememberLabel){
@@ -161,12 +171,13 @@ export async function reviewRequest(view,signal){
     pending=stop
     cancel.onclick=dialog.onclose=stop
     dialog.oncancel=e=>{e.preventDefault();stop()}
-    send.onclick=()=>finish(!document.hidden&&dialog.open)
+    // The second click of a double-click that opened this review is not consent.
+    send.onclick=event=>event?.detail>1||finish(!document.hidden&&dialog.open)
     signal?.addEventListener('abort',stop,{once:true})
     document.addEventListener('visibilitychange',visibility)
     try{dialog.showModal()}catch{stop()}
   })
-  if(!approved)throw Object.assign(Error('Request canceled before sending.'),{name:'ReviewCanceled'})
+  if(!approved)throw Object.assign(Error('Request canceled before sending.'),{name:'ReviewCanceled',repeat:!!view.extra})
   return remember?.checked===true
 }
 

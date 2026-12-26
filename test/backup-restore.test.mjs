@@ -43,13 +43,13 @@ test('a fresh browser journal can preview and verify a backup with its original 
   await write([])
   const empty=saved
   const file=await seal([item],a)
-  await assert.rejects(planRestore([],file,newPass),/Cannot unlock/)
+  await assert.rejects(planRestore([],file,newPass),/That Password is not correct/)
   const preview=await planRestore([],file,'Synthetic source')
   assert.match(preview.message,/Merge 1 new revisions/)
   assert.equal(saved,empty)
 
   await preview.commit({check(){},save:write,read:async()=>(await openLocal(saved,newPass)).events})
-  await assert.rejects(openLocal(saved,'Synthetic source'),/Cannot unlock/)
+  await assert.rejects(openLocal(saved,'Synthetic source'),/That Password is not correct/)
   const restored=await openLocal(saved,newPass)
   assert.deepEqual(restored.events,[item])
   assert.equal(view(restored.events).entries[0].nutrients.fiber,0)

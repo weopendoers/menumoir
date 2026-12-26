@@ -54,7 +54,7 @@ async function fixture({enrolled=true}={}){
     }},
     deletionKey,planLocalDeletion:options=>planLocalDeletion({...options,storage:localStorage}),startDeletion,
     pendingRemoval:()=>pendingDeletion(localStorage),checkTab(){assert.equal(ctx.snapshot,values.get(root))},
-    task:(_,run)=>run(),$:()=>({close(){}}),cloud:{grant:()=>null},refresh:{reset(){}},
+    task:(_,run)=>run(),$:id=>id==='deletionNotice'?ctx.notice:{close(){}},notice:{textContent:'',scrollIntoView(){this.shown=true}},sameTab:()=>ctx.official,cloud:{grant:()=>null},refresh:{reset(){}},
     resetJournal(){ctx.keys=null},startScreen(){},runDeletion:job=>jobs.push(job)
   }
   values.set(root,ctx.snapshot)
@@ -329,10 +329,8 @@ test('a damaged local status can be verified again before deletion',async()=>{
   await ctx.panel.save(questions)
   values.set(statusKey,'{')
   ctx.lastRecoveryStatus=ctx.googleRecovery=null
-  let notice
-  ctx.notify=message=>{notice=message}
   await remove()
-  assert.match(notice,/Google recovery/)
+  assert.match(ctx.notice.textContent,/Google recovery/)
   assert.equal(jobs.length,0)
   assert.equal(rows().length,1)
   ctx.panel.open=true
@@ -587,4 +585,24 @@ test('a rejected change cannot remove a replacement rotation for the same salt',
   assert.throws(check,/changed in another tab/)
   assert.ok(replacement)
   assert.equal(values.get(key),replacement)
+})
+
+test('a deletion that cannot start says why beside the buttons and deletes nothing',async()=>{
+  const cases=[[{busy:true},'data',/Please wait/],[{deletionRunning:true},'data',/Please wait/],[{keys:null},'data',/Unlock your journal/],
+    [{},'account',/no online account/],[{drive:true},'data',/menumoir\.weopendoers\.org.*Nothing was deleted/],
+    [{drive:true},'account',/menumoir\.weopendoers\.org.*Nothing was deleted/],[{drive:true,official:true},'data',/Reconnect the original Google account.*Nothing was deleted/],
+    [{status:'damaged'},'data',/check your recovery settings/]]
+  for(const [{drive,status,...state},kind,message] of cases){
+    const f=await fixture({enrolled:false}),{ctx,values}=f
+    if(drive){
+      ctx.snapshot=JSON.stringify({...JSON.parse(ctx.snapshot),mode:'drive'})
+      values.set(root,ctx.snapshot)
+    }
+    if(status)values.set(statusKey,status)
+    Object.assign(ctx,state)
+    await ctx.confirmDeletion(kind)
+    assert.match(ctx.notice.textContent,message)
+    assert(ctx.notice.shown)
+    assert.deepEqual([f.confirmations,f.jobs,values.get(root)],[[],[],ctx.snapshot])
+  }
 })

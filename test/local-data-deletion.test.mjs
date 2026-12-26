@@ -185,3 +185,23 @@ test('a failed browser storage removal can retry after journal block deletion',a
   await purgeLocalData({...f.args,plan})
   assert.equal(f.storage.getItem(account),null)
 })
+
+test('a replacement takes the slot in one write and a full browser keeps the old journal and settings',async()=>{
+  const f=fixture(root),selected=await seedSlot(f,root)
+  f.storage.setItem(root+':active',root)
+  const plan=await planLocalDeletion({...f.args,keys:await keysPromise}),args={...f.args,plan,replacement:'new journal',keep:['maximum-privacy']}
+  const {setItem,removeItem}=f.storage,seen=[]
+  f.storage.setItem=()=>{throw Error('Quota')}
+  await assert.rejects(purgeLocalData(args),/storage is full.*still here/)
+  assert.equal(f.storage.getItem(root),selected.snapshot)
+  assert.equal(f.storage.getItem(root+':device-credential:openai'),'synthetic')
+  f.storage.setItem=setItem
+  f.storage.removeItem=key=>{seen.push([key,f.storage.getItem(root)]);removeItem(key)}
+  await purgeLocalData(args)
+  // The journal is never absent, whichever step is interrupted.
+  assert(seen.length&&seen.every(([key,saved])=>key!==root&&saved==='new journal'))
+  assert.equal(f.storage.getItem(root),'new journal')
+  assert.equal(f.storage.getItem(root+':active'),root)
+  assert.equal(f.storage.getItem(root+':maximum-privacy'),'synthetic')
+  assert.equal(f.storage.getItem(root+':device-credential:openai'),null)
+})

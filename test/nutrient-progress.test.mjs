@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {foodLogDay} from '../src/web/food-log-day.mjs'
-import {nutrientList} from '../src/web/overview.mjs'
+import {highlights,nutrientList} from '../src/web/overview.mjs'
 import {nutrientProgress} from '../src/web/nutrient-progress.mjs'
 import {mealRows} from '../src/web/ui.mjs'
+import {mealDetails} from '../src/web/meal-picker.mjs'
+import {changeView} from '../src/web/meal-review.mjs'
 
 const meal=(nutrients,overrides={})=>({
   id:'fixture',local:'2026-10-05T08:15:00',zone:'UTC',offset:'+00:00',
@@ -90,4 +92,19 @@ test('meal rows condense repeated notes and shared zones while keeping travel an
   assert.doesNotMatch(legacy,/<small>UTC/)
   assert.match(legacy,/title="UTC · UTC\+00:00"/)
   assert.match(mealRows([{...local,zone:''}],''),/<small>UTC\+00:00/)
+})
+
+test('meal lists and changes show a trace amount as the nutrient card does, never as zero',()=>{
+  const row=meal({kcal:0.5,protein:0.004,fat:0},{name:'Trace'})
+  const html=mealRows([row],'UTC')
+  assert.match(html,/Protein 0\.004 g/)
+  assert.match(html,/Fat 0 g/)
+  assert.match(html,/0\.5 <small>kcal/)
+  assert.match(mealDetails(row),/0\.004 g/)
+  assert.match(changeView({protein:0.008},{protein:0.004}),/0\.008 → 0\.004 g[\s\S]*-0\.004/)
+})
+
+test('exact half percentages all round up',()=>{
+  for(const [value,shown] of [[570,29],[1470,74],[530,27],[1670,84],[565,28],[0,0],[2000,100]])
+    assert.match(highlights([meal({kcal:value})],{kcal:2000},{primary:'kcal',secondary:[]}),new RegExp('<b>'+shown+'%</b>'),String(value))
 })

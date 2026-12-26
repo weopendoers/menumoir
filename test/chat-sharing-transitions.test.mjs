@@ -9,10 +9,11 @@ import {defaults,noContext} from '../src/chat-context.mjs'
 import {historyStore,rotateChats} from '../src/chat-history.mjs'
 import {chatPurpose,mergeChats} from '../src/chat-merge.mjs'
 import {chatView} from '../src/chat-view.mjs'
-import {change,derive,unseal} from '../src/core.mjs'
+import {change,derive,seal,unseal} from '../src/core.mjs'
 import {drive} from '../src/drive.mjs'
 import {saveLocal} from '../src/local-journal.mjs'
 import {openAI} from '../src/openai.mjs'
+import {today} from '../src/web/ui.mjs'
 import {authorizedDrive,insert,listing} from './drive-fixture.mjs'
 
 const slot='Fictional journal',keys=await derive('Fictional local recovery')
@@ -75,7 +76,7 @@ async function eventually(predicate){
 }
 function fixture(t,{initial,paused=false,mode='local',anchored=false,syncHistory=async state=>state}={}){
   const nodes=new Map(),calls=[],reviews=[],rows=new Map()
-  let activeKeys=keys,anchor=anchored?'prior-journal':'',modelLabel='Synthetic OpenAI',root,review=async()=>{}
+  let activeKeys=keys,anchor=anchored?'prior-journal':'',modelLabel='Synthetic OpenAI',root,review=async()=>{},reply='Synthetic reply'
   const io=async(key,before,after,guard)=>{
     const current=rows.get(key)
     if(!after)return current
@@ -86,7 +87,7 @@ function fixture(t,{initial,paused=false,mode='local',anchored=false,syncHistory
   const open=(slot,keys,_,guard)=>historyStore(slot,keys,io,guard)
   const transport=openAI(async(url,request)=>{
     calls.push({url,body:JSON.parse(request.body)})
-    return new Response('data: {"type":"response.output_text.delta","delta":"Synthetic reply"}\n\n'+
+    return new Response((reply?`data: {"type":"response.output_text.delta","delta":"${reply}"}\n\n`:'')+
       'data: {"type":"response.completed"}\n\n',{headers:{'Content-Type':'text/event-stream'}})
   })
   transport.configure('sk-'+'Q'.repeat(24))
@@ -123,6 +124,7 @@ function fixture(t,{initial,paused=false,mode='local',anchored=false,syncHistory
   })
   return {
     view,document,calls,reviews,reviewWith:fn=>{review=fn},history:async()=>await open(slot,activeKeys),
+    setReply:text=>{reply=text},
     setModelLabel:label=>{modelLabel=label},
     get root(){return root},get mode(){return mode},get anchor(){return anchor},
     async seed(){if(initial)await (await open(slot,activeKeys)).save(initial)},
@@ -307,7 +309,7 @@ for(const removed of [true,false]){
     assert.equal(root.querySelector('.chat-attachments').childNodes.length,1)
     await send.onclick()
     assert(dialog.open)
-    assert.match(dialog.innerHTML,removed?/No journal data .* 0 prior turns/:/Goal .* Selected meals .* 1 meal .* 1 prior turn/)
+    assert.match(dialog.innerHTML,removed?/No journal data .* No earlier messages/:/Goal .* Selected meals .* 1 meal .* 1 earlier question with replies/)
     assert.equal(f.calls.length,0)
 
     dialog.querySelector('.review-context').onclick()
@@ -374,4 +376,215 @@ test('paused history still requires Maximum Privacy send review and excludes pri
   assert.equal(f.calls.length,1)
   assert.doesNotMatch(JSON.stringify(f.calls[0].body),/Earlier question marker|Saved goal marker|Meal selected|dailyTargets/)
   assert.equal((await f.history()).initial.chats.length,1)
+})
+
+const savedChats=(count,label)=>Array.from({length:count},(_,i)=>({...oldChat,id:label+i,title:label+' chat '+i,
+  at:1000-i+(label==='Remote'?-100:0),turns:[{...oldChat.turns[0],id:label+'-turn-'+i}]}))
+
+for(const choice of ['cancel','keep all','keep latest']){
+  test('a sixth chat asks before the first removal · '+choice,async t=>{
+    const f=fixture(t,{initial:mergeChats({limit:5,chats:savedChats(5,'Local')})})
+    await f.seed()
+    await f.show()
+    const dialog=f.root.querySelector('dialog'),input=f.root.querySelector('textarea'),send=f.root.querySelector('.send')
+    input.value='Sixth question'
+    await send.onclick()
+    assert(dialog.open)
+    assert.match(dialog.innerHTML,/latest 5 chats[\s\S]*permanently deletes[\s\S]*Local chat 4/)
+    assert.doesNotMatch(dialog.innerHTML,/Local chat [0-3]|all your devices/)
+    assert.equal(f.calls.length,0)
+    assert.equal(input.value,'Sixth question')
+    if(choice==='cancel'){
+      dialog.querySelector('.keep-cancel').onclick()
+      assert.equal((await f.history()).initial.chats.length,5)
+      assert.equal(input.value,'Sixth question')
+      await send.onclick()
+      assert(dialog.open,'Canceling must not count as a choice')
+      assert.equal(f.calls.length,0)
+      return
+    }
+    const all=choice==='keep all'
+    await dialog.querySelector(all?'.keep-all':'.keep-latest').onclick()
+    assert.equal(f.calls.length,1)
+    let saved=(await f.history()).initial
+    assert.equal(saved.limit,all?'all':5)
+    assert.equal(saved.chats.length,all?6:5)
+    assert.deepEqual(saved.deleted,all?[]:['Local4'])
+    // The choice is remembered, including the unchanged default.
+    globalThis.confirm=()=>true
+    t.after(()=>delete globalThis.confirm)
+    f.root.querySelector('.new-chat').onclick()
+    input.value='Seventh question'
+    await send.onclick()
+    assert(!dialog.open)
+    assert.equal(f.calls.length,2)
+    saved=(await f.history()).initial
+    assert.equal(saved.chats.length,all?7:5)
+  })
+}
+
+test('an existing conversation continues at the limit without a removal question',async t=>{
+  const f=fixture(t,{initial:mergeChats({limit:5,chats:savedChats(5,'Local')})})
+  await f.seed()
+  await f.show()
+  const dialog=f.root.querySelector('dialog')
+  f.root.querySelector('.history').onclick()
+  dialog.querySelector('.chat-list').onclick({target:{closest:()=>({dataset:{index:'4'}})}})
+  f.root.querySelector('textarea').value='Follow-up question'
+  await f.root.querySelector('.send').onclick()
+  assert(!dialog.open)
+  assert.equal(f.calls.length,1)
+  assert.equal((await f.history()).initial.chats.length,5)
+})
+
+for(const policy of ['default','chosen elsewhere'])for(const choice of ['keep all','keep latest']){
+  test(`the first sync of two devices holds removals until ${choice} · limit ${policy}`,async t=>{
+    const {api,chats}=fakeDrive()
+    const base={events:[change([],crypto.randomUUID(),meal)],keys,check(){}}
+    const other=await api.sync({...base,writer:crypto.randomUUID()})
+    const remote=mergeChats({limit:5,chats:savedChats(5,'Remote'),changed:policy==='default'?'':Date.now()+60000+'-'+crypto.randomUUID()})
+    const place={...other,keys,folder:other.verified.folder}
+    const otherWriter=crypto.randomUUID(),writer=crypto.randomUUID()
+    await api.syncChats({...place,writer:otherWriter,history:remote,check(){}})
+    const before=chats().map(file=>file.contents)
+    const f=fixture(t,{mode:'drive',anchored:true,initial:{...mergeChats({limit:5,chats:savedChats(5,'Local')}),deviceOnly:false},
+      syncHistory:(history,check,approveRemoval)=>api.syncChats({...place,writer,history,check,approveRemoval})})
+    await f.seed()
+    await f.show()
+    const notice=f.root.querySelector('.chat-held')
+    await eventually(()=>notice.hidden===false&&!f.view.reloadState().busy)
+    assert.deepEqual(chats().map(file=>file.contents),before,'A held sync must not write to Drive')
+    assert.equal((await f.history()).initial.chats.length,5)
+    const dialog=f.root.querySelector('dialog')
+    f.root.querySelector('.chat-held button').onclick()
+    assert.match(dialog.innerHTML,/these 5 chats on all your devices[\s\S]*Remote chat 0[\s\S]*Remote chat 4/)
+    dialog.querySelector('.keep-cancel').onclick()
+    await eventually(()=>!f.view.reloadState().busy)
+    assert.equal(notice.hidden,false)
+    assert.deepEqual(chats().map(file=>file.contents),before)
+
+    f.root.querySelector('.chat-held button').onclick()
+    await dialog.querySelector(choice==='keep all'?'.keep-all':'.keep-latest').onclick()
+    await eventually(()=>chats().length===2&&!f.view.reloadState().busy)
+    const saved=(await f.history()).initial
+    assert.equal(notice.hidden,true)
+    assert.equal(saved.limit,choice==='keep all'?'all':5)
+    assert.equal(saved.chats.length,choice==='keep all'?10:5)
+    assert.equal(saved.deleted.length,choice==='keep all'?0:5)
+    // The other device follows the decision without a second question.
+    const followed=await api.syncChats({...place,writer:otherWriter,history:remote,check(){},approveRemoval(removed,{changed}){
+      assert(changed)
+      assert.equal(removed.length,0)
+    }})
+    assert.equal(followed.chats.length,saved.chats.length)
+  })
+}
+
+test('one tap includes today’s meals in this chat only and never replaces a synced sharing review',async t=>{
+  const saved=journal.entries
+  journal.entries=[...saved,{id:'now',name:'Meal today',local:today()+'T00:10',nutrients:{protein:21}}]
+  t.after(()=>{journal.entries=saved})
+  let remote={limit:5,chats:[]}
+  const f=fixture(t,{mode:'drive',anchored:true,initial:{limit:5,changed:'',deviceOnly:false,chats:[]},
+    syncHistory:async history=>mergeChats(history,remote)})
+  await f.seed()
+  await f.show()
+  await eventually(()=>!f.view.reloadState().busy)
+  const line=f.root.querySelector('.chat-sharing'),add=f.root.querySelector('.share-today')
+  const input=f.root.querySelector('textarea'),send=f.root.querySelector('.send'),dialog=f.root.querySelector('dialog')
+  assert.match(line.innerHTML,/your message, goal and targets\. <strong>Meals: Not shared\./)
+  assert.equal(add.hidden,false)
+  assert.equal(add.textContent,'Include today’s meals (1)')
+  input.value='Private question'
+  await send.onclick()
+  assert.doesNotMatch(JSON.stringify(f.calls[0].body),/Meal today/)
+  await eventually(()=>!f.view.reloadState().busy)
+
+  await add.onclick()
+  await eventually(()=>!f.view.reloadState().busy)
+  assert.match(line.innerHTML,/<strong>Meals: Today · 1 meal\./)
+  assert.equal(add.hidden,true)
+  assert.equal(f.calls.length,1,'Including meals must not send anything')
+  input.value='Protein today?'
+  await send.onclick()
+  assert.match(JSON.stringify(f.calls[1].body),/Meal today/)
+  assert.doesNotMatch(JSON.stringify(f.calls[1].body),/Meal excluded|Meal selected/)
+  await eventually(()=>!f.view.reloadState().busy)
+
+  const current=(await f.history()).initial.chats[0]
+  assert.equal(current.choice.period,'today')
+  remote={limit:5,chats:[{...current,selected:Date.now()+60000+'-remote',choice:noContext()}]}
+  f.view.sync()
+  await eventually(()=>/Not shared/.test(line.innerHTML)&&!f.view.reloadState().busy)
+  await add.onclick()
+  await eventually(()=>!f.view.reloadState().busy)
+  input.value='After a synced change'
+  await send.onclick()
+  assert(dialog.open)
+  assert.match(dialog.innerHTML,/sharing settings for this chat changed/)
+  assert.equal(f.calls.length,2)
+  dialog.querySelector('.review-cancel').onclick()
+
+  globalThis.confirm=()=>true
+  t.after(()=>delete globalThis.confirm)
+  f.root.querySelector('.new-chat').onclick()
+  assert.match(line.innerHTML,/Meals: Not shared/)
+})
+
+test('Chat has one page heading and announces a finished reply only when it is complete',async t=>{
+  const f=fixture(t)
+  await f.show()
+  assert.equal(f.root.innerHTML.match(/<h1>Chat<\/h1>/g).length,1)
+  assert.match(f.root.innerHTML,/<p class="chat-status" role="status">/)
+  const status=f.root.querySelector('.chat-status'),input=f.root.querySelector('textarea'),send=f.root.querySelector('.send')
+  f.setReply('')
+  input.value='Unanswered question'
+  await send.onclick()
+  assert.doesNotMatch(status.textContent,/ready/)
+  assert(f.root.querySelector('.chat-error').textContent)
+  f.setReply('Synthetic reply')
+  await send.onclick()
+  assert.equal(status.textContent,'Reply ready.')
+  f.root.querySelector('.new-chat').onclick()
+  assert.equal(status.textContent,'')
+})
+
+test('agreeing to lose one chat never releases a held sync that would delete others',async t=>{
+  const {api,chats}=fakeDrive()
+  const remote=await api.sync({events:[change([],crypto.randomUUID(),meal)],keys,writer:crypto.randomUUID(),check(){}})
+  const place={...remote,keys,folder:remote.verified.folder},writer=crypto.randomUUID()
+  const f=fixture(t,{mode:'drive',anchored:true,initial:{...mergeChats({limit:5,chats:savedChats(5,'Local')}),deviceOnly:false},
+    syncHistory:(history,check,approveRemoval)=>api.syncChats({...place,writer,history,check,approveRemoval})})
+  await f.seed()
+  await f.show()
+  // This device has synced before, without anyone choosing a limit.
+  await eventually(()=>chats().length===1&&!f.view.reloadState().busy)
+  await api.syncChats({...place,writer:crypto.randomUUID(),history:mergeChats({limit:'all',chats:savedChats(5,'Remote')}),check(){}})
+  const other=chats()[1]
+  // An older client uploaded its copy with the default limit and no choice.
+  other.contents=await seal(mergeChats({limit:5,chats:savedChats(5,'Remote')}),keys,chatPurpose)
+  other.version='2'
+  f.view.sync()
+  const notice=f.root.querySelector('.chat-held'),dialog=f.root.querySelector('dialog')
+  await eventually(()=>notice.hidden===false&&!f.view.reloadState().busy)
+
+  f.root.querySelector('textarea').value='Sixth question'
+  await f.root.querySelector('.send').onclick()
+  assert.match(dialog.innerHTML,/Local chat 4/)
+  assert.doesNotMatch(dialog.innerHTML,/Remote chat/)
+  await dialog.querySelector('.keep-latest').onclick()
+  await eventually(()=>!f.view.reloadState().busy)
+  f.view.sync()
+  await eventually(()=>!f.view.reloadState().busy)
+  assert.equal(notice.hidden,false,'The other chats still need their own answer')
+  const own=await unseal(chats()[0].contents,keys,chatPurpose)
+  assert(!own.deleted.some(id=>id.startsWith('Remote')))
+
+  f.root.querySelector('.chat-held button').onclick()
+  assert.match(dialog.innerHTML,/these 5 chats[\s\S]*Remote chat 0/)
+  await dialog.querySelector('.keep-all').onclick()
+  await eventually(()=>notice.hidden===true&&!f.view.reloadState().busy)
+  const saved=(await f.history()).initial
+  assert.equal(saved.chats.filter(c=>c.id.startsWith('Remote')).length,5)
+  assert.deepEqual(saved.deleted,['Local4'])
 })
